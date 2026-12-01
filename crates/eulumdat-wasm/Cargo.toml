@@ -98,7 +98,6 @@ wgpu = { version = "30", default-features = false, features = ["wgsl", "webgpu"]
 
 # Web framework (Leptos)
 leptos.workspace = true
-leptos_router.workspace = true
 
 # WASM bindings
 wasm-bindgen.workspace = true

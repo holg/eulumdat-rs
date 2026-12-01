@@ -56,8 +56,7 @@ wasm-bindgen-futures = "0.4"
 
 # Leptos (replaces Yew)
 console_error_panic_hook = "0.1"
-leptos = { version = "0.7", features = ["csr"] }
-leptos_router = "0.7"
+leptos = { version = "0.8", features = ["csr"] }
 
 # CLI dependencies
 clap = { version = "4.4", features = ["derive"] }
@@ -69,3 +68,10 @@ ratatui = "0.29"
 # Dev dependencies
 approx = "0.5"
 wasm-bindgen-test = "0.3"
+
+# Fast builds of the web app while developing (scripts/dev-web.sh): light
+# optimisation, no debug info, incremental. Never deployed.
+[profile.web-dev]
+debug = false
+inherits = "dev"
+opt-level = 1
