@@ -514,7 +514,7 @@ impl GpuCamera {
         self.device.poll(wgpu::PollType::wait_indefinitely()).ok();
         rx.recv_async().await.unwrap().unwrap();
 
-        let data = slice.get_mapped_range();
+        let data = slice.get_mapped_range().expect("mapped above");
         let raw: &[u32] = bytemuck::cast_slice(&data);
 
         let mut pixels = vec![[0.0f32; 3]; total_pixels as usize];

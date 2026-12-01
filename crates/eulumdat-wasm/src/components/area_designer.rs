@@ -751,6 +751,7 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             emergency: None,
             emergency_mode: false,
             street: false,
+            floor: None,
         }
     };
 

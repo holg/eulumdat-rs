@@ -31,8 +31,18 @@ pub fn generate_typst_with_files(
     // Table of contents
     source.push_str("\n#outline(title: \"Contents\", indent: auto)\n#pagebreak()\n\n");
 
+    // a file without an intensity distribution (a spectrum only): say so
+    // once instead of empty diagrams and zero tables
+    let distribution = has_distribution(ldt);
+    if !distribution && sections.iter().any(needs_distribution) {
+        source.push_str(NO_DISTRIBUTION_SECTION);
+    }
+
     // Generate each section
     for section in sections {
+        if !distribution && needs_distribution(section) {
+            continue;
+        }
         match section {
             ReportSection::Summary => {
                 source.push_str(&generate_summary_section(ldt));
@@ -52,12 +62,16 @@ pub fn generate_typst_with_files(
             ReportSection::PolarDiagram => {
                 let diagram = PolarDiagram::from_eulumdat(ldt);
                 let svg = diagram.to_svg(400.0, 400.0, &theme);
-                source.push_str(&generate_polar_diagram_section_inline(&svg));
+                source.push_str(&generate_polar_diagram_section_inline(&svg, &theme));
             }
             ReportSection::CartesianDiagram => {
-                let diagram = CartesianDiagram::from_eulumdat(ldt, 500.0, 300.0, 4);
+                // the principal planes (as the polar diagram), not the first
+                // stored rows: those are neighbours (C90, C95, … for a road
+                // luminaire stored C90…C270)
+                let planes = CartesianDiagram::principal_planes(ldt);
+                let diagram = CartesianDiagram::from_eulumdat_planes(ldt, &planes, 500.0, 300.0);
                 let svg = diagram.to_svg(500.0, 300.0, &theme);
-                source.push_str(&generate_cartesian_diagram_section_inline(&svg));
+                source.push_str(&generate_cartesian_diagram_section_inline(&svg, &planes));
             }
             ReportSection::ButterflyDiagram => {
                 let diagram = ButterflyDiagram::from_eulumdat(ldt, 450.0, 350.0, 60.0);
@@ -97,7 +111,42 @@ pub fn generate_typst_with_files(
     (source, Vec::new())
 }
 
-fn generate_polar_diagram_section_inline(svg_content: &str) -> String {
+/// A distribution to draw: intensity values, not all zero (a spectrum-only
+/// document converts to an LDT without one).
+fn has_distribution(ldt: &Eulumdat) -> bool {
+    !ldt.intensities.is_empty() && ldt.max_intensity() > 0.0
+}
+
+/// Sections made from the intensity distribution (everything but the
+/// luminaire, lamp and dimension data).
+fn needs_distribution(section: &ReportSection) -> bool {
+    !matches!(
+        section,
+        ReportSection::LuminaireInfo | ReportSection::LampData | ReportSection::Dimensions
+    )
+}
+
+const NO_DISTRIBUTION_SECTION: &str = r#"
+= Light Distribution
+
+This file carries no luminous intensity distribution (for example a spectrum without photometry). The diagrams, tables and photometric values of this report are made from one, so they are left out.
+
+#pagebreak()
+"#;
+
+/// A colour key for the text: a small box in the colour the diagram uses
+/// (Typst `rgb("#3b82f6")`), so the text cannot name another colour than
+/// the curve has.
+fn swatch(colour: &str) -> String {
+    let c = if colour.starts_with('#') && colour.len() == 7 {
+        colour
+    } else {
+        "#808080"
+    };
+    format!(r#"#box(width: 0.9em, height: 0.9em, fill: rgb("{c}"), baseline: 0.1em)"#)
+}
+
+fn generate_polar_diagram_section_inline(svg_content: &str, theme: &SvgTheme) -> String {
     // Escape the SVG for embedding in Typst
     let escaped_svg = escape_svg_for_typst(svg_content);
     format!(
@@ -113,23 +162,34 @@ The polar diagram shows the luminous intensity distribution in the C0-C180 and C
 #v(1em)
 
 *Legend:*
-- Red curve: C0-C180 plane
-- Blue curve: C90-C270 plane
+- {} C0-C180 plane
+- {} C90-C270 plane
 - Concentric circles: Intensity levels (cd/klm)
 
 #pagebreak()
 "##,
-        escaped_svg
+        escaped_svg,
+        swatch(&theme.curve_c0_c180),
+        swatch(&theme.curve_c90_c270),
     )
 }
 
-fn generate_cartesian_diagram_section_inline(svg_content: &str) -> String {
+fn generate_cartesian_diagram_section_inline(svg_content: &str, planes: &[f64]) -> String {
     let escaped_svg = escape_svg_for_typst(svg_content);
+    let names: Vec<String> = planes.iter().map(|c| format!("C{c:.0}")).collect();
+    let planes_text = match planes.len() {
+        1 => "the C0 plane (the distribution is rotationally symmetric)".to_string(),
+        4 => format!("the principal C-planes ({})", names.join(", ")),
+        _ => format!(
+            "the principal C-planes that differ ({}; the symmetry makes the others equal to these)",
+            names.join(", ")
+        ),
+    };
     format!(
         r##"
 = Cartesian Diagram
 
-The Cartesian diagram shows luminous intensity (cd/klm) versus gamma angle (°) for multiple C-planes.
+The Cartesian diagram shows luminous intensity (cd/klm) versus gamma angle (°) for {planes_text}.
 
 #align(center)[
   #image(bytes("{}"), width: 90%)
@@ -201,8 +261,18 @@ pub fn generate_typst_source(
     // Table of contents
     source.push_str("\n#outline(title: \"Contents\", indent: auto)\n#pagebreak()\n\n");
 
+    // a file without an intensity distribution (a spectrum only): say so
+    // once instead of empty diagrams and zero tables
+    let distribution = has_distribution(ldt);
+    if !distribution && sections.iter().any(needs_distribution) {
+        source.push_str(NO_DISTRIBUTION_SECTION);
+    }
+
     // Generate each section
     for section in sections {
+        if !distribution && needs_distribution(section) {
+            continue;
+        }
         match section {
             ReportSection::Summary => {
                 source.push_str(&generate_summary_section(ldt));
@@ -1554,5 +1624,98 @@ mod comparison_tests {
         assert!(src.contains("== Isocandela Plots"));
         assert!(src.contains("== Intensity Heatmaps"));
         assert!(src.contains("== 3D Butterfly Diagrams"));
+    }
+
+    fn all_sections() -> Vec<ReportSection> {
+        crate::generator::ReportOptions::default().sections
+    }
+
+    /// The polar legend names the planes with the theme's own curve colours
+    /// (it said "Red curve: C0-C180" while C0-C180 is drawn blue).
+    #[test]
+    fn polar_legend_uses_the_curve_colours() {
+        let l = Eulumdat::parse(include_str!(
+            "../../eulumdat-wasm/templates/road_luminaire.ldt"
+        ))
+        .unwrap();
+        let (src, _) = generate_typst_with_files(&l, &[ReportSection::PolarDiagram]);
+        let theme = SvgTheme::light();
+        assert!(!src.contains("Red curve") && !src.contains("Blue curve"));
+        assert!(src.contains(&format!("{} C0-C180 plane", swatch(&theme.curve_c0_c180))));
+        assert!(src.contains(&format!("{} C90-C270 plane", swatch(&theme.curve_c90_c270))));
+    }
+
+    /// The Cartesian diagram of a C90-C270-symmetric road luminaire shows
+    /// C0, C90 and C270 under their own names (it showed the stored rows
+    /// C90, C95, … labelled C0, C5, …).
+    #[test]
+    fn cartesian_shows_the_principal_planes() {
+        let l = Eulumdat::parse(include_str!(
+            "../../eulumdat-wasm/templates/road_luminaire.ldt"
+        ))
+        .unwrap();
+        let (src, _) = generate_typst_with_files(&l, &[ReportSection::CartesianDiagram]);
+        assert!(src.contains("principal C-planes that differ (C0, C90, C270"));
+        let planes = CartesianDiagram::principal_planes(&l);
+        let d = CartesianDiagram::from_eulumdat_planes(&l, &planes, 500.0, 300.0);
+        let svg = d.to_svg(500.0, 300.0, &SvgTheme::light());
+        for label in ["C0°", "C90°", "C270°"] {
+            assert!(svg.contains(label), "{label}");
+        }
+        assert!(!svg.contains("C5°"));
+        // C0 of the road luminaire peaks at 396 cd/klm near γ 70°
+        let c0 = &d.curves[0];
+        let peak = c0.points.iter().map(|p| p.intensity).fold(0.0, f64::max);
+        assert!((peak - 396.0).abs() < 1.0, "{peak}");
+    }
+
+    /// A file without an intensity distribution (a spectrum-only document)
+    /// gets a note instead of empty diagrams, zero tables and "Max: 0".
+    #[test]
+    fn no_distribution_no_empty_diagrams() {
+        let l = Eulumdat {
+            luminaire_name: "Amber LED spectrum".into(),
+            ..Default::default()
+        };
+        let (src, _) = generate_typst_with_files(&l, &all_sections());
+        assert!(src.contains("= Light Distribution"));
+        for gone in [
+            "= Polar Diagram",
+            "= Cartesian Diagram",
+            "= Executive Summary",
+            "= Intensity Heatmap",
+        ] {
+            assert!(!src.contains(gone), "{gone}");
+        }
+        assert!(!src.contains("Max:"));
+        let typ = generate_typst_source(&l, &all_sections(), false);
+        assert!(typ.contains("= Light Distribution") && !typ.contains("= Polar Diagram"));
+        // a luminaire keeps every section and gets no note
+        let road = Eulumdat::parse(include_str!(
+            "../../eulumdat-wasm/templates/road_luminaire.ldt"
+        ))
+        .unwrap();
+        let (full, _) = generate_typst_with_files(&road, &all_sections());
+        assert!(full.contains("= Polar Diagram") && !full.contains("= Light Distribution"));
+    }
+
+    /// The web app's "open as spectrum only": a .spd → ATLA → LDT has no
+    /// distribution, and its report says so (it had empty polar /
+    /// Cartesian pages with "Max: 0 cd/klm").
+    #[test]
+    fn spectrum_only_document_report() {
+        let spd: String = (380..=780)
+            .step_by(5)
+            .map(|nm| {
+                let v = (-((nm as f64 - 590.0) / 12.0).powi(2) / 2.0).exp();
+                format!("{nm}\t{v:.5}\n")
+            })
+            .collect();
+        let loaded = eulumdat::atla::spd_loader::parse(&spd).unwrap();
+        let ldt = eulumdat::atla::spd_loader::to_atla(&loaded).to_eulumdat();
+        assert!(!has_distribution(&ldt), "{:?}", ldt.intensities);
+        let (src, _) = generate_typst_with_files(&ldt, &all_sections());
+        assert!(src.contains("= Light Distribution"));
+        assert!(!src.contains("= Polar Diagram") && !src.contains("= Cartesian Diagram"));
     }
 }

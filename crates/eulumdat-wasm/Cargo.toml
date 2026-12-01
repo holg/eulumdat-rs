@@ -51,6 +51,15 @@ benchmark = []
 # the repository's docs/SPDs and are not part of the published crate, which
 # offers the synthetic demo LED instead. build-wasm-split.sh turns it on.
 vendor-spectra = []
+# Weighting curves whose redistribution permission is requested or whose
+# licence wording is pending (eulumdat-spectrum/data/weighting-restricted/,
+# git-ignored): only in our own site build (build-wasm-split.sh turns it on
+# when that folder exists).
+restricted-weightings = ["eulumdat-spectrum/restricted-weightings"]
+# Vendor LED templates (ams-OSRAM GY CS8PM1.23, Cree XE-G Amber) with their
+# spectra, for the spectral weighting demo (eulumdat-wasm-templates/
+# templates-restricted/, git-ignored): only in our own site build.
+vendor-templates = ["eulumdat-wasm-templates/vendor-templates"]
 # "IFC model" export in the Interior designer (bimifc-writer 0.3;
 # build-wasm-split.sh turns it on).
 ifc-export = ["eulumdat-ifc/export", "dep:uuid"]
@@ -65,8 +74,10 @@ ifc-export = ["eulumdat-ifc/export", "dep:uuid"]
 console_error_panic_hook.workspace = true
 # Core library
 eulumdat = { workspace = true, features = ["xml", "json", "i18n", "serde"] }
+eulumdat-app.workspace = true
 eulumdat-daylight.workspace = true
-eulumdat-digitize.workspace = true
+# chart images and datasheet PDFs → spectra ("Spectrum from a chart")
+eulumdat-digitize = { workspace = true, features = ["pdf", "ocr", "plan"] }
 eulumdat-goniosim = { workspace = true, default-features = false }
 eulumdat-i18n.workspace = true
 # Rooms from IFC building models (Interior designer)
@@ -83,7 +94,7 @@ gloo-file.workspace = true
 js-sys.workspace = true
 # bimifc-writer's GlobalIds (uuid v4) need the browser's randomness
 uuid = { version = "1", features = ["js"], optional = true }
-wgpu = { version = "29", default-features = false, features = ["wgsl", "webgpu"] }
+wgpu = { version = "30", default-features = false, features = ["wgsl", "webgpu"] }
 
 # Web framework (Leptos)
 leptos.workspace = true
@@ -95,6 +106,8 @@ wasm-bindgen-futures.workspace = true
 
 # Utilities
 base64.workspace = true
+# deflate for project share links (already in the bundle through zip)
+miniz_oxide = "0.8"
 serde.workspace = true
 serde_json = "1"
 
@@ -115,6 +128,9 @@ features = [
     "Url",
     "DragEvent",
     "DataTransfer",
+    "DataTransferItem",
+    "DataTransferItemList",
+    "ClipboardEvent",
     "HtmlInputElement",
     "HtmlSelectElement",
     "HtmlTextAreaElement",
@@ -164,3 +180,7 @@ lto = "fat"
 codegen-units = 1
 strip = true
 debug = false
+
+[lints.rust]
+# set for wasm32 in .cargo/config.toml (wgpu 30 needs web_sys::VideoFrame)
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(web_sys_unstable_apis)'] }

@@ -126,6 +126,7 @@ fn intersect_plane(
         normal: *normal,
         front_face: true,
         material: material_id,
+        thin: false,
     };
     hit.set_face_normal(ray, *normal);
     Some(hit)
@@ -182,6 +183,7 @@ fn intersect_aa_box(
         normal: outward_normal,
         front_face: true,
         material: material_id,
+        thin: false,
     };
     hit.set_face_normal(ray, outward_normal);
     Some(hit)
@@ -270,6 +272,7 @@ fn intersect_cylinder(
         normal: outward_normal,
         front_face: true,
         material: material_id,
+        thin: false,
     };
     hit.set_face_normal(ray, outward_normal);
     Some(hit)
@@ -317,6 +320,7 @@ fn intersect_sheet(
         normal: *normal,
         front_face: true,
         material: material_id,
+        thin: true,
     };
     hit.set_face_normal(ray, *normal);
     Some(hit)

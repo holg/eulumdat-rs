@@ -470,6 +470,9 @@ fn interact_clear_transmitter<R: Rng>(
     min_reflectance: f64,
     rng: &mut R,
 ) -> Interaction {
+    if hit.thin {
+        return interact_clear_pane(photon, hit, ior, transmittance, min_reflectance, rng);
+    }
     let (eta_ratio, cos_i) = if hit.front_face {
         (
             1.0 / ior,
@@ -520,20 +523,114 @@ fn interact_clear_transmitter<R: Rng>(
     }
 }
 
+/// Reflectance, transmittance of a plane-parallel clear pane for light
+/// arriving at `cos_i` to its normal, all inner reflections summed.
+///
+/// `transmittance` is the pane's total transmittance at normal incidence as
+/// a datasheet gives it (surface losses included, e.g. 92 % for 3 mm clear
+/// PMMA); the inner transmittance follows from it and grows weaker along
+/// the longer path of oblique light. `min_reflectance` lifts the reflection
+/// of one face above the Fresnel value (coated or dusty panes). With an index of 1
+/// the pane is a plain filter: `transmittance` at every angle, reflecting
+/// only `min_reflectance`.
+pub fn clear_pane_rt(cos_i: f64, ior: f64, transmittance: f64, min_reflectance: f64) -> (f64, f64) {
+    let cos_i = cos_i.abs().clamp(0.0, 1.0);
+    let ior = ior.max(1.0);
+    // no step in the index, no Fresnel reflection (Schlick's grazing term
+    // would still give one)
+    let face = |cos: f64| {
+        let fresnel = if ior > 1.0 + 1e-9 {
+            fresnel_schlick(cos, 1.0 / ior)
+        } else {
+            0.0
+        };
+        fresnel.max(min_reflectance).min(1.0)
+    };
+
+    // inner transmittance at normal incidence from the total one:
+    // T0 = (1 - R0)² t / (1 - R0² t²)
+    let r0 = face(1.0);
+    let t0 = transmittance.clamp(0.0, 1.0);
+    let inner0 = if r0 < 1e-9 || t0 <= 0.0 {
+        t0
+    } else {
+        let a = r0 * r0 * t0;
+        let b = (1.0 - r0) * (1.0 - r0);
+        ((-b + (b * b + 4.0 * a * t0).sqrt()) / (2.0 * a)).clamp(0.0, 1.0)
+    };
+
+    // the path inside is longer by 1 / cos of the refracted angle. An index
+    // of 1 stands for a plain filter (a net, a film, a pane whose measured
+    // transmittance is to hold at every angle): no refraction, no longer path
+    let cos_t = if ior > 1.0 + 1e-9 {
+        let sin2_t = (1.0 - cos_i * cos_i) / (ior * ior);
+        (1.0 - sin2_t).max(1e-6).sqrt()
+    } else {
+        1.0
+    };
+    let inner = if inner0 > 0.0 {
+        inner0.powf(1.0 / cos_t)
+    } else {
+        0.0
+    };
+
+    let r = face(cos_i);
+    let denom = (1.0 - r * r * inner * inner).max(1e-9);
+    let t = (1.0 - r) * (1.0 - r) * inner / denom;
+    let rho = r + r * (1.0 - r) * (1.0 - r) * inner * inner / denom;
+    (rho.clamp(0.0, 1.0), t.clamp(0.0, 1.0))
+}
+
+/// A clear pane hit as one thin surface: reflected like a mirror or passed
+/// straight on (a plane-parallel pane does not turn light, it only shifts
+/// it sideways by less than its thickness), weakened by what the pane
+/// absorbs.
+fn interact_clear_pane<R: Rng>(
+    photon: &Photon,
+    hit: &HitRecord,
+    ior: f64,
+    transmittance: f64,
+    min_reflectance: f64,
+    rng: &mut R,
+) -> Interaction {
+    let cos_i = (-photon.ray.direction.as_ref()).dot(hit.normal.as_ref());
+    let (rho, t) = clear_pane_rt(cos_i, ior, transmittance, min_reflectance);
+    if rng.random::<f64>() < rho {
+        let reflected = reflect(&photon.ray.direction, &hit.normal);
+        return Interaction::Reflected {
+            new_ray: Ray::new(hit.point + reflected.as_ref() * 1e-6, reflected),
+            attenuation: 1.0,
+        };
+    }
+    if t <= 0.0 {
+        return Interaction::Absorbed;
+    }
+    let dir = photon.ray.direction;
+    Interaction::Transmitted {
+        new_ray: Ray::new(hit.point + dir.as_ref() * 1e-6, dir),
+        // of the light that is not reflected, this share comes out
+        attenuation: (t / (1.0 - rho).max(1e-9)).min(1.0),
+    }
+}
+
 // ---------------------------------------------------------------------------
-// Diffuse transmitter interaction (volume scattering)
+// Diffuse transmitter interaction
 // ---------------------------------------------------------------------------
 
-/// Diffuse transmitter: simplified thin-sheet model.
+/// Diffusing sheet (satin, opal): a thin-sheet model from datasheet values.
 ///
-/// Instead of a full volume random walk, this treats the cover as a thin sheet:
-/// 1. Fresnel reflection at entry surface (from IOR)
-/// 2. Absorption: photon survives with probability = transmittance
-/// 3. Diffusion: direction is scattered based on diffusion strength (HG parameter g)
-/// 4. Fresnel at exit surface
+/// Of the light that arrives:
+/// - the surface reflects its Fresnel share like a mirror (the gloss);
+/// - `transmittance` (total, as a datasheet gives it) comes out on the far
+///   side: the `diffusion` share of it spread evenly (Lambertian), the rest
+///   as a lobe around the original direction, wider the higher the
+///   diffusion (Henyey-Greenstein, forward only);
+/// - of what is left, the `diffusion` share is scattered back to the side
+///   it came from (an opal sheet is white: what it does not pass it mostly
+///   reflects), the rest is absorbed.
 ///
-/// This guarantees the specified transmittance is respected exactly,
-/// while the scattering coefficient controls angular spread independently.
+/// `mu_a × thickness` carries the transmittance, `mu_s / 2000` the
+/// diffusion (0–1), `g` the lobe's asymmetry.
 #[allow(clippy::too_many_arguments)]
 fn interact_diffuse_transmitter<R: Rng>(
     photon: &Photon,
@@ -546,87 +643,55 @@ fn interact_diffuse_transmitter<R: Rng>(
     min_reflectance: f64,
     rng: &mut R,
 ) -> Interaction {
-    let (eta_ratio, cos_i) = if hit.front_face {
-        (
-            1.0 / ior,
-            (-photon.ray.direction.as_ref())
-                .dot(hit.normal.as_ref())
-                .min(1.0),
-        )
-    } else {
-        (
-            ior,
-            (-photon.ray.direction.as_ref())
-                .dot(hit.normal.as_ref())
-                .min(1.0),
-        )
-    };
+    let incoming = photon.ray.direction;
+    let cos_i = (-incoming.as_ref())
+        .dot(hit.normal.as_ref())
+        .clamp(0.0, 1.0);
+    let gloss = fresnel_schlick(cos_i, 1.0 / ior.max(1.0))
+        .max(min_reflectance)
+        .min(1.0);
+    let transmittance = (-mu_a * thickness).exp().clamp(0.0, 1.0).min(1.0 - gloss);
+    let diffusion = (mu_s / 2000.0).clamp(0.0, 1.0);
+    let back = diffusion * (1.0 - gloss - transmittance).max(0.0);
 
-    // Entry surface: use the higher of Fresnel or user-specified reflectance
-    let fresnel_r = fresnel_schlick(cos_i.abs(), eta_ratio).max(min_reflectance);
-    if rng.random::<f64>() < fresnel_r {
-        let reflected = reflect(&photon.ray.direction, &hit.normal);
+    let u: f64 = rng.random();
+    if u < gloss {
+        let reflected = reflect(&incoming, &hit.normal);
         return Interaction::Reflected {
             new_ray: Ray::new(hit.point + reflected.as_ref() * 1e-6, reflected),
             attenuation: 1.0,
         };
     }
-
-    // Absorption: transmittance = exp(-mu_a * thickness)
-    // Photon survives with this probability
-    let transmittance = (-mu_a * thickness).exp();
-    if rng.random::<f64>() > transmittance {
-        return Interaction::Absorbed;
+    if u < gloss + transmittance {
+        // the far side's outward normal
+        let forward = Unit::new_unchecked(-hit.normal.into_inner());
+        let dir = if rng.random::<f64>() < diffusion {
+            random_cosine_hemisphere(&forward, rng)
+        } else {
+            let mut d = incoming;
+            for _ in 0..8 {
+                let candidate = sample_henyey_greenstein(&incoming, g, rng);
+                if candidate.dot(forward.as_ref()) > 1e-3 {
+                    d = candidate;
+                    break;
+                }
+            }
+            d
+        };
+        let exit = hit.point + forward.as_ref() * thickness + dir.as_ref() * 1e-6;
+        return Interaction::Transmitted {
+            new_ray: Ray::new(exit, dir),
+            attenuation: 1.0,
+        };
     }
-
-    // Refract into the material
-    let refracted = match refract(&photon.ray.direction, &hit.normal, eta_ratio) {
-        Some(r) => r,
-        None => {
-            let reflected = reflect(&photon.ray.direction, &hit.normal);
-            return Interaction::Reflected {
-                new_ray: Ray::new(hit.point + reflected.as_ref() * 1e-6, reflected),
-                attenuation: 1.0,
-            };
-        }
-    };
-
-    // Apply angular diffusion: scatter the direction
-    // mu_s > 0 means diffusion is active; g controls forward bias
-    let exit_dir_internal = if mu_s > 0.0 {
-        sample_henyey_greenstein(&refracted, g, rng)
-    } else {
-        refracted
-    };
-
-    // Exit surface: Fresnel
-    let exit_eta = if hit.front_face { ior } else { 1.0 / ior };
-    let cos_exit = exit_dir_internal.dot(hit.normal.as_ref()).abs().min(1.0);
-    let exit_fresnel = fresnel_schlick(cos_exit, exit_eta);
-    if rng.random::<f64>() < exit_fresnel {
-        // Reflected back — treat as absorbed for simplicity
-        // (in reality it would bounce around, but for a thin sheet this is rare)
-        return Interaction::Absorbed;
+    if u < gloss + transmittance + back {
+        let dir = random_cosine_hemisphere(&hit.normal, rng);
+        return Interaction::Reflected {
+            new_ray: Ray::new(hit.point + dir.as_ref() * 1e-6, dir),
+            attenuation: 1.0,
+        };
     }
-
-    // Refract out
-    let exit_normal = if hit.front_face {
-        Unit::new_unchecked(-hit.normal.into_inner())
-    } else {
-        hit.normal
-    };
-    let exit_dir = match refract(&exit_dir_internal, &exit_normal, exit_eta) {
-        Some(d) => d,
-        None => {
-            return Interaction::Absorbed; // TIR
-        }
-    };
-
-    let exit_point = hit.point + exit_normal.as_ref() * thickness + exit_dir.as_ref() * 1e-6;
-    Interaction::Transmitted {
-        new_ray: Ray::new(exit_point, exit_dir),
-        attenuation: 1.0, // absorption already handled above
-    }
+    Interaction::Absorbed
 }
 
 #[cfg(test)]

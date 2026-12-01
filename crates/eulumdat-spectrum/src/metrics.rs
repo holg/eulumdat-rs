@@ -103,12 +103,20 @@ fn sp_ratio_from_integrals(photopic: f64, scotopic: f64) -> f64 {
 /// DER = (melanopic/photopic of the source) / (melanopic/photopic of D65).
 /// Multiply photopic lux by DER to get melanopic EDI lux (CIE S 026).
 pub fn melanopic_der(spd: &Spd) -> f64 {
+    weighted_per_photopic(spd, melanopic).map_or(0.0, |m| m / MEL_PER_LUM_D65)
+}
+
+/// A weighted quantity per unit of light: `∫SPD·w dλ / ∫SPD·V dλ`, both on
+/// the spectrum's own sample points. Multiplied by 683 lm/W it is the
+/// weighted quantity per lumen (per lux for irradiance); the ratio of two
+/// spectra's values compares them at equal illuminance. `None` when the
+/// spectrum has no light (∫SPD·V = 0).
+///
+/// The one weighting path of the crate: the melanopic DER and the weighted
+/// doses of [`crate::weighting`] both come from it.
+pub fn weighted_per_photopic(spd: &Spd, weight: impl Fn(f64) -> f64) -> Option<f64> {
     let p = spd.integral_weighted(photopic);
-    if p <= 0.0 {
-        return 0.0;
-    }
-    let m = spd.integral_weighted(melanopic);
-    (m / p) / MEL_PER_LUM_D65
+    (p > 0.0).then(|| spd.integral_weighted(weight) / p)
 }
 
 /// PPFD integral: µmol·s⁻¹ per unit radiant power of the SPD, over 400–700 nm.

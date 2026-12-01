@@ -1,0 +1,18 @@
+//! The one error type of the bridge: a stable code per kind and a message.
+
+/// What went wrong (Swift: `CandelabraError`, thrown).
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum CandelabraError {
+    /// A file or text could not be read.
+    #[error("{message}")]
+    Parse { message: String },
+    /// An input is out of range.
+    #[error("{field}: {message}")]
+    InvalidInput { field: String, message: String },
+    /// The work was cancelled.
+    #[error("cancelled")]
+    Cancelled,
+    /// Something that should not happen.
+    #[error("{message}")]
+    Internal { message: String },
+}

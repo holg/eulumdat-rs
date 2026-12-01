@@ -327,3 +327,176 @@ fn file_stem(name: &str) -> String {
         s
     }
 }
+
+/// A whole floor (`eulumdat::zonal::floor3d::FloorModel`) as an IFC4
+/// storey: a space per room (its outline at the storey height), every wall
+/// piece and lintel of the model, a door in each opening, and the
+/// luminaires: normal ones with their room's photometry
+/// (`room_photometry[room]`), emergency ones with `emergency_photometry`
+/// and `Pset_LightFixtureTypeSecurityLighting`. Plan (x east, y south) →
+/// world (x east, y north).
+pub fn floor_to_ifc(
+    model: &eulumdat::zonal::floor3d::FloorModel,
+    storey: &str,
+    room_photometry: &[Option<usize>],
+    emergency_photometry: Option<usize>,
+    photometries: &[ExportPhotometry],
+    opts: &ExportOptions,
+) -> String {
+    use eulumdat::zonal::floor3d::{Part, DOOR_HEIGHT};
+    let (_, _, x1, y1) = model.bounds();
+    let world = |p: (f64, f64)| (p.0, y1 - p.1);
+    let mut elements = Vec::new();
+    for (k, p) in model.prisms.iter().enumerate() {
+        if !matches!(p.part, Part::Wall | Part::Lintel) || p.footprint.len() != 4 {
+            continue;
+        }
+        let q: Vec<(f64, f64)> = p.footprint.iter().map(|&c| world(c)).collect();
+        let (a, b, c) = (q[0], q[1], q[2]);
+        let length = (b.0 - a.0).hypot(b.1 - a.1);
+        let depth = (c.0 - b.0).hypot(c.1 - b.1);
+        if length < 0.01 || depth < 0.005 {
+            continue;
+        }
+        let centre = (
+            (q[0].0 + q[1].0 + q[2].0 + q[3].0) / 4.0,
+            (q[0].1 + q[1].1 + q[2].1 + q[3].1) / 4.0,
+        );
+        let mut e = element(
+            ElementKind::Wall,
+            centre,
+            length,
+            depth,
+            (b.1 - a.1).atan2(b.0 - a.0),
+            p.z1 - p.z0,
+            p.z0,
+            if p.part == Part::Lintel {
+                format!("Lintel {}", k + 1)
+            } else {
+                format!("Wall {}", k + 1)
+            },
+            format!("{}-{k}", p.part.name()),
+            Vec::new(),
+        );
+        e.storey = storey.to_string();
+        elements.push(e);
+    }
+    for (k, md) in model.doors.iter().enumerate() {
+        let d = &md.door;
+        let c = world(d.centre);
+        let along = (d.along.0, -d.along.1);
+        let mut e = element(
+            ElementKind::Door,
+            c,
+            d.width,
+            0.2,
+            along.1.atan2(along.0),
+            DOOR_HEIGHT.min(model.height),
+            0.0,
+            if md.exit {
+                format!("Exit {}", k + 1)
+            } else {
+                format!("Door {}", k + 1)
+            },
+            format!("door-{k}"),
+            vec![ElementPset {
+                name: "Pset_DoorCommon".into(),
+                properties: vec![
+                    IfcProperty::new("IsExternal", IfcValue::Boolean(md.exit)),
+                    IfcProperty::new("FireExit", IfcValue::Boolean(md.exit)),
+                ],
+            }],
+        );
+        e.storey = storey.to_string();
+        elements.push(e);
+    }
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let light_fixtures = model
+        .fixtures
+        .iter()
+        .map(|f| {
+            let ph_index = if f.emergency {
+                emergency_photometry
+            } else {
+                f.room
+                    .and_then(|r| room_photometry.get(r).copied().flatten())
+            };
+            let ph = ph_index.and_then(|i| photometries.get(i));
+            let ldt = ph.and_then(|p| eulumdat::Eulumdat::parse(&p.ldt).ok());
+            let (x, y) = world((f.x, f.y));
+            LightFixtureData {
+                name: ph.map_or_else(|| "Luminaire".into(), |p| p.name.clone()),
+                x,
+                y,
+                z: f.z + HOUSING_H,
+                rotation: (-f.rotation_deg).to_radians(),
+                flux_lm: ldt.as_ref().map_or(0.0, |d| d.luminous_flux()),
+                cct_k: None,
+                ldt_base64: ph.map(|p| b64.encode(p.ldt.as_bytes())),
+                ldt_file_name: ph.map(|p| format!("{}.ldt", file_stem(&p.name))),
+                psets: if f.emergency {
+                    vec![ElementPset {
+                        name: "Pset_LightFixtureTypeSecurityLighting".into(),
+                        properties: vec![IfcProperty::new(
+                            "FixtureHeight",
+                            IfcValue::PositiveLengthMeasure(f.z.max(0.01)),
+                        )],
+                    }]
+                } else {
+                    Vec::new()
+                },
+                storey: storey.to_string(),
+                control: None,
+                horticulture: None,
+            }
+        })
+        .collect();
+    let mut data = RoomData::new(
+        elements,
+        Rect {
+            x: 0.0,
+            y: 0.0,
+            width: x1,
+            height: y1,
+        },
+        RoomDimensions {
+            width: x1,
+            height: model.height,
+            depth: y1,
+        },
+    );
+    data.project = ProjectInfo {
+        project_name: opts.project.clone(),
+        building_name: opts.project.clone(),
+        application_name: opts.application.clone(),
+        organization: opts.application.clone(),
+        author: opts.application.clone(),
+        ..ProjectInfo::default()
+    };
+    data.light_fixtures = light_fixtures;
+    data.spaces = model
+        .rooms
+        .iter()
+        .enumerate()
+        .filter(|(_, (_, o))| o.len() >= 3)
+        .map(|(k, (name, outline))| {
+            let mut poly: Vec<(f64, f64)> = outline.iter().map(|&p| world(p)).collect();
+            if signed_area(&poly) < 0.0 {
+                poly.reverse();
+            }
+            SpaceData {
+                name: name.clone(),
+                long_name: Some(name.clone()),
+                polygon: poly,
+                height: model.height,
+                z_offset: 0.0,
+                storey: storey.to_string(),
+                psets: Vec::new(),
+                identifier: Some(format!("space-{}", k + 1)),
+                slab_thickness: None,
+                slab_only: false,
+            }
+        })
+        .collect();
+    bimifc_writer::write_ifc(&data)
+}

@@ -306,6 +306,13 @@ impl SceneRenderer {
         (tex, view)
     }
 
+    /// Start the random sequence over. A video calls this before it traces
+    /// a frame: every frame then draws the same numbers per pixel, so the
+    /// noise that is left stands still instead of flickering.
+    pub fn restart_noise(&mut self) {
+        self.frame = 0;
+    }
+
     /// Photometry samples accumulated so far.
     pub fn samples(&self) -> u32 {
         self.samples
@@ -663,15 +670,15 @@ impl SceneRenderer {
         }
         self.map_in_flight = false;
         let staging = self.probe_staging.as_ref()?;
-        let values = {
-            let data = staging.slice(..).get_mapped_range();
+        // unmapped either way, so the next readback can map it again
+        let values = staging.slice(..).get_mapped_range().ok().map(|data| {
             let raw: &[f32] = bytemuck::cast_slice(&data);
             raw.chunks(4)
                 .take(self.probe_count)
                 .map(|c| c[0])
                 .collect::<Vec<f32>>()
-        };
+        });
         staging.unmap();
-        Some(values)
+        values
     }
 }

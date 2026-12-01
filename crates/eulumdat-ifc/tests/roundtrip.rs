@@ -216,3 +216,120 @@ fn committed_sample_is_current() {
     // the file is compared by what it holds, not byte for byte
     assert_same(&plan, &ph, &from_file, &file_ph);
 }
+
+/// A whole floor (two offices and a corridor, a route from office 1 into
+/// the corridor: one door) exported as a storey and read back: the three
+/// rooms in one frame with their areas, every luminaire with its
+/// photometry, the emergency luminaire flagged.
+#[test]
+fn a_floor_as_a_storey() {
+    use eulumdat::zonal::floor::{FloorDesign, FloorEmergency, FloorRoom};
+    use eulumdat::zonal::floor3d::FloorModel;
+    let mut f = FloorDesign::new("t", "1. OG");
+    f.rooms.push(FloorRoom::new(
+        "r1",
+        "Büro 1",
+        vec![(0.3, 0.3), (4.44, 0.3), (4.44, 5.4), (0.3, 5.4)],
+        2.8,
+    ));
+    f.rooms.push(FloorRoom::new(
+        "r2",
+        "Büro 2",
+        vec![(4.56, 0.3), (8.94, 0.3), (8.94, 5.4), (4.56, 5.4)],
+        2.8,
+    ));
+    f.rooms.push(FloorRoom::new(
+        "r3",
+        "Flur",
+        vec![(0.3, 5.6), (8.94, 5.6), (8.94, 7.4), (0.3, 7.4)],
+        2.8,
+    ));
+    let mut e = FloorEmergency::new("en1838");
+    e.routes.push(eulumdat::emergency::EscapeRoute {
+        name: "1".into(),
+        path: vec![(2.0, 3.0), (2.0, 6.5), (8.5, 6.5)],
+        width: 1.2,
+        place: Default::default(),
+    });
+    // an exit at the corridor's east end
+    e.points.push(eulumdat::emergency::EmphasisPoint {
+        kind: eulumdat::emergency::EmphasisKind::Exit,
+        x: 8.84,
+        y: 6.5,
+        z: None,
+        facing: Some(180.0),
+    });
+    f.emergency = Some(e);
+    let normal = vec![
+        (0, vec![(1.5, 1.5), (3.0, 4.0)], 2.7),
+        (2, vec![(4.0, 6.5)], 2.7),
+    ];
+    let model = FloorModel::build(&f, 3.0, &normal, &[(6.0, 6.5, 0.0)], 2.6);
+    let ldt = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../eulumdat-wasm/templates/fluorescent_luminaire.ldt"
+    ))
+    .unwrap();
+    let ph = vec![
+        ExportPhotometry {
+            name: "Office".into(),
+            ldt: ldt.clone(),
+        },
+        ExportPhotometry {
+            name: "Exit".into(),
+            ldt,
+        },
+    ];
+    let ifc = eulumdat_ifc::export::floor_to_ifc(
+        &model,
+        "1. OG",
+        &[Some(0), None, Some(0)],
+        Some(1),
+        &ph,
+        &ExportOptions::default(),
+    );
+    let b = Building::parse(&ifc).unwrap();
+    let storey = (0..b.storeys.len())
+        .find(|&s| !b.storey_plans(Some(s)).is_empty())
+        .map(Some)
+        .unwrap_or(None);
+    let rooms = b.storey_plans(storey);
+    assert_eq!(
+        rooms.len(),
+        3,
+        "{:?}",
+        rooms.iter().map(|r| &r.plan.name).collect::<Vec<_>>()
+    );
+    for (name, area) in [
+        ("Büro 1", 4.14 * 5.1),
+        ("Büro 2", 4.38 * 5.1),
+        ("Flur", 8.64 * 1.8),
+    ] {
+        let r = rooms
+            .iter()
+            .find(|r| r.plan.name == name)
+            .unwrap_or_else(|| panic!("{name}"));
+        assert!(
+            (r.plan.area - area).abs() < 0.05,
+            "{name}: {} m² for {area}",
+            r.plan.area
+        );
+        assert!((r.plan.height - 3.0).abs() < 0.01);
+    }
+    // the rooms keep their places in the storey: the corridor south of the offices
+    let corridor = rooms.iter().find(|r| r.plan.name == "Flur").unwrap();
+    let office = rooms.iter().find(|r| r.plan.name == "Büro 1").unwrap();
+    assert!(
+        (corridor.offset.1 - office.offset.1 - 5.3).abs() < 0.02,
+        "{:?} {:?}",
+        corridor.offset,
+        office.offset
+    );
+    assert_eq!(b.luminaires.len(), 4);
+    assert_eq!(b.luminaires.iter().filter(|l| l.emergency).count(), 1);
+    assert!(b.luminaires.iter().all(|l| l.photometry.is_some()));
+    // the route's door and the exit
+    assert_eq!(b.doors.len(), 2, "{:?}", b.doors);
+    assert_eq!(b.doors.iter().filter(|d| d.fire_exit).count(), 1);
+    assert_eq!(b.doors.iter().filter(|d| d.exit()).count(), 1);
+}

@@ -25,6 +25,14 @@ pub fn get_template_content(id: &str) -> Option<String> {
         "fluorescent-luminaire" => include_str!("../templates/fluorescent_luminaire.ldt"),
         "demo-two-lamp-sets" => include_str!("../templates/demo_two_lamp_sets.ldt"),
         "demo-led-3000k" => include_str!("../templates/demo_led_3000k.xml"),
+        // vendor LED templates (added by hand, like the demo ones; the
+        // generator does not know the git-ignored folder)
+        #[cfg(feature = "vendor-templates")]
+        "ams-osram-gy-cs8pm1-23" => include_str!("../templates-restricted/ams-osram_oslon-ssl-80_gy-cs8pm1-23.xml"),
+        #[cfg(feature = "vendor-templates")]
+        "cree-xe-g-amber" => include_str!("../templates-restricted/cree_xlamp_xe-g_amber.xml"),
+        #[cfg(feature = "vendor-templates")]
+        "cree-xe-g-pc-amber" => include_str!("../templates-restricted/cree_xlamp_xe-g_pc-amber.xml"),
         "tm-32-24-road-luminaire-bim" => include_str!("../templates/tm-32-24_road_luminaire_bim.xml"),
         "atla-fluorescent-json" => include_str!("../templates/_atla_tm-33-18_fluorescent.json"),
         "atla-fluorescent-xml" => include_str!("../templates/_atla_tm-33-18_fluorescent.xml"),

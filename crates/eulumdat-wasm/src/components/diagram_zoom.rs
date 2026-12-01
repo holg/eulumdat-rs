@@ -24,7 +24,8 @@ pub fn DiagramZoom(children: Children) -> impl IntoView {
         if let Some(target) = e.target() {
             if let Ok(el) = target.dyn_into::<web_sys::HtmlElement>() {
                 let tag = el.tag_name().to_uppercase();
-                if matches!(tag.as_str(), "INPUT" | "SELECT") {
+                // a text area scrolls itself (the curve editor)
+                if matches!(tag.as_str(), "INPUT" | "SELECT" | "TEXTAREA") {
                     return;
                 }
             }
@@ -58,7 +59,10 @@ pub fn DiagramZoom(children: Children) -> impl IntoView {
             if let Some(target) = e.target() {
                 if let Ok(el) = target.dyn_into::<web_sys::HtmlElement>() {
                     let tag = el.tag_name().to_uppercase();
-                    if matches!(tag.as_str(), "INPUT" | "BUTTON" | "SELECT" | "LABEL") {
+                    if matches!(
+                        tag.as_str(),
+                        "INPUT" | "BUTTON" | "SELECT" | "LABEL" | "TEXTAREA"
+                    ) {
                         return;
                     }
                 }

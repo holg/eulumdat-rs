@@ -34,6 +34,11 @@ fn demo(which: EmLuminaire) -> Option<Arc<Eulumdat>> {
         .clone()
 }
 
+/// A demo emergency optic by its key ("route", "open"), parsed once.
+pub(crate) fn demo_ldt(key: &str) -> Option<Arc<Eulumdat>> {
+    demo(EmLuminaire::from_key(key)?)
+}
+
 /// Which luminaire lights in emergency mode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmLuminaire {

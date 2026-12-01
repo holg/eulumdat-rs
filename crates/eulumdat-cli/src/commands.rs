@@ -1864,9 +1864,17 @@ pub struct DigitizeArgs {
 pub fn digitize(args: &DigitizeArgs) -> Result<()> {
     use eulumdat_digitize::{CurveMode, ImageRef, Options};
 
-    let img = image::open(&args.image)
+    let rgba = image::open(&args.image)
         .with_context(|| format!("Failed to open image {}", args.image.display()))?
-        .to_rgb8();
+        .to_rgba8();
+    // a transparent background is read as white (as the chart looks on a
+    // page; dropping alpha would make it black)
+    let img = image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let p = rgba.get_pixel(x, y).0;
+        let a = p[3] as f32 / 255.0;
+        let f = |v: u8| (v as f32 * a + 255.0 * (1.0 - a)).round() as u8;
+        image::Rgb([f(p[0]), f(p[1]), f(p[2])])
+    });
     let (w, h) = (img.width() as usize, img.height() as usize);
 
     let mut opts = Options {

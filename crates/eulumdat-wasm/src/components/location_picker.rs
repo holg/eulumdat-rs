@@ -232,12 +232,14 @@ pub fn GlobePicker(
                 format!("globe/index.html?pick=1&at={lat:.4},{lon:.4},1.6")
             };
             view! {
-                <div class="globe-picker-backdrop" on:click=move |_| open.set(false)>
+                // closed once the click is over (its boxes must not go while
+                // the click still bubbles through them)
+                <div class="globe-picker-backdrop" on:click=move |_| set_timeout(move || open.set(false), std::time::Duration::ZERO)>
                     <div class="globe-picker" on:click=|ev| ev.stop_propagation()>
                         <div class="globe-picker-head">
                             <b>{move || t.get().globe_title}</b>
                             <span>{move || t.get().globe_hint}</span>
-                            <button on:click=move |_| open.set(false)>{move || format!("✕ {}", t.get().globe_close)}</button>
+                            <button on:click=move |_| set_timeout(move || open.set(false), std::time::Duration::ZERO)>{move || format!("✕ {}", t.get().globe_close)}</button>
                         </div>
                         <iframe src=src title=move || t.get().globe_title allow="fullscreen"></iframe>
                     </div>

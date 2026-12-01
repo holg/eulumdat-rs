@@ -442,6 +442,8 @@ fn run_plan(path: &Path, limits: &Limits, settings: &Settings, json: bool) -> Re
         open_areas: list::<OpenArea>(&v, "open_areas")?,
         high_risk: list::<HighRiskArea>(&v, "high_risk")?,
         points: list::<EmphasisPoint>(&v, "points")?,
+        // walls light does not pass, [[x0, y0], [x1, y1]] each (a floor)
+        walls: list::<emergency::Wall>(&v, "walls")?,
     };
     let report = emergency::evaluate(&plan, limits, &settings);
     if json {

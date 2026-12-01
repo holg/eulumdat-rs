@@ -21,10 +21,9 @@ bytemuck = { version = "1.14", features = ["derive"] }
 eulumdat = { workspace = true }
 eulumdat-daylight = { workspace = true }
 eulumdat-spectrum = { workspace = true, optional = true }
-glam = { version = "0.32", features = ["bytemuck", "serde"] }
+glam = { version = "0.33", features = ["bytemuck", "serde"] }
 l3d_rs = { version = "0.2.3", optional = true }
 serde = { workspace = true, features = ["std"] }
+serde_json = "1"
 zip = { version = "2", default-features = false, features = ["deflate"], optional = true }
 
-[dev-dependencies]
-serde_json = "1"

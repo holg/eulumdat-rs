@@ -487,6 +487,8 @@ let (shape, width_mm, length_mm, diameter_mm) = meta.to_gldf_emitter_geometry();
 - [ATLA-S001](https://github.com/holg/eulumdat-rs/blob/main/docs/ATLA-S001.pdf) - Advanced Transfer Language for photometric Applications
 - [IES TM-15-11 BUG Ratings](https://www.ies.org/wp-content/uploads/2017/03/TM-15-11BUGRatingsAddendum.pdf)
 - [NEMA BIM 100-2021](https://www.nema.org/) - BIM shared parameters for Revit
+- Fryc I, Listowski M, Supronowicz R, Fryc J, Mozyrska D (2026): Installation-level quantification of the systematic difference in indoor LED lighting energy demand between the CIE 2° standard and CIE 10° supplementary photometric observers. *Scientific Reports*, article in press, [doi:10.1038/s41598-026-79196-5](https://doi.org/10.1038/s41598-026-79196-5) (CC BY-NC-ND 4.0) - method of the observer comparison ([docs/observer-comparison.md](docs/observer-comparison.md))
+- [CIE 1964 colour-matching functions, 10° observer](https://doi.org/10.25039/CIE.DS.sqksu2n5) (CIE dataset, CC BY-SA 4.0) - V10(λ)
 
 ## License
 

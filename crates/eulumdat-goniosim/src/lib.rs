@@ -81,8 +81,10 @@ pub use catalog::material_catalog;
 pub use daylight::{sun_source, world_to_sim, PlaneDetector, SkyDomeSource};
 pub use detector::Detector;
 pub use export::{
-    detector_to_eulumdat, detector_to_eulumdat_at_angles, detector_to_eulumdat_with_lamp_flux,
-    ExportConfig,
+    detector_steps, detector_to_eulumdat, detector_to_eulumdat_at_angles,
+    detector_to_eulumdat_with_lamp_flux, simulate, simulate_cover, simulation_result,
+    traced_luminaire, transmittance_curve, Cover, CoverSimulation, ExportConfig, Simulation,
+    COVER_HALF_SIZE_M,
 };
 pub use geometry::{Primitive, SceneObject};
 pub use illuminance::{daylight_factor_grid, trace_illuminance, IlluminanceResult};
@@ -95,9 +97,12 @@ pub use scene::{
     bare_isotropic, bare_lambertian, led_housing_with_cover, led_with_housing,
     roundtrip_validation, CoverPlacement, ReflectorPlacement, ReflectorSide, Scene, SceneBuilder,
 };
-pub use source::{RaySetSource, Source};
-pub use spectrum::{ChannelWeights, DetectorMode, SourceSpectrum, WeightedChannels};
+pub use source::{RayColour, RaySetSource, Source};
+pub use spectrum::{
+    luminous_efficacy_at, spectral_band_centres, ChannelWeights, DetectorMode, SourceSpectrum,
+    SpectralDetector, WeightedChannels, SPECTRAL_BANDS, SPECTRAL_START_NM, SPECTRAL_STEP_NM,
+};
 pub use tracer::{
-    PhotonTrail, ProgressInfo, Tracer, TracerConfig, TracerResult, TracerStats, TrailEvent,
-    TrailPoint,
+    PhotonTrail, ProgressInfo, TraceRun, Tracer, TracerConfig, TracerResult, TracerStats,
+    TrailEvent, TrailPoint,
 };

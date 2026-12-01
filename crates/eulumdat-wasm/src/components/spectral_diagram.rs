@@ -6,6 +6,7 @@
 //! Calculates and displays TM-30 metrics when real spectral data is available.
 //! Shows IR/UV content and thermal/hazard warnings.
 
+use super::weighting_view::{SpectrumOrigin, ViewSpectrum, WeightingView};
 use crate::i18n::use_locale;
 use eulumdat::atla::spectral::{
     synthesize_spectrum, SpectralDiagram, SpectralMetrics, SpectralTheme,
@@ -64,6 +65,7 @@ enum SpectralSubTab {
     Metrics,
     Tm30Cvg,
     Tm30Hue,
+    Weighting,
 }
 
 /// Request for the spectral view to show a sub-tab (`spd`, `metrics`,
@@ -78,11 +80,12 @@ fn parse_sub_tab(view: &str) -> Option<SpectralSubTab> {
         "metrics" => Some(SpectralSubTab::Metrics),
         "colour-quality" | "color-quality" | "tm30" | "cvg" => Some(SpectralSubTab::Tm30Cvg),
         "tm30-hue" | "hue" => Some(SpectralSubTab::Tm30Hue),
+        "weighting" | "porphyrin" => Some(SpectralSubTab::Weighting),
         _ => None,
     }
 }
 
-/// `spectralview=spd|metrics|colour-quality|tm30-hue` from the start-up
+/// `spectralview=spd|metrics|colour-quality|tm30-hue|weighting` from the start-up
 /// link, applied once per page load (later visits open the SPD view).
 fn link_sub_tab() -> Option<SpectralSubTab> {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -133,6 +136,18 @@ pub fn SpectralDiagramView(
 ) -> impl IntoView {
     let locale = use_locale();
     let (active_sub_tab, set_active_sub_tab) = signal(link_sub_tab().unwrap_or_default());
+    // the address bar names the sub-view (`spectralview=`)
+    Effect::new(move |_| {
+        let id = match active_sub_tab.get() {
+            SpectralSubTab::Spd => "spd",
+            SpectralSubTab::Metrics => "metrics",
+            SpectralSubTab::Tm30Cvg => "colour-quality",
+            SpectralSubTab::Tm30Hue => "tm30-hue",
+            SpectralSubTab::Weighting => "weighting",
+        };
+        crate::link_state::set("spectralview", Some(id.into()));
+    });
+    on_cleanup(|| crate::link_state::remove(&["spectralview"]));
     // Sub-tab requested from elsewhere (dashboard tile).
     if let Some(req) = use_context::<SpectralViewRequest>() {
         Effect::new(move |_| {
@@ -146,6 +161,25 @@ pub fn SpectralDiagramView(
     }
 
     let spectral_source = move || detect_spectral_source(&atla_doc.get());
+
+    // attaching a separately downloaded spectrum file to the luminaire
+    let attach = use_context::<super::app::AttachSpectrum>();
+    let attach_input: NodeRef<leptos::html::Input> = NodeRef::new();
+    let on_attach_file = move |ev: leptos::ev::Event| {
+        let input: web_sys::HtmlInputElement = event_target(&ev);
+        let Some(file) = input.files().and_then(|f| f.get(0)) else {
+            return;
+        };
+        input.set_value("");
+        let name = file.name();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let (Ok(text), Some(a)) =
+                (gloo_file::futures::read_as_text(&file.into()).await, attach)
+            {
+                a.0.run((name, text));
+            }
+        });
+    };
     let has_tm30 = move || spectral_source() == SpectralSource::Direct;
 
     // SPD diagram SVG
@@ -272,6 +306,36 @@ pub fn SpectralDiagramView(
         }
     };
 
+    // The spectrum the weighting view weights, and where it comes from
+    let weighting_spectrum = Signal::derive(move || -> Option<ViewSpectrum> {
+        let doc = atla_doc.get();
+        let (spd, origin) = match detect_spectral_source(&doc) {
+            SpectralSource::Direct => (
+                doc.emitters
+                    .iter()
+                    .filter_map(|e| e.spectral_distribution.clone())
+                    .next(),
+                SpectrumOrigin::Measured,
+            ),
+            SpectralSource::Synthesized => (
+                get_cct_cri(&doc).map(|(cct, cri)| synthesize_spectrum(cct, cri)),
+                SpectrumOrigin::Synthesized,
+            ),
+            SpectralSource::Sample => (Some(create_sample_led_spectrum()), SpectrumOrigin::Sample),
+        };
+        spd.map(|s| (s.wavelengths, s.values, origin))
+    });
+
+    // the luminaire's name for the comparison ("Luminaire: …")
+    let luminaire_name = Signal::derive(move || {
+        let doc = atla_doc.get();
+        doc.header
+            .description
+            .clone()
+            .or(doc.header.catalog_number.clone())
+            .filter(|s| !s.trim().is_empty())
+            .unwrap_or_else(|| "–".to_string())
+    });
     let has_ir = move || spectral_metrics().map(|m| m.has_ir).unwrap_or(false);
     let has_uv = move || spectral_metrics().map(|m| m.has_uv).unwrap_or(false);
     let thermal_warning = move || {
@@ -296,6 +360,12 @@ pub fn SpectralDiagramView(
                     on:click=move |_| set_active_sub_tab.set(SpectralSubTab::Metrics)
                 >
                     {move || locale.get().ui.subtabs.metrics.clone()}
+                </button>
+                <button
+                    class=move || if active_sub_tab.get() == SpectralSubTab::Weighting { "sub-tab active" } else { "sub-tab" }
+                    on:click=move |_| set_active_sub_tab.set(SpectralSubTab::Weighting)
+                >
+                    {move || locale.get().ui.weighting.subtab.clone()}
                 </button>
                 {move || if has_tm30() {
                     view! {
@@ -424,6 +494,23 @@ pub fn SpectralDiagramView(
                                     </div>
                                 }
                             })}
+
+                            // LDT / IES carry no spectrum: attach the vendor's separate file
+                            {move || (attach.is_some() && spectral_source() != SpectralSource::Direct).then(|| {
+                                let l = locale.get().ui.spectrum_attach;
+                                view! {
+                                    <div class="spectral-attach" style="margin: 10px 0;">
+                                        <button class="btn btn-secondary" on:click=move |_| {
+                                            if let Some(i) = attach_input.get_untracked() { i.click(); }
+                                        }>{l.spectral_attach.clone()}</button>
+                                        <p class="text-muted hint-text" style="margin-top: 6px;">{l.lab_hint.clone()}</p>
+                                        // only a chart in a PDF or a picture: digitize it
+                                        <div style="margin-top: 8px;"><super::spd_digitize::ChartImportButton/></div>
+                                    </div>
+                                }
+                            })}
+                            <input node_ref=attach_input type="file" accept=".spd,.csv,.spdx,.txt,.SPD,.CSV,.SPDX,.TXT"
+                                style="display: none;" on:change=on_attach_file />
 
                             // Hint for sample spectra
                             {move || if matches!(spectral_source(), SpectralSource::Sample) {
@@ -606,6 +693,10 @@ pub fn SpectralDiagramView(
                                 {move || locale.get().ui.colour_quality.download.clone()}
                             </button>
                         </div>
+                    }.into_any(),
+
+                    SpectralSubTab::Weighting => view! {
+                        <WeightingView spectrum=weighting_spectrum luminaire_name=luminaire_name dark=dark />
                     }.into_any(),
 
                     SpectralSubTab::Tm30Hue => {

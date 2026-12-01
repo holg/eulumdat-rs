@@ -46,8 +46,13 @@ path = "examples/rt_viewer.rs"
 required-features = ["rt-viewer"]
 
 [features]
-# Default: full viewer with demo scenes, WebGPU rendering
-default = ["viewer", "webgpu"]
+# Default: full viewer with demo scenes, WebGPU rendering, own windows
+default = ["viewer", "webgpu", "winit"]
+
+# Own windows through winit (the binaries, the web bundles). Off when a host
+# app gives Bevy its view instead (the native Candelabra app,
+# eulumdat-app-ffi `bevy_view`): no winit code in that library at all.
+winit = ["bevy/bevy_winit", "bevy/x11", "bevy/wayland"]
 
 # General-purpose photometric lighting (minimal, no scenes/camera)
 # Use this when embedding in your own Bevy app
@@ -105,9 +110,8 @@ rt-viewer = ["bevy-ui", "wasm-sync", "dep:bytemuck"]
 # et al.) staged on the holg/bevy `photometric_proposal` fork landed
 # upstream in 0.19, so the fork is retired. Crate is publishable again
 # once the release pass flips `publish = true`.
-bevy = { version = "0.19", default-features = false, features = [
+bevy = { version = "0.20", default-features = false, features = [
     "bevy_asset",
-    "bevy_winit",
     "bevy_core_pipeline",
     "bevy_pbr",
     "bevy_render",
@@ -122,10 +126,6 @@ bevy = { version = "0.19", default-features = false, features = [
     "png",
     "jpeg",
     "ktx2",
-    "x11",
-    # Linux
-    "wayland",
-    # Linux
     "zstd_rust",
 ] }
 bytemuck = { version = "1.14", features = ["derive"], optional = true }
@@ -143,16 +143,17 @@ serde = { workspace = true }
 # JSON parsing for star catalog + designer data sync
 serde_json = "1"
 
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# UASTC transcoder for GPU-compressed textures (C++ lib, doesn't compile for wasm32)
-bevy = { version = "0.19", default-features = false, features = ["basis-universal"] }
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
+# UASTC transcoder for GPU-compressed textures (C++ lib, doesn't compile for
+# wasm32; left out on iOS for now) and the desktop file dialog
+bevy = { version = "0.20", default-features = false, features = ["basis-universal"] }
 rfd = "0.15"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # WASM Bevy: backend (webgpu / webgl2) is selected by this crate's
 # top-level feature — see [features] above. Don't add `webgpu` or
 # `webgl2` here directly, or features can't swap them at build time.
-bevy = { version = "0.19", default-features = false, features = [
+bevy = { version = "0.20", default-features = false, features = [
     "bevy_asset",
     "bevy_winit",
     "bevy_core_pipeline",

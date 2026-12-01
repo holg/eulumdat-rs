@@ -1,0 +1,370 @@
+//! The Light scene natively: the same viewer (`eulumdat_scene::viewer`) and
+//! path tracer (`eulumdat_rt::lightscene`) as the web, drawing on Metal into
+//! a `CAMetalLayer` the app's view owns (spike S2).
+//!
+//! The app calls [`LightSceneSession::attach`] with the layer's pointer and
+//! its size in pixels, then [`LightSceneSession::frame`] once per display
+//! refresh (CADisplayLink), and [`LightSceneSession::detach`] before the
+//! layer goes away. When a frame reports `lost`, the app attaches again.
+//!
+//! Two locks: the viewer (camera, settings; held only to read a frame's
+//! input and to store its results) and the GPU (held by a frame for its
+//! whole time). So a touch that turns the camera never waits for the GPU,
+//! and `frame` may run on a render thread of its own. Lock order: GPU
+//! before viewer.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use eulumdat_rt::lightscene::SceneRenderer;
+use eulumdat_scene::scene::SceneKind;
+use eulumdat_scene::sync::SyncSettings;
+use eulumdat_scene::viewer::{Settings, Viewer};
+
+use crate::CandelabraError;
+
+struct Gpu {
+    surface: wgpu::Surface<'static>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    config: wgpu::SurfaceConfiguration,
+    renderer: SceneRenderer,
+    /// `ies_version` of the table on the GPU.
+    ies_uploaded: Option<u64>,
+}
+
+struct ViewState {
+    viewer: Viewer,
+    /// The panel's settings (the same keys as the web's links).
+    sync: SyncSettings,
+    adapter_name: Option<String>,
+    /// The view in points and its pixels per point (as the web's CSS size
+    /// and device pixel ratio).
+    points: (f32, f32, f32),
+}
+
+/// What a frame did.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct FrameStatus {
+    /// A picture was drawn and shown.
+    pub presented: bool,
+    /// Samples per pixel so far.
+    pub samples: u32,
+    /// The picture has all its samples (the app may stop asking for frames).
+    pub converged: bool,
+    /// The GPU device was lost: detach and attach again.
+    pub lost: bool,
+}
+
+impl FrameStatus {
+    fn idle(samples: u32, lost: bool) -> Self {
+        Self {
+            presented: false,
+            samples,
+            converged: false,
+            lost,
+        }
+    }
+}
+
+/// The Light scene: a luminaire in one of the scenes, path traced.
+#[derive(uniffi::Object)]
+pub struct LightSceneSession {
+    view: Mutex<ViewState>,
+    gpu: Mutex<Option<Gpu>>,
+    lost: Arc<AtomicBool>,
+}
+
+impl LightSceneSession {
+    fn apply(&self, change: impl FnOnce(&mut SyncSettings) -> bool) -> bool {
+        let mut v = self.view.lock().unwrap();
+        let mut sync = v.sync.clone();
+        if !change(&mut sync) {
+            return false;
+        }
+        v.viewer.apply_sync(&sync);
+        v.sync = sync;
+        true
+    }
+}
+
+#[uniffi::export]
+impl LightSceneSession {
+    /// The street scene with the first sample luminaire.
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        let mut viewer = Viewer::new(Settings::default());
+        viewer.load_sample(0);
+        let mut sync = SyncSettings::for_scene(SceneKind::Street);
+        // native shells start on High (the web on Balanced)
+        sync.apply_quality("high");
+        viewer.apply_sync(&sync);
+        Arc::new(Self {
+            view: Mutex::new(ViewState {
+                viewer,
+                sync,
+                adapter_name: None,
+                points: (1.0, 1.0, 1.0),
+            }),
+            gpu: Mutex::new(None),
+            lost: Arc::new(AtomicBool::new(false)),
+        })
+    }
+
+    /// Light the scene with an LDT / IES text.
+    pub fn load_luminaire(&self, name: String, content: String) -> Result<(), CandelabraError> {
+        let ldt = crate::luminaire::parse(&content)?;
+        self.view.lock().unwrap().viewer.load(&name, ldt, None);
+        Ok(())
+    }
+
+    /// Show another scene: "street", "parking", "facade", "office", "greenhouse".
+    pub fn set_scene(&self, id: String) -> Result<(), CandelabraError> {
+        let kind = match id.as_str() {
+            "street" => SceneKind::Street,
+            "parking" => SceneKind::Parking,
+            "facade" => SceneKind::Facade,
+            "office" => SceneKind::Office,
+            "greenhouse" => SceneKind::Greenhouse,
+            _ => {
+                return Err(CandelabraError::InvalidInput {
+                    field: "scene".into(),
+                    message: id,
+                })
+            }
+        };
+        self.apply(|s| {
+            *s = s.switched_to(kind);
+            true
+        });
+        Ok(())
+    }
+
+    /// Quality: "quick", "balanced" or "high" (with its bounces and samples).
+    pub fn set_quality(&self, id: String) {
+        self.apply(|s| {
+            s.apply_quality(&id);
+            true
+        });
+    }
+
+    /// Settings from a link's keys, as on the web
+    /// (`scene=parking&mode=points&height=8&quality=quick`). False when no
+    /// key was known.
+    pub fn apply_link(&self, query: String) -> bool {
+        let pairs: Vec<(String, String)> = query
+            .trim_start_matches(['#', '?'])
+            .split('&')
+            .filter_map(|kv| {
+                let (k, v) = kv.split_once('=')?;
+                Some((k.to_string(), v.to_string()))
+            })
+            .collect();
+        self.apply(|s| s.apply_query(&pairs))
+    }
+
+    /// Draw into the `CAMetalLayer` at `layer` (its pointer), `width` ×
+    /// `height` pixels at `scale` pixels per point. Gives the GPU's name.
+    ///
+    /// The layer must stay alive until [`LightSceneSession::detach`].
+    pub fn attach(
+        &self,
+        layer: u64,
+        width: u32,
+        height: u32,
+        scale: f32,
+    ) -> Result<String, CandelabraError> {
+        let gpu_err = |m: String| CandelabraError::Internal { message: m };
+        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
+        desc.backends = wgpu::Backends::METAL;
+        let instance = wgpu::Instance::new(desc);
+        // SAFETY: the app hands a live CAMetalLayer and keeps it until detach
+        let surface = unsafe {
+            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(
+                layer as usize as *mut std::ffi::c_void,
+            ))
+        }
+        .map_err(|e| gpu_err(e.to_string()))?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        }))
+        .map_err(|e| gpu_err(e.to_string()))?;
+        // the adapter's own limits: wgpu's defaults ask for 16 inter-stage
+        // variables, Apple's iOS GPUs offer 15 (the tracer needs far fewer)
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("candelabra light scene"),
+            required_limits: adapter.limits(),
+            ..Default::default()
+        }))
+        .map_err(|e| gpu_err(e.to_string()))?;
+        // wgpu's default handler panics; a GPU error must not take the app down
+        device.on_uncaptured_error(Arc::new(|e: wgpu::Error| {
+            eprintln!("light scene GPU error: {e}");
+        }));
+        self.lost.store(false, Ordering::Release);
+        let lost = self.lost.clone();
+        device.set_device_lost_callback(move |reason, msg| {
+            eprintln!("light scene device lost: {reason:?} {msg}");
+            lost.store(true, Ordering::Release);
+        });
+        let caps = surface.get_capabilities(&adapter);
+        // an sRGB view: the tracer's linear output is encoded on write
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.is_srgb())
+            .unwrap_or(caps.formats[0]);
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: width.max(1),
+            height: height.max(1),
+            present_mode: wgpu::PresentMode::Fifo,
+            alpha_mode: caps.alpha_modes[0],
+            view_formats: vec![],
+            desired_maximum_frame_latency: 2,
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        surface.configure(&device, &config);
+        let renderer = SceneRenderer::new(&device, format);
+        let adapter_name = adapter.get_info().name;
+        let mut gpu = self.gpu.lock().unwrap();
+        {
+            let mut v = self.view.lock().unwrap();
+            let s = scale.max(0.5);
+            v.points = (width as f32 / s, height as f32 / s, s);
+            v.viewer.resize(width as f32 / s, height as f32 / s, s);
+            v.adapter_name = Some(adapter_name.clone());
+        }
+        *gpu = Some(Gpu {
+            surface,
+            device,
+            queue,
+            config,
+            renderer,
+            ies_uploaded: None,
+        });
+        Ok(adapter_name)
+    }
+
+    /// The layer's new size in pixels.
+    pub fn resize(&self, width: u32, height: u32, scale: f32) {
+        let mut gpu = self.gpu.lock().unwrap();
+        {
+            let s = scale.max(0.5);
+            let mut v = self.view.lock().unwrap();
+            v.points = (width as f32 / s, height as f32 / s, s);
+            v.viewer.resize(width as f32 / s, height as f32 / s, s);
+        }
+        if let Some(g) = gpu.as_mut() {
+            g.config.width = width.max(1);
+            g.config.height = height.max(1);
+            g.surface.configure(&g.device, &g.config);
+        }
+    }
+
+    /// One display refresh: advance, trace a pass, show it.
+    pub fn frame(&self, dt: f32) -> FrameStatus {
+        let mut gpu = self.gpu.lock().unwrap();
+        let lost = self.lost.load(Ordering::Acquire);
+        let Some(g) = gpu.as_mut() else {
+            return FrameStatus::idle(0, lost);
+        };
+        if lost {
+            return FrameStatus::idle(g.renderer.samples(), true);
+        }
+        // may wait for a free drawable: the viewer is not locked meanwhile
+        let texture = match g.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                g.surface.configure(&g.device, &g.config);
+                return FrameStatus::idle(g.renderer.samples(), false);
+            }
+            _ => return FrameStatus::idle(g.renderer.samples(), false),
+        };
+        let view = texture
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        // the viewer is locked only to read the frame and to store its
+        // results, never while the GPU works (on an A10X one pass of High
+        // takes a second: a touch or the UI's next call must not wait that)
+        let (input, table) = {
+            let mut v = self.view.lock().unwrap();
+            // as the web: slow frames lower the traced resolution, and the
+            // traced size follows the quality in effect (Quick while the
+            // camera moves) every frame; the surface keeps its pixels, the
+            // picture is scaled up when shown
+            v.viewer.note_frame_time(dt * 1000.0);
+            let (w, h, s) = v.points;
+            v.viewer.resize(w, h, s);
+            v.viewer.update(dt.min(0.1));
+            let input = v.viewer.frame_input();
+            // the table goes up only when it changed (another luminaire)
+            let table = (g.ies_uploaded != Some(input.ies_version))
+                .then(|| v.viewer.ies_table().cloned())
+                .flatten();
+            (input, table)
+        };
+        g.renderer
+            .render(&g.device, &g.queue, &input, table.as_ref(), &view);
+        if table.is_some() {
+            g.ies_uploaded = Some(input.ies_version);
+        }
+        let probes = g.renderer.take_probe_values(&g.device);
+        let status = {
+            let mut v = self.view.lock().unwrap();
+            if let Some(values) = probes {
+                v.viewer.probe_values = values;
+            }
+            v.viewer.samples = g.renderer.samples();
+            v.viewer.probe_samples = g.renderer.probe_samples();
+            v.viewer.status()
+        };
+        g.queue.present(texture);
+        FrameStatus {
+            presented: true,
+            samples: status.samples,
+            converged: status.samples >= status.max_samples,
+            lost: false,
+        }
+    }
+
+    /// Drag: turn the camera round its target (points).
+    pub fn orbit(&self, dx: f32, dy: f32) {
+        self.view.lock().unwrap().viewer.orbit(dx, dy);
+    }
+
+    /// Two-finger drag / right drag: move the camera (points).
+    pub fn pan(&self, dx: f32, dy: f32, view_height: f32) {
+        self.view.lock().unwrap().viewer.pan(dx, dy, view_height);
+    }
+
+    /// Pinch / scroll: `factor` > 1 moves closer.
+    pub fn zoom(&self, factor: f32) {
+        self.view.lock().unwrap().viewer.zoom(factor);
+    }
+
+    /// A line for the panel: GPU, luminaire, samples.
+    pub fn status_line(&self) -> String {
+        let v = self.view.lock().unwrap();
+        let s = v.viewer.status();
+        format!(
+            "{} · {} · {:.0} lm · {} · {}/{} samples",
+            v.adapter_name.as_deref().unwrap_or("no GPU"),
+            s.name,
+            s.lumens,
+            v.sync.quality,
+            s.samples,
+            s.max_samples
+        )
+    }
+
+    /// Stop drawing (before the layer goes away, or after `lost`).
+    pub fn detach(&self) {
+        *self.gpu.lock().unwrap() = None;
+    }
+}

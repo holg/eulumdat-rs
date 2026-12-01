@@ -207,6 +207,10 @@ calculate_source_hash() {
         find "$ROOT_DIR/crates" -type f -name "*.rs" 2>/dev/null | sort | xargs cat 2>/dev/null
         # All Cargo.toml under every crate — catches feature / dep edits.
         find "$ROOT_DIR/crates" -type f -name "Cargo.toml" 2>/dev/null | sort | xargs cat 2>/dev/null
+        # Weighting curve data (include_str!), restricted folder included.
+        find "$ROOT_DIR/crates/eulumdat-spectrum/data" -type f -name "*.txt" 2>/dev/null | sort | xargs cat 2>/dev/null
+        # Vendor LED templates (include_str!, git-ignored folder).
+        find "$ROOT_DIR/crates/eulumdat-wasm-templates/templates-restricted" -type f -name "*.xml" 2>/dev/null | sort | xargs cat 2>/dev/null
         # Lockfile — catches upstream version bumps.
         cat "$ROOT_DIR/Cargo.lock" 2>/dev/null
         # Keep the crate_dir argument honest: if a caller points us at a
@@ -888,7 +892,18 @@ if [[ "$BUILD_LEPTOS" == "true" ]]; then
         # `benchmark` is opt-in (default-off in published crate; the
         # `include_str!` IES test file isn't shipped to crates.io).
         # Build script always enables it for the bundled WASM app.
-        trunk build --release --features benchmark,ifc-export,vendor-spectra
+        # Weighting data whose licence is not settled yet lives only on this
+        # machine (git-ignored folder); when it is there, our site gets it.
+        LEPTOS_FEATURES="benchmark,ifc-export,vendor-spectra"
+        if [[ -d "$WASM_DIR/../eulumdat-spectrum/data/weighting-restricted" ]]; then
+            LEPTOS_FEATURES="$LEPTOS_FEATURES,restricted-weightings"
+            echo "  (with the restricted weighting curves)"
+        fi
+        if [[ -d "$WASM_DIR/../eulumdat-wasm-templates/templates-restricted" ]]; then
+            LEPTOS_FEATURES="$LEPTOS_FEATURES,vendor-templates"
+            echo "  (with the vendor LED templates)"
+        fi
+        trunk build --release --features "$LEPTOS_FEATURES"
 
         # Save hash after successful build
         save_hash "leptos" "$(calculate_source_hash "$WASM_DIR")"
@@ -900,6 +915,17 @@ if [[ "$BUILD_LEPTOS" == "true" ]]; then
     fi
 fi
 ((STEP++))
+
+# Text recognition models for pictures of datasheets (PP-OCRv5, Apache-2.0,
+# 21 MB; git-ignored, fetched by scripts/fetch-ocr-models.py): served from the
+# app's own ocr/ folder (the "Site layout" step moves it into app/). Trunk's
+# post-build copy of src/static/* does not reach the output any more, and a
+# copy-dir link would break builds on machines without the models.
+if [[ -n "$DIST_DIR" && -d "$WASM_DIR/src/static/ocr" ]]; then
+    mkdir -p "$DIST_DIR/ocr"
+    cp "$WASM_DIR/src/static/ocr"/* "$DIST_DIR/ocr/"
+    echo "  Text recognition models: copied to ocr/"
+fi
 
 # -----------------------------------------------------------------------------
 # Step 3: Add content hashes to Bevy files
@@ -1220,7 +1246,12 @@ if [[ "$BUILD_TEMPLATES" == "true" ]] && [[ -d "$TEMPLATES_DIR" ]]; then
         echo "[${STEP}/$TOTAL_STEPS] Building Templates WASM module..."
         cd "$TEMPLATES_DIR"
 
-        wasm-pack build --target web --release --out-dir pkg
+        # vendor LED templates (git-ignored folder): only when they are here
+        if [[ -d "$TEMPLATES_DIR/templates-restricted" ]]; then
+            wasm-pack build --target web --release --out-dir pkg -- --features vendor-templates
+        else
+            wasm-pack build --target web --release --out-dir pkg
+        fi
 
         if command -v wasm-opt &> /dev/null && [[ -f "$TEMPLATES_WASM_PACK_OUT/eulumdat_wasm_templates_bg.wasm" ]]; then
             echo "  Running wasm-opt..."

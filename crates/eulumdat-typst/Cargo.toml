@@ -12,8 +12,9 @@ readme = "README.md"
 
 [features]
 default = []
-# Enable PDF compilation via typst crate (adds ~50MB dependencies, experimental)
-compile = ["typst", "typst-pdf", "comemo"]
+# PDF compiled by Typst in Rust (the native apps; same Typst as the CLI and
+# the web: the templates use 0.13+ syntax such as `image(bytes(..))`)
+compile = ["typst", "typst-pdf", "typst-assets", "memmap2"]
 # Enable PDF compilation via typst CLI (requires typst binary installed)
 cli-compile = []
 # JSON → report data for the TM-25 report (the viewer's status/exports/luminance JSON).
@@ -23,13 +24,14 @@ json = ["serde_json", "eulumdat-spectrum"]
 anyhow = "1.0"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "wasmbind"] }
-comemo = { version = "0.4", optional = true }
 eulumdat.workspace = true
 eulumdat-spectrum = { workspace = true, optional = true }
+memmap2 = { version = "0.9", optional = true }
 serde_json = { version = "1.0", optional = true }
 thiserror = "1.0"
-typst = { version = "0.12", optional = true }
-typst-pdf = { version = "0.12", optional = true }
+typst = { version = "0.14", optional = true }
+typst-assets = { version = "0.14", features = ["fonts"], optional = true }
+typst-pdf = { version = "0.14", optional = true }
 
 [dev-dependencies]
 tempfile = "3.10"

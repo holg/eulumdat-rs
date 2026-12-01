@@ -11,3 +11,7 @@ bimifc-parser = { path = "../bimifc/crates/bimifc-parser" }
 bimifc-geometry = { path = "../bimifc/crates/bimifc-geometry" }
 # IFC export (eulumdat-ifc feature `export`)
 bimifc-writer = { path = "../bimifc/crates/bimifc-writer" }
+# Bevy 0.20.1 patched for A9 / A10 / A10X GPUs (cube arrays, R32Float
+# read-write; bevyengine/bevy#12849), when ../bevy-0.20-a10 exists:
+# bevy_render = { path = "../bevy-0.20-a10/bevy_render" }
+# bevy_pbr = { path = "../bevy-0.20-a10/bevy_pbr" }

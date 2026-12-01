@@ -70,6 +70,19 @@ impl Spd {
         Self::new(&wl, values)
     }
 
+    /// The same spectrum on the uniform grid `start_nm, start_nm + step_nm, …`
+    /// up to `end_nm` (included when it falls on the grid), linearly
+    /// interpolated and zero outside this spectrum's own range. Resampling a
+    /// spectrum onto its own grid returns it unchanged.
+    pub fn resampled(&self, start_nm: f64, step_nm: f64, end_nm: f64) -> Spd {
+        let step = if step_nm > 0.0 { step_nm } else { 1.0 };
+        let n = (((end_nm - start_nm) / step) + 1e-9).floor().max(0.0) as usize + 1;
+        let values: Vec<f64> = (0..n)
+            .map(|i| self.value_at(start_nm + i as f64 * step))
+            .collect();
+        Spd::uniform(start_nm, step, &values)
+    }
+
     /// Wavelength grid (ascending, nm).
     pub fn wavelengths(&self) -> &[f64] {
         &self.wavelengths

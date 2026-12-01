@@ -1,0 +1,6 @@
+Data: absorption spectra of uroporphyrin I, uroporphyrin III and coproporphyrin I from PhotochemCAD®.
+Permission: granted by Prof. Jonathan Lindsey, NC State University, on 25 November 2026.
+The written permission is kept on file by the maintainer and is available on request.
+Licence: CC BY 4.0.
+Attribution: "Absorption spectra from PhotochemCAD® (www.photochemcad.com) measured by Soares et al. 
+(New J. Chem. 2013, 37, 1087–1097, DOI: 10.1039/C3NJ41042K). Used with permission, redistributed under CC BY 4.0."

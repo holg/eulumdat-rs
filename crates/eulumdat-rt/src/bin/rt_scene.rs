@@ -10,6 +10,10 @@
 //! `--moon 2026-01-03T00:30 [--lat --lon --utc --dst --north]` puts the
 //! natural light of that moment over an outdoor scene (sun by day,
 //! twilight, moon by night), `--lamps-off` switches the luminaires off.
+//! `--key-lux 30` holds the exposure at that key illuminance (a run without
+//! it prints the key it chose), `--ev -1` shifts it by stops: render the lit
+//! street, then `--lamps-off --key-lux <that key>` for the street gone
+//! black, then lower keys for the eye adapting.
 //! In `points` mode the per-grid Em / Emin / Uo table is printed. `--cpu`
 //! runs the Rust tracer instead of the GPU (use a small `--size`), which is
 //! the cross-check between the two paths.
@@ -19,11 +23,32 @@ use eulumdat_scene::cpu::CpuTracer;
 use eulumdat_scene::sync::scene_from_id;
 use eulumdat_scene::viewer::{parse_any, Settings, ViewMode, Viewer};
 
+#[path = "rt_scene/video.rs"]
+mod video;
+
 fn arg(args: &[String], name: &str) -> Option<String> {
     args.iter()
         .position(|a| a == name)
         .and_then(|i| args.get(i + 1))
         .cloned()
+}
+
+/// The exposure key the picture was made with (what `--key-lux` would hold).
+fn key_line(viewer: &Viewer) -> String {
+    let key = viewer.status().key_lux;
+    let digits = if key < 1.0 { 3 } else { 1 };
+    let held = if viewer.settings.key_lux.is_some() {
+        " (held)"
+    } else {
+        ""
+    };
+    let ev = viewer.settings.exposure_ev;
+    let shift = if ev != 0.0 {
+        format!(", {ev:+.1} EV")
+    } else {
+        String::new()
+    };
+    format!("{key:.digits$} lx{held}{shift}")
 }
 
 fn main() {
@@ -69,6 +94,11 @@ fn main() {
     }
     if args.iter().any(|a| a == "--no-denoise") {
         settings.denoise = false;
+    }
+    // The picture follows the eye: colour fades in the dark. `--camera-colour`
+    // keeps full colour at any brightness, as a camera would.
+    if args.iter().any(|a| a == "--camera-colour") {
+        settings.night_vision = false;
     }
     let mut viewer = Viewer::new(settings);
     // `--l3d body.l3d` draws the real luminaire body; a `.gldf` as the
@@ -184,8 +214,52 @@ fn main() {
         }
     }
     viewer.settings.lamps_off = args.iter().any(|a| a == "--lamps-off");
+    viewer.settings.key_lux = arg(&args, "--key-lux")
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|k| *k > 0.0);
+    if let Some(ev) = arg(&args, "--ev").and_then(|v| v.parse::<f32>().ok()) {
+        viewer.settings.exposure_ev = ev.clamp(-12.0, 12.0);
+    }
+    // `--doc scene.json`: a saved Light scene (plan, moved objects, sensors,
+    // camera) as the app stores it in a project.
+    if let Some(path) = arg(&args, "--doc") {
+        let text = std::fs::read_to_string(&path).expect("read scene doc");
+        let doc: eulumdat_scene::doc::SceneDoc =
+            serde_json::from_str(&text).expect("parse scene doc");
+        viewer.apply_doc(&doc);
+        println!("scene doc: {}", doc.name);
+    }
     viewer.max_pixels = f32::MAX;
     viewer.resize(w as f32, h as f32, 1.0);
+    if args.iter().any(|a| a == "--print-camera") {
+        viewer.update(0.0);
+        let v = viewer.camera.view;
+        let e = viewer.camera.eye();
+        println!(
+            "camera: {{ \"target\": [{:.2}, {:.2}, {:.2}], \"yaw\": {:.1}, \"pitch\": {:.1}, \"distance\": {:.2} }}  (eye {:.2}, {:.2}, {:.2}; fov {:.0})",
+            v.target.x,
+            v.target.y,
+            v.target.z,
+            v.yaw.to_degrees(),
+            v.pitch.to_degrees(),
+            v.distance,
+            e.x,
+            e.y,
+            e.z,
+            viewer.camera.fov_y.to_degrees()
+        );
+    }
+    if let Some(path) = arg(&args, "--timeline") {
+        if args.iter().any(|a| a == "--cpu") {
+            eprintln!("--timeline renders on the GPU; --cpu is for single pictures");
+            std::process::exit(2);
+        }
+        if let Err(e) = video::run(&mut viewer, &args, &path, w, h, samples) {
+            eprintln!("video: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
 
     if args.iter().any(|a| a == "--cpu") {
         let mut tracer = CpuTracer::new();
@@ -210,11 +284,11 @@ fn main() {
             }
         }
         println!(
-            "cpu: {} samples, {} probe samples, scale {:.0} lx, exposure key {:.0} lx",
+            "cpu: {} samples, {} probe samples, scale {:.0} lx, exposure key {}",
             tracer.samples(),
             tracer.probe_samples(),
             viewer.lux_max,
-            eulumdat_scene::photometry::camera_key_lux(&viewer.scene)
+            key_line(&viewer)
         );
         for g in viewer.grid_statistics() {
             let f = viewer.display_factor();
@@ -228,69 +302,42 @@ fn main() {
             );
         }
         let rgba = tracer.present(&viewer.frame_input().params);
-        let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
-        for px in rgba.chunks(4) {
-            ppm.extend_from_slice(&px[..3]);
-        }
-        std::fs::write(&out, ppm).expect("write ppm");
+        let rgb: Vec<u8> = rgba
+            .chunks(4)
+            .flat_map(|px| [px[0], px[1], px[2]])
+            .collect();
+        std::fs::write(&out, ppm(w, h, &rgb)).expect("write ppm");
         println!("wrote {out}");
         return;
     }
 
-    let instance = wgpu::Instance::default();
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        ..Default::default()
-    }))
-    .expect("GPU adapter");
-    println!("adapter: {}", adapter.get_info().name);
-    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        label: Some("rt-scene"),
-        ..Default::default()
-    }))
-    .expect("GPU device");
-
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut renderer = SceneRenderer::new(&device, format);
-    let target = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("rt-scene target"),
-        size: wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-        mip_level_count: 1,
-        sample_count: 1,
-        dimension: wgpu::TextureDimension::D2,
-        format,
-        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-        view_formats: &[],
-    });
-    let target_view = target.create_view(&Default::default());
+    let mut gpu = Gpu::new(w, h);
+    println!("adapter: {}", gpu.adapter_name);
 
     let mut frames = 0u32;
     while frames < samples + 40 {
         viewer.update(1.0 / 60.0);
         let table = viewer.ies_table();
         let input = viewer.frame_input();
-        renderer.render(&device, &queue, &input, table, &target_view);
-        if let Some(values) = renderer.take_probe_values(&device) {
+        gpu.renderer
+            .render(&gpu.device, &gpu.queue, &input, table, &gpu.target_view);
+        if let Some(values) = gpu.renderer.take_probe_values(&gpu.device) {
             viewer.probe_values = values;
         }
-        viewer.samples = renderer.samples();
-        viewer.probe_samples = renderer.probe_samples();
+        viewer.samples = gpu.renderer.samples();
+        viewer.probe_samples = gpu.renderer.probe_samples();
         frames += 1;
-        if renderer.samples() >= samples && viewer.settings.mode != ViewMode::Points {
+        if gpu.renderer.samples() >= samples && viewer.settings.mode != ViewMode::Points {
             break;
         }
     }
-    let _ = device.poll(wgpu::PollType::wait_indefinitely());
+    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
     println!(
-        "{} samples, {} probe samples, scale {:.0} lx, exposure key {:.0} lx",
-        renderer.samples(),
-        renderer.probe_samples(),
+        "{} samples, {} probe samples, scale {:.0} lx, exposure key {}",
+        gpu.renderer.samples(),
+        gpu.renderer.probe_samples(),
         viewer.lux_max,
-        eulumdat_scene::photometry::camera_key_lux(&viewer.scene)
+        key_line(&viewer)
     );
     let f = viewer.display_factor();
     let (k, unit) = if f > 0.0 { (f, "umol") } else { (1.0, "lx") };
@@ -317,55 +364,130 @@ fn main() {
         }
     }
 
-    // Read the target back and write a PPM.
-    let bytes_per_row = (w * 4).div_ceil(256) * 256;
-    let readback = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("rt-scene readback"),
-        size: (bytes_per_row * h) as u64,
-        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    });
-    let mut encoder = device.create_command_encoder(&Default::default());
-    encoder.copy_texture_to_buffer(
-        wgpu::TexelCopyTextureInfo {
-            texture: &target,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        wgpu::TexelCopyBufferInfo {
-            buffer: &readback,
-            layout: wgpu::TexelCopyBufferLayout {
-                offset: 0,
-                bytes_per_row: Some(bytes_per_row),
-                rows_per_image: Some(h),
+    std::fs::write(&out, ppm(w, h, &gpu.read_rgb())).expect("write ppm");
+    println!("wrote {out}");
+}
+
+/// A picture as a binary PPM file.
+fn ppm(w: u32, h: u32, rgb: &[u8]) -> Vec<u8> {
+    let mut out = format!("P6\n{w} {h}\n255\n").into_bytes();
+    out.extend_from_slice(rgb);
+    out
+}
+
+/// The GPU side of a headless run: device, the scene renderer and the
+/// offscreen picture it draws into.
+struct Gpu {
+    adapter_name: String,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    renderer: SceneRenderer,
+    target: wgpu::Texture,
+    target_view: wgpu::TextureView,
+    readback: wgpu::Buffer,
+    w: u32,
+    h: u32,
+}
+
+impl Gpu {
+    fn new(w: u32, h: u32) -> Self {
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            ..Default::default()
+        }))
+        .expect("GPU adapter");
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("rt-scene"),
+            ..Default::default()
+        }))
+        .expect("GPU device");
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let renderer = SceneRenderer::new(&device, format);
+        let target = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("rt-scene target"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
             },
-        },
-        wgpu::Extent3d {
-            width: w,
-            height: h,
-            depth_or_array_layers: 1,
-        },
-    );
-    queue.submit(Some(encoder.finish()));
-    let slice = readback.slice(..);
-    let (tx, rx) = flume::bounded(1);
-    slice.map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
-    let _ = device.poll(wgpu::PollType::wait_indefinitely());
-    rx.recv().expect("map").expect("map ok");
-    let data = slice.get_mapped_range();
-    let mut ppm = format!("P6\n{w} {h}\n255\n").into_bytes();
-    for y in 0..h {
-        let row = &data[(y * bytes_per_row) as usize..];
-        for x in 0..w {
-            let i = (x * 4) as usize;
-            ppm.extend_from_slice(&row[i..i + 3]);
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let target_view = target.create_view(&Default::default());
+        let readback = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("rt-scene readback"),
+            size: (Self::row_bytes(w) * h) as u64,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        Self {
+            adapter_name: adapter.get_info().name,
+            device,
+            queue,
+            renderer,
+            target,
+            target_view,
+            readback,
+            w,
+            h,
         }
     }
-    drop(data);
-    readback.unmap();
-    std::fs::write(&out, ppm).expect("write ppm");
-    println!("wrote {out}");
+
+    fn row_bytes(w: u32) -> u32 {
+        (w * 4).div_ceil(256) * 256
+    }
+
+    /// The picture as it stands, as tightly packed RGB rows.
+    fn read_rgb(&self) -> Vec<u8> {
+        let (w, h) = (self.w, self.h);
+        let bytes_per_row = Self::row_bytes(w);
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.target,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &self.readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: Some(h),
+                },
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit(Some(encoder.finish()));
+        let slice = self.readback.slice(..);
+        let (tx, rx) = flume::bounded(1);
+        slice.map_async(wgpu::MapMode::Read, move |r| {
+            let _ = tx.send(r);
+        });
+        let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+        rx.recv().expect("map").expect("map ok");
+        let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+        {
+            let data = slice.get_mapped_range().expect("mapped above");
+            for y in 0..h {
+                let row = &data[(y * bytes_per_row) as usize..];
+                for x in 0..w {
+                    let i = (x * 4) as usize;
+                    rgb.extend_from_slice(&row[i..i + 3]);
+                }
+            }
+        }
+        self.readback.unmap();
+        rgb
+    }
 }

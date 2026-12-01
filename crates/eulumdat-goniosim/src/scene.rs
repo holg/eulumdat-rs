@@ -53,9 +53,10 @@ impl Scene {
         self.spectra.get(idx).and_then(|s| s.as_ref())
     }
 
-    /// True if any source carries a spectrum (enables spectral detection).
+    /// True if any source carries a spectrum or coloured rays (enables
+    /// spectral detection).
     pub fn has_spectra(&self) -> bool {
-        self.spectra.iter().any(|s| s.is_some())
+        self.spectra.iter().any(|s| s.is_some()) || self.sources.iter().any(Source::is_coloured)
     }
 
     /// Add a material from user-facing params. Returns the material ID.

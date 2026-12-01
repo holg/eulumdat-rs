@@ -466,6 +466,53 @@ impl Building {
     }
 }
 
+/// A room of a storey for a whole floor: its plan (in its own frame) and
+/// where that frame's north-west corner lies in the storey's frame.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StoreyRoom {
+    /// Index in [`Building::rooms`].
+    pub room: usize,
+    pub plan: RoomPlan,
+    /// The room frame's corner in the storey frame (m; x east, y south
+    /// from the north-west corner of all the storey's rooms).
+    pub offset: (f64, f64),
+}
+
+impl Building {
+    /// All rooms of `storey` (`None`: rooms without a storey) in one frame:
+    /// x east, y south from the north-west corner of their bounds, as the
+    /// floor of the Interior designer has it. Rooms under 1 m² or 1.5 m
+    /// high (voids) are left out.
+    pub fn storey_plans(&self, storey: Option<usize>) -> Vec<StoreyRoom> {
+        let rooms: Vec<usize> = (0..self.rooms.len())
+            .filter(|&i| {
+                self.rooms[i].storey == storey
+                    && self.rooms[i].area >= 1.0
+                    && self.rooms[i].height >= 1.5
+            })
+            .collect();
+        let (mut x0, mut y1) = (f64::MAX, f64::MIN);
+        for &i in &rooms {
+            for p in &self.rooms[i].outline {
+                x0 = x0.min(p[0]);
+                y1 = y1.max(p[1]);
+            }
+        }
+        rooms
+            .into_iter()
+            .map(|i| {
+                let plan = self.plan(i);
+                let offset = (plan.origin[0] - x0, y1 - plan.origin[1]);
+                StoreyRoom {
+                    room: i,
+                    plan,
+                    offset,
+                }
+            })
+            .collect()
+    }
+}
+
 /// Text from a STEP file with its escapes decoded (ISO 10303-21:
 /// `\X2\00FC\X0\` UTF-16, `\X4\…\X0\` UTF-32, `\X\FC` and `\S\|`
 /// Latin-1, `\\` backslash, `\P?\` page switches dropped).
@@ -952,6 +999,66 @@ mod tests {
             b.storeys.iter().all(|s| s.elevation.abs() < 20.0),
             "storeys in m"
         );
+    }
+
+    #[test]
+    fn storeys_as_floors() {
+        let Some(t) = sample("AC20-FZK-Haus.ifc") else {
+            return;
+        };
+        let b = Building::parse(&t).unwrap();
+        let ground = b.storeys.iter().position(|s| s.elevation.abs() < 0.5);
+        let floor = b.storey_plans(ground);
+        assert_eq!(
+            floor.len(),
+            6,
+            "{:?}",
+            floor.iter().map(|r| &r.plan.name).collect::<Vec<_>>()
+        );
+        // one frame: the rooms touch 0, 0 together and do not overlap
+        let bounds: Vec<(f64, f64, f64, f64)> = floor
+            .iter()
+            .map(|r| {
+                (
+                    r.offset.0,
+                    r.offset.1,
+                    r.offset.0 + r.plan.length,
+                    r.offset.1 + r.plan.width,
+                )
+            })
+            .collect();
+        assert!(bounds.iter().map(|b| b.0).fold(f64::MAX, f64::min).abs() < 1e-9);
+        assert!(bounds.iter().map(|b| b.1).fold(f64::MAX, f64::min).abs() < 1e-9);
+        let total: f64 = floor.iter().map(|r| r.plan.area).sum();
+        let (w, h) = (
+            bounds.iter().map(|b| b.2).fold(0.0, f64::max),
+            bounds.iter().map(|b| b.3).fold(0.0, f64::max),
+        );
+        assert!(total <= w * h + 1e-6, "{total} m² in {w} × {h}");
+        // a room's corner in the storey frame = the same corner in the world
+        for r in &floor {
+            let world = &b.rooms[r.room].outline;
+            let wx = world.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
+            assert!(
+                (r.offset.0
+                    - (wx
+                        - floor
+                            .iter()
+                            .map(|q| q.plan.origin[0])
+                            .fold(f64::MAX, f64::min)))
+                .abs()
+                    < 1e-9
+            );
+        }
+        let Some(t) = sample("01_BIMcollab_Example_ARC.ifc") else {
+            return;
+        };
+        let b = Building::parse(&t).unwrap();
+        let counts: Vec<usize> = (0..b.storeys.len())
+            .map(|s| b.storey_plans(Some(s)).len())
+            .collect();
+        // the attic void (0.77 m high) is no room of the floor
+        assert_eq!(counts, [0, 27, 20, 3, 0], "{counts:?}");
     }
 
     #[test]

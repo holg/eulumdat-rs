@@ -11,7 +11,48 @@ categories = ["science", "multimedia::images"]
 
 # Operates on raw RGB/RGBA pixel buffers so it stays dependency-free: the CLI
 # decodes with `image`, the web editor lets the browser decode via <canvas>.
+[features]
+default = []
+# Read datasheet PDFs: the curves (vector paths or embedded images) and the
+# axis numbers (text) of a chart, so the axes calibrate themselves.
+# ttf-parser (MIT / Apache-2.0, no_std): the character of each glyph of an
+# embedded font, for text drawn without a ToUnicode map.
+pdf = ["dep:lopdf", "dep:ttf-parser"]
+# Text in pictures: PaddleOCR PP-OCRv5 mobile models (passed in by the
+# caller, not part of the crate) run with rten (pure Rust, WebAssembly).
+ocr = ["pdf", "dep:rten", "dep:rten-tensor"]
+# Floor plans: DXF (own reader), SVG (quick-xml), PDF pages and pictures →
+# lines, scale, alignment and the rooms between the walls.
+plan = ["pdf", "dep:quick-xml"]
+
 [dependencies]
+lopdf = { version = "0.47", default-features = false, optional = true }
+quick-xml = { version = "0.37", optional = true }
+rten = { version = "0.28", optional = true }
+rten-tensor = { version = "0.28", optional = true }
+ttf-parser = { version = "0.24", default-features = false, features = ["std", "glyph-names"], optional = true }
+
+# lopdf's decryption pulls getrandom; in the browser it needs the JS backend
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+lopdf = { version = "0.47", default-features = false, features = ["wasm_js"], optional = true }
 
 [dev-dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
+# light distribution tests compare with the LDT the diagram was drawn from
+eulumdat.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+[[example]]
+name = "pdf_probe"
+required-features = ["pdf"]
+
+[[example]]
+name = "datasheet"
+required-features = ["pdf"]
+
+[[example]]
+name = "ocr_picture"
+required-features = ["ocr"]
+
+[[example]]
+name = "floorplan_probe"
+required-features = ["plan"]

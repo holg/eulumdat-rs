@@ -55,7 +55,10 @@ impl Detector {
     /// accumulator can address the identical bins.
     pub fn bin_index(&self, direction: &Vector3<f64>) -> (usize, usize) {
         let (c, g) = direction_to_cg(direction);
-        let ci = ((c / self.c_resolution_deg).floor() as usize).min(self.num_c - 1);
+        // bin `i` is centred on `i × resolution` in C as in γ, so the value
+        // exported for a C-plane is the light around that plane (it used to
+        // be the light of the sector that starts there: half a step off)
+        let ci = (c / self.c_resolution_deg).round() as usize % self.num_c;
         let gi = ((g / self.g_resolution_deg).round() as usize).min(self.num_g - 1);
         (ci, gi)
     }
@@ -205,7 +208,7 @@ impl Detector {
         // Map each bin in self to the corresponding bin in resampled
         for ci in 0..self.num_c {
             let c_angle = ci as f64 * self.c_resolution_deg;
-            let new_ci = ((c_angle / c_step_deg).floor() as usize).min(resampled.num_c - 1);
+            let new_ci = (c_angle / c_step_deg).round() as usize % resampled.num_c;
 
             for gi in 0..self.num_g {
                 let g_angle = gi as f64 * self.g_resolution_deg;
@@ -232,7 +235,7 @@ impl Detector {
 /// - gamma = 90 → horizontal
 /// - gamma = 180 → zenith (+Z, straight up)
 /// - C = 0 → +X, C = 90 → +Y
-fn direction_to_cg(dir: &Vector3<f64>) -> (f64, f64) {
+pub(crate) fn direction_to_cg(dir: &Vector3<f64>) -> (f64, f64) {
     // gamma: angle from -Z axis
     let gamma = (-dir.z).acos().to_degrees();
 

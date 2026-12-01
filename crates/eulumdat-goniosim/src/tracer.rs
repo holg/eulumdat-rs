@@ -4,7 +4,7 @@ use crate::detector::Detector;
 use crate::material::Interaction;
 use crate::ray::Photon;
 use crate::scene::Scene;
-use crate::spectrum::{ChannelWeights, DetectorMode, WeightedChannels};
+use crate::spectrum::{ChannelWeights, DetectorMode, SpectralDetector, WeightedChannels};
 use nalgebra::Point3;
 use rand::SeedableRng;
 use rand_xoshiro::Xoshiro256PlusPlus;
@@ -65,6 +65,18 @@ pub struct TracerConfig {
     /// whenever the scene has spectra). Default `Photopic` keeps the classic
     /// scalar LDT path.
     pub detector_mode: DetectorMode,
+    /// Light the scene turns back past the source (reflected or scattered
+    /// by an object, then leaving upwards, +Z) returns into the luminaire:
+    /// it is counted in [`TracerStats::total_energy_returned`] and not
+    /// detected. For a cover in front of a luminaire given by its
+    /// photometric file: the file is the luminaire, its housing is not in
+    /// the scene, and without this the cover's back-reflection would show
+    /// up as upward light. Off by default (a scene that models its housing
+    /// needs every escaping photon).
+    pub absorb_returned: bool,
+    /// Angular resolution (C, γ degrees) of the [`SpectralDetector`] that
+    /// records the spectrum per direction whenever the trace is spectral.
+    pub spectral_resolution: (f64, f64),
 }
 
 impl Default for TracerConfig {
@@ -78,6 +90,8 @@ impl Default for TracerConfig {
             detector_g_resolution: 1.0,
             max_trails: 0,
             detector_mode: DetectorMode::Photopic,
+            absorb_returned: false,
+            spectral_resolution: (15.0, 5.0),
         }
     }
 }
@@ -96,6 +110,9 @@ pub struct TracerResult {
     /// `Y` matches `detector`'s scalar bins; the other channels give
     /// scotopic/melanopic/PPFD and colour over angle.
     pub channels: Option<WeightedChannels>,
+    /// Spectrum per direction (and of the emitted light), present in
+    /// spectral traces.
+    pub spectral: Option<SpectralDetector>,
 }
 
 /// Statistics about a completed trace.
@@ -108,6 +125,15 @@ pub struct TracerStats {
     pub photons_russian_roulette: u64,
     pub total_energy_emitted: f64,
     pub total_energy_detected: f64,
+    /// Photons and energy that went back into the luminaire
+    /// ([`TracerConfig::absorb_returned`]).
+    pub photons_returned: u64,
+    pub total_energy_returned: f64,
+    /// Σ energy × V(λ) of the emitted photons: what the photopic channel
+    /// counts against (= `total_energy_emitted` in monochromatic traces).
+    pub photopic_emitted: f64,
+    /// Σ energy × V(λ) of the photons returned into the luminaire.
+    pub photopic_returned: f64,
     pub elapsed: Duration,
 }
 
@@ -171,6 +197,163 @@ impl Tracer {
     }
 }
 
+/// A trace in progress: its detectors, statistics and random state. Runs
+/// photons in batches ([`TraceRun::run`]), so a host that shows progress
+/// (the browser goniometer) uses the same loop as [`Tracer::trace`].
+pub struct TraceRun {
+    rng: Xoshiro256PlusPlus,
+    /// Photons sent so far (picks the source round-robin).
+    sent: u64,
+    record_trails: bool,
+    pub detector: Detector,
+    pub channels: Option<WeightedChannels>,
+    pub spectral: Option<SpectralDetector>,
+    pub stats: TracerStats,
+    pub trails: Vec<PhotonTrail>,
+}
+
+impl TraceRun {
+    /// An empty run for this scene and configuration (seeded from it).
+    pub fn new(scene: &Scene, config: &TracerConfig) -> Self {
+        Self::with_seed(scene, config, config.seed, true)
+    }
+
+    fn with_seed(scene: &Scene, config: &TracerConfig, seed: u64, record_trails: bool) -> Self {
+        let detector = Detector::new(config.detector_c_resolution, config.detector_g_resolution);
+        let spectral = spectral_mode(scene, config);
+        let (sc, sg) = config.spectral_resolution;
+        Self {
+            rng: Xoshiro256PlusPlus::seed_from_u64(seed),
+            sent: 0,
+            record_trails,
+            channels: spectral.then(|| WeightedChannels::new(detector.num_c(), detector.num_g())),
+            spectral: spectral.then(|| SpectralDetector::new(sc, sg)),
+            detector,
+            stats: TracerStats::default(),
+            trails: Vec::new(),
+        }
+    }
+
+    /// Trace `n` more photons.
+    pub fn run(&mut self, scene: &Scene, config: &TracerConfig, n: u64) {
+        assert!(
+            !scene.sources.is_empty(),
+            "Scene must have at least one source"
+        );
+        for _ in 0..n {
+            self.photon(scene, config);
+        }
+    }
+
+    fn photon(&mut self, scene: &Scene, config: &TracerConfig) {
+        use rand::Rng;
+        let src_idx = (self.sent % scene.sources.len() as u64) as usize;
+        self.sent += 1;
+        let (ray, ray_wavelength) = scene.sources[src_idx].sample_spectral(&mut self.rng);
+        let wavelength = match ray_wavelength {
+            Some(wl) => wl,
+            None => scene
+                .spectrum(src_idx)
+                .map(|s| s.sample_wavelength(self.rng.random::<f64>()))
+                .unwrap_or(555.0),
+        };
+        let record_trail = self.record_trails && self.trails.len() < config.max_trails;
+        let result = trace_one_photon(scene, config, ray, wavelength, &mut self.rng, record_trail);
+
+        self.stats.total_energy_emitted += 1.0;
+        self.stats.photons_traced += 1;
+        if let Some(sd) = self.spectral.as_mut() {
+            sd.record_emitted(result.wavelength, 1.0);
+            self.stats.photopic_emitted += eulumdat_spectrum::lut::photopic(result.wavelength);
+        } else {
+            self.stats.photopic_emitted += 1.0;
+        }
+
+        match result.outcome {
+            PhotonOutcome::Detected { energy } => {
+                let dir = result.final_direction.as_ref().unwrap();
+                self.detector.record(dir, energy);
+                if let Some(ch) = self.channels.as_mut() {
+                    let (ci, gi) = self.detector.bin_index(dir);
+                    ch.record(
+                        ci,
+                        gi,
+                        &ChannelWeights::for_photon(result.wavelength, energy),
+                    );
+                }
+                if let Some(sd) = self.spectral.as_mut() {
+                    sd.record(dir, result.wavelength, energy);
+                }
+                self.stats.photons_detected += 1;
+                self.stats.total_energy_detected += energy;
+            }
+            PhotonOutcome::Absorbed => self.stats.photons_absorbed += 1,
+            PhotonOutcome::Returned { energy } => {
+                self.stats.photons_returned += 1;
+                self.stats.total_energy_returned += energy;
+                self.stats.photopic_returned += if self.spectral.is_some() {
+                    energy * eulumdat_spectrum::lut::photopic(result.wavelength)
+                } else {
+                    energy
+                };
+            }
+            PhotonOutcome::MaxBounces => self.stats.photons_max_bounces += 1,
+            PhotonOutcome::RussianRoulette => self.stats.photons_russian_roulette += 1,
+        }
+        if let Some(trail) = result.trail {
+            self.trails.push(trail);
+        }
+    }
+
+    /// Add another run of the same scene (parallel reduction).
+    pub fn merge(&mut self, other: TraceRun) {
+        self.detector.merge(&other.detector);
+        if let (Some(dst), Some(src)) = (self.channels.as_mut(), other.channels.as_ref()) {
+            dst.merge(src);
+        }
+        if let (Some(dst), Some(src)) = (self.spectral.as_mut(), other.spectral.as_ref()) {
+            dst.merge(src);
+        }
+        let (a, b) = (&mut self.stats, &other.stats);
+        a.photons_traced += b.photons_traced;
+        a.photons_detected += b.photons_detected;
+        a.photons_absorbed += b.photons_absorbed;
+        a.photons_max_bounces += b.photons_max_bounces;
+        a.photons_russian_roulette += b.photons_russian_roulette;
+        a.total_energy_emitted += b.total_energy_emitted;
+        a.total_energy_detected += b.total_energy_detected;
+        a.photons_returned += b.photons_returned;
+        a.total_energy_returned += b.total_energy_returned;
+        a.photopic_emitted += b.photopic_emitted;
+        a.photopic_returned += b.photopic_returned;
+        self.sent += other.sent;
+        self.trails.extend(other.trails);
+    }
+
+    /// A copy of the result so far, the run going on (a host showing
+    /// progress reads it after each batch).
+    pub fn snapshot(&self) -> TracerResult {
+        TracerResult {
+            detector: self.detector.clone(),
+            stats: self.stats.clone(),
+            trails: Vec::new(),
+            channels: self.channels.clone(),
+            spectral: self.spectral.clone(),
+        }
+    }
+
+    /// The result so far.
+    pub fn into_result(self) -> TracerResult {
+        TracerResult {
+            detector: self.detector,
+            stats: self.stats,
+            trails: self.trails,
+            channels: self.channels,
+            spectral: self.spectral,
+        }
+    }
+}
+
 /// Trace photons sequentially (single-threaded).
 #[cfg(not(feature = "parallel"))]
 fn trace_sequential(
@@ -179,88 +362,28 @@ fn trace_sequential(
     callback: &(impl Fn(ProgressInfo) + Send + Sync),
     start: MonoClock,
 ) -> TracerResult {
-    use rand::Rng;
-    let mut rng = Xoshiro256PlusPlus::seed_from_u64(config.seed);
-    let mut detector = Detector::new(config.detector_c_resolution, config.detector_g_resolution);
-    let spectral = spectral_mode(scene, config);
-    let mut channels = spectral.then(|| WeightedChannels::new(detector.num_c(), detector.num_g()));
-    let mut stats = TracerStats::default();
-    let mut trails = Vec::new();
-
+    let mut run = TraceRun::new(scene, config);
     let batch_size = 10_000u64;
-    let num_sources = scene.sources.len();
-    assert!(num_sources > 0, "Scene must have at least one source");
-
-    for i in 0..config.num_photons {
-        // Round-robin across sources
-        let src_idx = (i as usize) % num_sources;
-        let source = &scene.sources[src_idx];
-        let ray = source.sample(&mut rng);
-        let wavelength = scene
-            .spectrum(src_idx)
-            .map(|s| s.sample_wavelength(rng.random::<f64>()))
-            .unwrap_or(555.0);
-        let record_trail = trails.len() < config.max_trails;
-
-        let result = trace_one_photon(scene, config, ray, wavelength, &mut rng, record_trail);
-
-        stats.total_energy_emitted += 1.0;
-        stats.photons_traced += 1;
-
-        match result.outcome {
-            PhotonOutcome::Detected { energy } => {
-                let dir = result.final_direction.as_ref().unwrap();
-                detector.record(dir, energy);
-                if let Some(ch) = channels.as_mut() {
-                    let (ci, gi) = detector.bin_index(dir);
-                    ch.record(
-                        ci,
-                        gi,
-                        &ChannelWeights::for_photon(result.wavelength, energy),
-                    );
-                }
-                stats.photons_detected += 1;
-                stats.total_energy_detected += energy;
-            }
-            PhotonOutcome::Absorbed => {
-                stats.photons_absorbed += 1;
-            }
-            PhotonOutcome::MaxBounces => {
-                stats.photons_max_bounces += 1;
-            }
-            PhotonOutcome::RussianRoulette => {
-                stats.photons_russian_roulette += 1;
-            }
-        }
-
-        if let Some(trail) = result.trail {
-            trails.push(trail);
-        }
-
-        // Progress callback
-        if (i + 1) % batch_size == 0 || i + 1 == config.num_photons {
-            let elapsed = start.elapsed();
-            stats.elapsed = elapsed;
-            callback(ProgressInfo {
-                photons_done: i + 1,
-                photons_total: config.num_photons,
-                photons_per_second: (i + 1) as f64 / elapsed.as_secs_f64(),
-                current_stats: stats.clone(),
-            });
-        }
+    let mut done = 0u64;
+    while done < config.num_photons {
+        let n = batch_size.min(config.num_photons - done);
+        run.run(scene, config, n);
+        done += n;
+        let elapsed = start.elapsed();
+        run.stats.elapsed = elapsed;
+        callback(ProgressInfo {
+            photons_done: done,
+            photons_total: config.num_photons,
+            photons_per_second: done as f64 / elapsed.as_secs_f64(),
+            current_stats: run.stats.clone(),
+        });
     }
-
-    stats.elapsed = start.elapsed();
-
-    TracerResult {
-        detector,
-        stats,
-        trails,
-        channels,
-    }
+    run.stats.elapsed = start.elapsed();
+    run.into_result()
 }
 
-/// Trace photons in parallel using Rayon.
+/// Trace photons in parallel using Rayon: one [`TraceRun`] per thread,
+/// seeded `seed + thread`, merged at the end.
 #[cfg(feature = "parallel")]
 fn trace_parallel(
     scene: &Scene,
@@ -268,129 +391,61 @@ fn trace_parallel(
     callback: &(impl Fn(ProgressInfo) + Send + Sync),
     start: MonoClock,
 ) -> TracerResult {
-    use rand::Rng;
     use rayon::prelude::*;
     use std::sync::atomic::{AtomicU64, Ordering};
 
+    assert!(
+        !scene.sources.is_empty(),
+        "Scene must have at least one source"
+    );
     let num_threads = rayon::current_num_threads();
     let photons_per_thread = config.num_photons / num_threads as u64;
     let progress_counter = AtomicU64::new(0);
-    let spectral = spectral_mode(scene, config);
 
-    type ThreadResult = (
-        Detector,
-        TracerStats,
-        Vec<PhotonTrail>,
-        Option<WeightedChannels>,
-    );
-    let thread_results: Vec<ThreadResult> = (0..num_threads)
+    let runs: Vec<TraceRun> = (0..num_threads)
         .into_par_iter()
         .map(|thread_idx| {
-            let mut rng =
-                Xoshiro256PlusPlus::seed_from_u64(config.seed.wrapping_add(thread_idx as u64));
-            let mut detector =
-                Detector::new(config.detector_c_resolution, config.detector_g_resolution);
-            let mut channels =
-                spectral.then(|| WeightedChannels::new(detector.num_c(), detector.num_g()));
-            let mut stats = TracerStats::default();
-            let mut trails = Vec::new();
-            let num_sources = scene.sources.len();
-
+            let mut run = TraceRun::with_seed(
+                scene,
+                config,
+                config.seed.wrapping_add(thread_idx as u64),
+                thread_idx == 0,
+            );
             // First thread gets any remainder photons
             let n = if thread_idx == 0 {
                 photons_per_thread + (config.num_photons % num_threads as u64)
             } else {
                 photons_per_thread
             };
-
-            for i in 0..n {
-                let source_idx =
-                    ((thread_idx as u64 * photons_per_thread + i) as usize) % num_sources;
-                let source = &scene.sources[source_idx];
-                let ray = source.sample(&mut rng);
-                let wavelength = scene
-                    .spectrum(source_idx)
-                    .map(|s| s.sample_wavelength(rng.random::<f64>()))
-                    .unwrap_or(555.0);
-                let record_trail = thread_idx == 0 && trails.len() < config.max_trails;
-
-                let result =
-                    trace_one_photon(scene, config, ray, wavelength, &mut rng, record_trail);
-
-                stats.total_energy_emitted += 1.0;
-                stats.photons_traced += 1;
-
-                match result.outcome {
-                    PhotonOutcome::Detected { energy } => {
-                        let dir = result.final_direction.as_ref().unwrap();
-                        detector.record(dir, energy);
-                        if let Some(ch) = channels.as_mut() {
-                            let (ci, gi) = detector.bin_index(dir);
-                            ch.record(
-                                ci,
-                                gi,
-                                &ChannelWeights::for_photon(result.wavelength, energy),
-                            );
-                        }
-                        stats.photons_detected += 1;
-                        stats.total_energy_detected += energy;
-                    }
-                    PhotonOutcome::Absorbed => stats.photons_absorbed += 1,
-                    PhotonOutcome::MaxBounces => stats.photons_max_bounces += 1,
-                    PhotonOutcome::RussianRoulette => stats.photons_russian_roulette += 1,
-                }
-
-                if let Some(trail) = result.trail {
-                    trails.push(trail);
-                }
-
+            let mut done = 0u64;
+            while done < n {
+                let batch = 10_000u64.min(n - done);
+                run.run(scene, config, batch);
+                done += batch;
                 // Progress (only thread 0 reports)
-                if thread_idx == 0 && (i + 1) % 10_000 == 0 {
-                    let total_done = progress_counter.load(Ordering::Relaxed) + i + 1;
+                if thread_idx == 0 {
+                    let total_done = progress_counter.load(Ordering::Relaxed) + done;
                     let elapsed = start.elapsed();
                     callback(ProgressInfo {
                         photons_done: total_done,
                         photons_total: config.num_photons,
                         photons_per_second: total_done as f64 / elapsed.as_secs_f64(),
-                        current_stats: stats.clone(),
+                        current_stats: run.stats.clone(),
                     });
                 }
             }
-
             progress_counter.fetch_add(n, Ordering::Relaxed);
-            (detector, stats, trails, channels)
+            run
         })
         .collect();
 
-    // Merge results
-    let mut detector = Detector::new(config.detector_c_resolution, config.detector_g_resolution);
-    let mut channels = spectral.then(|| WeightedChannels::new(detector.num_c(), detector.num_g()));
-    let mut stats = TracerStats::default();
-    let mut trails = Vec::new();
-
-    for (d, s, t, c) in thread_results {
-        detector.merge(&d);
-        if let (Some(dst), Some(src)) = (channels.as_mut(), c.as_ref()) {
-            dst.merge(src);
-        }
-        stats.photons_traced += s.photons_traced;
-        stats.photons_detected += s.photons_detected;
-        stats.photons_absorbed += s.photons_absorbed;
-        stats.photons_max_bounces += s.photons_max_bounces;
-        stats.photons_russian_roulette += s.photons_russian_roulette;
-        stats.total_energy_emitted += s.total_energy_emitted;
-        stats.total_energy_detected += s.total_energy_detected;
-        trails.extend(t);
+    let mut runs = runs.into_iter();
+    let mut merged = runs.next().expect("at least one thread");
+    for r in runs {
+        merged.merge(r);
     }
-
-    stats.elapsed = start.elapsed();
-
-    TracerResult {
-        detector,
-        stats,
-        trails,
-        channels,
-    }
+    merged.stats.elapsed = start.elapsed();
+    merged.into_result()
 }
 
 /// Whether spectral (weighted-channel) detection is active: either explicitly
@@ -405,6 +460,7 @@ fn spectral_mode(scene: &Scene, config: &TracerConfig) -> bool {
 
 enum PhotonOutcome {
     Detected { energy: f64 },
+    Returned { energy: f64 },
     Absorbed,
     MaxBounces,
     RussianRoulette,
@@ -452,9 +508,17 @@ fn trace_one_photon(
                         event: TrailEvent::Detected,
                     });
                 }
+                let returned =
+                    config.absorb_returned && photon.bounces > 0 && photon.ray.direction.z > 0.0;
                 return SinglePhotonResult {
-                    outcome: PhotonOutcome::Detected {
-                        energy: photon.energy,
+                    outcome: if returned {
+                        PhotonOutcome::Returned {
+                            energy: photon.energy,
+                        }
+                    } else {
+                        PhotonOutcome::Detected {
+                            energy: photon.energy,
+                        }
                     },
                     final_direction: Some(*photon.ray.direction.as_ref()),
                     wavelength: photon.wavelength,

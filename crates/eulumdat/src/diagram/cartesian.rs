@@ -5,7 +5,7 @@
 
 use super::color::{Color, ColorPalette};
 use super::{DiagramScale, Point2D, SvgTheme};
-use crate::{Eulumdat, PhotometricSummary};
+use crate::{Eulumdat, PhotometricSummary, Symmetry, SymmetryHandler};
 
 /// A point in a cartesian curve
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -164,6 +164,27 @@ impl CartesianDiagram {
     ///
     /// Uses `ldt.sample()` which handles symmetry expansion and interpolation.
     pub fn from_eulumdat_for_plane(ldt: &Eulumdat, c_plane: f64, width: f64, height: f64) -> Self {
+        Self::from_eulumdat_planes(ldt, &[c_plane], width, height)
+    }
+
+    /// The principal C-planes that differ under the file's symmetry: C0,
+    /// C90, C180, C270, without those the symmetry makes equal (one plane
+    /// for a rotationally symmetric file, C0 / C90 for both planes, C0 / C90
+    /// / C180 for C0-C180 symmetry, C0 / C90 / C270 for C90-C270 symmetry).
+    pub fn principal_planes(ldt: &Eulumdat) -> Vec<f64> {
+        match ldt.symmetry {
+            Symmetry::VerticalAxis => vec![0.0],
+            Symmetry::BothPlanes => vec![0.0, 90.0],
+            Symmetry::PlaneC0C180 => vec![0.0, 90.0, 180.0],
+            Symmetry::PlaneC90C270 => vec![0.0, 90.0, 270.0],
+            Symmetry::None => vec![0.0, 90.0, 180.0, 270.0],
+        }
+    }
+
+    /// Generate cartesian diagram data for the given C-planes (one curve
+    /// each, in that order), sampled with `ldt.sample()` (symmetry and
+    /// interpolation handled); the y axis fits the largest of them.
+    pub fn from_eulumdat_planes(ldt: &Eulumdat, planes: &[f64], width: f64, height: f64) -> Self {
         let margin_left = 60.0;
         let margin_right = 25.0;
         let margin_top = 35.0;
@@ -174,13 +195,12 @@ impl CartesianDiagram {
 
         let max_gamma = ldt.g_angles.last().copied().unwrap_or(90.0);
 
-        // Sample intensities for this C-plane
-        let sampled: Vec<f64> = ldt
-            .g_angles
+        // Sample intensities for each C-plane
+        let sampled: Vec<Vec<f64>> = planes
             .iter()
-            .map(|&g| ldt.sample(c_plane, g))
+            .map(|&c| ldt.g_angles.iter().map(|&g| ldt.sample(c, g)).collect())
             .collect();
-        let max_intensity = sampled.iter().copied().fold(0.0_f64, f64::max);
+        let max_intensity = sampled.iter().flatten().copied().fold(0.0_f64, f64::max);
 
         let y_ticks = if max_intensity > 0.0 {
             // 0, step, …, up to the first tick at or above the maximum, so
@@ -212,27 +232,33 @@ impl CartesianDiagram {
         };
 
         let palette = ColorPalette::default();
-        let mut points = Vec::new();
-        for (&g_angle, &intensity) in ldt.g_angles.iter().zip(sampled.iter()) {
-            let x = margin_left + plot_width * (g_angle / max_gamma);
-            let y = margin_top + plot_height * (1.0 - intensity / y_max);
-            points.push(CartesianPoint {
-                x,
-                y,
-                gamma: g_angle,
-                intensity,
-            });
-        }
-
-        let curve = CartesianCurve {
-            points,
-            c_angle: c_plane,
-            color: palette.color_at(0),
-            label: format!("C{:.0}°", c_plane),
-        };
+        let curves = planes
+            .iter()
+            .zip(&sampled)
+            .enumerate()
+            .map(|(k, (&c_plane, values))| {
+                let points = ldt
+                    .g_angles
+                    .iter()
+                    .zip(values)
+                    .map(|(&g_angle, &intensity)| CartesianPoint {
+                        x: margin_left + plot_width * (g_angle / max_gamma),
+                        y: margin_top + plot_height * (1.0 - intensity / y_max),
+                        gamma: g_angle,
+                        intensity,
+                    })
+                    .collect();
+                CartesianCurve {
+                    points,
+                    c_angle: c_plane,
+                    color: palette.color_at(k),
+                    label: format!("C{:.0}°", c_plane),
+                }
+            })
+            .collect();
 
         Self {
-            curves: vec![curve],
+            curves,
             x_ticks,
             y_ticks,
             scale,
@@ -338,6 +364,10 @@ fn generate_curves(
 
     let mut curves = Vec::new();
     let num_curves = ldt.intensities.len().min(max_curves);
+    // the angle of each stored row: a symmetric file stores only part of
+    // the planes (C90…C270 for C90-C270 symmetry), so row i is not
+    // `c_angles[i]`
+    let stored = SymmetryHandler::stored_c_angles(ldt);
 
     for (c_idx, intensities) in ldt.intensities.iter().take(num_curves).enumerate() {
         let mut points = Vec::new();
@@ -356,15 +386,15 @@ fn generate_curves(
         }
 
         let color = palette.color_at(c_idx);
-        let label = if c_idx < ldt.c_angles.len() {
-            format!("C{:.0}°", ldt.c_angles[c_idx])
-        } else {
-            format!("C{}", c_idx)
+        let c_angle = stored.get(c_idx).copied();
+        let label = match c_angle {
+            Some(c) => format!("C{:.0}°", c),
+            None => format!("C{}", c_idx),
         };
 
         curves.push(CartesianCurve {
             points,
-            c_angle: ldt.c_angles.get(c_idx).copied().unwrap_or(0.0),
+            c_angle: c_angle.unwrap_or(0.0),
             color,
             label,
         });
@@ -446,5 +476,48 @@ mod tests {
         let d = CartesianDiagram::from_eulumdat(&ldt, 500.0, 380.0, 8);
         assert!(*d.y_ticks.last().unwrap() >= 8.25, "{:?}", d.y_ticks);
         assert_eq!(d.y_ticks, vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0]);
+    }
+
+    /// A file symmetric about C90-C270 stores the rows C90…C270: the first
+    /// curve is C90 and is labelled so (it was labelled "C0"); the principal
+    /// planes are C0, C90, C270 (C180 = C0), each as `sample` gives it.
+    #[test]
+    #[allow(clippy::field_reassign_with_default)]
+    fn stored_rows_and_principal_planes() {
+        let mut ldt = Eulumdat::default();
+        ldt.symmetry = Symmetry::PlaneC90C270;
+        ldt.c_angles = (0..24).map(|k| k as f64 * 15.0).collect();
+        ldt.g_angles = vec![0.0, 30.0, 60.0, 90.0];
+        // rows C90, C105, …, C270: the value at γ 60 is the C-angle itself
+        ldt.intensities = (0..13)
+            .map(|k| {
+                let c = 90.0 + 15.0 * k as f64;
+                vec![100.0, 100.0, c, 0.0]
+            })
+            .collect();
+        let d = CartesianDiagram::from_eulumdat(&ldt, 500.0, 300.0, 4);
+        assert_eq!(d.curves[0].label, "C90°");
+        assert_eq!(d.curves[0].c_angle, 90.0);
+        assert_eq!(d.curves[3].label, "C135°");
+        assert_eq!(d.curves[0].points[2].intensity, 90.0);
+
+        let planes = CartesianDiagram::principal_planes(&ldt);
+        assert_eq!(planes, [0.0, 90.0, 270.0]);
+        let p = CartesianDiagram::from_eulumdat_planes(&ldt, &planes, 500.0, 300.0);
+        let labels: Vec<&str> = p.curves.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["C0°", "C90°", "C270°"]);
+        for c in &p.curves {
+            for pt in &c.points {
+                assert_eq!(pt.intensity, ldt.sample(c.c_angle, pt.gamma));
+            }
+        }
+        // C0 mirrors C180 under this symmetry
+        assert_eq!(p.curves[0].points[2].intensity, 180.0);
+        // one plane: the same values (its own y scale)
+        let one = CartesianDiagram::from_eulumdat_for_plane(&ldt, 90.0, 500.0, 300.0);
+        assert_eq!(one.curves.len(), 1);
+        let values = |c: &CartesianCurve| c.points.iter().map(|p| p.intensity).collect::<Vec<_>>();
+        assert_eq!(values(&one.curves[0]), values(&p.curves[1]));
+        assert_eq!(one.scale.max_intensity, 100.0);
     }
 }

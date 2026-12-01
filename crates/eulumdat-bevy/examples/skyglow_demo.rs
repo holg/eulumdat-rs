@@ -1490,8 +1490,10 @@ fn count_frames(mut counter: ResMut<FrameCounter>) {
 
 /// Returns true if the UI panel is currently being hovered or pressed.
 #[cfg(feature = "bevy-ui")]
-fn ui_wants_pointer(panel: &Query<&Interaction, With<DashboardPanel>>) -> bool {
-    panel.iter().any(|i| *i != Interaction::None)
+fn ui_wants_pointer(panel: &Query<&bevy::picking::hover::Hovered, With<DashboardPanel>>) -> bool {
+    // the pointer is over the panel or one of its children (Bevy 0.20:
+    // `Hovered` replaces the deprecated `Interaction`)
+    panel.iter().any(|h| h.0)
 }
 
 fn toggle_mode(
@@ -1910,7 +1912,7 @@ fn setup_ui(mut commands: Commands, state: Res<SimulationState>) {
                 ..default()
             },
             BackgroundColor(PANEL_BG),
-            Interaction::default(),
+            bevy::picking::hover::Hovered::default(),
             DashboardPanel,
             TabGroup::default(),
         ))
@@ -2573,7 +2575,7 @@ fn fly_camera_look(
     mouse_button: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    #[cfg(feature = "bevy-ui")] panel: Query<&Interaction, With<DashboardPanel>>,
+    #[cfg(feature = "bevy-ui")] panel: Query<&bevy::picking::hover::Hovered, With<DashboardPanel>>,
 ) {
     // Arrow keys rotate the camera (same as right-click drag)
     // This enables keyboard-only camera control for automated recording.
@@ -2669,7 +2671,7 @@ fn fly_camera_move(
 fn fly_camera_zoom(
     mut query: Query<(&mut Transform, &FlyCamera)>,
     accumulated: Res<bevy::input::mouse::AccumulatedMouseScroll>,
-    #[cfg(feature = "bevy-ui")] panel: Query<&Interaction, With<DashboardPanel>>,
+    #[cfg(feature = "bevy-ui")] panel: Query<&bevy::picking::hover::Hovered, With<DashboardPanel>>,
 ) {
     #[cfg(feature = "bevy-ui")]
     if ui_wants_pointer(&panel) {

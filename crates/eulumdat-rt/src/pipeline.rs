@@ -49,7 +49,8 @@ pub struct GpuTracerConfig {
     pub area_u_axis: [f32; 3],
     pub area_half_width: f32,
     pub area_half_height: f32,
-    pub _pad2: u32,
+    /// 1: light turned back upwards returns into the luminaire, undetected.
+    pub absorb_returned: u32,
     pub _pad3: u32,
     pub _pad4: u32,
 }
@@ -354,6 +355,7 @@ impl GpuTracer {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: None,
                 force_fallback_adapter: false,
+                ..Default::default()
             })
             .await
             .map_err(|e| format!("No GPU adapter found: {e}"))?;
@@ -365,7 +367,9 @@ impl GpuTracer {
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("eulumdat-rt"),
                 required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::default(),
+                // the adapter's own limits: wgpu's defaults ask for 16
+                // inter-stage variables, Apple's iOS GPUs offer 15
+                required_limits: adapter.limits(),
                 ..Default::default()
             })
             .await
@@ -583,7 +587,7 @@ impl GpuTracer {
             area_u_axis: [1.0, 0.0, 0.0],
             area_half_width: 0.0,
             area_half_height: 0.0,
-            _pad2: 0,
+            absorb_returned: 0,
             _pad3: 0,
             _pad4: 0,
         };
@@ -680,7 +684,7 @@ impl GpuTracer {
             area_u_axis: u_axis,
             area_half_width: half_width,
             area_half_height: half_height,
-            _pad2: 0,
+            absorb_returned: 0,
             _pad3: 0,
             _pad4: 0,
         };
@@ -805,7 +809,10 @@ impl GpuTracer {
             area_u_axis: [1.0, 0.0, 0.0],
             area_half_width: 0.0,
             area_half_height: 0.0,
-            _pad2: 0,
+            // a luminaire given by its file, behind a cover: what the cover
+            // sends back returns into the luminaire
+            absorb_returned: (source_type as u32 == SourceType::FromLvk as u32
+                && !primitives_data.is_empty()) as u32,
             _pad3: 0,
             _pad4: 0,
         };
@@ -1062,7 +1069,7 @@ impl GpuTracer {
         self.device.poll(wgpu::PollType::wait_indefinitely()).ok();
         rx.recv_async().await.unwrap().unwrap();
 
-        let data = buffer_slice.get_mapped_range();
+        let data = buffer_slice.get_mapped_range().expect("mapped above");
         let raw_bins: &[u32] = bytemuck::cast_slice(&data);
 
         // Convert fixed-point u32 back to f64
@@ -1087,7 +1094,7 @@ impl GpuTracer {
             });
             self.device.poll(wgpu::PollType::wait_indefinitely()).ok();
             rx.recv_async().await.unwrap().unwrap();
-            let cdata = slice.get_mapped_range();
+            let cdata = slice.get_mapped_range().expect("mapped above");
             let raw: &[u32] = bytemuck::cast_slice(&cdata);
             let mut agg = [0.0f64; 4];
             let n = (total_bins as usize) * 4;

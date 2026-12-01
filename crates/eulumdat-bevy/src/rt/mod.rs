@@ -124,9 +124,8 @@ fn output_image(size: UVec2) -> Image {
 
 fn probe_shader_buffer(count: usize) -> ShaderBuffer {
     let bytes = vec![0u8; count.max(1) * 16];
-    let mut buf = ShaderBuffer::new(&bytes, RenderAssetUsages::RENDER_WORLD);
-    buf.buffer_description.usage =
-        BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC;
+    let mut buf = ShaderBuffer::new(bytes, RenderAssetUsages::RENDER_WORLD);
+    buf.buffer_usage = BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC;
     buf
 }
 

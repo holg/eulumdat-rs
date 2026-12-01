@@ -1,6 +1,7 @@
 # Native App Modernization Plan
 
-**Status:** Proposed — awaiting implementation
+**Status:** Superseded by `native-candelabra-plan.md` (2026-11-30): the Bevy
+fork is retired and native embedding is proven, so decision 1 no longer holds.
 **Date:** 2026-06-23
 **Scope:** Bring the native apps (Android, HarmonyOS) up to the Swift app's
 `AtlaDocument` feature level, and replace **all** native 3D renderers with the

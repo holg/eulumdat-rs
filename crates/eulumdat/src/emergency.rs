@@ -21,6 +21,8 @@
 use crate::area::{compute_illuminance_at_point, AreaPolygon, LuminairePlace};
 use crate::{Eulumdat, PhotometricCalculations};
 
+pub mod floor;
+
 // ─── limit values ────────────────────────────────────────────────────
 
 /// Escape routes. A value of 0 (minimums, average) or ∞ (ratio, width)
@@ -1442,6 +1444,8 @@ pub struct EmergencyPlan<'a> {
     pub open_areas: Vec<OpenArea>,
     pub high_risk: Vec<HighRiskArea>,
     pub points: Vec<EmphasisPoint>,
+    /// Walls light does not pass (a whole floor; none in one room).
+    pub walls: Vec<Wall>,
 }
 
 /// Calculation settings (not in the limit table; stated in reports).
@@ -1950,6 +1954,154 @@ struct Prepared<'a> {
     ldt: &'a Eulumdat,
     place: LuminairePlace,
     scale: f64,
+    /// Plan position (for walls in the way).
+    xy: (f64, f64),
+}
+
+/// Luminaires ready for many points, and the walls light does not pass.
+struct Lit<'a> {
+    lums: Vec<Prepared<'a>>,
+    walls: Option<WallIndex>,
+}
+
+fn lit<'a>(luminaires: &[EmergencyLuminaire<'a>], walls: &[Wall]) -> Lit<'a> {
+    Lit {
+        lums: prepare(luminaires),
+        walls: WallIndex::new(walls),
+    }
+}
+
+/// A wall in plan (m, from one end to the other): light does not pass it.
+pub type Wall = ((f64, f64), (f64, f64));
+
+/// Walls bucketed on a grid: a sight line is tested against the walls of
+/// the cells it crosses.
+pub struct WallIndex {
+    cell: f64,
+    x0: f64,
+    y0: f64,
+    nx: usize,
+    ny: usize,
+    buckets: Vec<Vec<u32>>,
+    walls: Vec<Wall>,
+}
+
+impl WallIndex {
+    /// `None` without walls.
+    pub fn new(walls: &[Wall]) -> Option<Self> {
+        if walls.is_empty() {
+            return None;
+        }
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+        for (a, b) in walls {
+            x0 = x0.min(a.0).min(b.0);
+            y0 = y0.min(a.1).min(b.1);
+            x1 = x1.max(a.0).max(b.0);
+            y1 = y1.max(a.1).max(b.1);
+        }
+        let size = (x1 - x0).max(y1 - y0).max(1.0);
+        let cell = (size / 128.0).max(0.5);
+        let (x0, y0) = (x0 - cell, y0 - cell);
+        let nx = ((x1 - x0) / cell).ceil() as usize + 2;
+        let ny = ((y1 - y0) / cell).ceil() as usize + 2;
+        let mut idx = WallIndex {
+            cell,
+            x0,
+            y0,
+            nx,
+            ny,
+            buckets: vec![Vec::new(); nx * ny],
+            walls: walls.to_vec(),
+        };
+        for (k, w) in walls.iter().enumerate() {
+            for c in idx.cells(w.0, w.1) {
+                idx.buckets[c].push(k as u32);
+            }
+        }
+        Some(idx)
+    }
+
+    /// Cells a segment crosses (grid traversal).
+    fn cells(&self, a: (f64, f64), b: (f64, f64)) -> Vec<usize> {
+        let to = |p: (f64, f64)| ((p.0 - self.x0) / self.cell, (p.1 - self.y0) / self.cell);
+        let ((ax, ay), (bx, by)) = (to(a), to(b));
+        let (mut i, mut j) = (ax.floor() as i64, ay.floor() as i64);
+        let (ie, je) = (bx.floor() as i64, by.floor() as i64);
+        let (dx, dy) = (bx - ax, by - ay);
+        let (si, sj) = (if dx > 0.0 { 1 } else { -1 }, if dy > 0.0 { 1 } else { -1 });
+        let next = |p: f64, d: f64, s: i64| -> f64 {
+            if d == 0.0 {
+                f64::INFINITY
+            } else {
+                let edge = if s > 0 { p.floor() + 1.0 } else { p.floor() };
+                ((edge - p) / d).abs()
+            }
+        };
+        let (mut tx, mut ty) = (next(ax, dx, si), next(ay, dy, sj));
+        let (dtx, dty) = (
+            if dx == 0.0 {
+                f64::INFINITY
+            } else {
+                (1.0 / dx).abs()
+            },
+            if dy == 0.0 {
+                f64::INFINITY
+            } else {
+                (1.0 / dy).abs()
+            },
+        );
+        let mut out = Vec::new();
+        let limit = (self.nx + self.ny) * 2 + 4;
+        for _ in 0..limit {
+            if i >= 0 && j >= 0 && (i as usize) < self.nx && (j as usize) < self.ny {
+                out.push(j as usize * self.nx + i as usize);
+            }
+            if i == ie && j == je {
+                break;
+            }
+            if tx < ty {
+                tx += dtx;
+                i += si;
+            } else {
+                ty += dty;
+                j += sj;
+            }
+        }
+        out
+    }
+
+    /// A wall lies between `a` and `b` (touching at an end does not count).
+    pub fn blocked(&self, a: (f64, f64), b: (f64, f64)) -> bool {
+        let mut seen: Vec<u32> = Vec::new();
+        for c in self.cells(a, b) {
+            for &k in &self.buckets[c] {
+                if seen.contains(&k) {
+                    continue;
+                }
+                seen.push(k);
+                let (p, q) = self.walls[k as usize];
+                if crosses(a, b, p, q) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+}
+
+/// Segments a–b and p–q cross (not only touch).
+fn crosses(a: (f64, f64), b: (f64, f64), p: (f64, f64), q: (f64, f64)) -> bool {
+    let r = (b.0 - a.0, b.1 - a.1);
+    let s = (q.0 - p.0, q.1 - p.1);
+    let den = r.0 * s.1 - r.1 * s.0;
+    if den.abs() < 1e-12 {
+        return false;
+    }
+    let ap = (p.0 - a.0, p.1 - a.1);
+    let t = (ap.0 * s.1 - ap.1 * s.0) / den;
+    let u = (ap.0 * r.1 - ap.1 * r.0) / den;
+    let eps = 1e-6;
+    t > eps && t < 1.0 - eps && u > -eps && u < 1.0 + eps
 }
 
 fn prepare<'a>(luminaires: &[EmergencyLuminaire<'a>]) -> Vec<Prepared<'a>> {
@@ -1968,6 +2120,7 @@ fn prepare<'a>(luminaires: &[EmergencyLuminaire<'a>]) -> Vec<Prepared<'a>> {
             };
             Prepared {
                 ldt: l.ldt,
+                xy: (l.x, l.y),
                 place: l.place(),
                 scale: if per_klm > 0.0 {
                     l.flux_lm / per_klm
@@ -1980,12 +2133,18 @@ fn prepare<'a>(luminaires: &[EmergencyLuminaire<'a>]) -> Vec<Prepared<'a>> {
 }
 
 fn prepared_illuminance(
-    lums: &[Prepared],
+    lit: &Lit,
     point: (f64, f64, f64),
     normal: (f64, f64, f64),
     maintenance_factor: f64,
 ) -> f64 {
-    lums.iter()
+    lit.lums
+        .iter()
+        .filter(|l| {
+            lit.walls
+                .as_ref()
+                .is_none_or(|w| !w.blocked(l.xy, (point.0, point.1)))
+        })
         .map(|l| compute_illuminance_at_point(l.ldt, &l.place, point, normal, l.scale))
         .sum::<f64>()
         * maintenance_factor
@@ -1999,7 +2158,18 @@ pub fn illuminance(
     normal: (f64, f64, f64),
     maintenance_factor: f64,
 ) -> f64 {
-    prepared_illuminance(&prepare(luminaires), point, normal, maintenance_factor)
+    prepared_illuminance(&lit(luminaires, &[]), point, normal, maintenance_factor)
+}
+
+/// [`illuminance`] with walls that light does not pass.
+pub fn illuminance_with_walls(
+    luminaires: &[EmergencyLuminaire],
+    walls: &[Wall],
+    point: (f64, f64, f64),
+    normal: (f64, f64, f64),
+    maintenance_factor: f64,
+) -> f64 {
+    prepared_illuminance(&lit(luminaires, walls), point, normal, maintenance_factor)
 }
 
 const UP: (f64, f64, f64) = (0.0, 0.0, 1.0);
@@ -2120,6 +2290,24 @@ pub fn floor_grid(
     step: f64,
     maintenance_factor: f64,
 ) -> FloorGrid {
+    floor_grid_with(
+        luminaires,
+        &[],
+        &[outline.to_vec()],
+        step,
+        maintenance_factor,
+    )
+}
+
+/// [`floor_grid`] over several outlines (the rooms of a floor) with walls
+/// light does not pass: cells inside any outline get a value.
+pub fn floor_grid_with(
+    luminaires: &[EmergencyLuminaire],
+    walls: &[Wall],
+    outlines: &[Vec<(f64, f64)>],
+    step: f64,
+    maintenance_factor: f64,
+) -> FloorGrid {
     let empty = FloorGrid {
         x0: 0.0,
         y0: 0.0,
@@ -2128,21 +2316,34 @@ pub fn floor_grid(
         ny: 0,
         values: Vec::new(),
     };
-    if outline.len() < 3 {
+    let areas: Vec<AreaPolygon> = outlines
+        .iter()
+        .filter(|o| o.len() >= 3)
+        .map(|o| AreaPolygon::new(o.clone()))
+        .collect();
+    if areas.is_empty() {
         return empty;
     }
-    let area = AreaPolygon::new(outline.to_vec());
-    let (x0, y0, x1, y1) = area.bounding_box();
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+    for a in &areas {
+        let b = a.bounding_box();
+        x0 = x0.min(b.0);
+        y0 = y0.min(b.1);
+        x1 = x1.max(b.2);
+        y1 = y1.max(b.3);
+    }
     let step = step.max((x1 - x0).max(y1 - y0) / 200.0).max(0.01);
     let nx = ((x1 - x0) / step).ceil().max(1.0) as usize;
     let ny = ((y1 - y0) / step).ceil().max(1.0) as usize;
-    let lums = prepare(luminaires);
+    let lums = lit(luminaires, walls);
     let mut values = Vec::with_capacity(nx * ny);
     for j in 0..ny {
         for i in 0..nx {
             let (x, y) = (x0 + (i as f64 + 0.5) * step, y0 + (j as f64 + 0.5) * step);
             values.push(
-                area.contains(x, y)
+                areas
+                    .iter()
+                    .any(|a| a.contains(x, y))
                     .then(|| prepared_illuminance(&lums, (x, y, 0.0), UP, maintenance_factor)),
             );
         }
@@ -2433,7 +2634,7 @@ type Samples = Vec<(f64, f64, f64)>;
 /// the profile's share of the width (`half` to each side), the centre line
 /// included.
 fn route_samples(
-    prepared: &[Prepared],
+    prepared: &Lit,
     path: &[(f64, f64)],
     step: f64,
     half: f64,
@@ -2446,11 +2647,22 @@ fn route_samples(
             prepared_illuminance(prepared, (p.0, p.1, 0.0), UP, mf),
         )
     };
-    let centre: Vec<(f64, f64, f64)> = walk(path, step, 0.0).into_iter().map(e).collect();
+    let line = walk(path, step, 0.0);
+    let centre: Vec<(f64, f64, f64)> = line.iter().copied().map(e).collect();
+    // across the width; on a floor with walls, a point a wall hides from
+    // the centre line is no part of the route (a route drawn wider than
+    // its corridor)
     let band: Vec<(f64, f64, f64)> = [half, -half, half / 2.0, -half / 2.0]
         .iter()
         .filter(|o| o.abs() > 1e-9)
-        .flat_map(|&o| walk(path, step, o))
+        .flat_map(|&o| {
+            walk(path, step, o)
+                .into_iter()
+                .zip(line.iter().copied())
+                .filter(|(b, c)| prepared.walls.as_ref().is_none_or(|w| !w.blocked(*c, *b)))
+                .map(|(b, _)| b)
+                .collect::<Vec<_>>()
+        })
         .map(e)
         .chain(centre.iter().copied())
         .collect();
@@ -2462,7 +2674,7 @@ fn route_samples(
 pub fn evaluate(plan: &EmergencyPlan, limits: &Limits, settings: &Settings) -> EmergencyReport {
     use CheckKind as K;
     let lums = &plan.luminaires;
-    let prepared = prepare(lums);
+    let prepared = lit(lums, &plan.walls);
     let mf = settings.maintenance_factor;
     let end = limits.end_of_duration.as_ref();
     let share = settings.end_output_share;
@@ -2720,7 +2932,7 @@ pub fn evaluate(plan: &EmergencyPlan, limits: &Limits, settings: &Settings) -> E
                 (false, Some(dir)) => vec![dir, dir + 180.0],
                 _ => (0..360).map(|a| a as f64).collect(),
             };
-            let (i_max, at) = glare_max(&prepared[i], &azimuths);
+            let (i_max, at) = glare_max(&prepared.lums[i], &azimuths);
             let limit = if limits.checks_glare() {
                 limits.glare_limit(l.height, high)
             } else {
@@ -2842,7 +3054,7 @@ pub fn spacing_table(
             let al = limits.area_limits(PlaceCategory::CrowdedPlace);
             // a row of luminaires along x (C0) or y (C90), spacing s
             let route_ok = |s: f64, along_y: bool| -> bool {
-                let row = prepare(
+                let row = lit(
                     &(-6..=6)
                         .map(|k| {
                             let t = k as f64 * s;
@@ -2853,6 +3065,7 @@ pub fn spacing_table(
                             }
                         })
                         .collect::<Vec<_>>(),
+                    &[],
                 );
                 let q = limits.band_half_width(route_width_m);
                 let (mut centre, mut band) = (Vec::new(), Vec::new());
@@ -2877,11 +3090,12 @@ pub fn spacing_table(
                     .all(|c| c.pass != Some(false))
             };
             let open_ok = |s: f64| -> bool {
-                let grid = prepare(
+                let grid = lit(
                     &(-4..=4)
                         .flat_map(|i| (-4..=4).map(move |j| (i, j)))
                         .map(|(i, j)| lum(i as f64 * s, j as f64 * s))
                         .collect::<Vec<_>>(),
+                    &[],
                 );
                 let mut pts = Vec::new();
                 for i in 0..=8 {
@@ -2914,8 +3128,11 @@ pub fn spacing_table(
                 }
                 best
             };
-            let one = prepare(&[lum(0.0, 0.0)]);
-            let (i_max, _) = glare_max(&one[0], &(0..360).map(|a| a as f64).collect::<Vec<_>>());
+            let one = lit(&[lum(0.0, 0.0)], &[]);
+            let (i_max, _) = glare_max(
+                &one.lums[0],
+                &(0..360).map(|a| a as f64).collect::<Vec<_>>(),
+            );
             // profiles without lux rules (France): their spacing rules alone
             let route_lux = rl.centre_min_lx > 0.0 || rl.band_min_lx > 0.0 || rl.avg_min_lx > 0.0;
             let area_lux = al.min_lx > 0.0 || al.avg_min_lx > 0.0;
@@ -3003,6 +3220,7 @@ impl<'a> AutoInput<'a> {
                 .unwrap_or_default(),
             high_risk: Vec::new(),
             points: self.points.to_vec(),
+            walls: Vec::new(),
         }
     }
 }

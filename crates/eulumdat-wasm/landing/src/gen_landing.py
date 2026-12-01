@@ -2,7 +2,7 @@
 # an embedded dictionary for de, fr, es, it, ru, pt-BR, zh.
 import json, html, collections, re
 # Canonical site URL from scripts/build-config.toml ([site] url).
-SITE_URL = "https://iesna.eu/"
+SITE_URL = "https://candelabra.eu/"
 try:
     _cfg = open("scripts/build-config.toml", encoding="utf-8").read()
     _m = re.search(r'^\[site\][^\[]*?^url\s*=\s*"([^"]+)"', _cfg, re.M | re.S)

@@ -689,6 +689,75 @@ pub fn compute_zonal(
     }
 }
 
+// ─── Smallest layout for a target ───────────────────────────────────────────
+
+/// A layout found by [`smallest_layout`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct LayoutCheck {
+    pub layout: LuminaireLayout,
+    /// Lumen-method illuminance of the layout (lux, the design's photometry).
+    pub achieved_illuminance: f64,
+    /// U₀ on the point grid, when a minimum was asked for.
+    pub uniformity: Option<f64>,
+}
+
+/// The smallest regular layout of the design's luminaire in the same room
+/// that still reaches `target_lux` (lumen method with the design's CU and
+/// LLF, laid out by [`find_layout_in_room`] like the design itself) and,
+/// with `u0_min`, U₀ ≥ `u0_min` on the point grid ([`compute_ppb_overlay`]
+/// with `grid` cells). Counts are tried up to twice the larger of the
+/// lumen-method count and the design's count (plus a few); `None` when
+/// none of them does it.
+pub fn smallest_layout(
+    ldt: &Eulumdat,
+    room: &Room,
+    design: &ZonalResult,
+    target_lux: f64,
+    u0_min: Option<f64>,
+    grid: usize,
+) -> Option<LayoutCheck> {
+    let area = room.area();
+    let per_luminaire = design.luminaire_lumens * design.cu * design.llf_total;
+    if area <= 0.0 || per_luminaire <= 0.0 || target_lux <= 0.0 {
+        return None;
+    }
+    let first = ((target_lux * area / per_luminaire).ceil() as usize).max(1);
+    let last = first.max(design.layout.count) * 2 + 8;
+    for n in first..=last {
+        let layout = find_layout_in_room(n, room, design.spacing_criterion);
+        if layout.count == 0 {
+            continue;
+        }
+        let achieved = layout.count as f64 * per_luminaire / area;
+        if achieved + 1e-9 < target_lux {
+            continue;
+        }
+        let uniformity = u0_min.map(|_| {
+            compute_ppb_overlay(
+                ldt,
+                &layout,
+                room,
+                grid,
+                design.llf_total,
+                design.cu,
+                achieved,
+            )
+            .uniformity_min_avg
+        });
+        if let (Some(min), Some(u)) = (u0_min, uniformity) {
+            if u + 1e-9 < min {
+                continue;
+            }
+        }
+        return Some(LayoutCheck {
+            layout,
+            achieved_illuminance: achieved,
+            uniformity,
+        });
+    }
+    None
+}
+
 // ─── Point-by-point overlay ─────────────────────────────────────────────────
 
 /// Compute point-by-point illuminance overlay on the workplane.

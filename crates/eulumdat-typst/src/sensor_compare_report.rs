@@ -86,7 +86,7 @@ pub fn generate_sensor_comparison_report(
 #set document(title: "Sensor comparison", author: "Candelabra · eulumdat-rs")
 #set page(paper: "a4", margin: (x: 2cm, y: 2.2cm),
   header: context {{ if counter(page).get().first() > 1 [#set text(size: 9pt, fill: gray); Sensor comparison #h(1fr) #counter(page).display()] }},
-  footer: context [#set text(size: 8pt, fill: gray); #h(1fr) Generated with Candelabra (iesna.eu) and eulumdat-rs])
+  footer: context [#set text(size: 8pt, fill: gray); #h(1fr) Generated with Candelabra (candelabra.eu) and eulumdat-rs])
 #set text(size: 10pt)
 #set heading(numbering: "1.")
 

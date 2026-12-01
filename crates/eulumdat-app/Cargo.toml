@@ -1,0 +1,17 @@
+[package]
+name = "eulumdat-app"
+description = "Candelabra application core shared by the web app and the native apps: projects, file formats, use cases"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["lighting", "photometry", "eulumdat", "candelabra"]
+categories = ["science"]
+
+[dependencies]
+base64.workspace = true
+miniz_oxide = "0.8"
+serde = { workspace = true, features = ["std"] }
+serde_json = "1"

@@ -67,7 +67,6 @@ use super::tabs::{DimensionsTab, DirectRatiosTab, GeneralTab, LampSetsTab};
 use super::templates::ALL_TEMPLATES;
 use super::theme::{ThemeMode, ThemeProvider};
 use super::validation_panel::ValidationPanel;
-use super::zonal_designer::ZonalDesigner;
 
 // Storage keys - must match eulumdat-bevy/src/viewer/wasm_sync.rs
 const LDT_STORAGE_KEY: &str = "eulumdat_current_ldt";
@@ -505,6 +504,54 @@ fn ensure_extension(name: &str, content: &str) -> String {
     format!("{}{}", name, ext)
 }
 
+/// The `tab=` id of a tab (the start-up link reads the same ids).
+fn tab_link_id(tab: Tab) -> Option<&'static str> {
+    Some(match tab {
+        Tab::General => "info",
+        Tab::Dimensions => "dimensions",
+        Tab::LampSets => "lamps",
+        Tab::DirectRatios => "direct-ratios",
+        Tab::Intensity => "intensity",
+        Tab::Diagram2D => "diagrams",
+        Tab::Diagram3D => "3d",
+        Tab::Heatmap => "heatmap",
+        Tab::Cone => "cone",
+        Tab::FloodlightVH => "vh",
+        Tab::FloodlightIsolux => "isolux",
+        Tab::FloodlightIsoView => "iso-view",
+        Tab::FloodlightIsocandela => "isocandela",
+        Tab::Spectral => "spectral",
+        Tab::Greenhouse => "greenhouse-tab",
+        Tab::BugRating => "bug",
+        Tab::Lcs => "lcs",
+        Tab::ValidationTab => "validation",
+        Tab::CompareTab => "compare",
+        Tab::BimTab => "bim",
+        Tab::Scene3DTab => "scene-3d",
+        Tab::SceneRtTab => "light-scene",
+        Tab::AreaDesignerTab => "area",
+        Tab::ZonalDesignerTab => "interior",
+        Tab::GonioSimTab => "goniosim",
+        Tab::SpectrumDemoTab => "spectrum-lab",
+        Tab::DaylightSkyTab => "daylight",
+        Tab::StreetDesignTab => "street",
+        Tab::SensorTab => "sensor",
+    })
+}
+
+/// The tab a link key belongs to (`None`: every view, e.g. `sample`).
+fn link_key_tab(key: &str) -> Option<Tab> {
+    match key {
+        "spectralview" | "weighting" | "wcmp" | "wcurve" | "wsrc" | "wbase" | "wbb" | "wcut" => {
+            Some(Tab::Spectral)
+        }
+        "spd" => Some(Tab::SpectrumDemoTab),
+        // the street designer's own keys (`street_link_hooks`)
+        "standard" | "obs" => Some(Tab::StreetDesignTab),
+        _ => None,
+    }
+}
+
 /// Load a template file (content is lazily fetched from templates WASM module)
 fn load_template(
     template: &Template,
@@ -537,6 +584,8 @@ fn load_template(
 
     let id = template.id.to_string();
     let format = template.format;
+    // the address bar names the bundled luminaire shown
+    crate::link_state::set("sample", Some(id.clone()));
     // The Demo project remembers its last template (opened again after a
     // reload).
     if super::projects_ui::ctx()
@@ -942,6 +991,9 @@ pub fn App() -> impl IntoView {
     // The Street designer is its own bundle (no contexts): it hands its
     // layout over through `window.candelabraOpenStreetScene(json)`.
     register_street_scene_hook(open_light_scene, ldc);
+    // … and reads / writes its link keys (`standard`, `obs`) through
+    // `window.candelabraLinkGet / candelabraLinkSet`.
+    register_street_link_hooks(link_params);
     // Back from the Light scene to the designer a plan came from; the
     // Interior / Outdoor designers restore themselves from their link, the
     // Street designer keeps its state in its own bundle.
@@ -1037,6 +1089,37 @@ pub fn App() -> impl IntoView {
             .is_some();
     let projects = super::projects_ui::ProjectsCtx::init(force_demo, !link_brings_luminaire);
     provide_context(projects);
+    // The photometric observer (CIE 2° by default, 10° for comparison;
+    // compliance stays on 2°) and the editor luminaire's spectrum for the
+    // observer comparison.
+    provide_context(super::observer_ui::init(link_params.with_value(|v| {
+        v.iter()
+            .find(|(k, _)| k == "observer")
+            .map(|(_, v)| v.clone())
+    })));
+    super::observer_ui::provide_luminaire_spectrum(atla_doc);
+    // A shared project (`#project=<payload>`): open it as a new project in
+    // this browser, say so in the overview, and take the payload out of the
+    // address bar so a reload does not open it again.
+    if let Some(payload) = link_params.with_value(|v| {
+        v.iter()
+            .find(|(k, _)| k == crate::projects::SHARE_LINK_KEY)
+            .map(|(_, v)| v.clone())
+    }) {
+        let t = locale.get_untracked().dashboard.projects_overview;
+        let msg = match projects.import_shared(&payload) {
+            Ok(name) => t.link_imported.replace("{name}", &name),
+            Err(_) => t.link_broken,
+        };
+        projects.notice.set(Some(msg));
+        projects.overview.set(true);
+        if let Some(w) = web_sys::window() {
+            let path = w.location().pathname().unwrap_or_default();
+            if let Ok(h) = w.history() {
+                let _ = h.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(&path));
+            }
+        }
+    }
     Effect::new(move |_| {
         let l = locale.get();
         projects.names.set((
@@ -1121,10 +1204,64 @@ pub fn App() -> impl IntoView {
     // re-adding, no reordering).
     let from_project = StoredValue::new(false);
 
+    // A spectrum file (.spd, .csv, .spdx) opened while a luminaire is
+    // loaded: ask whether to attach it to the luminaire (LDT and IES carry
+    // no spectrum; vendors offer it as a separate download) or to open it
+    // alone. `spectrum_alone` skips the question once.
+    let pending_spectrum = RwSignal::new(None::<(String, String)>);
+    let spectrum_alone = StoredValue::new(false);
+    let spectrum_notice = RwSignal::new(None::<String>);
+    let loaded_luminaire = move || -> Option<String> {
+        let doc = atla_doc.get_untracked();
+        doc.emitters
+            .iter()
+            .any(|e| e.intensity_distribution.is_some())
+            .then(|| {
+                current_file
+                    .get_untracked()
+                    .or_else(|| doc.header.description.clone())
+                    .unwrap_or_else(|| "luminaire".to_string())
+            })
+    };
+    // Attach a spectrum file to the luminaire the editor shows; `store`:
+    // keep it with the luminaire in the project.
+    let attach_spectrum = move |name: String, text: String, store: bool| {
+        let l = locale.get_untracked().ui.spectrum_attach;
+        let luminaire = loaded_luminaire().unwrap_or_default();
+        match spectrum_from_file(&name, &text) {
+            Ok(spd) => {
+                let target = selected_lamp_set.get_untracked();
+                set_atla_doc.update(|doc| {
+                    eulumdat::atla::spd_loader::attach_spd(doc, &spd, Some(target));
+                });
+                let stored = store && projects.attach_spectrum(&name, &text);
+                if store {
+                    let msg = if stored {
+                        &l.attached
+                    } else {
+                        &l.attached_local
+                    };
+                    spectrum_notice.set(Some(
+                        msg.replace("{file}", &name)
+                            .replace("{luminaire}", &luminaire),
+                    ));
+                }
+            }
+            Err(e) => spectrum_notice.set(Some(
+                l.failed.replace("{file}", &name).replace("{error}", &e),
+            )),
+        }
+    };
+    provide_context(AttachSpectrum(Callback::new(
+        move |(name, text): (String, String)| attach_spectrum(name, text, true),
+    )));
+
     let load_file_content =
         move |name: String, content: String, source: crate::library::LibrarySource| {
             let as_luminaire = force_luminaire.get_value();
             force_luminaire.set_value(false);
+            // a file of the user's cannot travel in a link
+            crate::link_state::set("sample", None);
             let already_in_project = from_project.get_value();
             from_project.set_value(false);
             if !name.contains(".gldf/") {
@@ -1217,6 +1354,16 @@ pub fn App() -> impl IntoView {
             // is a commercial-only sibling. Both share the LitePack XML
             // schema; our parser handles them identically.
             let is_oxl = lower_name.ends_with(".oxl") || lower_name.ends_with(".oxc");
+
+            if (is_spdx || is_spd)
+                && !as_luminaire
+                && !spectrum_alone.get_value()
+                && loaded_luminaire().is_some()
+            {
+                pending_spectrum.set(Some((name, content)));
+                return;
+            }
+            spectrum_alone.set_value(false);
 
             // Parse to ATLA format (source of truth)
             if is_spdx {
@@ -1465,6 +1612,9 @@ pub fn App() -> impl IntoView {
             "spectrum-lab" => Some(Tab::SpectrumDemoTab),
             "intensity" | "data" => Some(Tab::Intensity),
             "info" | "general" => Some(Tab::General),
+            "dimensions" => Some(Tab::Dimensions),
+            "lamps" => Some(Tab::LampSets),
+            "direct-ratios" => Some(Tab::DirectRatios),
             "validation" => Some(Tab::ValidationTab),
             "bug" => Some(Tab::BugRating),
             "spectral" => Some(Tab::Spectral),
@@ -1486,10 +1636,44 @@ pub fn App() -> impl IntoView {
         if let Some(tab) = tab {
             set_view_mode.set(ViewMode::Editor);
             set_active_tab.set(tab);
-            if !interior_link {
-                let _ = window.location().set_hash("");
+        }
+    });
+
+    // The address bar follows the app (`crate::link_state`): the tab and
+    // what the views put into the store, written as the hash. It starts
+    // once the start-up link has been read and applied; the Outdoor and
+    // Interior designers write their own links.
+    let link_ready = RwSignal::new(false);
+    set_timeout(
+        move || link_ready.set(true),
+        std::time::Duration::from_millis(1500),
+    );
+    Effect::new(move |_| {
+        if !link_ready.get() {
+            return;
+        }
+        let tab = active_tab.get();
+        let editor = view_mode.get() == ViewMode::Editor;
+        let pairs = crate::link_state::store().get();
+        if editor && matches!(tab, Tab::AreaDesignerTab | Tab::ZonalDesignerTab) {
+            return;
+        }
+        let mut out: Vec<(String, String)> = Vec::new();
+        if editor {
+            if let Some(id) = tab_link_id(tab) {
+                out.push(("tab".into(), id.into()));
             }
         }
+        out.extend(pairs.into_iter().filter(|(k, _)| match link_key_tab(k) {
+            None => true,
+            Some(owner) => editor && owner == tab,
+        }));
+        let hash = if out.is_empty() {
+            String::new()
+        } else {
+            format!("#{}", crate::link_state::encode(&out))
+        };
+        crate::link_state::write_hash(&hash);
     });
 
     // ── `?url=…` query param — fetch and load a remote LDT/IES/ATLA ──────
@@ -2000,6 +2184,11 @@ pub fn App() -> impl IntoView {
     // Chart images (PNG/JPEG/...) are digitized into an SPD via a dialog
     // instead of being parsed as text.
     let pending_chart = RwSignal::new(None::<super::spd_digitize::PendingChart>);
+    // "Spectrum from a chart" buttons elsewhere open the same dialog; a
+    // pasted screenshot (Ctrl+V / ⌘V outside text fields) opens it too
+    let chart_import = super::spd_digitize::ChartImport::new(pending_chart);
+    provide_context(chart_import);
+    super::spd_digitize::register_paste(chart_import);
 
     // A file handed over by another page (the TM-25 viewer's "Open in editor"):
     // `localStorage["eulumdat_pending_file"]` = {"name","content"}, consumed once.
@@ -2040,10 +2229,12 @@ pub fn App() -> impl IntoView {
                 }
                 continue;
             }
-            if super::spd_digitize::is_chart_image(&name) {
+            if super::spd_digitize::is_chart_image(&name)
+                || super::spd_digitize::is_chart_pdf(&name)
+            {
                 if !viewer_opened {
                     viewer_opened = true;
-                    super::spd_digitize::start(file, pending_chart);
+                    super::spd_digitize::start(file, chart_import);
                 }
                 continue;
             }
@@ -2120,7 +2311,11 @@ pub fn App() -> impl IntoView {
     let open_item = move |it: crate::projects::ProjectItem| {
         force_luminaire.set_value(true);
         from_project.set_value(true);
+        let spectrum = it.spectrum.clone();
         load_file_content(it.name, it.content, it.source);
+        if let Some(sp) = spectrum {
+            attach_spectrum(sp.name, sp.text, false);
+        }
     };
     // The current project's luminaire (the one open last), on request:
     // after a reload, a project picked or a project file opened. The Demo
@@ -2149,6 +2344,14 @@ pub fn App() -> impl IntoView {
     });
     // An entry of the project menu: its kind flag decides, nothing is
     // detected again.
+    // the Interior designer's whole floor (kept while other tabs show)
+    let floor = super::floor_view::FloorCtx::provide();
+    if web_sys::window()
+        .and_then(|w| w.location().hash().ok())
+        .is_some_and(|h| h.starts_with("#interior?") && h.contains("floor="))
+    {
+        floor.mode.set(super::floor_view::InteriorMode::Floor);
+    }
     let open_entry = move |e: super::projects_ui::ProjectEntry| {
         use super::projects_ui::EntrySource;
         // The menu stays open while it has the focus.
@@ -2198,9 +2401,41 @@ pub fn App() -> impl IntoView {
                 }
                 light_scene_doc.0.set(Some(std::sync::Arc::new(doc)));
             }
+            // a floor: the Interior tab's whole-floor view with it
+            (crate::projects::ItemKind::Floor, EntrySource::Item(id)) => {
+                let Some(f) = projects.item(&id).and_then(|it| {
+                    serde_json::from_str::<eulumdat::zonal::FloorDesign>(&it.content).ok()
+                }) else {
+                    return;
+                };
+                floor.open(f);
+                if view_mode.get_untracked() != ViewMode::Editor {
+                    set_view_mode.set(ViewMode::Editor);
+                }
+                if active_tab.get_untracked() != Tab::ZonalDesignerTab {
+                    set_active_tab.set(Tab::ZonalDesignerTab);
+                }
+                super::zonal_designer::set_hash("#interior?floor=1");
+            }
             _ => {}
         }
     };
+
+    // the project editor opens items through the same path as the menu
+    provide_context(super::project_editor::OpenProjectItem(Callback::new(
+        move |(project, item): (String, String)| {
+            if projects.current_id.get_untracked() != project {
+                projects.switch(&project);
+            }
+            if let Some(it) = projects.item(&item) {
+                open_entry(super::projects_ui::ProjectEntry {
+                    name: it.name.clone(),
+                    kind: it.kind,
+                    source: super::projects_ui::EntrySource::Item(item),
+                });
+            }
+        },
+    )));
 
     let on_file_input = move |ev: ev::Event| {
         let input: HtmlInputElement = ev.target().unwrap().unchecked_into();
@@ -2233,6 +2468,8 @@ pub fn App() -> impl IntoView {
     view! {
         <ThemeProvider mode=theme_mode>
             <div class=move || format!("app {}", theme_mode.get().class_name()) role="application" aria-label="Candelabra">
+                // "All projects" (inside the themed container: dark mode applies)
+                <super::projects_ui::ProjectsOverview/>
                 // Skip to main content link for keyboard users
                 <a href="#main-content" class="skip-link">{move || locale.get().ui.header.skip_link.clone()}</a>
 
@@ -2254,7 +2491,7 @@ pub fn App() -> impl IntoView {
                                     {move || locale.get().ui.header.open.clone()}
                                     <input
                                         type="file"
-                                        accept=".ldt,.LDT,.ies,.IES,.gldf,.GLDF,.xml,.XML,.json,.JSON,.spdx,.SPDX,.spd,.SPD,.csv,.CSV,.oxl,.OXL,.oxc,.OXC,.png,.PNG,.jpg,.JPG,.jpeg,.JPEG,.webp,.WEBP,.tm25ray,.TM25RAY,.ray,.RAY"
+                                        accept=".ldt,.LDT,.ies,.IES,.gldf,.GLDF,.xml,.XML,.json,.JSON,.spdx,.SPDX,.spd,.SPD,.csv,.CSV,.oxl,.OXL,.oxc,.OXC,.png,.PNG,.jpg,.JPG,.jpeg,.JPEG,.webp,.WEBP,.pdf,.PDF,.tm25ray,.TM25RAY,.ray,.RAY"
                                         multiple
                                         style="display: none;"
                                         on:change=on_file_input
@@ -2483,8 +2720,12 @@ pub fn App() -> impl IntoView {
                                     let of = |k: ItemKind| -> Vec<_> {
                                         entries.iter().filter(|e| e.kind == k).cloned().collect()
                                     };
-                                    let (lums, sens, scenes) =
-                                        (of(ItemKind::Luminaire), of(ItemKind::Sensor), of(ItemKind::Scene));
+                                    let (lums, sens, scenes, floors) = (
+                                        of(ItemKind::Luminaire),
+                                        of(ItemKind::Sensor),
+                                        of(ItemKind::Scene),
+                                        of(ItemKind::Floor),
+                                    );
                                     let item = move |e: super::projects_ui::ProjectEntry, l: &Locale| {
                                         let (label, title) = match &e.source {
                                             super::projects_ui::EntrySource::Template(i) => {
@@ -2503,6 +2744,9 @@ pub fn App() -> impl IntoView {
                                     let empty = (lums.is_empty() && sens.is_empty())
                                         .then(|| l.dashboard.projects.empty.clone());
                                     view! {
+                                        <button class="menu-item projects-overview-open" on:click=move |_| projects.overview.set(true)>
+                                            {format!("🗂 {}…", l.dashboard.projects_overview.all_projects)}
+                                        </button>
                                         <div class="menu-section">{format!("💡 {}", l.dashboard.projects.luminaires_title)}</div>
                                         {empty.map(|t| view! { <div class="menu-note">{t}</div> })}
                                         {lums.into_iter().map(|e| item(e, &l)).collect_view()}
@@ -2514,6 +2758,10 @@ pub fn App() -> impl IntoView {
                                             <div class="menu-section">{format!("🎬 {}", l.dashboard.projects.scenes_title)}</div>
                                         })}
                                         {scenes.into_iter().map(|e| item(e, &l)).collect_view()}
+                                        {(!floors.is_empty()).then(|| view! {
+                                            <div class="menu-section">{format!("🏢 {}", l.dashboard.projects.floors_title)}</div>
+                                        })}
+                                        {floors.into_iter().map(|e| item(e, &l)).collect_view()}
                                     }
                                 }}
                             </div>
@@ -2556,6 +2804,7 @@ pub fn App() -> impl IntoView {
                                 UnitSystem::Imperial => locale.get().ui.header.unit_imp.clone(),
                             }}
                         </button>
+                        <super::observer_ui::ObserverSelect/>
                         <LanguageSelectorCompact />
                     </div>
                 </header>
@@ -3114,11 +3363,17 @@ pub fn App() -> impl IntoView {
                                                 <span class="diagram-title">{move || locale.get().ui.diagram.title_spectral.clone()}</span>
                                                 <span class="text-muted">{move || locale.get().ui.spectral.subtitle.clone()}</span>
                                             </div>
-                                            <DiagramZoom>
-                                                <div class="diagram-fullwidth">
-                                                    <SpectralDiagramView atla_doc=atla_doc dark=is_dark />
-                                                </div>
-                                            </DiagramZoom>
+                                            // zoom as everywhere; the visible gutter left and
+                                            // right lies outside the zoom area, so the wheel
+                                            // scrolls the page there; the content fills the
+                                            // width in between
+                                            <div class="spectral-fullwidth">
+                                                <DiagramZoom>
+                                                    <div class="spectral-zoom-inner">
+                                                        <SpectralDiagramView atla_doc=atla_doc dark=is_dark />
+                                                    </div>
+                                                </DiagramZoom>
+                                            </div>
                                         </div>
                                     }.into_any()
                                 },
@@ -3283,14 +3538,18 @@ pub fn App() -> impl IntoView {
                                         <div class="diagram-header">
                                             <span class="diagram-title">{move || locale.get().ui.tabs.zonal_designer.clone()}</span>
                                         </div>
-                                        <ZonalDesigner ldc=ldc />
+                                        <super::floor_view::InteriorTab ldc=ldc />
                                     </div>
                                 }.into_any(),
                                 Tab::GonioSimTab => view! {
-                                    <GonioSimDemo ldc=ldc />
+                                    <GonioSimDemo ldc=ldc spectrum=Signal::derive(move || {
+                                        atla_doc.get().emitters.iter().find_map(|e| e.spectral_distribution.clone())
+                                    }) />
                                 }.into_any(),
                                 Tab::SpectrumDemoTab => view! {
-                                    <SpectrumDemo ldc=ldc />
+                                    <SpectrumDemo ldc=ldc spectrum=Signal::derive(move || {
+                                        atla_doc.get().emitters.iter().find_map(|e| e.spectral_distribution.clone())
+                                    }) />
                                 }.into_any(),
                                 Tab::DaylightSkyTab => view! {
                                     <DaylightSky />
@@ -3318,6 +3577,52 @@ pub fn App() -> impl IntoView {
                     }.into_any()
                 }}
             </div>
+
+            // A spectrum file opened over a loaded luminaire: attach or open alone
+            {move || pending_spectrum.get().map(|(file, text)| {
+                let l = locale.get().ui.spectrum_attach;
+                let luminaire = loaded_luminaire().unwrap_or_default();
+                let (f1, t1) = (file.clone(), text.clone());
+                let (f2, t2) = (file.clone(), text);
+                // (each answer once the click is over: the dialog's boxes
+                // must not go while the click still bubbles through them)
+                let later = |f: Box<dyn FnOnce()>| set_timeout(f, std::time::Duration::ZERO);
+                view! {
+                    <div class="modal-overlay spectrum-attach-dialog" on:click=move |_| later(Box::new(move || pending_spectrum.set(None)))>
+                        <div class="modal-content" style="max-width: 520px;" on:click=|ev| ev.stop_propagation()>
+                            <h3 style="margin-top: 0;">{l.title.clone()}</h3>
+                            <p>{l.question.replace("{file}", &file).replace("{luminaire}", &luminaire)}</p>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;">
+                                <button class="btn btn-secondary" on:click=move |_| later(Box::new(move || pending_spectrum.set(None)))>{l.cancel.clone()}</button>
+                                <button class="btn btn-secondary spectrum-open-alone" on:click=move |_| {
+                                    let (f2, t2) = (f2.clone(), t2.clone());
+                                    later(Box::new(move || {
+                                        pending_spectrum.set(None);
+                                        spectrum_alone.set_value(true);
+                                        load_file_content(f2, t2, crate::library::LibrarySource::LocalFile);
+                                    }));
+                                }>{l.alone.clone()}</button>
+                                <button class="btn btn-primary spectrum-attach" on:click=move |_| {
+                                    let (f1, t1) = (f1.clone(), t1.clone());
+                                    later(Box::new(move || {
+                                        pending_spectrum.set(None);
+                                        attach_spectrum(f1, t1, true);
+                                    }));
+                                }>{l.attach.replace("{luminaire}", &luminaire)}</button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            })}
+            {move || spectrum_notice.get().map(|msg| {
+                set_timeout(move || spectrum_notice.set(None), std::time::Duration::from_secs(7));
+                view! {
+                    <div class="spectrum-notice" on:click=move |_| spectrum_notice.set(None)
+                        style="position: fixed; right: 16px; bottom: 16px; max-width: 420px; z-index: 2000; padding: 10px 14px; border-radius: 8px; background: var(--surface-elevated, #161b22); border: 1px solid var(--border, #30363d); box-shadow: 0 4px 16px rgba(0,0,0,0.35); font-size: 0.85rem; cursor: pointer;">
+                        {msg}
+                    </div>
+                }
+            })}
 
             // Chart image → SPD digitizer dialog
             <super::spd_digitize::DigitizeDialog
@@ -3593,6 +3898,41 @@ pub enum Designer {
 /// opens its layout (`{"layout": StreetLayout, "mf": 0.8}`) in the Light
 /// scene as a planned street, with the editor's luminaire at the same
 /// maintenance factor (so the values compare with the designer's).
+/// Link keys of the Street designer bundle: the start-up link's values go
+/// into the store (so the address bar keeps them), and the bundle reads and
+/// writes them through `window.candelabraLinkGet(key)` /
+/// `window.candelabraLinkSet(key, value | null)`.
+fn register_street_link_hooks(link_params: StoredValue<Vec<(String, String)>>) {
+    use wasm_bindgen::closure::Closure;
+    const KEYS: [&str; 2] = ["standard", "obs"];
+    link_params.with_value(|v| {
+        for (k, val) in v {
+            if KEYS.contains(&k.as_str()) {
+                crate::link_state::set(k, Some(val.clone()));
+            }
+        }
+    });
+    let get = Closure::<dyn Fn(String) -> Option<String>>::new(|key: String| {
+        crate::link_state::store().with_untracked(|v| {
+            v.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, val)| val.clone())
+        })
+    });
+    let set =
+        Closure::<dyn Fn(String, Option<String>)>::new(|key: String, value: Option<String>| {
+            if KEYS.contains(&key.as_str()) {
+                crate::link_state::set(&key, value);
+            }
+        });
+    if let Some(w) = web_sys::window() {
+        let _ = js_sys::Reflect::set(&w, &"candelabraLinkGet".into(), get.as_ref());
+        let _ = js_sys::Reflect::set(&w, &"candelabraLinkSet".into(), set.as_ref());
+    }
+    get.forget();
+    set.forget();
+}
+
 fn register_street_scene_hook(
     open: Callback<eulumdat_scene::scene::ScenePlan>,
     ldc: ReadSignal<Eulumdat>,
@@ -3689,4 +4029,30 @@ fn report_spectrum(
         .or_else(|| doc.header.catalog_number.clone())
         .unwrap_or_default();
     Some((spd, name))
+}
+
+/// Attach a spectrum file `(name, text)` to the luminaire the editor shows
+/// and keep it with that luminaire in the project (Spectrum Lab, the
+/// spectral view).
+#[derive(Clone, Copy)]
+pub struct AttachSpectrum(pub Callback<(String, String)>);
+
+/// The spectrum of a spectrum file: TM-27 SPDX (`.spdx`), else a raw SPD /
+/// CSV as the spectrum loader reads it.
+pub(crate) fn spectrum_from_file(
+    name: &str,
+    text: &str,
+) -> Result<eulumdat::atla::SpectralDistribution, String> {
+    if name.to_lowercase().ends_with(".spdx") {
+        let data = eulumdat::atla::spdx::parse(text).map_err(|e| e.to_string())?;
+        let doc = eulumdat::atla::spdx::to_atla(&data);
+        return doc
+            .emitters
+            .into_iter()
+            .find_map(|e| e.spectral_distribution)
+            .ok_or_else(|| "no spectrum in the file".to_string());
+    }
+    eulumdat::atla::spd_loader::parse(text)
+        .map(|l| l.spd)
+        .map_err(|e| e.to_string())
 }

@@ -1226,6 +1226,26 @@ fn hable(x: vec3<f32>) -> vec3<f32> {
     return ((x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f)) - e / f;
 }
 
+// What the eye makes of a luminance (cd/m², linear sRGB): in the mesopic
+// range (CIE 191: 0.005 to 5 cd/m²) the cones fade out and the rods take
+// over, so colour goes and what is left is the scotopic brightness
+// (blue-green surfaces brighter, red ones darker: the Purkinje shift).
+// Colour is complete from 2 cd/m² and gone below 0.02 cd/m² (a moonlit
+// street is around 0.01). Scotopic luminance from XYZ after Larson et al.
+// (1997), scaled so that white keeps its brightness; the rods' grey is
+// drawn slightly blue.
+fn night_vision(c: vec3<f32>) -> vec3<f32> {
+    let y = dot(c, LUMA);
+    if (y <= 0.0) { return c; }
+    let cones = smoothstep(-1.7, 0.3, log(y) / 2.302585);
+    if (cones >= 1.0) { return c; }
+    let x = dot(c, vec3<f32>(0.4124, 0.3576, 0.1805));
+    let z = dot(c, vec3<f32>(0.0193, 0.1192, 0.9505));
+    let rods = max(y * (1.33 * (1.0 + (y + z) / max(x, 1.0e-6)) - 1.68), 0.0) / 2.573;
+    let grey = min(rods, 4.0 * y) * vec3<f32>(0.93, 1.0, 1.13);
+    return mix(grey, c, cones);
+}
+
 fn filmic(x: vec3<f32>) -> vec3<f32> {
     let white = hable(vec3<f32>(11.2));
     return clamp(hable(x * 2.0) / white, vec3<f32>(0.0), vec3<f32>(1.0));
@@ -1292,7 +1312,9 @@ fn present(@builtin(global_invocation_id) id: vec3<u32>) {
     let idx = id.y * w + id.x;
     let radiance = denoised(i32(id.x), i32(id.y));
     let lux = acc_lux[idx];
-    var display = filmic(radiance * P.f2.y);
+    var seen = radiance;
+    if ((P.frame.w & 8u) != 0u) { seen = night_vision(radiance); }
+    var display = filmic(seen * P.f2.y);
     let px = i32(id.x);
     let py = i32(id.y);
     let e = smooth_e(px, py);

@@ -120,10 +120,23 @@ fn isotropic_with_opal_cover_gpu_vs_cpu() {
     let throughput = gpu_energy / 500_000.0;
     eprintln!("GPU throughput: {throughput:.3}");
 
-    // Throughput should be less than 1.0 (cover absorbs some light)
+    // An opal sheet is white: it absorbs little. Of the half of an isotropic
+    // source's light that goes down, half comes through (50 % transmittance)
+    // and nearly all the rest is scattered back up.
     assert!(
-        throughput < 0.99,
-        "Cover should reduce throughput, got {throughput:.3}"
+        throughput < 0.999 && throughput > 0.95,
+        "an opal cover absorbs a little, got {throughput:.3}"
+    );
+    let down: f64 = gpu_result
+        .bins()
+        .iter()
+        .map(|plane| plane.iter().take(18).sum::<f64>())
+        .sum::<f64>()
+        / 500_000.0;
+    eprintln!("GPU downward share: {down:.3}");
+    assert!(
+        (down - 0.25).abs() < 0.02,
+        "half of the downward half comes through, got {down:.3}"
     );
 
     // CPU trace for comparison
@@ -209,4 +222,71 @@ fn from_lvk_free_space_gpu_vs_cpu() {
     let gpu_avg_45: f64 = gpu_cd.iter().map(|c| c[gi_45]).sum::<f64>() / gpu_cd.len() as f64;
     let expected_cd_45 = ldt.sample(0.0, 45.0) * lamp_flux / 1000.0; // absolute cd
     eprintln!("GPU cd at g=45: {gpu_avg_45:.1} (expected ~{expected_cd_45:.1})");
+}
+
+/// The virtual goniophotometer on the GPU against the CPU: a spotlight
+/// behind 3 mm clear PMMA. Both engines must lose the same light and give
+/// the same curve on the source file's scale (regression: the GPU bent the
+/// light into the pane and never out again, which tripled the peak).
+#[test]
+fn from_lvk_clear_cover_gpu_vs_cpu() {
+    use eulumdat::PhotometricCalculations as Calc;
+    use eulumdat_goniosim::{simulate_cover, traced_luminaire, Cover, COVER_HALF_SIZE_M};
+
+    let content = include_str!("../../eulumdat-wasm/templates/wiki-spotlight.ldt");
+    let ldt = eulumdat::Eulumdat::parse(content).unwrap();
+    let material = eulumdat_goniosim::catalog::clear_pmma_3mm();
+    let (c_res, g_res) = eulumdat_goniosim::detector_steps(&ldt);
+    let n = 2_000_000u32;
+
+    let Some(tracer) = gpu_or_skip(eulumdat_rt::GpuTracer::new()) else {
+        return;
+    };
+    let cdf = eulumdat_goniosim::source::LvkCdf::build(&ldt);
+    let sheet = GpuPrimitive::sheet(
+        [0.0, 0.0, -0.04],
+        [0.0, 0.0, 1.0],
+        [1.0, 0.0, 0.0],
+        COVER_HALF_SIZE_M as f32,
+        COVER_HALF_SIZE_M as f32,
+        0.003,
+        0,
+    );
+    let gpu = pollster::block_on(tracer.trace_from_lvk(
+        n,
+        c_res as f32,
+        g_res as f32,
+        1.0,
+        &cdf,
+        &[sheet],
+        &[GpuMaterial::from_material_params(&material)],
+    ));
+    let gpu_ldt = traced_luminaire(&ldt, gpu.bins(), c_res, g_res, n as f64, true);
+    let gpu_out = gpu.total_energy() / n as f64;
+
+    let cpu = simulate_cover(&ldt, Some(&Cover::new(material, 0.04)), n as u64, 42);
+    eprintln!(
+        "out: GPU {gpu_out:.4} CPU {:.4}; peak: GPU {:.1} CPU {:.1} original {:.1}",
+        cpu.transmitted,
+        gpu_ldt.max_intensity(),
+        cpu.ldt.max_intensity(),
+        ldt.max_intensity()
+    );
+    assert!((gpu_out - cpu.transmitted).abs() < 0.01);
+    assert!(
+        (0.90..=0.93).contains(&gpu_out),
+        "about the 92 % of the datasheet"
+    );
+    let peak = gpu_ldt.max_intensity() / ldt.max_intensity();
+    assert!((0.88..=0.95).contains(&peak), "peak ratio {peak:.3}");
+    assert!((gpu_ldt.max_intensity() / cpu.ldt.max_intensity() - 1.0).abs() < 0.03);
+    let (b_gpu, b_cpu) = (
+        Calc::beam_angle(&gpu_ldt).unwrap(),
+        Calc::beam_angle(&cpu.ldt).unwrap(),
+    );
+    assert!(
+        (b_gpu - b_cpu).abs() < 1.5,
+        "beam {b_gpu:.1}° vs {b_cpu:.1}°"
+    );
+    assert!(gpu_ldt.downward_flux_fraction > 99.9, "nothing upwards");
 }

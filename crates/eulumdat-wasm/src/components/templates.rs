@@ -138,6 +138,32 @@ pub const DEMO_LED_3000K: Template = Template {
     id: "demo-led-3000k",
 };
 
+/// Vendor LED templates with spectra (feature `vendor-templates`, our own
+/// site build only; added by hand like the demo templates).
+#[cfg(feature = "vendor-templates")]
+pub const AMS_OSRAM_GY_CS8PM1_23: Template = Template {
+    name: "ams-OSRAM OSLON SSL 80 GY CS8PM1.23 (with spectrum)",
+    description: "Bare LED: ams-OSRAM EULUMDAT (LightTools simulation, 2017) and the spectrum of its TM-25 ray file",
+    format: TemplateFormat::AtlaXml,
+    id: "ams-osram-gy-cs8pm1-23",
+};
+
+#[cfg(feature = "vendor-templates")]
+pub const CREE_XE_G_AMBER: Template = Template {
+    name: "Cree XLamp XE-G Amber (with spectrum)",
+    description: "Bare LED: spatial distribution and spectrum digitized from datasheet CLD-DS275 Rev 7F (typical, not a measurement)",
+    format: TemplateFormat::AtlaXml,
+    id: "cree-xe-g-amber",
+};
+
+#[cfg(feature = "vendor-templates")]
+pub const CREE_XE_G_PC_AMBER: Template = Template {
+    name: "Cree XLamp XE-G PC Amber (with spectrum)",
+    description: "Bare LED: spectrum digitized from datasheet CLD-DS275 Rev 7F; spatial distribution and flux borrowed from the XE-G Amber",
+    format: TemplateFormat::AtlaXml,
+    id: "cree-xe-g-pc-amber",
+};
+
 pub const DEMO_TWO_LAMP_SETS: Template = Template {
     name: "demo_two_lamp_sets.ldt",
     description: "Two lamp sets (LED110 + LED120)",
@@ -508,6 +534,12 @@ pub const ALL_TEMPLATES: &[&Template] = &[
     &FLUORESCENT_LUMINAIRE,
     &DEMO_TWO_LAMP_SETS,
     &DEMO_LED_3000K,
+    #[cfg(feature = "vendor-templates")]
+    &AMS_OSRAM_GY_CS8PM1_23,
+    #[cfg(feature = "vendor-templates")]
+    &CREE_XE_G_AMBER,
+    #[cfg(feature = "vendor-templates")]
+    &CREE_XE_G_PC_AMBER,
     &TM_32_24_ROAD_LUMINAIRE_BIM,
     &ATLA_FLUORESCENT_JSON,
     &ATLA_FLUORESCENT_XML,

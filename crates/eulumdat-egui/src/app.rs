@@ -522,9 +522,12 @@ impl EulumdatApp {
     fn render_template_card(&self, ui: &mut egui::Ui, template: &Template, width: f32) -> bool {
         let mut clicked = false;
 
+        // fill and border from the theme: a fixed light fill left the title
+        // (theme text colour) white on near-white in dark mode
+        let visuals = ui.visuals();
         egui::Frame::none()
-            .fill(Color32::from_rgb(248, 250, 252))
-            .stroke(egui::Stroke::new(1.0_f32, Color32::from_rgb(226, 232, 240)))
+            .fill(visuals.faint_bg_color)
+            .stroke(visuals.widgets.noninteractive.bg_stroke)
             .rounding(Rounding::same(8.0))
             .inner_margin(Margin::same(12.0))
             .show(ui, |ui| {
@@ -1610,7 +1613,7 @@ impl eframe::App for EulumdatApp {
         egui::TopBottomPanel::bottom("status_bar")
             .frame(
                 egui::Frame::none()
-                    .fill(Color32::from_rgb(248, 250, 252))
+                    .fill(ctx.style().visuals.faint_bg_color)
                     .inner_margin(Margin::symmetric(8.0, 4.0)),
             )
             .show(ctx, |ui| {

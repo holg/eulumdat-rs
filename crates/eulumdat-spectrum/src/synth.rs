@@ -31,6 +31,56 @@ pub fn planck_spd(t: f64) -> Spd {
     Spd::new(&wl, &vals)
 }
 
+/// Planck's law for a blackbody at `kelvin` (today's c₂ = 1.438 776 9 ×
+/// 10⁻² m·K) on the uniform grid `start_nm, start_nm + step_nm, …` up to
+/// `end_nm`, relative: peak of the grid = 1.0. At 2856 K it is CIE
+/// illuminant A (defined with 2848 K and the c₂ of its time).
+pub fn blackbody(kelvin: f64, start_nm: f64, step_nm: f64, end_nm: f64) -> Spd {
+    let c2 = 1.438_776_9e-2; // m·K
+    let step = if step_nm > 0.0 { step_nm } else { 1.0 };
+    let n = (((end_nm - start_nm) / step) + 1e-9).floor().max(0.0) as usize + 1;
+    let mut values: Vec<f64> = (0..n)
+        .map(|i| {
+            let lm = (start_nm + i as f64 * step) * 1e-9;
+            if lm <= 0.0 || kelvin <= 0.0 {
+                0.0
+            } else {
+                1.0 / (lm.powi(5) * ((c2 / (lm * kelvin)).exp() - 1.0))
+            }
+        })
+        .collect();
+    let peak = values.iter().copied().fold(0.0_f64, f64::max);
+    if peak > 0.0 {
+        for v in &mut values {
+            *v /= peak;
+        }
+    }
+    Spd::uniform(start_nm, step, &values)
+}
+
+/// Relative spectral power of CIE standard illuminant A at `wl_nm`, by its
+/// defining formula (CIE 15, ISO 11664-2): a Planckian radiator of 2848 K
+/// with c₂ = 1.435 × 10⁻² m·K (= 2856 K with today's c₂), 100 at 560 nm.
+/// Defined for any wavelength, so it also serves below 380 nm.
+pub fn cie_illuminant_a(wl_nm: f64) -> f64 {
+    if wl_nm <= 0.0 {
+        return 0.0;
+    }
+    let k = 1.435e7 / 2848.0; // c₂ / T in nm
+    100.0 * (560.0 / wl_nm).powi(5) * ((k / 560.0).exp() - 1.0) / ((k / wl_nm).exp() - 1.0)
+}
+
+/// CIE illuminant A on the uniform grid `start_nm, start_nm + step_nm, …`
+/// up to `end_nm`, by its defining formula ([`cie_illuminant_a`]).
+pub fn illuminant_a(start_nm: f64, step_nm: f64, end_nm: f64) -> Spd {
+    let step = if step_nm > 0.0 { step_nm } else { 1.0 };
+    let n = (((end_nm - start_nm) / step) + 1e-9).floor().max(0.0) as usize + 1;
+    let values: Vec<f64> = (0..n)
+        .map(|i| cie_illuminant_a(start_nm + i as f64 * step))
+        .collect();
+    Spd::uniform(start_nm, step, &values)
+}
+
 /// Synthesize an illuminant SPD from a target CCT.
 ///
 /// Below 5000 K uses a Planckian blackbody (incandescent/warm-white behaviour);

@@ -252,6 +252,11 @@ pub struct Settings {
     pub haze: f32,
     pub glare: bool,
     pub exposure_ev: f32,
+    /// Hold the exposure key at this illuminance (lx) instead of letting it
+    /// follow the scene: with the key of the lit scene, switching the lamps
+    /// off shows the street going black, and lowering it step by step shows
+    /// the eye adapting. `None` = automatic.
+    pub key_lux: Option<f32>,
     pub cct: f32,
     /// Multiplier on candela output.
     pub dimming: f32,
@@ -279,6 +284,10 @@ pub struct Settings {
     pub quality: Quality,
     /// Smooth the reflected-light noise of the picture (display only).
     pub denoise: bool,
+    /// Show the picture as the eye sees it at that brightness: below
+    /// about 2 cd/m² colour fades, below 0.02 cd/m² (moonlight) only the
+    /// rods' grey is left (display only; lux values are untouched).
+    pub night_vision: bool,
     /// Trace Quick (direct light + estimated fill) while the camera or an
     /// object moves, the chosen quality once things stand still.
     pub auto_quick: bool,
@@ -307,6 +316,7 @@ impl Default for Settings {
             haze: 0.05,
             glare: true,
             exposure_ev: 0.0,
+            key_lux: None,
             cct: DEFAULT_CCT,
             dimming: 1.0,
             bounces: 3,
@@ -323,6 +333,7 @@ impl Default for Settings {
             control: SensorControl::default(),
             quality: Quality::default(),
             denoise: true,
+            night_vision: true,
             auto_quick: false,
             show_sensor_volume: false,
             emergency_mode: false,
@@ -841,11 +852,14 @@ impl Viewer {
         }
     }
 
-    /// Exposure key (lx): a few lux in emergency mode; daylight and
+    /// Exposure key (lx), unless it is held by `Settings::key_lux`: a few lux in emergency mode; daylight and
     /// twilight as they are when they outshine the lamps; with the lamps
     /// off at night, six times the moonlight (a night picture, not a
     /// camera's daylight-bright long exposure).
     fn key_lux(&self) -> f32 {
+        if let Some(held) = self.settings.key_lux {
+            return held.max(1e-4);
+        }
         let normal = camera_key_lux(&self.scene);
         if let Some(s) = self.natural_dominates() {
             use crate::moon::SkyKind;
@@ -914,6 +928,8 @@ impl Viewer {
             // other light everywhere: the picture and the points start over
             self.reset_token += 1;
             self.probe_reset_token += 1;
+            // and the lamps' glare goes with them
+            self.glare_dirty = true;
         }
         if s.glare != old.glare {
             self.glare_dirty = true;
@@ -1075,6 +1091,49 @@ impl Viewer {
             false,
         );
         self.camera_changed();
+    }
+
+    /// Put the camera exactly there (a video timeline's camera key): no
+    /// animation; the picture starts over when the view or the field of
+    /// view (radians) differs from the current one.
+    pub fn set_camera_view(&mut self, view: CameraView, fov_y: Option<f32>) {
+        let before = (self.camera.view, self.camera.fov_y);
+        self.camera.set_view(view, false);
+        if let Some(f) = fov_y {
+            self.camera.fov_y = f.clamp(0.05, 2.6);
+        }
+        self.camera_mode = CameraMode::Keep;
+        if (self.camera.view, self.camera.fov_y) != before {
+            self.camera_changed();
+        }
+    }
+
+    /// Stand at `t` (0–1) along escape route `route` of a planned scene,
+    /// at eye height (`None`: back to the orbit camera). The same walk as
+    /// the host's slider, without playing.
+    pub fn set_walk(&mut self, route: usize, t: Option<f32>) {
+        match t {
+            Some(t) => {
+                let next = Walk {
+                    route,
+                    t: t.clamp(0.0, 1.0),
+                    playing: false,
+                };
+                let same = self
+                    .walk
+                    .is_some_and(|w| w.route == next.route && w.t == next.t && !w.playing);
+                if !same {
+                    self.walk = Some(next);
+                    self.place_walk_camera();
+                }
+            }
+            None => {
+                if self.walk.take().is_some() {
+                    self.camera.set_view(self.scene.view, false);
+                    self.camera_changed();
+                }
+            }
+        }
     }
 
     // ----- camera input -----
@@ -2159,12 +2218,16 @@ impl Viewer {
             lum: Vec4::new(shape.half_x, shape.half_z, s.dimming, quality.lamp_mode()),
             counts: UVec4::new(c_size, g_size, lamps.len() as u32, prims.len() as u32),
             flags: UVec4::new(self.scene.ground, 0, bounces, s.mode.gpu_id()),
-            // w: bit 0 isolines, 1 denoise, 2 probes direct only (EN 1838)
+            // w: bit 0 isolines, 1 denoise, 2 probes direct only (EN 1838),
+            // 3 night vision (mesopic colour loss)
             frame: UVec4::new(
                 0,
                 0,
                 0,
-                s.isolines as u32 | (s.denoise as u32) << 1 | (s.emergency_mode as u32) << 2,
+                s.isolines as u32
+                    | (s.denoise as u32) << 1
+                    | (s.emergency_mode as u32) << 2
+                    | (s.night_vision as u32) << 3,
             ),
             f0: Vec4::new(
                 1.0,
@@ -3398,6 +3461,166 @@ mod tests {
     }
 
     #[test]
+    fn a_floor_traced_room_by_room() {
+        // two offices and a corridor; luminaires (the zonal designs) in
+        // office 1 and the corridor, none in office 2: walls keep the light
+        // in its rooms, and office 1 traces as it does as a room of its own
+        // (the same luminaires in a single-room plan)
+        use eulumdat::zonal::floor::{FloorDesign, FloorRoom};
+        use eulumdat::zonal::floor3d::FloorModel;
+        let ldt = Eulumdat::parse(include_str!(
+            "../../eulumdat-wasm/templates/fluorescent_luminaire.ldt"
+        ))
+        .unwrap();
+        let cu = eulumdat::CuTable::calculate(&ldt);
+        let mut f = FloorDesign::new("t", "test");
+        f.rooms.push(FloorRoom::new(
+            "r1",
+            "Büro 1",
+            vec![(0.3, 0.3), (4.44, 0.3), (4.44, 5.4), (0.3, 5.4)],
+            2.8,
+        ));
+        f.rooms.push(FloorRoom::new(
+            "r2",
+            "Büro 2",
+            vec![(4.56, 0.3), (8.94, 0.3), (8.94, 5.4), (4.56, 5.4)],
+            2.8,
+        ));
+        f.rooms.push(FloorRoom::new(
+            "r3",
+            "Flur",
+            vec![(0.3, 5.6), (8.94, 5.6), (8.94, 7.4), (0.3, 7.4)],
+            2.8,
+        ));
+        let mut designs = Vec::new();
+        let mut normal = Vec::new();
+        for (k, r) in f.rooms.iter().enumerate() {
+            let p = r.params();
+            let zr = p.compute(&ldt, &cu, false);
+            designs.push(zr.achieved_illuminance);
+            if k != 1 {
+                let (ox, oy) = r.origin();
+                let pos = zr
+                    .layout
+                    .positions()
+                    .iter()
+                    .map(|&(x, y)| (x + ox, y + oy))
+                    .collect();
+                normal.push((k, pos, p.height - p.suspension));
+            }
+        }
+        let model = FloorModel::build(&f, 2.8, &normal, &[], 2.8);
+        let plan =
+            crate::scene::plan_from_floor(&model, "floor".into(), Vec::new(), &[0, 0, 0], 0, None);
+        assert_eq!(plan.floor.as_ref().unwrap().rooms.len(), 3);
+        let mut v = Viewer::default();
+        v.load("fl", ldt, Some(SceneKind::Planned));
+        v.set_plan(Some(Arc::new(plan)));
+        let mut sync = SyncSettings::for_scene(SceneKind::Planned);
+        sync.mode = "points".into();
+        sync.auto_quick = false;
+        sync.bounces = 3;
+        v.apply_sync(&sync);
+        v.resize(64.0, 40.0, 1.0);
+        v.update(0.016);
+        let fi = v.frame_input();
+        let table = v.ies_table().unwrap().clone();
+        let mut cpu = crate::cpu::CpuTracer::new();
+        for _ in 0..3 {
+            cpu.probe_pass(&fi, &table, 8);
+        }
+        v.probe_values = cpu.probe_values().to_vec();
+        let em = |g: usize| {
+            let vals: Vec<f32> = v
+                .layout
+                .points
+                .iter()
+                .zip(&v.probe_values)
+                .filter(|(p, _)| p.grid == g)
+                .map(|(_, e)| *e)
+                .collect();
+            vals.iter().sum::<f32>() / vals.len().max(1) as f32
+        };
+        let (e1, e2, e3) = (em(0), em(1), em(2));
+        // the same office as a single-room plan, the same luminaires
+        {
+            let pos = &normal[0].1;
+            let single = ScenePlan {
+                name: "office".into(),
+                indoor: true,
+                outline: f.rooms[0]
+                    .outline
+                    .iter()
+                    .map(|p| glam::Vec2::new(p.0 as f32, p.1 as f32))
+                    .collect(),
+                height: 2.8,
+                reflectances: [0.7, 0.5, 0.2],
+                plane: 0.8,
+                luminaires: pos
+                    .iter()
+                    .map(|&(x, y)| crate::scene::PlanLuminaire {
+                        position: glam::Vec3::new(x as f32, 2.68, y as f32),
+                        rotation_deg: 0.0,
+                        tilt_deg: 0.0,
+                        pole: None,
+                        pendant: false,
+                        photometry: 0,
+                        role: Default::default(),
+                    })
+                    .collect(),
+                sensors: Vec::new(),
+                sensor_height: 2.8,
+                note: None,
+                photometries: Vec::new(),
+                emergency: None,
+                emergency_mode: false,
+                street: false,
+                floor: None,
+            };
+            let ldt2 = Eulumdat::parse(include_str!(
+                "../../eulumdat-wasm/templates/fluorescent_luminaire.ldt"
+            ))
+            .unwrap();
+            let mut w = Viewer::default();
+            w.load("one", ldt2, Some(SceneKind::Planned));
+            w.set_plan(Some(Arc::new(single)));
+            w.apply_sync(&sync);
+            w.resize(64.0, 40.0, 1.0);
+            w.update(0.016);
+            let fi = w.frame_input();
+            let table = w.ies_table().unwrap().clone();
+            let mut cpu = crate::cpu::CpuTracer::new();
+            for _ in 0..3 {
+                cpu.probe_pass(&fi, &table, 8);
+            }
+            let vals: Vec<f32> = w
+                .layout
+                .points
+                .iter()
+                .zip(cpu.probe_values())
+                .filter(|(p, _)| p.grid == 0)
+                .map(|(_, e)| *e)
+                .collect();
+            let single_em = vals.iter().sum::<f32>() / vals.len() as f32;
+            eprintln!(
+                "single-room office: {single_em:.0} over {} points, {} luminaires",
+                vals.len(),
+                pos.len()
+            );
+            assert!(
+                (e1 - single_em).abs() / single_em < 0.1,
+                "floor {e1} single room {single_em}"
+            );
+        }
+        eprintln!("floor: office 1 {e1:.0} (design {:.0}), office 2 {e2:.1} (dark), corridor {e3:.0} (design {:.0})", designs[0], designs[2]);
+        assert!(e3 > 0.3 * e1, "the corridor is lit: {e3}");
+        assert!(
+            e2 < 0.02 * e1,
+            "office 2 has no luminaire and no door: {e2}"
+        );
+    }
+
+    #[test]
     fn street_plan_matches_the_street_designer() {
         // the Street designer's default road with the road luminaire,
         // opposite poles: its middle span against the same span traced
@@ -3613,5 +3836,33 @@ mod tests {
         let d: crate::doc::SceneDoc = serde_json::from_str(min).unwrap();
         assert_eq!(d.version, crate::doc::SCENE_DOC_VERSION);
         assert!(d.moves.is_empty() && d.plan.is_none());
+    }
+
+    /// A held key keeps the exposure where it was when the lamps go out.
+    #[test]
+    fn held_key_keeps_the_exposure_when_the_lamps_go_out() {
+        let mut v = Viewer::new(Settings::default());
+        v.update(0.0);
+        let lit_key = v.status().key_lux;
+        let lit_exposure = v.exposure;
+
+        v.settings.lamps_off = true;
+        v.update(0.0);
+        assert!(
+            v.status().key_lux < lit_key / 10.0,
+            "automatic: opens up in the dark"
+        );
+
+        v.settings.key_lux = Some(lit_key);
+        v.update(0.0);
+        assert_eq!(v.status().key_lux, lit_key);
+        assert!((v.exposure - lit_exposure).abs() <= lit_exposure * 1e-6);
+
+        v.settings.key_lux = Some(lit_key / 16.0);
+        v.update(0.0);
+        assert!(
+            (v.exposure / lit_exposure - 16.0).abs() < 1e-3,
+            "four stops adapted"
+        );
     }
 }

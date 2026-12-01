@@ -19,6 +19,11 @@ default = ["std"]
 # (Cortex-M gateways running the same photometry as the browser).
 std = ["serde?/std"]
 serde = ["dep:serde"]
+# Built-in weighting curves whose redistribution permission is requested but
+# not yet granted (data/weighting-restricted/, git-ignored, not in the
+# crates.io package): only for our own site build. Fails to build without
+# the files.
+restricted-weightings = []
 
 [dependencies]
 # float math on targets whose core has no exp/log10/sqrt/... (see `math` in lib.rs)

@@ -44,6 +44,13 @@ pub struct ProjectsCtx {
     /// reload, when the user picks a project, when a project file is
     /// opened. `App` does the loading.
     pub open_active: RwSignal<u32>,
+    /// The "All projects" overview is open.
+    pub overview: RwSignal<bool>,
+    /// A line for the overview (a project opened from a link, a link
+    /// copied, a share that fell back to a download).
+    pub notice: RwSignal<Option<String>>,
+    /// The project open in the project editor (inside the overview).
+    pub editing: RwSignal<Option<String>>,
 }
 
 impl ProjectsCtx {
@@ -57,6 +64,9 @@ impl ProjectsCtx {
             current_id: RwSignal::new(DEMO_ID.to_string()),
             names: RwSignal::new(("Untitled project".into(), "My files".into(), "copy".into())),
             open_active: RwSignal::new(0),
+            overview: RwSignal::new(false),
+            notice: RwSignal::new(None),
+            editing: RwSignal::new(None),
         };
         CTX.with(|c| c.set(Some(ctx)));
         #[cfg(target_arch = "wasm32")]
@@ -69,7 +79,7 @@ impl ProjectsCtx {
             };
             // The old "recently opened" list becomes a project, once.
             if !projects::library_migrated() {
-                let lib = crate::library::Library::load();
+                let lib = crate::library::load();
                 let name = ctx.names.get_untracked().1;
                 if let Some(p) = projects::from_library(&lib, &name, now()) {
                     projects::save(&p).await;
@@ -137,6 +147,11 @@ impl ProjectsCtx {
     /// `touch`: count it as a change (modification time, list order).
     fn update_current(&self, touch: bool, f: impl FnOnce(&mut Project)) {
         let id = self.current_id.get_untracked();
+        self.update_project(&id, touch, f);
+    }
+
+    /// Change the stored project `id` and write it.
+    fn update_project(&self, id: &str, touch: bool, f: impl FnOnce(&mut Project)) {
         if id == DEMO_ID {
             return;
         }
@@ -173,6 +188,30 @@ impl ProjectsCtx {
     /// Id of that luminaire (tracked; the dashboard selects its row).
     pub fn active_id(&self) -> Option<String> {
         self.with_current(|p| p.active_luminaire().map(|i| i.id.clone()))
+            .flatten()
+    }
+
+    /// Attach a spectrum file to the luminaire the editor shows (stored with
+    /// it in the project). False in the Demo or without such a luminaire:
+    /// the spectrum then only lives in this session.
+    pub fn attach_spectrum(&self, name: &str, text: &str) -> bool {
+        let Some(id) = self.active_id_untracked() else {
+            return false;
+        };
+        if self.current_id.get_untracked() == DEMO_ID {
+            return false;
+        }
+        let spectrum = crate::projects::AttachedSpectrum {
+            name: name.to_string(),
+            text: text.to_string(),
+        };
+        let mut done = false;
+        self.mutate(|p| done = p.attach_spectrum(&id, spectrum));
+        done
+    }
+
+    fn active_id_untracked(&self) -> Option<String> {
+        self.with_current_untracked(|p| p.active_luminaire().map(|i| i.id.clone()))
             .flatten()
     }
 
@@ -227,10 +266,70 @@ impl ProjectsCtx {
         }
     }
 
+    /// Keep a file in the current project without opening it in the
+    /// editor (a spectrum typed in for a comparison); while the Demo is
+    /// shown a new project starts with it. Returns the item id.
+    pub fn add_kept(&self, name: &str, content: String, kind: ItemKind) -> String {
+        let item = ProjectItem::new(name, content, kind, LibrarySource::LocalFile, now());
+        let id = item.id.clone();
+        if self.current_id.get_untracked() == DEMO_ID {
+            let base = self.names.get_untracked().0;
+            let mut p = Project::new(&projects::unique_name(&base, &self.taken_names()), now());
+            p.add(item);
+            self.start(p);
+        } else {
+            self.mutate(|p| p.add(item));
+        }
+        id
+    }
+
     /// Save a Light scene (JSON `SceneDoc`) in the current project; the same
     /// scene again replaces it. While the Demo is shown a new project starts.
     pub fn put_scene(&self, name: &str, json: String) {
         self.add(name, json, ItemKind::Scene, LibrarySource::LocalFile);
+    }
+
+    /// A user project to keep things in: while the Demo is shown a new
+    /// "Untitled project" starts (empty).
+    pub fn ensure_project(&self) {
+        if self.current_id.get_untracked() == DEMO_ID {
+            let base = self.names.get_untracked().0;
+            let p = Project::new(&projects::unique_name(&base, &self.taken_names()), now());
+            self.start(p);
+        }
+    }
+
+    /// Save a floor (JSON `FloorDesign`) in the current project; the same
+    /// floor again replaces it.
+    pub fn put_floor(&self, name: &str, json: String) {
+        self.ensure_project();
+        let current = self.current_id.get_untracked();
+        let item = ProjectItem::new(name, json, ItemKind::Floor, LibrarySource::LocalFile, now());
+        self.update_project(&current, true, |p| p.add(item));
+    }
+
+    /// The floors of the current project: (item id, name, JSON).
+    pub fn floors(&self) -> Vec<(String, String, String)> {
+        self.with_current(|p| {
+            p.items
+                .iter()
+                .filter(|i| i.kind == ItemKind::Floor)
+                .map(|i| (i.id.clone(), i.name.clone(), i.content.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+
+    /// The luminaires of the current project: (item id, name).
+    pub fn luminaire_items(&self) -> Vec<(String, String)> {
+        self.with_current(|p| {
+            p.items
+                .iter()
+                .filter(|i| i.kind == ItemKind::Luminaire && !i.is_spectrum())
+                .map(|i| (i.id.clone(), i.name.clone()))
+                .collect()
+        })
+        .unwrap_or_default()
     }
 
     /// The scene item `scene-<doc id>` is in the current project (untracked).
@@ -266,6 +365,14 @@ impl ProjectsCtx {
         self.current_id.set(id.to_string());
         #[cfg(target_arch = "wasm32")]
         projects::save_current_id(id);
+    }
+
+    /// Close "All projects" once the click that asks for it is over: its
+    /// boxes carry click listeners, and removing them while the click still
+    /// bubbles up to them throws "closure invoked … after being dropped".
+    pub fn close_overview(&self) {
+        let o = self.overview;
+        set_timeout(move || o.set(false), std::time::Duration::ZERO);
     }
 
     /// The user picked a project: show it and open its luminaire.
@@ -317,6 +424,116 @@ impl ProjectsCtx {
         #[cfg(target_arch = "wasm32")]
         wasm_bindgen_futures::spawn_local(async move { projects::delete(&id).await });
         self.switch(DEMO_ID);
+    }
+
+    /// A stored project by id (untracked).
+    pub fn project(&self, id: &str) -> Option<Project> {
+        self.projects
+            .with_untracked(|v| v.iter().find(|p| p.id == id).cloned())
+    }
+
+    /// Rename the stored project `id` (empty names are ignored).
+    pub fn rename_project(&self, id: &str, name: &str) {
+        let name = name.trim().to_string();
+        if !name.is_empty() {
+            self.update_project(id, true, |p| p.name = name);
+        }
+    }
+
+    /// A copy of the stored project `id` ("`name` copy"), shown at once.
+    pub fn duplicate_project(&self, id: &str) {
+        let Some(p) = self.project(id) else {
+            return;
+        };
+        let suffix = self.names.get_untracked().2;
+        let name = projects::unique_name(&format!("{} {suffix}", p.name), &self.taken_names());
+        self.start(p.duplicate(&name, now()));
+        self.request_open();
+    }
+
+    /// Delete the stored project `id`; the Demo is shown when it was open.
+    pub fn delete_project(&self, id: &str) {
+        if id == DEMO_ID {
+            return;
+        }
+        let id = id.to_string();
+        self.projects.update(|v| v.retain(|p| p.id != id));
+        if self.current_id.get_untracked() == id {
+            self.switch(DEMO_ID);
+        }
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(async move { projects::delete(&id).await });
+    }
+
+    /// File name and JSON of the stored project `id` as a project file.
+    fn project_file(&self, id: &str) -> Option<(String, String)> {
+        let p = self.project(id)?;
+        let safe: String = p
+            .name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        Some((
+            format!("{safe}{}", projects::FILE_SUFFIX),
+            projects::export_json(&p),
+        ))
+    }
+
+    /// Download the stored project `id` as a project file.
+    pub fn export_project(&self, id: &str) {
+        if let Some((name, json)) = self.project_file(id) {
+            super::file_handler::download_file(&name, &json, "application/json");
+        }
+    }
+
+    /// Hand the project file of `id` to the system's share sheet (AirDrop,
+    /// mail, messages); where the browser cannot share files it is
+    /// downloaded and the overview shows `fallback_note`.
+    pub fn share_project_file(&self, id: &str, fallback_note: String) {
+        let Some((name, json)) = self.project_file(id) else {
+            return;
+        };
+        let ctx = *self;
+        wasm_bindgen_futures::spawn_local(async move {
+            if !share_file(&name, &json).await {
+                super::file_handler::download_file(&name, &json, "application/json");
+                ctx.notice.set(Some(fallback_note));
+            }
+        });
+    }
+
+    /// A link that carries the stored project `id` (after `#`, never sent
+    /// to a server), or its size in kB when it is too large for a link.
+    pub fn share_link(&self, id: &str) -> Result<String, usize> {
+        let p = self.project(id).ok_or(0usize)?;
+        let payload = projects::share_payload(&p);
+        if payload.len() > projects::SHARE_LINK_MAX_CHARS {
+            return Err(payload.len().div_ceil(1024));
+        }
+        let base = web_sys::window()
+            .and_then(|w| {
+                let l = w.location();
+                Some(format!("{}{}", l.origin().ok()?, l.pathname().ok()?))
+            })
+            .unwrap_or_default();
+        Ok(format!("{base}#{}={payload}", projects::SHARE_LINK_KEY))
+    }
+
+    /// Open a project from a link payload as a new project in this
+    /// browser; its name on success.
+    pub fn import_shared(&self, payload: &str) -> Result<String, String> {
+        let mut p = projects::from_share_payload(payload, now())?;
+        p.name = projects::unique_name(&p.name, &self.taken_names());
+        let name = p.name.clone();
+        self.start(p);
+        self.request_open();
+        Ok(name)
     }
 
     /// Download the current project as a project file.
@@ -454,6 +671,11 @@ impl ProjectsCtx {
                 kind: ItemKind::Scene,
                 source: EntrySource::Item(i.id.clone()),
             }));
+            v.extend(p.floors().map(|i| ProjectEntry {
+                name: i.name.clone(),
+                kind: ItemKind::Floor,
+                source: EntrySource::Item(i.id.clone()),
+            }));
             v
         })
         .unwrap_or_default()
@@ -466,6 +688,73 @@ impl ProjectsCtx {
     }
 
     /// Short list for the project selector (tracked).
+    /// Read a stored project (tracked).
+    pub fn with_project<R>(&self, id: &str, f: impl FnOnce(&Project) -> R) -> Option<R> {
+        self.projects.with(|v| v.iter().find(|p| p.id == id).map(f))
+    }
+
+    /// Add an item to stored project `project` (not opened).
+    pub fn add_to(&self, project: &str, item: ProjectItem) {
+        self.update_project(project, true, |p| p.add(item));
+    }
+
+    pub fn rename_item(&self, project: &str, item: &str, name: &str) {
+        let (item, name) = (item.to_string(), name.to_string());
+        self.update_project(project, true, |p| {
+            p.rename_item(&item, &name);
+        });
+    }
+
+    pub fn remove_item(&self, project: &str, item: &str) {
+        let item = item.to_string();
+        self.update_project(project, true, |p| p.remove(&item));
+    }
+
+    /// Attach a spectrum (file name, text) to luminaire `item` of stored
+    /// project `project`; reopens it when the editor shows it.
+    pub fn attach_spectrum_to(&self, project: &str, item: &str, name: &str, text: &str) {
+        let spectrum = crate::projects::AttachedSpectrum {
+            name: name.to_string(),
+            text: text.to_string(),
+        };
+        let id = item.to_string();
+        self.update_project(project, true, |p| {
+            p.attach_spectrum(&id, spectrum);
+        });
+        self.reopen_if_shown(project, item);
+    }
+
+    pub fn detach_spectrum(&self, project: &str, item: &str) {
+        let id = item.to_string();
+        self.update_project(project, true, |p| {
+            p.detach_spectrum(&id);
+        });
+        self.reopen_if_shown(project, item);
+    }
+
+    /// The editor shows luminaire `item` of `project`: open it again so a
+    /// changed spectrum takes effect.
+    fn reopen_if_shown(&self, project: &str, item: &str) {
+        if self.current_id.get_untracked() == project
+            && self.active_id_untracked().as_deref() == Some(item)
+        {
+            self.request_open();
+        }
+    }
+
+    /// Keep a datasheet PDF or chart picture in the current project (not
+    /// in the Demo: no project is started just for it). Returns the item id.
+    pub fn keep_document(&self, name: &str, bytes: &[u8]) -> Option<String> {
+        let current = self.current_id.get_untracked();
+        if current == DEMO_ID || bytes.len() > crate::projects::DOCUMENT_MAX_BYTES {
+            return None;
+        }
+        let item = ProjectItem::document(name, bytes, now());
+        let id = item.id.clone();
+        self.add_to(&current, item);
+        Some(id)
+    }
+
     pub fn metas(&self) -> Vec<ProjectMeta> {
         self.projects
             .with(|v| v.iter().map(ProjectMeta::from).collect())
@@ -541,6 +830,48 @@ fn unique_sensor_names(p: &Project) -> Vec<(String, &ProjectItem)> {
             (name, i)
         })
         .collect()
+}
+
+/// The system share sheet with one file (`navigator.share({files})`);
+/// false when the browser cannot share files.
+async fn share_file(name: &str, json: &str) -> bool {
+    use wasm_bindgen::JsCast;
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let nav = window.navigator();
+    let get = |o: &wasm_bindgen::JsValue, k: &str| js_sys::Reflect::get(o, &k.into()).ok();
+    let (Some(can), Some(share)) = (
+        get(&nav, "canShare").and_then(|f| f.dyn_into::<js_sys::Function>().ok()),
+        get(&nav, "share").and_then(|f| f.dyn_into::<js_sys::Function>().ok()),
+    ) else {
+        return false;
+    };
+    let opts = web_sys::FilePropertyBag::new();
+    opts.set_type("application/json");
+    let parts = js_sys::Array::of1(&json.into());
+    let Ok(file) = web_sys::File::new_with_str_sequence_and_options(&parts, name, &opts) else {
+        return false;
+    };
+    let data = js_sys::Object::new();
+    let _ = js_sys::Reflect::set(&data, &"files".into(), &js_sys::Array::of1(&file));
+    let _ = js_sys::Reflect::set(&data, &"title".into(), &name.into());
+    if !can
+        .call1(&nav, &data)
+        .ok()
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false)
+    {
+        return false;
+    }
+    match share.call1(&nav, &data) {
+        // the user may cancel the sheet: that is not a failure
+        Ok(p) => {
+            let _ = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::from(p)).await;
+            true
+        }
+        Err(_) => false,
+    }
 }
 
 fn persist(p: Project) {
@@ -624,6 +955,9 @@ pub fn ProjectBar() -> impl IntoView {
                     on:change=move |ev| ctx.rename(&event_target_value(&ev))
                 />
             })}
+            <button class="project-btn project-overview-btn" on:click=move |_| ctx.overview.set(true)>
+                {move || format!("🗂 {}", locale.get().dashboard.projects_overview.all_projects)}
+            </button>
             <button class="project-btn" on:click=move |_| ctx.new_project()>
                 {move || format!("＋ {}", locale.get().dashboard.projects.new)}
             </button>
@@ -905,4 +1239,204 @@ fn SensorDetail(
             </div>
         }
     }
+}
+
+/// "YYYY-MM-DD HH:MM" of a `Date.now()` time, local time.
+fn local_time(ms: f64) -> String {
+    let d = js_sys::Date::new(&ms.into());
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}",
+        d.get_full_year(),
+        d.get_month() + 1,
+        d.get_date(),
+        d.get_hours(),
+        d.get_minutes()
+    )
+}
+
+/// "All projects": every project of this browser in one table (rename in
+/// place, open, duplicate, download, share as a file or a link, delete),
+/// plus a new project and opening a project file. Mounted once by `App`,
+/// shown while `ProjectsCtx::overview` is set.
+#[component]
+pub fn ProjectsOverview() -> impl IntoView {
+    let locale = use_locale();
+    let Some(ctx) = ctx() else {
+        return ().into_any();
+    };
+    let confirm = RwSignal::new(None::<String>);
+    let import_ref = NodeRef::<leptos::html::Input>::new();
+    let close = move || {
+        ctx.close_overview();
+        ctx.notice.set(None);
+        confirm.set(None);
+    };
+    let on_import = move |_| {
+        let Some(input) = import_ref.get() else {
+            return;
+        };
+        let Some(file) = input.files().and_then(|l| l.get(0)) else {
+            return;
+        };
+        input.set_value("");
+        let name = file.name();
+        let err = locale.get_untracked().dashboard.projects.import_error;
+        wasm_bindgen_futures::spawn_local(async move {
+            let text = gloo_file::futures::read_as_text(&file.into())
+                .await
+                .unwrap_or_default();
+            if ctx.import_text(&text).is_err() {
+                ctx.notice.set(Some(err.replace("{name}", &name)));
+            }
+        });
+    };
+    let copy_link = move |id: String, name: String| {
+        let t = locale.get_untracked().dashboard.projects_overview;
+        match ctx.share_link(&id) {
+            Ok(url) => {
+                ctx.notice.set(Some(t.link_copied.replace("{name}", &name)));
+                // no clipboard (not allowed here): show the link to copy by hand
+                super::weighting_compare::copy_text(url, move |u| ctx.notice.set(Some(u)));
+            }
+            Err(kb) => ctx.notice.set(Some(
+                t.link_too_big
+                    .replace("{name}", &name)
+                    .replace("{kb}", &kb.to_string()),
+            )),
+        }
+    };
+
+    view! {
+        // the overlay and its box live as long as the overview is open; what
+        // is inside them is drawn anew (a click inside must not remove the
+        // boxes it still bubbles through)
+        {move || ctx.overview.get().then(|| view! {
+            <div class="modal-overlay projects-overview"
+                style=move || format!("align-items: flex-start; overflow-y: auto; padding: {} 12px;", if ctx.editing.get().is_some() { "4vh" } else { "6vh" })
+                on:click=move |_| close()>
+                <div class="modal-content"
+                    style=move || format!("max-width: {}px; width: 96vw;", if ctx.editing.get().is_some() { 1100 } else { 980 })
+                    on:click=|ev| ev.stop_propagation()>
+        {move || {
+            // one project's contents
+            if let Some(id) = ctx.editing.get() {
+                return view! { <super::project_editor::ProjectEditor project=id /> }.into_any();
+            }
+            let l = locale.get();
+            let t = l.dashboard.projects_overview.clone();
+            let metas = ctx.metas();
+            let current = ctx.current_id.get();
+            let is_demo = current == DEMO_ID;
+            view! {
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+                            <h3 style="margin: 0;">{format!("🗂 {}", t.title)}</h3>
+                            <button class="btn btn-secondary" on:click=move |_| close()>{t.close.clone()}</button>
+                        </div>
+                        <p class="project-note" style="margin: 6px 0 10px;">{t.note.clone()}</p>
+                        {move || ctx.notice.get().map(|n| view! {
+                            <p class="projects-overview-notice" style="margin: 0 0 10px; padding: 6px 10px; border-radius: 6px; background: var(--bg-tertiary, rgba(127,127,127,0.12));">{n}</p>
+                        })}
+                        <div style="overflow-x: auto;">
+                        <table class="projects-overview-table" style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+                            <thead>
+                                <tr style="text-align: left; border-bottom: 1px solid var(--border, #30363d);">
+                                    <th style="padding: 6px;">{t.col_name.clone()}</th>
+                                    <th style="padding: 6px;">{t.col_contents.clone()}</th>
+                                    <th style="padding: 6px;">{t.col_changed.clone()}</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr style="border-bottom: 1px solid var(--border, #30363d);">
+                                    <td style="padding: 6px;">
+                                        {l.dashboard.projects.demo.clone()}
+                                        {is_demo.then(|| view! { <span class="project-current-badge">{format!(" · {}", t.current)}</span> })}
+                                    </td>
+                                    <td style="padding: 6px; color: var(--text-muted, #8b949e);">{l.dashboard.projects.demo_note.clone()}</td>
+                                    <td></td>
+                                    <td style="padding: 6px; white-space: nowrap;">
+                                        <button class="project-btn" prop:disabled=is_demo
+                                            on:click=move |_| { ctx.choose(DEMO_ID); close(); }>{t.open.clone()}</button>
+                                    </td>
+                                </tr>
+                                {metas.is_empty().then(|| view! {
+                                    <tr><td colspan="4" style="padding: 8px 6px; color: var(--text-muted, #8b949e);">{t.none.clone()}</td></tr>
+                                })}
+                                {metas.into_iter().map(|m| {
+                                    let t = t.clone();
+                                    let id = m.id.clone();
+                                    let is_current = id == current;
+                                    let contents = t.contents
+                                        .replace("{l}", &m.luminaires.to_string())
+                                        .replace("{s}", &m.sensors.to_string())
+                                        .replace("{c}", &m.scenes.to_string())
+                                        .replace("{f}", &m.floors.to_string());
+                                    let (i1, i2, i3, i4, i5, i6, i7) = (id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
+                                    let (name, name2) = (m.name.clone(), m.name.clone());
+                                    let note = t.share_unsupported.clone();
+                                    view! {
+                                        <tr class="projects-overview-row" data-id=id.clone() style="border-bottom: 1px solid var(--border, #30363d);">
+                                            <td style="padding: 6px;">
+                                                <input class="project-name" type="text" prop:value=m.name.clone()
+                                                    style="min-width: 180px;"
+                                                    on:change=move |ev| ctx.rename_project(&i1, &event_target_value(&ev)) />
+                                                {is_current.then(|| view! { <span class="project-current-badge">{format!(" · {}", t.current)}</span> })}
+                                            </td>
+                                            <td style="padding: 6px;">{contents}</td>
+                                            <td style="padding: 6px; white-space: nowrap;">{local_time(m.modified_at)}</td>
+                                            <td style="padding: 6px; display: flex; gap: 4px; flex-wrap: wrap;">
+                                                <button class="project-btn" prop:disabled=is_current
+                                                    on:click=move |_| { ctx.choose(&i2); close(); }>{t.open.clone()}</button>
+                                                <button class="project-btn project-edit" on:click={
+                                                    let id = id.clone();
+                                                    move |_| { ctx.notice.set(None); ctx.editing.set(Some(id.clone())); }
+                                                }>{l.dashboard.project_editor.edit.clone()}</button>
+                                                <button class="project-btn" on:click=move |_| ctx.duplicate_project(&i3)>{t.duplicate.clone()}</button>
+                                                <button class="project-btn" on:click=move |_| ctx.export_project(&i4)>{t.export.clone()}</button>
+                                                <button class="project-btn project-share-file" on:click=move |_| ctx.share_project_file(&i5, note.clone())>{t.share_file.clone()}</button>
+                                                <button class="project-btn project-share-link" on:click=move |_| copy_link(i6.clone(), name.clone())>{t.share_link.clone()}</button>
+                                                <button
+                                                    class=move || if confirm.get().as_deref() == Some(i7.as_str()) { "project-btn danger" } else { "project-btn" }
+                                                    on:click={
+                                                        let id = id.clone();
+                                                        move |_| {
+                                                            if confirm.get_untracked().as_deref() == Some(id.as_str()) {
+                                                                confirm.set(None);
+                                                                ctx.delete_project(&id);
+                                                            } else {
+                                                                confirm.set(Some(id.clone()));
+                                                            }
+                                                        }
+                                                    }
+                                                >{
+                                                    let id = id.clone();
+                                                    let t = t.clone();
+                                                    move || if confirm.get().as_deref() == Some(id.as_str()) {
+                                                        t.confirm_delete.replace("{name}", &name2)
+                                                    } else {
+                                                        format!("🗑 {}", t.delete)
+                                                    }
+                                                }</button>
+                                            </td>
+                                        </tr>
+                                    }
+                                }).collect_view()}
+                            </tbody>
+                        </table>
+                        </div>
+                        <div style="display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;">
+                            <button class="project-btn" on:click=move |_| ctx.new_project()>{t.new.clone()}</button>
+                            <label class="project-btn">
+                                {t.import.clone()}
+                                <input type="file" accept=".json" style="display:none" node_ref=import_ref on:change=on_import/>
+                            </label>
+                        </div>
+            }
+            .into_any()
+        }}
+                </div>
+            </div>
+        })}
+    }
+    .into_any()
 }

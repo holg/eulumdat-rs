@@ -90,9 +90,13 @@ pub fn space_for_preset(p: RoomPreset) -> SpaceType {
         RoomPreset::ConferenceRoom => SpaceType::ConferenceRoom,
         RoomPreset::Restroom => SpaceType::Toilet,
         RoomPreset::ParkingGarage => SpaceType::CarParkPublic,
-        RoomPreset::Warehouse | RoomPreset::Retail | RoomPreset::Workshop => {
-            SpaceType::OfficeOverall
-        }
+        // homes are not in EN 15193-1 Annex E: the general row
+        RoomPreset::Warehouse
+        | RoomPreset::Retail
+        | RoomPreset::Workshop
+        | RoomPreset::LivingRoom
+        | RoomPreset::Bedroom
+        | RoomPreset::Kitchen => SpaceType::OfficeOverall,
     }
 }
 

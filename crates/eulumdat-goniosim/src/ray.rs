@@ -34,6 +34,10 @@ pub struct HitRecord {
     pub front_face: bool,
     /// Index into the scene's material list.
     pub material: crate::MaterialId,
+    /// The surface is a thin sheet: one hit stands for the whole pane (in at
+    /// one face, out at the other), so a transmitter treats it as a
+    /// plane-parallel slab instead of the first face of a solid.
+    pub thin: bool,
 }
 
 impl HitRecord {

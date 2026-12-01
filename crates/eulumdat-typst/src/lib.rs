@@ -35,8 +35,11 @@ pub mod sensor_compare_report;
 pub mod sensor_report;
 pub mod template;
 pub mod tm25_report;
+pub mod weighting_report;
 #[cfg(feature = "compile")]
 mod world;
+#[cfg(feature = "compile")]
+pub use world::{add_font_dir, compile_to_pdf, font_store, FontStore};
 
 pub use colour_report::{append_colour_quality_chapter, colour_quality_chapter};
 pub use error::{ReportError, Result};
@@ -49,3 +52,4 @@ pub use sensor_report::{
 };
 pub use template::{generate_comparison_report, generate_typst_with_files};
 pub use tm25_report::{generate_tm25_report, Tm25ReportData};
+pub use weighting_report::{generate_weighting_report, Block, Field, WeightingReport};

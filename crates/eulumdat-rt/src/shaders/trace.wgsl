@@ -31,7 +31,9 @@ struct TraceConfig {
     area_u_axis: vec3<f32>,
     area_half_width: f32,
     area_half_height: f32,
-    _pad2: u32,
+    // 1: light the scene turns back upwards (+Z) returns into the luminaire
+    // and is not detected (TracerConfig::absorb_returned of the CPU tracer)
+    absorb_returned: u32,
     _pad3: u32,
     _pad4: u32,
 }
@@ -191,21 +193,28 @@ fn random_sphere() -> vec3<f32> {
     return vec3<f32>(r * cos(phi), r * sin(phi), z);
 }
 
-/// Sample direction from LVK CDF (pre-computed on CPU, uploaded as buffer).
+/// Sample a direction from the table source (LvkCdf of eulumdat-goniosim):
+/// `g_steps` rings in gamma times `c_steps` sectors in C (sector i centred on
+/// i x 360 / c_steps), a cell picked by its flux, then a direction inside the
+/// cell, uniform in solid angle. The same cells and rule as the CPU tracer.
 fn sample_from_lvk_cdf() -> vec3<f32> {
     let g_steps = config.cdf_g_steps;
     let c_steps = config.cdf_c_steps;
 
-    // Binary search in marginal CDF (first g_steps entries)
+    // first ring whose cumulative weight reaches u (marginal: first g_steps entries)
     let u_g = random_f32();
     var gi = 0u;
     for (var i = 0u; i < g_steps; i++) {
         if (cdf_data[i] < u_g) { gi = i + 1u; }
     }
     gi = min(gi, g_steps - 1u);
-    let gamma_deg = f32(gi) / f32(max(g_steps - 1u, 1u)) * config.cdf_g_max;
+    let dg = config.cdf_g_max / f32(g_steps);
+    let cos_lo = cos(radians(f32(gi) * dg));
+    let cos_hi = cos(radians(f32(gi + 1u) * dg));
+    let cos_g = clamp(cos_lo + (cos_hi - cos_lo) * random_f32(), -1.0, 1.0);
+    let sin_g = sqrt(max(1.0 - cos_g * cos_g, 0.0));
 
-    // Binary search in conditional CDF (starts at offset g_steps + gi * c_steps)
+    // sector within the ring (conditional: offset g_steps + gi * c_steps)
     let u_c = random_f32();
     let cond_offset = g_steps + gi * c_steps;
     var ci = 0u;
@@ -213,16 +222,9 @@ fn sample_from_lvk_cdf() -> vec3<f32> {
         if (cdf_data[cond_offset + i] < u_c) { ci = i + 1u; }
     }
     ci = min(ci, c_steps - 1u);
-    let c_deg = f32(ci) * (360.0 / f32(c_steps));
+    let c_rad = radians((f32(ci) - 0.5 + random_f32()) * (360.0 / f32(c_steps)));
 
-    // Convert to direction
-    let g_rad = radians(gamma_deg);
-    let c_rad = radians(c_deg);
-    return vec3<f32>(
-        sin(g_rad) * cos(c_rad),
-        sin(g_rad) * sin(c_rad),
-        -cos(g_rad)
-    );
+    return vec3<f32>(sin_g * cos(c_rad), sin_g * sin(c_rad), -cos_g);
 }
 
 fn random_cosine_hemisphere_down() -> vec3<f32> {
@@ -363,6 +365,38 @@ struct Interaction {
     attenuation: f32,
 }
 
+/// Reflectance (x) and transmittance (y) of a plane-parallel clear pane, all
+/// inner reflections summed; `transmittance` is the pane's total at normal
+/// incidence. `clear_pane_rt` of eulumdat-goniosim, same formulas.
+fn clear_pane_rt(cos_in: f32, ior_in: f32, transmittance: f32, min_reflectance: f32) -> vec2<f32> {
+    let cos_i = clamp(abs(cos_in), 0.0, 1.0);
+    let ior = max(ior_in, 1.0);
+    let stepped = ior > 1.0 + 1.0e-6;
+    var r0 = min_reflectance;
+    var r = min_reflectance;
+    var cos_t = 1.0;
+    if (stepped) {
+        r0 = max(fresnel_schlick(1.0, 1.0 / ior), min_reflectance);
+        r = max(fresnel_schlick(cos_i, 1.0 / ior), min_reflectance);
+        cos_t = sqrt(max(1.0 - (1.0 - cos_i * cos_i) / (ior * ior), 1.0e-6));
+    }
+    r0 = min(r0, 1.0);
+    r = min(r, 1.0);
+    let t0 = clamp(transmittance, 0.0, 1.0);
+    var inner0 = t0;
+    if (r0 > 1.0e-6 && t0 > 0.0) {
+        let a = r0 * r0 * t0;
+        let b = (1.0 - r0) * (1.0 - r0);
+        inner0 = clamp((-b + sqrt(b * b + 4.0 * a * t0)) / (2.0 * a), 0.0, 1.0);
+    }
+    var inner = 0.0;
+    if (inner0 > 0.0) { inner = pow(inner0, 1.0 / cos_t); }
+    let denom = max(1.0 - r * r * inner * inner, 1.0e-6);
+    let t = (1.0 - r) * (1.0 - r) * inner / denom;
+    let rho = r + r * (1.0 - r) * (1.0 - r) * inner * inner / denom;
+    return vec2<f32>(clamp(rho, 0.0, 1.0), clamp(t, 0.0, 1.0));
+}
+
 fn interact_material(
     ray_dir: vec3<f32>,
     hit: HitRecord,
@@ -398,98 +432,69 @@ fn interact_material(
             result.new_dir = normalize(new_dir);
             return result;
         }
-        case 4u: { // MAT_CLEAR_TRANS
-            var eta: f32;
-            var cos_i: f32;
-            if (hit.front_face) {
-                eta = 1.0 / mat.ior;
-                cos_i = clamp(-dot(ray_dir, hit.normal), 0.0, 1.0);
-            } else {
-                eta = mat.ior;
-                cos_i = clamp(-dot(ray_dir, hit.normal), 0.0, 1.0);
-            }
-            let fr = max(fresnel_schlick(cos_i, eta), mat.min_reflectance);
-            if (random_f32() < fr) {
+        case 4u: { // MAT_CLEAR_TRANS: a thin plane-parallel pane (every primitive is a sheet)
+            let cos_i = clamp(-dot(ray_dir, hit.normal), 0.0, 1.0);
+            let rt = clear_pane_rt(cos_i, mat.ior, mat.transmittance, mat.min_reflectance);
+            if (random_f32() < rt.x) {
                 let refl = reflect_dir(ray_dir, hit.normal);
                 result.itype = INTERACTION_REFLECTED;
                 result.new_origin = hit.point + refl * EPSILON;
                 result.new_dir = normalize(refl);
                 return result;
             }
-            let refr = refract_dir(ray_dir, hit.normal, eta);
-            if (length(refr) < 0.5) { // TIR
-                let refl = reflect_dir(ray_dir, hit.normal);
-                result.itype = INTERACTION_REFLECTED;
-                result.new_origin = hit.point + refl * EPSILON;
-                result.new_dir = normalize(refl);
+            if (rt.y <= 0.0) {
+                result.itype = INTERACTION_ABSORBED;
                 return result;
             }
-            let per_surface_tau = sqrt(mat.transmittance);
+            // straight on: a pane shifts light sideways, it does not turn it
             result.itype = INTERACTION_TRANSMITTED;
-            result.new_origin = hit.point + normalize(refr) * EPSILON;
-            result.new_dir = normalize(refr);
-            result.attenuation = per_surface_tau;
+            result.new_origin = hit.point + ray_dir * EPSILON;
+            result.new_dir = ray_dir;
+            result.attenuation = min(rt.y / max(1.0 - rt.x, 1.0e-6), 1.0);
             return result;
         }
-        case 5u: { // MAT_DIFFUSE_TRANS (thin-sheet model)
-            var eta: f32;
-            var cos_i: f32;
-            if (hit.front_face) {
-                eta = 1.0 / mat.ior;
-                cos_i = clamp(-dot(ray_dir, hit.normal), 0.0, 1.0);
-            } else {
-                eta = mat.ior;
-                cos_i = clamp(-dot(ray_dir, hit.normal), 0.0, 1.0);
-            }
-            // Entry Fresnel
-            let fr = max(fresnel_schlick(cos_i, eta), mat.min_reflectance);
-            if (random_f32() < fr) {
+        case 5u: { // MAT_DIFFUSE_TRANS: thin diffusing sheet from datasheet values
+            // (interact_diffuse_transmitter of eulumdat-goniosim)
+            let cos_i = clamp(-dot(ray_dir, hit.normal), 0.0, 1.0);
+            let gloss = min(max(fresnel_schlick(cos_i, 1.0 / max(mat.ior, 1.0)), mat.min_reflectance), 1.0);
+            let tau = min(clamp(exp(-mat.absorption_coeff * mat.thickness), 0.0, 1.0), 1.0 - gloss);
+            let diffusion = clamp(mat.scattering_coeff / 2000.0, 0.0, 1.0);
+            let back = diffusion * max(1.0 - gloss - tau, 0.0);
+            let u = random_f32();
+            if (u < gloss) {
                 let refl = reflect_dir(ray_dir, hit.normal);
                 result.itype = INTERACTION_REFLECTED;
                 result.new_origin = hit.point + refl * EPSILON;
                 result.new_dir = normalize(refl);
                 return result;
             }
-            // Absorption (thin-sheet: probability = transmittance)
-            let tau = exp(-mat.absorption_coeff * mat.thickness);
-            if (random_f32() > tau) {
-                result.itype = INTERACTION_ABSORBED;
+            if (u < gloss + tau) {
+                let forward = -hit.normal; // the far side's outward normal
+                var out_dir = ray_dir;
+                if (random_f32() < diffusion) {
+                    out_dir = random_cosine_hemisphere(forward);
+                } else {
+                    for (var k = 0u; k < 8u; k++) {
+                        let candidate = sample_henyey_greenstein(ray_dir, mat.asymmetry);
+                        if (dot(candidate, forward) > 1.0e-3) {
+                            out_dir = candidate;
+                            break;
+                        }
+                    }
+                }
+                result.itype = INTERACTION_TRANSMITTED;
+                result.new_origin = hit.point + forward * mat.thickness + out_dir * EPSILON;
+                result.new_dir = normalize(out_dir);
                 return result;
             }
-            // Refract in
-            let refr = refract_dir(ray_dir, hit.normal, eta);
-            if (length(refr) < 0.5) {
-                result.itype = INTERACTION_ABSORBED;
+            if (u < gloss + tau + back) {
+                let back_dir = random_cosine_hemisphere(hit.normal);
+                result.itype = INTERACTION_REFLECTED;
+                result.new_origin = hit.point + back_dir * EPSILON;
+                result.new_dir = back_dir;
                 return result;
             }
-            // Angular diffusion
-            var exit_dir: vec3<f32>;
-            if (mat.scattering_coeff > 0.0) {
-                exit_dir = sample_henyey_greenstein(normalize(refr), mat.asymmetry);
-            } else {
-                exit_dir = normalize(refr);
-            }
-            // Exit Fresnel
-            var exit_eta: f32;
-            if (hit.front_face) { exit_eta = mat.ior; }
-            else { exit_eta = 1.0 / mat.ior; }
-            let cos_exit = abs(dot(exit_dir, hit.normal));
-            let exit_fr = max(fresnel_schlick(cos_exit, exit_eta), mat.min_reflectance);
-            if (random_f32() < exit_fr) {
-                result.itype = INTERACTION_ABSORBED; // simplified
-                return result;
-            }
-            // Refract out
-            let exit_normal = select(hit.normal, -hit.normal, hit.front_face);
-            let exit_refr = refract_dir(exit_dir, exit_normal, exit_eta);
-            if (length(exit_refr) < 0.5) {
-                result.itype = INTERACTION_ABSORBED;
-                return result;
-            }
-            let exit_point = hit.point + exit_normal * mat.thickness + normalize(exit_refr) * EPSILON;
-            result.itype = INTERACTION_TRANSMITTED;
-            result.new_origin = exit_point;
-            result.new_dir = normalize(exit_refr);
+            result.itype = INTERACTION_ABSORBED;
             return result;
         }
         default: {
@@ -508,7 +513,8 @@ fn direction_to_bin(dir: vec3<f32>) -> vec2<u32> {
     let gamma_deg = degrees(gamma);
     var c = degrees(atan2(dir.y, dir.x));
     if (c < 0.0) { c += 360.0; }
-    let ci = u32(c / config.detector_c_res) % config.detector_c_bins;
+    // bins centred on their angle in C as in gamma
+    let ci = u32(c / config.detector_c_res + 0.5) % config.detector_c_bins;
     let gi = min(u32(gamma_deg / config.detector_g_res + 0.5), config.detector_g_bins - 1u);
     return vec2<u32>(ci, gi);
 }
@@ -581,7 +587,8 @@ fn trace_photons(@builtin(global_invocation_id) id: vec3<u32>) {
         let hit = intersect_scene(origin, dir);
 
         if (!hit.valid) {
-            // Escaped scene — record on detector
+            // Escaped the scene: back into the luminaire, or onto the detector
+            if (config.absorb_returned == 1u && bounce > 0u && dir.z > 0.0) { return; }
             record_detector(dir, energy, wavelength);
             return;
         }

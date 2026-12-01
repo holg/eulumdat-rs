@@ -12,6 +12,8 @@
 mod app;
 mod download;
 mod i18n;
+mod link;
+mod observer;
 mod storage_sync;
 
 pub use app::StreetApp;

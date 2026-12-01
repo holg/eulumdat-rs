@@ -15,7 +15,12 @@ use eulumdat::Eulumdat;
 use eulumdat_goniosim::nalgebra::{Point3, Vector3};
 use eulumdat_goniosim::*;
 use leptos::prelude::*;
+use std::sync::Arc;
 use wasm_bindgen::JsCast;
+
+use super::goniosim_spectral::{
+    colour_text, parse_filter, ray_colour, ColourInfo, GonioSpectralPanel,
+};
 
 /// Batch size: photons traced per requestAnimationFrame tick.
 /// Rays kept from a TM-25 file for near-field replay in the goniometer.
@@ -199,6 +204,10 @@ pub fn GonioSimDemo(
     /// When None, show template selector (standalone mode).
     #[prop(optional)]
     ldc: Option<ReadSignal<Eulumdat>>,
+    /// The editor luminaire's spectrum (tab mode): photons get their
+    /// wavelengths from it.
+    #[prop(optional)]
+    spectrum: Option<Signal<Option<eulumdat::atla::SpectralDistribution>>>,
 ) -> impl IntoView {
     let locale = use_locale();
 
@@ -234,6 +243,20 @@ pub fn GonioSimDemo(
     let (ior, set_ior) = signal(1.49f64);
     let (thickness_mm, set_thickness_mm) = signal(3.0f64);
     let (cover_distance_mm, set_cover_distance_mm) = signal(40.0f64);
+
+    // --- Colour ---
+    // the luminaire's spectrum (tab mode), the ray file's colour, and a
+    // transmittance curve for the cover
+    let (use_spectrum, set_use_spectrum) = signal(true);
+    let luminaire_spectrum = Signal::derive(move || {
+        spectrum
+            .and_then(|s| s.get())
+            .filter(|s| s.wavelengths.len() >= 2 && s.wavelengths.len() == s.values.len())
+    });
+    let (ray_colour_info, set_ray_colour_info) = signal(None::<ColourInfo>);
+    let filter_text = RwSignal::new(String::new());
+    let filter_curve = Memo::new(move |_| parse_filter(&filter_text.get()));
+    let sim_spectral = RwSignal::new(None::<Arc<SpectralDetector>>);
 
     // --- C-plane selector ---
     let (selected_plane, set_selected_plane) = signal::<Option<f64>>(None);
@@ -282,6 +305,8 @@ pub fn GonioSimDemo(
                 set_source_ldc(Some(ldc));
                 set_ray_source.set(None);
                 set_ray_source_info.set(String::new());
+                set_ray_colour_info.set(None);
+                sim_spectral.set(None);
                 // Reset simulation
                 reset_sim(
                     set_running,
@@ -367,8 +392,10 @@ pub fn GonioSimDemo(
         } else {
             file.rays.iter().collect()
         };
+        // the rays' colour, and their weights in watts when they have one
+        let (colour, weights, colour_info) = ray_colour(&h, &rays);
         let set = RaySetSource::new(
-            rays.iter().map(|r| {
+            rays.iter().zip(&weights).map(|(r, w)| {
                 let p = r.position();
                 let d = r.direction();
                 (
@@ -378,11 +405,13 @@ pub fn GonioSimDemo(
                         -(p[2] as f64) * 1e-3,
                     ),
                     Vector3::new(d[0] as f64, d[1] as f64, -(d[2] as f64)),
-                    r.flux(kind) as f64,
+                    *w,
                 )
             }),
             flux_lm,
-        );
+        )
+        .map(|set| set.with_colour(colour));
+        set_ray_colour_info.set(Some(colour_info));
         let Some(set) = set else {
             web_sys::console::error_1(&"TM-25: no usable rays".into());
             return;
@@ -496,99 +525,56 @@ pub fn GonioSimDemo(
             set_generation,
         );
         set_render_image_uri.set(String::new());
+        sim_spectral.set(None);
     };
 
-    // Build scene from current signals (called inside spawn_local)
-    let build_scene = move || -> Option<Scene> {
-        let ldc = source_ldc.get_untracked()?;
-        // Use luminaire output flux (lamp flux * LOR), not raw lamp flux.
-        // The LDT intensity values are already scaled by LOR.
-        let lamp_flux = ldc.luminous_flux().max(1.0);
-        let lor = ldc.light_output_ratio / 100.0;
-        let luminaire_flux = if lor > 0.0 {
-            lamp_flux * lor
-        } else {
-            lamp_flux
-        };
+    // The cover from the panel (material, distance, transmittance curve)
+    let current_cover = move || -> Option<Cover> {
         let cp = cover_preset.get_untracked();
-
-        let mut scene = Scene::new();
-        if let Some(set) = ray_source.get_untracked() {
-            scene.add_source(Source::RaySet((*set).clone()));
+        if !cp.has_cover() {
+            return None;
+        }
+        let material = if cp == CoverPreset::Custom {
+            MaterialParams {
+                name: "Custom cover".into(),
+                reflectance_pct: reflectance_pct.get_untracked(),
+                ior: ior.get_untracked(),
+                transmittance_pct: transmittance_pct.get_untracked(),
+                thickness_mm: thickness_mm.get_untracked(),
+                diffusion_pct: diffusion_pct.get_untracked(),
+            }
         } else {
-            scene.add_source(Source::from_lvk(
-                Point3::origin(),
-                eulumdat_goniosim::nalgebra::Rotation3::identity(),
-                ldc,
-                luminaire_flux,
-            ));
-        }
-
-        if cp.has_cover() {
-            let cover_mat = if cp == CoverPreset::Custom {
-                MaterialParams {
-                    name: "Custom cover".into(),
-                    reflectance_pct: reflectance_pct.get_untracked(),
-                    ior: ior.get_untracked(),
-                    transmittance_pct: transmittance_pct.get_untracked(),
-                    thickness_mm: thickness_mm.get_untracked(),
-                    diffusion_pct: diffusion_pct.get_untracked(),
-                }
-            } else {
-                cp.to_params().unwrap()
-            };
-
-            let dist = cover_distance_mm.get_untracked() / 1000.0;
-            let mat_id = scene.add_material(cover_mat);
-            // Place a cover sheet below the source
-            scene.add_object(
-                Primitive::Sheet {
-                    center: Point3::new(0.0, 0.0, -dist),
-                    normal: Vector3::z_axis(),
-                    u_axis: Vector3::x_axis(),
-                    half_width: 0.5,
-                    half_height: 0.5,
-                    thickness: thickness_mm.get_untracked() / 1000.0,
-                },
-                mat_id,
-                "cover",
-            );
-        }
-
-        Some(scene)
+            cp.to_params()?
+        };
+        let mut cover = Cover::new(material, cover_distance_mm.get_untracked() / 1000.0);
+        cover.transmittance_curve = filter_curve.get_untracked().ok().flatten();
+        Some(cover)
+    };
+    // Whether the trace carries colour (then it runs on the CPU)
+    let spectral_trace = move || -> bool {
+        let rays_coloured = ray_source.get_untracked().is_some_and(|r| r.is_coloured());
+        let luminaire = ray_source.get_untracked().is_none()
+            && use_spectrum.get_untracked()
+            && luminaire_spectrum.get_untracked().is_some();
+        let filter = cover_preset.get_untracked().has_cover()
+            && matches!(filter_curve.get_untracked(), Ok(Some(_)));
+        rays_coloured || luminaire || filter
     };
 
     // Start tracing
     let start_tracing = move |_: web_sys::MouseEvent| {
-        let scene = match build_scene() {
-            Some(s) => s,
-            None => return,
-        };
+        if source_ldc.get_untracked().is_none() {
+            return;
+        }
         set_running.set(true);
         let gen = generation.get_untracked();
         let src = source_ldc.get_untracked().unwrap();
-        let lamp_flux = src.luminous_flux().max(1.0);
-        let lor = src.light_output_ratio / 100.0;
-        let flux = if lor > 0.0 {
-            lamp_flux * lor
-        } else {
-            lamp_flux
-        };
-        let c_res = if src.c_plane_distance > 0.0 {
-            src.c_plane_distance
-        } else {
-            15.0
-        };
-        let g_res = if src.g_plane_distance > 0.0 {
-            src.g_plane_distance
-        } else {
-            5.0
-        };
+        let (c_res, g_res) = eulumdat_goniosim::detector_steps(&src);
         let src_clone = src.clone();
         let n_photons = target_photons.get_untracked();
 
         // GPU path (LDT sources only: the ray set is replayed on the CPU)
-        if use_gpu.get_untracked() && ray_source.get_untracked().is_none() {
+        if use_gpu.get_untracked() && ray_source.get_untracked().is_none() && !spectral_trace() {
             wasm_bindgen_futures::spawn_local(async move {
                 set_photons_done.set(0);
 
@@ -623,8 +609,8 @@ pub fn GonioSimDemo(
                         [0.0, 0.0, -d],
                         [0.0, 0.0, 1.0],
                         [1.0, 0.0, 0.0],
-                        0.5,
-                        0.5,
+                        eulumdat_goniosim::COVER_HALF_SIZE_M as f32,
+                        eulumdat_goniosim::COVER_HALF_SIZE_M as f32,
                         cover_mat.thickness_mm as f32 / 1000.0,
                         0,
                     );
@@ -657,97 +643,18 @@ pub fn GonioSimDemo(
                 set_photons_absorbed
                     .set(n_photons - (energy / n_photons as f64 * n_photons as f64) as u64);
 
-                // Convert to Eulumdat (calculated_flux already computed above)
-                let export_cfg = ExportConfig {
-                    c_step_deg: c_res,
-                    g_step_deg: g_res,
-                    symmetry: Some(src_clone.symmetry),
-                    luminaire_name: format!("{} (GPU sim)", src_clone.luminaire_name),
-                    manufacturer: src_clone.identification.clone(),
-                    luminaire_dimensions_mm: (src_clone.length, src_clone.width, src_clone.height),
-                    luminous_area_mm: (
-                        src_clone.luminous_area_length,
-                        src_clone.luminous_area_width,
-                    ),
-                };
-
-                // Build Eulumdat from GPU detector result
-                // Match CPU path: to_candela(source_flux) gives actual candela,
-                // then scale by 1000/lamp_flux to get cd/klm.
-                // source_flux = lamp_flux * LOR (same as CPU `flux` variable)
-                let gpu_cd = result.to_candela(flux);
-                let scale = 1000.0 / lamp_flux;
-                // Use source LDT's gamma range (not full 0-180°) so diagrams align
-                let src_g_max = src_clone.g_angles.last().copied().unwrap_or(180.0);
-                let src_num_g = (src_g_max / g_res).round() as usize + 1;
-
-                let mut ldc = Eulumdat::new();
-                ldc.luminaire_name = export_cfg.luminaire_name.clone();
-                ldc.identification = export_cfg.manufacturer.clone();
-                ldc.symmetry = src_clone.symmetry;
-                ldc.num_c_planes = gpu_cd.len();
-                ldc.c_plane_distance = c_res;
-                ldc.num_g_planes = src_num_g;
-                ldc.g_plane_distance = g_res;
-                ldc.length = src_clone.length;
-                ldc.width = src_clone.width;
-                ldc.height = src_clone.height;
-                ldc.luminous_area_length = src_clone.luminous_area_length;
-                ldc.luminous_area_width = src_clone.luminous_area_width;
-                ldc.lamp_sets = src_clone.lamp_sets.clone();
-                ldc.type_indicator = src_clone.type_indicator;
-                ldc.light_output_ratio = src_clone.light_output_ratio * (energy / n_photons as f64);
-                ldc.downward_flux_fraction = src_clone.downward_flux_fraction;
-                ldc.conversion_factor = 1.0;
-                ldc.direct_ratios = [0.0; 10];
-                ldc.c_angles = (0..gpu_cd.len()).map(|i| i as f64 * c_res).collect();
-                ldc.g_angles = (0..src_num_g).map(|i| i as f64 * g_res).collect();
-                // Trim gamma bins to source range and convert cd to cd/klm
-                let raw_intensities: Vec<Vec<f64>> = gpu_cd
-                    .iter()
-                    .map(|cp| cp.iter().take(src_num_g).map(|&cd| cd * scale).collect())
-                    .collect();
-
-                // Apply symmetry reduction (same as CPU export path):
-                // For symmetric sources, average C-planes to reduce Monte Carlo noise.
-                let num_c_raw = raw_intensities.len();
-                let (final_c_angles, final_intensities) = match src_clone.symmetry {
-                    eulumdat::Symmetry::VerticalAxis => {
-                        // Average ALL C-planes into one (noise reduction by sqrt(num_c))
-                        let mut avg = vec![0.0; src_num_g];
-                        for gi in 0..src_num_g {
-                            let sum: f64 = raw_intensities.iter().map(|cp| cp[gi]).sum();
-                            avg[gi] = sum / num_c_raw as f64;
-                        }
-                        (vec![0.0], vec![avg])
-                    }
-                    eulumdat::Symmetry::PlaneC0C180 => {
-                        // Average C and (360-C) pairs
-                        let half = num_c_raw / 2 + 1;
-                        let mut result = Vec::with_capacity(half);
-                        let mut angles = Vec::with_capacity(half);
-                        for ci in 0..half {
-                            let mirror_ci = (num_c_raw - ci) % num_c_raw;
-                            let mut plane = vec![0.0; src_num_g];
-                            for gi in 0..src_num_g {
-                                plane[gi] = (raw_intensities[ci][gi]
-                                    + raw_intensities[mirror_ci][gi])
-                                    / 2.0;
-                            }
-                            result.push(plane);
-                            angles.push(ci as f64 * c_res);
-                        }
-                        (angles, result)
-                    }
-                    _ => {
-                        let angles = (0..num_c_raw).map(|i| i as f64 * c_res).collect();
-                        (angles, raw_intensities)
-                    }
-                };
-
-                ldc.num_c_planes = final_intensities.len();
-                ldc.c_angles = final_c_angles;
-                ldc.intensities = final_intensities;
+                // The traced luminaire on the source file's own scale: each
+                // bin's share of the photons sent times the file's output
+                // per 1000 lamp lumens (light that was lost stays lost).
+                let mut ldc = eulumdat_goniosim::traced_luminaire(
+                    &src_clone,
+                    result.bins(),
+                    c_res,
+                    g_res,
+                    n_photons as f64,
+                    true,
+                );
+                ldc.luminaire_name = format!("{} (GPU sim)", src_clone.luminaire_name);
 
                 set_export_ldt_string.set(ldc.to_ldt());
                 set_sim_ldt.set(Some(ldc));
@@ -809,115 +716,49 @@ pub fn GonioSimDemo(
             return;
         }
 
-        // CPU path (existing code)
+        // CPU path: the library's trace loop, in batches so the diagrams
+        // build up and the page stays responsive
+        let rays = ray_source.get_untracked().map(|r| (*r).clone());
+        let spectrum = if rays.is_none() && use_spectrum.get_untracked() {
+            luminaire_spectrum
+                .get_untracked()
+                .map(|s| SourceSpectrum::from_eulumdat(&s))
+        } else {
+            None
+        };
+        let cover = current_cover();
         wasm_bindgen_futures::spawn_local(async move {
-            use eulumdat_goniosim::rand::Rng;
-            use eulumdat_goniosim::rand::SeedableRng;
-
-            let mut det = Detector::new(c_res, g_res);
-            let mut rng = rand_xoshiro::Xoshiro256PlusPlus::seed_from_u64(42);
-            let mut total_done = 0u64;
-            let mut total_detected = 0u64;
-            let mut total_absorbed = 0u64;
-            let num_sources = scene.sources.len().max(1);
+            let mut sim = Simulation::new(&src_clone);
+            sim.rays = rays;
+            sim.spectrum = spectrum;
+            sim.cover = cover;
+            let scene = sim.scene();
+            let config = sim.config(n_photons, 42);
+            let mut run = TraceRun::new(&scene, &config);
 
             loop {
                 if !running.get_untracked() || generation.get_untracked() != gen {
                     break;
                 }
-                if total_done >= target_photons.get_untracked() {
+                let done = run.stats.photons_traced;
+                let target = target_photons.get_untracked();
+                if done >= target {
                     set_running.set(false);
                     break;
                 }
+                run.run(&scene, &config, BATCH_SIZE.min(target - done));
 
-                let batch = BATCH_SIZE.min(target_photons.get_untracked() - total_done);
+                let st = &run.stats;
+                set_photons_done.set(st.photons_traced);
+                set_photons_detected.set(st.photons_detected);
+                set_photons_absorbed.set(st.photons_traced - st.photons_detected);
 
-                for i in 0..batch {
-                    let source = &scene.sources[(i as usize) % num_sources];
-                    let ray = source.sample(&mut rng);
-                    let mut photon = Photon::new(ray);
-                    let mut escaped = false;
-
-                    for _ in 0..50u32 {
-                        match scene.intersect(&photon.ray, 1e-6, 1e10) {
-                            None => {
-                                det.record(photon.ray.direction.as_ref(), photon.energy);
-                                total_detected += 1;
-                                escaped = true;
-                                break;
-                            }
-                            Some(hit) => {
-                                let mat = scene.material(hit.material);
-                                match mat.interact(&photon, &hit, &mut rng) {
-                                    Interaction::Absorbed => {
-                                        total_absorbed += 1;
-                                        escaped = true;
-                                        break;
-                                    }
-                                    Interaction::Reflected {
-                                        new_ray,
-                                        attenuation,
-                                    } => {
-                                        photon.ray = new_ray;
-                                        photon.energy *= attenuation;
-                                        photon.bounces += 1;
-                                    }
-                                    Interaction::Transmitted {
-                                        new_ray,
-                                        attenuation,
-                                    } => {
-                                        photon.ray = new_ray;
-                                        photon.energy *= attenuation;
-                                        photon.bounces += 1;
-                                    }
-                                }
-                                if photon.energy < 0.01 {
-                                    let survive = photon.energy / 0.01;
-                                    if rng.random::<f64>() > survive {
-                                        total_absorbed += 1;
-                                        escaped = true;
-                                        break;
-                                    }
-                                    photon.energy = 0.01;
-                                }
-                            }
-                        }
-                    }
-                    if !escaped {
-                        total_absorbed += 1;
-                    }
-                }
-
-                total_done += batch;
-                set_photons_done.set(total_done);
-                set_photons_detected.set(total_detected);
-                set_photons_absorbed.set(total_absorbed);
-
-                // Update simulated SVG — use source LDT metadata
-                let export_cfg = ExportConfig {
-                    c_step_deg: c_res,
-                    g_step_deg: g_res,
-                    luminaire_name: format!("{} (simulated)", src_clone.luminaire_name),
-                    manufacturer: src_clone.identification.clone(),
-                    luminaire_dimensions_mm: (src_clone.length, src_clone.width, src_clone.height),
-                    luminous_area_mm: (
-                        src_clone.luminous_area_length,
-                        src_clone.luminous_area_width,
-                    ),
-                    ..ExportConfig::default()
-                };
-                let mut ldc =
-                    detector_to_eulumdat_with_lamp_flux(&det, flux, lamp_flux, &export_cfg);
-                // Copy lamp data from source
-                ldc.lamp_sets = src_clone.lamp_sets.clone();
-                ldc.type_indicator = src_clone.type_indicator;
-
-                // LOR: scale by energy throughput (not photon count —
-                // ClearTransmitter attenuates energy without killing photons)
-                let energy_frac = det.total_energy() / total_done as f64;
-                ldc.light_output_ratio = src_clone.light_output_ratio * energy_frac;
-                set_export_ldt_string.set(ldc.to_ldt());
-                set_sim_ldt.set(Some(ldc));
+                // The traced luminaire so far, on the source file's own scale
+                let res =
+                    eulumdat_goniosim::simulation_result(&src_clone, run.snapshot(), c_res, g_res);
+                set_export_ldt_string.set(res.ldt.to_ldt());
+                set_sim_ldt.set(Some(res.ldt));
+                sim_spectral.set(res.spectral.map(Arc::new));
 
                 // Yield to browser
                 let promise = js_sys::Promise::new(&mut |resolve, _| {
@@ -1015,6 +856,11 @@ pub fn GonioSimDemo(
                                         view! {
                                             <div style="margin-top: 4px; font-size: 0.7rem; color: #3fb950;">{"TM-25 near field: "}{info}</div>
                                             <div style="font-size: 0.7rem; color: #8b949e;">"Photons replay the file's rays (flux weighted) from their real start points; covers see the emitting area. CPU tracer only."</div>
+                                            {move || ray_colour_info.get().map(|c| view! {
+                                                <div class="gonio-ray-colour" style="font-size: 0.7rem; color: #f0b429; margin-top: 2px;">
+                                                    {colour_text(&locale.get().goniosim.spectral, &c)}
+                                                </div>
+                                            })}
                                         }.into_any()
                                     } else {
                                         view! { <div /> }.into_any()
@@ -1024,6 +870,27 @@ pub fn GonioSimDemo(
                         }.into_any()
                     } else {
                         view! { <div /> }.into_any()
+                    }}
+
+                    // Spectrum of the luminaire (tab mode, no ray file)
+                    {move || {
+                        if ray_source.get().is_some() {
+                            return view! { <div /> }.into_any();
+                        }
+                        let t = locale.get().goniosim.spectral;
+                        if luminaire_spectrum.get().is_some() {
+                            view! {
+                                <label class="gonio-use-spectrum" style="display: flex; gap: 6px; align-items: center; margin-bottom: 14px; font-size: 0.8rem;">
+                                    <input type="checkbox" prop:checked=move || use_spectrum.get()
+                                        on:change=move |ev| { set_use_spectrum.set(event_target_checked(&ev)); reset(); } />
+                                    {t.use_spectrum.clone()}
+                                </label>
+                            }.into_any()
+                        } else {
+                            view! {
+                                <p style="font-size: 0.7rem; color: #8b949e; margin: 0 0 14px;">{t.no_spectrum.clone()}</p>
+                            }.into_any()
+                        }
                     }}
 
                     // Cover material
@@ -1058,6 +925,40 @@ pub fn GonioSimDemo(
                                         {slider(locale.get().goniosim.ior.clone(), "", ior, set_ior, 1.0, 2.0, 0.01, move || { set_cover_preset.set(CoverPreset::Custom); reset(); })}
                                         {slider(locale.get().goniosim.thickness.clone(), "mm", thickness_mm, set_thickness_mm, 1.0, 10.0, 0.5, move || { set_cover_preset.set(CoverPreset::Custom); reset(); })}
                                         {slider(locale.get().goniosim.distance.clone(), "mm", cover_distance_mm, set_cover_distance_mm, 5.0, 200.0, 5.0, #[allow(clippy::redundant_closure)] move || reset())}
+                                        <div style="margin-top: 10px;">
+                                            <div style="font-size: 0.75rem; color: #8b949e; margin-bottom: 3px;">{move || locale.get().goniosim.spectral.filter_title.clone()}</div>
+                                            <textarea class="gonio-filter" rows="5" spellcheck="false"
+                                                style="width: 100%; box-sizing: border-box; background: #161b22; color: #c9d1d9; border: 1px solid #30363d; border-radius: 4px; font: 11px/15px ui-monospace, Menlo, monospace; padding: 4px;"
+                                                prop:value=filter_text.get_untracked()
+                                                on:change=move |ev| { filter_text.set(event_target_value(&ev)); reset(); }
+                                            ></textarea>
+                                            <div style="font-size: 0.68rem; color: #8b949e;">{move || locale.get().goniosim.spectral.filter_hint.clone()}</div>
+                                            {move || {
+                                                let t = locale.get();
+                                                match filter_curve.get() {
+                                                    Ok(None) => None,
+                                                    Ok(Some(c)) => {
+                                                        let w = c.wavelengths();
+                                                        Some(view! {
+                                                            <div class="gonio-filter-ok" style="font-size: 0.7rem; color: #3fb950;">
+                                                                {super::weighting_view::fill(&t.goniosim.spectral.filter_points, &[
+                                                                    ("{n}", w.len().to_string()),
+                                                                    ("{from}", super::weighting_view::num(w[0])),
+                                                                    ("{to}", super::weighting_view::num(w[w.len() - 1])),
+                                                                ])}
+                                                            </div>
+                                                        }.into_any())
+                                                    }
+                                                    Err(errs) => Some(view! {
+                                                        <div class="gonio-filter-error" style="font-size: 0.7rem; color: #f85149;">
+                                                            {super::weighting_view::fill(&t.goniosim.spectral.filter_invalid, &[
+                                                                ("{why}", errs.first().map(|e| super::weighting_view::error_text(&t.ui.weighting, e)).unwrap_or_default()),
+                                                            ])}
+                                                        </div>
+                                                    }.into_any()),
+                                                }
+                                            }}
+                                        </div>
                                     </div>
                                 }.into_any()
                             } else {
@@ -1112,6 +1013,11 @@ pub fn GonioSimDemo(
                                             on:click=move |_| set_use_gpu.set(true)
                                         >"GPU"</button>
                                     </div>
+                                    {move || (use_gpu.get() && (luminaire_spectrum.get().is_some() && use_spectrum.get()
+                                        || ray_colour_info.get().is_some_and(|c| c != ColourInfo::None)
+                                        || matches!(filter_curve.get(), Ok(Some(_))))).then(|| view! {
+                                        <div style="font-size: 0.7rem; color: #8b949e; margin-top: 4px;">{locale.get().goniosim.spectral.cpu_note.clone()}</div>
+                                    })}
                                 </div>
                             }.into_any()
                         } else {
@@ -1339,6 +1245,7 @@ pub fn GonioSimDemo(
                             }}
                         </div>
                     </div>
+                    <GonioSpectralPanel spectral=sim_spectral sim_ldt=sim_ldt source_name=source_name />
                 </div>
             </div>
 

@@ -56,6 +56,187 @@ impl SourceSpectrum {
     pub fn sample_wavelength(&self, xi: f64) -> f64 {
         self.sampler.sample(xi)
     }
+
+    /// Luminous efficacy of the spectrum's radiation (lm per W of the
+    /// relative curve's integral): 683 · ∫S·V / ∫S. Converts lumens of a
+    /// source with this spectrum to its radiant weight. 0 without light.
+    pub fn luminous_efficacy(&self) -> f64 {
+        let radiant = self.spd.integral();
+        if radiant <= 0.0 {
+            return 0.0;
+        }
+        eulumdat_spectrum::constants::KM_PHOTOPIC * self.spd.integral_weighted(lut::photopic)
+            / radiant
+    }
+}
+
+/// Luminous efficacy of monochromatic radiation at `wl_nm`: 683 · V(λ)
+/// lm/W (0 outside 380–780 nm).
+pub fn luminous_efficacy_at(wl_nm: f64) -> f64 {
+    eulumdat_spectrum::constants::KM_PHOTOPIC * lut::photopic(wl_nm)
+}
+
+/// First band centre of [`SpectralDetector`] (nm).
+pub const SPECTRAL_START_NM: f64 = 250.0;
+/// Band width of [`SpectralDetector`] (nm).
+pub const SPECTRAL_STEP_NM: f64 = 5.0;
+/// Number of bands: 250–850 nm.
+pub const SPECTRAL_BANDS: usize = 121;
+
+fn band_of(wl_nm: f64) -> Option<usize> {
+    let k = ((wl_nm - SPECTRAL_START_NM) / SPECTRAL_STEP_NM).round();
+    (k >= 0.0 && (k as usize) < SPECTRAL_BANDS).then_some(k as usize)
+}
+
+/// Band centres of [`SpectralDetector`] (nm).
+pub fn spectral_band_centres() -> Vec<f64> {
+    (0..SPECTRAL_BANDS)
+        .map(|k| SPECTRAL_START_NM + k as f64 * SPECTRAL_STEP_NM)
+        .collect()
+}
+
+/// The spectrum of the escaping light per direction: radiant energy in
+/// 5 nm bands (centred on 250, 255, … 850 nm) for every direction bin
+/// (C and γ bins centred on their angles, as [`crate::Detector`]), plus the
+/// spectrum of all emitted photons. With it any weighting curve can be
+/// applied after one trace, to the whole luminaire or to a zone of
+/// directions. Photons outside 247.5–852.5 nm are counted in `outside`.
+#[derive(Debug, Clone)]
+pub struct SpectralDetector {
+    c_res: f64,
+    g_res: f64,
+    num_c: usize,
+    num_g: usize,
+    /// `[(ci · num_g + gi) · SPECTRAL_BANDS + band]`
+    bins: Vec<f64>,
+    emitted: Vec<f64>,
+    detected_outside: f64,
+    emitted_outside: f64,
+}
+
+impl SpectralDetector {
+    /// A detector with this angular resolution (degrees).
+    pub fn new(c_res_deg: f64, g_res_deg: f64) -> Self {
+        let num_c = (360.0 / c_res_deg).round().max(1.0) as usize;
+        let num_g = (180.0 / g_res_deg).round().max(1.0) as usize + 1;
+        Self {
+            c_res: 360.0 / num_c as f64,
+            g_res: 180.0 / (num_g - 1) as f64,
+            num_c,
+            num_g,
+            bins: vec![0.0; num_c * num_g * SPECTRAL_BANDS],
+            emitted: vec![0.0; SPECTRAL_BANDS],
+            detected_outside: 0.0,
+            emitted_outside: 0.0,
+        }
+    }
+
+    /// Count an emitted photon.
+    pub fn record_emitted(&mut self, wl_nm: f64, energy: f64) {
+        match band_of(wl_nm) {
+            Some(k) => self.emitted[k] += energy,
+            None => self.emitted_outside += energy,
+        }
+    }
+
+    /// Record an escaping photon.
+    pub fn record(&mut self, direction: &nalgebra::Vector3<f64>, wl_nm: f64, energy: f64) {
+        let Some(k) = band_of(wl_nm) else {
+            self.detected_outside += energy;
+            return;
+        };
+        let (c, g) = crate::detector::direction_to_cg(direction);
+        let ci = (c / self.c_res).round() as usize % self.num_c;
+        let gi = ((g / self.g_res).round() as usize).min(self.num_g - 1);
+        self.bins[(ci * self.num_g + gi) * SPECTRAL_BANDS + k] += energy;
+    }
+
+    /// Add another detector of the same layout (parallel reduction).
+    pub fn merge(&mut self, other: &SpectralDetector) {
+        for (a, b) in self.bins.iter_mut().zip(&other.bins) {
+            *a += b;
+        }
+        for (a, b) in self.emitted.iter_mut().zip(&other.emitted) {
+            *a += b;
+        }
+        self.detected_outside += other.detected_outside;
+        self.emitted_outside += other.emitted_outside;
+    }
+
+    /// Number of C and γ bins, and their widths (degrees).
+    pub fn layout(&self) -> (usize, usize, f64, f64) {
+        (self.num_c, self.num_g, self.c_res, self.g_res)
+    }
+
+    /// Radiant energy per band in direction bin `(ci, gi)`.
+    pub fn bands_at(&self, ci: usize, gi: usize) -> &[f64] {
+        let i = (ci * self.num_g + gi) * SPECTRAL_BANDS;
+        &self.bins[i..i + SPECTRAL_BANDS]
+    }
+
+    /// Radiant energy per band of the light leaving between γ `g_lo` and
+    /// `g_hi` (degrees, bins whose centre lies in the range), all C.
+    pub fn bands_between(&self, g_lo: f64, g_hi: f64) -> Vec<f64> {
+        let mut out = vec![0.0; SPECTRAL_BANDS];
+        for gi in 0..self.num_g {
+            let g = gi as f64 * self.g_res;
+            if g + 1e-9 < g_lo || g - 1e-9 > g_hi {
+                continue;
+            }
+            for ci in 0..self.num_c {
+                for (o, v) in out.iter_mut().zip(self.bands_at(ci, gi)) {
+                    *o += v;
+                }
+            }
+        }
+        out
+    }
+
+    /// Radiant energy per band of all escaping light.
+    pub fn detected_bands(&self) -> Vec<f64> {
+        self.bands_between(0.0, 180.0)
+    }
+
+    /// Radiant energy per band of all emitted photons.
+    pub fn emitted_bands(&self) -> &[f64] {
+        &self.emitted
+    }
+
+    /// Escaping / emitted energy outside 247.5–852.5 nm.
+    pub fn outside(&self) -> (f64, f64) {
+        (self.detected_outside, self.emitted_outside)
+    }
+
+    /// The light (photopic: Σ energy × V(λ) at the band centres) in band
+    /// energies, e.g. to give a zone's share of the luminaire's lumens.
+    pub fn photopic(bands: &[f64]) -> f64 {
+        bands
+            .iter()
+            .enumerate()
+            .map(|(k, e)| e * lut::photopic(SPECTRAL_START_NM + k as f64 * SPECTRAL_STEP_NM))
+            .sum()
+    }
+
+    /// Band energies as a spectrum (energy per nm at the band centres).
+    pub fn to_spd(bands: &[f64]) -> Spd {
+        let values: Vec<f64> = bands.iter().map(|e| e / SPECTRAL_STEP_NM).collect();
+        Spd::uniform(SPECTRAL_START_NM, SPECTRAL_STEP_NM, &values)
+    }
+
+    /// The spectrum of all escaping light.
+    pub fn detected_spd(&self) -> Spd {
+        Self::to_spd(&self.detected_bands())
+    }
+
+    /// The spectrum of the light leaving between γ `g_lo` and `g_hi`.
+    pub fn spd_between(&self, g_lo: f64, g_hi: f64) -> Spd {
+        Self::to_spd(&self.bands_between(g_lo, g_hi))
+    }
+
+    /// The spectrum of all emitted photons.
+    pub fn emitted_spd(&self) -> Spd {
+        Self::to_spd(&self.emitted)
+    }
 }
 
 /// How the detector accumulates escaping photons.
@@ -175,6 +356,15 @@ impl WeightedChannels {
     /// Number of gamma bins.
     pub fn num_g(&self) -> usize {
         self.num_g
+    }
+
+    /// One channel as `[c][g]` bins, e.g. `|w| w.y` for the photopic light
+    /// the photometric file is made of.
+    pub fn channel_bins(&self, pick: impl Fn(&ChannelWeights) -> f64) -> Vec<Vec<f64>> {
+        self.bins
+            .iter()
+            .map(|row| row.iter().map(&pick).collect())
+            .collect()
     }
 
     /// Sum of a channel over all bins, selected by `pick`.

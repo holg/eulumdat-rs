@@ -1127,6 +1127,26 @@ fn hable(x: Vec3) -> Vec3 {
         - Vec3::splat(e / f)
 }
 
+/// What the eye makes of a luminance (cd/m², linear sRGB): colour fades
+/// out through the mesopic range and the scotopic brightness is left
+/// (`night_vision` in the WGSL, with the sources).
+pub fn night_vision(c: Vec3) -> Vec3 {
+    let y = c.dot(LUMA);
+    if y <= 0.0 {
+        return c;
+    }
+    let t = ((y.log10() + 1.7) / 2.0).clamp(0.0, 1.0);
+    let cones = t * t * (3.0 - 2.0 * t);
+    if cones >= 1.0 {
+        return c;
+    }
+    let x = c.dot(Vec3::new(0.4124, 0.3576, 0.1805));
+    let z = c.dot(Vec3::new(0.0193, 0.1192, 0.9505));
+    let rods = (y * (1.33 * (1.0 + (y + z) / x.max(1.0e-6)) - 1.68)).max(0.0) / 2.573;
+    let grey = rods.min(4.0 * y) * Vec3::new(0.93, 1.0, 1.13);
+    grey.lerp(c, cones)
+}
+
 fn filmic(x: Vec3) -> Vec3 {
     let white = hable(Vec3::splat(11.2));
     (hable(x * 2.0) / white).clamp(Vec3::ZERO, Vec3::ONE)
@@ -1395,7 +1415,12 @@ impl CpuTracer {
                 let i = (py * w + px) as usize;
                 let radiance = denoised(px, py);
                 let lux = self.lux[i];
-                let mut display = filmic(radiance * params.f2.y);
+                let seen = if params.frame.w & 8 != 0 {
+                    night_vision(radiance)
+                } else {
+                    radiance
+                };
+                let mut display = filmic(seen * params.f2.y);
                 let e = smooth_e(px, py);
                 if mode == 1 {
                     let shade = display.dot(LUMA);
@@ -1644,5 +1669,35 @@ mod tests {
             .max()
             .unwrap();
         assert!(diff <= 1, "{diff}");
+    }
+
+    /// Colour is kept in lamp light, fades in between and is gone in
+    /// moonlight; white keeps its brightness, red gets darker than green.
+    #[test]
+    fn night_vision_takes_the_colour_out_of_the_dark() {
+        let red = Vec3::new(0.6, 0.1, 0.08);
+        let saturation = |c: Vec3| (c.max_element() - c.min_element()) / c.max_element();
+
+        let lit = red * 10.0; // a red surface under street lighting, ~2.5 cd/m²
+        assert_eq!(night_vision(lit), lit);
+
+        let moonlit = red * 0.03; // the same under the moon, ~0.007 cd/m²
+        let seen = night_vision(moonlit);
+        assert!(saturation(seen) < 0.2, "{seen:?}");
+        assert!(seen.z > seen.x, "the rods' grey is slightly blue");
+
+        let dim = night_vision(red * 0.8); // ~0.2 cd/m²: some colour left
+        assert!(saturation(dim) > 0.25 && saturation(dim) < saturation(red));
+
+        let white = Vec3::splat(0.01);
+        let w = night_vision(white).dot(LUMA);
+        assert!((w / white.dot(LUMA) - 1.0).abs() < 0.05, "{w}");
+
+        // Purkinje: of a red and a green surface equally bright by day, the
+        // red one is the darker by night
+        let green = Vec3::new(0.05, 0.25, 0.05);
+        let red_eq = Vec3::new(0.2126f32.recip() * green.dot(LUMA), 0.0, 0.0);
+        let k = 0.01;
+        assert!(night_vision(red_eq * k).dot(LUMA) < 0.5 * night_vision(green * k).dot(LUMA));
     }
 }

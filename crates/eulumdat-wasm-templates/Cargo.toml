@@ -25,6 +25,10 @@ default = []
 manager = ["dep:serde", "dep:toml", "dep:anyhow", "dep:eulumdat"]
 cli = ["manager", "dep:clap"]
 egui-app = ["manager", "dep:eframe", "dep:egui", "dep:rfd"]
+# Vendor LED templates in templates-restricted/ (git-ignored, see SOURCES.txt
+# there): only in our own site build, which turns this on when the folder
+# exists. Never in git or the published crate.
+vendor-templates = []
 
 [dependencies]
 wasm-bindgen = { workspace = true }

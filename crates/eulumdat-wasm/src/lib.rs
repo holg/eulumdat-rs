@@ -3,9 +3,11 @@
 pub mod analytics;
 #[cfg(feature = "benchmark")]
 pub mod benchmark;
+mod canvas_px;
 mod components;
 pub mod i18n;
 pub mod library;
+pub mod link_state;
 pub mod projects;
 
 #[cfg(feature = "benchmark")]

@@ -85,6 +85,25 @@ impl SpdPreset {
     pub(crate) fn from_index(i: usize) -> Self {
         SpdPreset(i.min(PRESETS.len().saturating_sub(1)))
     }
+
+    /// Link id: the label up to its first "(", lower case, words joined
+    /// by "-" ("Luxeon 90-CRI 4000K (neutral LED)" → `luxeon-90-cri-4000k`).
+    /// Stable across builds, unlike the index (the preset list depends on
+    /// the `vendor-spectra` feature).
+    pub(crate) fn slug(&self) -> String {
+        let label = self.label();
+        let head = label.split('(').next().unwrap_or(label);
+        head.split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(|w| w.to_ascii_lowercase())
+            .collect::<Vec<_>>()
+            .join("-")
+    }
+
+    /// The preset with this link id.
+    pub(crate) fn from_slug(slug: &str) -> Option<Self> {
+        (0..PRESETS.len()).map(SpdPreset).find(|p| p.slug() == slug)
+    }
 }
 
 // ── The metric bundle a trace produces ───────────────────────────────────
@@ -128,9 +147,10 @@ impl SpectralResult {
 // ── Trace functions ──────────────────────────────────────────────────────
 
 /// Trace a luminaire (editor LDT or a bare isotropic emitter) carrying the
-/// chosen vendor spectrum, and derive the full spectral metric set.
+/// chosen spectrum (its own, or a preset), and derive the full spectral
+/// metric set.
 pub(crate) fn run_luminaire_trace(
-    p: &SpdPreset,
+    spectrum: &SourceSpectrum,
     src: &Option<Eulumdat>,
     n: u64,
     road_l: f64,
@@ -141,7 +161,7 @@ pub(crate) fn run_luminaire_trace(
             let flux = ldt.luminous_flux().max(1000.0);
             scene.add_source_with_spectrum(
                 Source::from_lvk(Point3::origin(), Rotation3::identity(), ldt.clone(), flux),
-                p.spectrum(),
+                spectrum.clone(),
             );
         }
         _ => {
@@ -150,7 +170,7 @@ pub(crate) fn run_luminaire_trace(
                     position: Point3::origin(),
                     flux_lm: 10_000.0,
                 },
-                p.spectrum(),
+                spectrum.clone(),
             );
         }
     }
@@ -167,7 +187,7 @@ pub(crate) fn run_luminaire_trace(
     let col = channels.integrated_colorimetry();
     let sp = channels.integrated_sp_ratio();
     let dark = DarkSkyReport::from_channels(&channels);
-    let mel_der = eulumdat_spectrum::melanopic_der(p.spectrum().spd());
+    let mel_der = eulumdat_spectrum::melanopic_der(spectrum.spd());
 
     SpectralResult {
         cct_k: col.map(|c| c.cct_k).unwrap_or(0.0),

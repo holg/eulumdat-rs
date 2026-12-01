@@ -1,0 +1,43 @@
+[package]
+name = "eulumdat-app-ffi"
+description = "Candelabra native app bridge (uniffi namespace `candelabra`): app core, sessions and jobs for Swift and Kotlin"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+# one static library for the app holds both namespaces (`candelabra` and
+# `eulumdat_ffi`); the cdylib only feeds the binding generator
+crate-type = ["staticlib", "cdylib", "lib"]
+name = "candelabra"
+
+[[bin]]
+name = "candelabra-bindgen"
+path = "bindgen.rs"
+required-features = ["bindgen"]
+
+[features]
+# the binding generator (a build tool: never in the app's library)
+bindgen = ["uniffi/cli"]
+
+[dependencies]
+bevy = { version = "0.20", default-features = false }
+eulumdat = { workspace = true, features = ["xml", "json", "i18n"] }
+eulumdat-app.workspace = true
+# the Bevy apps (TM-25 ray viewer first) drawn into the app's own view
+eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["tm25"] }
+eulumdat-digitize = { workspace = true, features = ["ocr", "plan"] }
+eulumdat-ffi = { path = "../eulumdat-ffi" }
+eulumdat-rt = { workspace = true, features = ["native"] }
+eulumdat-scene.workspace = true
+eulumdat-typst = { workspace = true, features = ["compile"] }
+futures-channel = "0.3"
+pollster = "0.4"
+raw-window-handle = "0.6"
+resvg = "0.44"
+thiserror.workspace = true
+uniffi = "0.28"
+wgpu = "30"

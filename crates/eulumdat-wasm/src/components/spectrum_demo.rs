@@ -20,10 +20,54 @@ pub fn SpectrumDemo(
     /// isotropic emitter carries the chosen vendor spectrum.
     #[prop(optional)]
     ldc: Option<ReadSignal<Eulumdat>>,
+    /// The editor luminaire's own spectrum (an ATLA / TM-33 file, or a
+    /// spectrum file attached to its LDT / IES), offered first.
+    #[prop(optional)]
+    spectrum: Option<Signal<Option<eulumdat::atla::SpectralDistribution>>>,
 ) -> impl IntoView {
     let locale = use_locale();
 
-    let (preset, set_preset) = signal(SpdPreset(2)); // default: Luxeon 3000K
+    let own = Signal::derive(move || {
+        spectrum
+            .and_then(|s| s.get())
+            .filter(|s| s.wavelengths.len() >= 2 && s.wavelengths.len() == s.values.len())
+    });
+    // A preset named in the link (`spd=<slug>`) wins over the luminaire's
+    // own spectrum; otherwise the own spectrum when there is one, else
+    // Luxeon 3000K.
+    let link_preset = use_context::<super::app::RtLinkParams>().and_then(|p| {
+        p.0.with_value(|v| {
+            v.iter()
+                .find(|(k, _)| k == "spd")
+                .and_then(|(_, s)| SpdPreset::from_slug(s))
+        })
+    });
+    let (preset, set_preset) = signal(link_preset.unwrap_or(SpdPreset(2)));
+    let (use_own, set_use_own) = signal(link_preset.is_none());
+    // the address bar names the preset while one is shown
+    Effect::new(move |_| {
+        let slug = (!use_own.get() || own.get().is_none()).then(|| preset.get().slug());
+        crate::link_state::set("spd", slug);
+    });
+    on_cleanup(|| crate::link_state::remove(&["spd"]));
+    let attach = use_context::<super::app::AttachSpectrum>();
+    let file_input: NodeRef<leptos::html::Input> = NodeRef::new();
+    let on_spectrum_file = move |ev: leptos::ev::Event| {
+        let input: web_sys::HtmlInputElement = event_target(&ev);
+        let Some(file) = input.files().and_then(|f| f.get(0)) else {
+            return;
+        };
+        input.set_value("");
+        let name = file.name();
+        wasm_bindgen_futures::spawn_local(async move {
+            if let (Ok(text), Some(a)) =
+                (gloo_file::futures::read_as_text(&file.into()).await, attach)
+            {
+                a.0.run((name, text));
+                set_use_own.set(true);
+            }
+        });
+    };
     let (photons, set_photons) = signal(200_000u64);
     let (road_luminance, set_road_luminance) = signal(1.0f64); // cd/m² photopic
     let (result, set_result) = signal::<Option<SpectralResult>>(None);
@@ -33,14 +77,17 @@ pub fn SpectrumDemo(
 
     let trace = move |_: web_sys::MouseEvent| {
         set_running.set(true);
-        let p = preset.get_untracked();
+        let chosen = match own.get_untracked().filter(|_| use_own.get_untracked()) {
+            Some(s) => eulumdat_goniosim::SourceSpectrum::from_eulumdat(&s),
+            None => preset.get_untracked().spectrum(),
+        };
         let n = photons.get_untracked();
         let road_l = road_luminance.get_untracked();
         let src = source_ldc.get_untracked();
 
         wasm_bindgen_futures::spawn_local(async move {
             yield_to_browser().await;
-            let out = run_luminaire_trace(&p, &src, n, road_l);
+            let out = run_luminaire_trace(&chosen, &src, n, road_l);
             set_result.set(Some(out));
             set_running.set(false);
         });
@@ -62,18 +109,61 @@ pub fn SpectrumDemo(
                         <label style="display: block; font-size: 0.75rem; color: var(--text-muted, #8b949e); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">{move || locale.get().spectrum_lab.source_spectrum.clone()}</label>
                         <select
                             style="padding: 6px 10px; background: var(--background, #0d1117); color: inherit; border: 1px solid var(--border, #30363d); border-radius: 6px;"
-                            prop:value=move || preset.get().index().to_string()
+                            prop:value=move || {
+                                if use_own.get() && own.get().is_some() {
+                                    "own".to_string()
+                                } else {
+                                    preset.get().index().to_string()
+                                }
+                            }
                             on:change=move |ev| {
-                                if let Ok(i) = event_target_value(&ev).parse::<usize>() {
+                                let v = event_target_value(&ev);
+                                if v == "own" {
+                                    set_use_own.set(true);
+                                } else if let Ok(i) = v.parse::<usize>() {
+                                    set_use_own.set(false);
                                     set_preset.set(SpdPreset::from_index(i));
                                 }
                             }
                         >
+                            {move || own.get().is_some().then(|| {
+                                let name = ldc
+                                    .map(|l| l.get().luminaire_name)
+                                    .filter(|n| !n.trim().is_empty())
+                                    .unwrap_or_else(|| "–".into());
+                                view! {
+                                    <option value="own" prop:selected=move || use_own.get()>
+                                        {locale.get().ui.spectrum_attach.lab_luminaire.replace("{name}", &name)}
+                                    </option>
+                                }
+                            })}
+                            // each option marks itself: the select's value is set
+                            // before its options exist (a preset from the link
+                            // showed the first entry)
                             {(0..PRESETS.len()).map(|i| {
                                 let p = SpdPreset(i);
-                                view! { <option value=i.to_string()>{p.label()}</option> }
+                                view! {
+                                    <option value=i.to_string()
+                                        prop:selected=move || {
+                                            !(use_own.get() && own.get().is_some()) && preset.get().index() == i
+                                        }>
+                                        {p.label()}
+                                    </option>
+                                }
                             }).collect::<Vec<_>>()}
                         </select>
+                        {attach.is_some().then(|| view! {
+                            <div style="margin-top: 6px;">
+                                <button class="spectrum-lab-attach"
+                                    style="padding: 4px 10px; font-size: 0.8rem; border-radius: 6px; cursor: pointer; border: 1px solid var(--border, #30363d); background: transparent; color: inherit;"
+                                    on:click=move |_| { if let Some(i) = file_input.get_untracked() { i.click(); } }>
+                                    {move || locale.get().ui.spectrum_attach.lab_attach.clone()}
+                                </button>
+                                <input node_ref=file_input type="file" accept=".spd,.csv,.spdx,.txt,.SPD,.CSV,.SPDX,.TXT"
+                                    style="display: none;" on:change=on_spectrum_file />
+                                <div style="margin-top: 6px;"><super::spd_digitize::ChartImportButton/></div>
+                            </div>
+                        })}
                     </div>
 
                     <div>
@@ -121,6 +211,22 @@ pub fn SpectrumDemo(
                         }}
                     </button>
                 </div>
+
+                {attach.is_some().then(|| view! {
+                    <p style="margin: -8px 0 16px; font-size: 0.8rem; color: var(--text-muted, #8b949e);">
+                        {move || locale.get().ui.spectrum_attach.lab_hint.clone()}
+                    </p>
+                })}
+
+                // Both photometric observers for the chosen spectrum (Fryc et
+                // al. 2026), whatever the global setting
+                <super::observer_ui::ObserverSourceCard spd=Signal::derive(move || {
+                    let chosen = match own.get().filter(|_| use_own.get()) {
+                        Some(s) => eulumdat_goniosim::SourceSpectrum::from_eulumdat(&s),
+                        None => preset.get().spectrum(),
+                    };
+                    Some(chosen.spd().clone())
+                }) />
 
                 // Results
                 {move || {

@@ -23,6 +23,7 @@ use std::sync::Arc;
 /// The viewer's frame plus the Bevy assets to bind. Written by the main
 /// world each frame, cloned into the render world by extraction.
 #[derive(Resource, Clone, ExtractResource)]
+#[extract_app(RenderApp)]
 pub struct RtFrameInput {
     pub frame: FrameInput,
     pub ies: Handle<Image>,

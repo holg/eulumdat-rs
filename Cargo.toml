@@ -14,6 +14,7 @@ homepage = "https://github.com/holg/eulumdat-rs"
 [workspace.dependencies]
 # Internal crates
 eulumdat = { path = "crates/eulumdat", version = "0.8.1" }
+eulumdat-app = { path = "crates/eulumdat-app", version = "0.8.1" }
 eulumdat-bevy = { path = "crates/eulumdat-bevy", version = "0.8.1" }
 eulumdat-bevy-rt = { path = "crates/eulumdat-bevy-rt", version = "0.8.1" }
 eulumdat-daylight = { path = "crates/eulumdat-daylight", version = "0.8.1" }

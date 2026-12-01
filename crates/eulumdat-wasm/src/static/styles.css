@@ -2442,6 +2442,100 @@ textarea::placeholder {
     display: flex;
     flex-direction: column;
     gap: 1rem;
+    width: 100%;
+    min-width: 0;
+}
+
+/* The Spectral tab: the zoom area (wheel = zoom, drag = pan, as for every
+   diagram) is framed, with a visible gutter left and right outside it where
+   the wheel scrolls the page; the content fills the width in between. */
+.spectral-fullwidth {
+    padding: 0 clamp(20px, 3.5vw, 64px);
+}
+.spectral-fullwidth > .diagram-zoom-container {
+    border: 1px solid var(--border);
+}
+.spectral-zoom-inner {
+    width: 100%;
+    min-width: 0;
+    padding: 1rem;
+}
+
+/* SPD chart: scales with the width (it has a viewBox) */
+.spd-diagram-container {
+    align-items: stretch !important;
+}
+.spd-diagram-container > .diagram-svg {
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+.spd-diagram-container > .diagram-svg svg,
+.tm30-hue-diagram .diagram-svg svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.tm30-hue-diagram > .diagram-svg {
+    width: 100%;
+    max-width: 900px;
+}
+
+/* Spectral weighting: one source = text and result left, chart right on wide
+   screens, the editor below over the whole width; compare = the two charts
+   side by side */
+.weighting-columns,
+.weighting-main,
+.weighting-side {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+}
+.weighting-chart svg,
+.wcmp-chart svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+.wcmp-charts {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+@media (min-width: 1150px) {
+    .weighting-columns {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        gap: 24px;
+        align-items: start;
+    }
+}
+@media (min-width: 1300px) {
+    .wcmp-charts {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 18px;
+        align-items: start;
+    }
+}
+
+/* Colour quality: card and R1–R15 side by side on wide screens */
+@media (min-width: 1200px) {
+    .tm30-cvg-container.colour-quality {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        gap: 1.25rem;
+        align-items: start;
+    }
+    .tm30-cvg-container.colour-quality > .cq-card,
+    .tm30-cvg-container.colour-quality > .cq-ri {
+        max-width: none;
+    }
+    .tm30-cvg-container.colour-quality > :not(.cq-card):not(.cq-ri) {
+        grid-column: 1 / -1;
+        justify-self: start;
+    }
 }
 
 .spectral-sub-tabs {

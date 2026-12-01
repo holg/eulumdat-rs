@@ -1,0 +1,68 @@
+{
+ "rooms": [
+  {
+   "name": "Bad/WC",
+   "area": 7.92
+  },
+  {
+   "name": "WC",
+   "area": 4.32
+  },
+  {
+   "name": "Küche",
+   "area": 10.8
+  }
+ ],
+ "fixtures": [
+  {
+   "kind": "bathtub",
+   "x": 1.09,
+   "y": 0.615
+  },
+  {
+   "kind": "shower",
+   "x": 2.44,
+   "y": 0.69
+  },
+  {
+   "kind": "toilet",
+   "x": 0.69,
+   "y": 2.11
+  },
+  {
+   "kind": "washbasin",
+   "x": 2.04,
+   "y": 2.215
+  },
+  {
+   "kind": "toilet",
+   "x": 0.69,
+   "y": 2.885
+  },
+  {
+   "kind": "washbasin",
+   "x": 1.74,
+   "y": 2.78
+  },
+  {
+   "kind": "hob",
+   "x": 1.44,
+   "y": 4.17
+  },
+  {
+   "kind": "appliance",
+   "x": 2.94,
+   "y": 4.17
+  },
+  {
+   "kind": "worktop",
+   "x": 1.74,
+   "y": 4.17
+  },
+  {
+   "kind": "sink",
+   "x": 0.54,
+   "y": 5.2
+  }
+ ]
+}

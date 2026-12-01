@@ -1,6 +1,7 @@
 //! Photon emission source models.
 
 use crate::ray::Ray;
+use crate::spectrum::SourceSpectrum;
 use eulumdat::Eulumdat;
 use nalgebra::{Point3, Rotation3, Unit, Vector3};
 use rand::Rng;
@@ -116,6 +117,20 @@ impl Source {
             Source::SkyDome(d) => d.flux_lm,
             Source::RaySet(r) => r.flux_lm,
         }
+    }
+
+    /// Sample a photon ray and, when the source itself carries colour (a
+    /// coloured [`RaySetSource`]), its wavelength.
+    pub fn sample_spectral<R: Rng>(&self, rng: &mut R) -> (Ray, Option<f64>) {
+        match self {
+            Source::RaySet(set) => set.sample_with_wavelength(rng),
+            other => (other.sample(rng), None),
+        }
+    }
+
+    /// True when the source gives its photons their wavelengths itself.
+    pub fn is_coloured(&self) -> bool {
+        matches!(self, Source::RaySet(set) if set.is_coloured())
     }
 
     /// Sample a photon ray from this source.
@@ -235,9 +250,42 @@ pub struct RaySetSource {
     directions: Vec<Unit<Vector3<f64>>>,
     /// Cumulative flux, normalised to 1.0 at the end.
     cdf: Vec<f64>,
+    /// For each stored ray, its position in the input of [`Self::new`]
+    /// (rays with no flux are skipped), so per-ray colour given in input
+    /// order ([`Self::with_colour`]) finds its ray.
+    input_index: Vec<u32>,
+    colour: RayColour,
     /// Total flux of the set, lumens (or the photometric stand-in for
     /// radiometric files).
     pub flux_lm: f64,
+}
+
+/// The colour of the rays of a [`RaySetSource`] (the spectral information
+/// of a TM-25 ray file). Per-ray entries are in the order the rays were
+/// given to [`RaySetSource::new`].
+///
+/// With colour, a ray's weight must be **radiant** (watts or a
+/// proportional value): photons carry radiant energy, and the photopic
+/// result is weighted at the detector. Convert lumens with
+/// [`crate::spectrum::luminous_efficacy_at`] or
+/// [`SourceSpectrum::luminous_efficacy`].
+#[derive(Debug, Clone, Default)]
+pub enum RayColour {
+    /// No spectral information: photons are monochromatic (555 nm) unless
+    /// the scene gives the source a spectrum.
+    #[default]
+    None,
+    /// Every ray at this wavelength (nm).
+    Single(f64),
+    /// One spectrum for every ray.
+    Shared(SourceSpectrum),
+    /// A wavelength per ray (nm).
+    PerRay(Vec<f32>),
+    /// Several spectra, and for each ray the index of its spectrum.
+    Tables {
+        spectra: Vec<SourceSpectrum>,
+        index: Vec<u32>,
+    },
 }
 
 impl RaySetSource {
@@ -251,8 +299,9 @@ impl RaySetSource {
         let mut origins = Vec::new();
         let mut directions = Vec::new();
         let mut cdf = Vec::new();
+        let mut input_index = Vec::new();
         let mut acc = 0.0;
-        for (o, d, w) in rays {
+        for (position, (o, d, w)) in rays.into_iter().enumerate() {
             if !w.is_finite() || w <= 0.0 {
                 continue;
             }
@@ -263,6 +312,7 @@ impl RaySetSource {
             origins.push(o);
             directions.push(dir);
             cdf.push(acc);
+            input_index.push(position as u32);
         }
         if origins.is_empty() || acc <= 0.0 {
             return None;
@@ -277,8 +327,28 @@ impl RaySetSource {
             origins,
             directions,
             cdf,
+            input_index,
+            colour: RayColour::None,
             flux_lm,
         })
+    }
+
+    /// The same set with colour. Per-ray entries are indexed by the input
+    /// position of [`Self::new`]; a ray without an entry (a short list, an
+    /// index past the spectra) stays without colour and takes 555 nm.
+    pub fn with_colour(mut self, colour: RayColour) -> Self {
+        self.colour = colour;
+        self
+    }
+
+    /// The colour of the rays.
+    pub fn colour(&self) -> &RayColour {
+        &self.colour
+    }
+
+    /// True when the rays carry spectral information.
+    pub fn is_coloured(&self) -> bool {
+        !matches!(self.colour, RayColour::None)
     }
 
     /// Number of stored rays.
@@ -306,12 +376,33 @@ impl RaySetSource {
 
     /// Draw one stored ray, flux weighted.
     pub fn sample<R: Rng>(&self, rng: &mut R) -> Ray {
+        let i = self.sample_index(rng);
+        Ray::new(self.origins[i], self.directions[i])
+    }
+
+    /// Draw one stored ray and its wavelength (`None` without colour).
+    pub fn sample_with_wavelength<R: Rng>(&self, rng: &mut R) -> (Ray, Option<f64>) {
+        let i = self.sample_index(rng);
+        let input = self.input_index[i] as usize;
+        let wavelength = match &self.colour {
+            RayColour::None => None,
+            RayColour::Single(wl) => Some(*wl),
+            RayColour::Shared(spectrum) => Some(spectrum.sample_wavelength(rng.random())),
+            RayColour::PerRay(wl) => wl.get(input).map(|w| *w as f64),
+            RayColour::Tables { spectra, index } => index
+                .get(input)
+                .and_then(|k| spectra.get(*k as usize))
+                .map(|spectrum| spectrum.sample_wavelength(rng.random())),
+        };
+        (Ray::new(self.origins[i], self.directions[i]), wavelength)
+    }
+
+    fn sample_index<R: Rng>(&self, rng: &mut R) -> usize {
         let u: f64 = rng.random();
-        let i = match self.cdf.binary_search_by(|c| c.partial_cmp(&u).unwrap()) {
+        match self.cdf.binary_search_by(|c| c.partial_cmp(&u).unwrap()) {
             Ok(i) => i,
             Err(i) => i.min(self.cdf.len() - 1),
-        };
-        Ray::new(self.origins[i], self.directions[i])
+        }
     }
 }
 
@@ -380,68 +471,74 @@ fn build_onb(n: &Unit<Vector3<f64>>) -> (Unit<Vector3<f64>>, Unit<Vector3<f64>>)
 // LVK importance sampling via pre-computed CDF
 // ---------------------------------------------------------------------------
 
-/// Pre-computed CDF table for efficient LVK sampling.
-/// Built once per LDT, then sampled in O(log n) via binary search.
-/// Pre-computed CDF table for efficient LVK sampling.
+/// Pre-computed sampling table for a photometric distribution.
+///
+/// The sphere is cut into cells: `g_steps` rings in γ (about 1° each, from
+/// 0 to `g_max`) times `c_steps` sectors in C (5° each, sector `i` centred
+/// on `i × 5°`). A cell's weight is the flux the distribution sends into
+/// it: its intensity at the cell centre times the cell's solid angle. A
+/// sample picks a cell by these weights and then a direction inside the
+/// cell, uniform in solid angle, so the photons cover every direction and
+/// not only the table's lattice points.
 #[derive(Debug, Clone)]
 pub struct LvkCdf {
-    /// Gamma angles sampled at 1° resolution
+    /// Number of γ rings.
     pub g_steps: usize,
-    /// C angles sampled at 5° resolution
+    /// Number of C sectors.
     pub c_steps: usize,
-    /// g_max from LDT data
+    /// Largest γ of the distribution (degrees).
     pub g_max: f64,
-    /// Marginal CDF over gamma: P(G <= g)
+    /// Marginal CDF over the γ rings: P(ring <= i).
     pub marginal_g: Vec<f64>,
-    /// Conditional CDF over C for each gamma bin: P(C <= c | G=g)
+    /// Conditional CDF over the C sectors of each ring.
     pub conditional_c: Vec<Vec<f64>>,
 }
 
 impl LvkCdf {
-    /// Build CDF from an Eulumdat. Used by Source::from_lvk and GPU tracer.
+    /// Build the table from an Eulumdat. Used by `Source::from_lvk` and the
+    /// GPU tracer (which samples the same cells the same way).
     #[allow(clippy::needless_range_loop)]
     pub fn build(ldt: &Eulumdat) -> Self {
-        let g_max = ldt.g_angles.last().copied().unwrap_or(180.0);
-        let g_step: f64 = 1.0; // 1° resolution
-        let c_step: f64 = 5.0; // 5° resolution
-        let g_steps = (g_max / g_step).ceil() as usize + 1;
-        let c_steps = (360.0 / c_step).ceil() as usize;
+        let g_max = ldt
+            .g_angles
+            .last()
+            .copied()
+            .unwrap_or(180.0)
+            .clamp(1.0, 180.0);
+        let g_steps = (g_max.ceil() as usize).max(1); // rings of about 1°
+        let c_steps = 72usize; // sectors of 5°
+        let dg = g_max / g_steps as f64;
+        let dc = 360.0 / c_steps as f64;
 
-        // Build the 2D PDF: f(c,g) = I(c,g) * sin(g)
-        let mut pdf = vec![vec![0.0f64; c_steps]; g_steps];
+        // flux into each cell: I(centre) × Δ(cos γ); Δc is the same for all
+        let mut weight = vec![vec![0.0f64; c_steps]; g_steps];
         for gi in 0..g_steps {
-            let g = (gi as f64 * g_step).min(g_max);
-            let sin_g = g.to_radians().sin();
+            let (lo, hi) = (gi as f64 * dg, (gi + 1) as f64 * dg);
+            let d_cos = lo.to_radians().cos() - hi.to_radians().cos();
+            let mid = 0.5 * (lo + hi);
             for ci in 0..c_steps {
-                let c = ci as f64 * c_step;
-                pdf[gi][ci] = ldt.sample(c, g) * sin_g;
+                weight[gi][ci] = ldt.sample(ci as f64 * dc, mid).max(0.0) * d_cos;
             }
         }
 
-        // Marginal over gamma: sum over C for each g
-        let marginal_unnorm: Vec<f64> = pdf.iter().map(|row| row.iter().sum::<f64>()).collect();
-
-        // Build marginal CDF
         let mut marginal_g = vec![0.0; g_steps];
         let mut cum = 0.0;
         for gi in 0..g_steps {
-            cum += marginal_unnorm[gi];
+            cum += weight[gi].iter().sum::<f64>();
             marginal_g[gi] = cum;
         }
-        // Normalize
         if cum > 0.0 {
             for v in &mut marginal_g {
                 *v /= cum;
             }
         }
 
-        // Build conditional CDF over C for each gamma
         let mut conditional_c = vec![vec![0.0; c_steps]; g_steps];
         for gi in 0..g_steps {
-            let row_sum: f64 = pdf[gi].iter().sum();
+            let row_sum: f64 = weight[gi].iter().sum();
             let mut ccum = 0.0;
             for ci in 0..c_steps {
-                ccum += pdf[gi][ci];
+                ccum += weight[gi][ci];
                 conditional_c[gi][ci] = if row_sum > 0.0 {
                     ccum / row_sum
                 } else {
@@ -459,26 +556,25 @@ impl LvkCdf {
         }
     }
 
+    /// A direction (C, γ in degrees) drawn from the distribution.
     fn sample<R: Rng>(&self, rng: &mut R) -> (f64, f64) {
-        // Sample gamma from marginal CDF
-        let u_g: f64 = rng.random();
-        let gi = match self
-            .marginal_g
-            .binary_search_by(|v| v.partial_cmp(&u_g).unwrap())
-        {
-            Ok(i) => i,
-            Err(i) => i.min(self.g_steps - 1),
-        };
-        let g = (gi as f64 / (self.g_steps - 1).max(1) as f64) * self.g_max;
+        let first_at_least =
+            |cdf: &[f64], u: f64| cdf.partition_point(|v| *v < u).min(cdf.len() - 1);
+        let gi = first_at_least(&self.marginal_g, rng.random());
+        let ci = first_at_least(&self.conditional_c[gi], rng.random());
 
-        // Sample C from conditional CDF at this gamma
-        let u_c: f64 = rng.random();
-        let ci = match self.conditional_c[gi].binary_search_by(|v| v.partial_cmp(&u_c).unwrap()) {
-            Ok(i) => i,
-            Err(i) => i.min(self.c_steps - 1),
-        };
-        let c = ci as f64 * (360.0 / self.c_steps as f64);
+        // inside the ring: uniform in solid angle = uniform in cos γ
+        let dg = self.g_max / self.g_steps as f64;
+        let (cos_lo, cos_hi) = (
+            (gi as f64 * dg).to_radians().cos(),
+            ((gi + 1) as f64 * dg).to_radians().cos(),
+        );
+        let cos_g: f64 = cos_lo + (cos_hi - cos_lo) * rng.random::<f64>();
+        let g = cos_g.clamp(-1.0, 1.0).acos().to_degrees();
 
+        // inside the sector, which is centred on its angle
+        let dc = 360.0 / self.c_steps as f64;
+        let c = ((ci as f64 - 0.5 + rng.random::<f64>()) * dc).rem_euclid(360.0);
         (c, g)
     }
 }

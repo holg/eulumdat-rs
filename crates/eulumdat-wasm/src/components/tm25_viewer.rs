@@ -256,7 +256,7 @@ fn paint_luminance(
         w as u32,
         h as u32,
     ) {
-        let _ = ctx.put_image_data(&img, 0.0, 0.0);
+        let _ = crate::canvas_px::put_image_data(&ctx, &img);
     }
 }
 

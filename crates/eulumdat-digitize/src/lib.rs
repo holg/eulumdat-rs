@@ -37,6 +37,28 @@
 //! dependencies, so the same code runs in the CLI (decoded with `image`) and in
 //! the browser (decoded by `<canvas>`).
 
+/// Spectrum charts on a PDF page: axes from the numbers, curves by colour.
+#[cfg(feature = "pdf")]
+pub mod chart;
+/// Luminaire data read from a datasheet PDF's text (feature `pdf`).
+#[cfg(feature = "pdf")]
+pub mod datasheet;
+#[cfg(feature = "plan")]
+pub mod dxf;
+#[cfg(feature = "plan")]
+pub mod floorplan;
+#[cfg(feature = "pdf")]
+mod glyph_names;
+/// Light distribution curves (polar / Cartesian) from datasheet graphics.
+#[cfg(feature = "pdf")]
+pub mod ldc;
+/// Text in pictures, for datasheets that come as images (feature `ocr`).
+#[cfg(feature = "ocr")]
+pub mod ocr;
+/// Datasheet PDFs: text, vector paths and images of a page (feature `pdf`).
+#[cfg(feature = "pdf")]
+pub mod pdf;
+
 use std::fmt;
 
 /// Borrowed 8-bit pixel buffer, row-major, `channels` = 3 (RGB) or 4 (RGBA).
@@ -82,14 +104,23 @@ impl<'a> ImageRef<'a> {
         })
     }
 
+    /// The pixel's colour; RGBA is composited over white (a chart exported
+    /// with a transparent background is black at alpha 0: read as it looks
+    /// on a page, not as its raw values).
     #[inline]
     fn rgb(&self, x: usize, y: usize) -> [f64; 3] {
         let i = (y * self.width + x) * self.channels;
-        [
+        let c = [
             self.data[i] as f64,
             self.data[i + 1] as f64,
             self.data[i + 2] as f64,
-        ]
+        ];
+        if self.channels == 4 {
+            let a = self.data[i + 3] as f64 / 255.0;
+            c.map(|v| v * a + 255.0 * (1.0 - a))
+        } else {
+            c
+        }
     }
 }
 
@@ -287,6 +318,10 @@ pub struct Calibration {
     pub fill: [u8; 3],
     /// nm per pixel column.
     pub nm_per_px: f64,
+    /// The curve is an area filled in the colour of each wavelength (a
+    /// spectroradiometer report's chart): any ink above the axis was read,
+    /// a picked colour was not used.
+    pub spectrum_fill: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -308,37 +343,66 @@ impl Digitized {
     /// `wavelength<TAB>relative` rows — what `eulumdat::atla::spd_loader`
     /// and the web drop-zone parse.
     pub fn to_spd(&self, label: &str, image_name: &str, source: Option<&str>) -> String {
-        let mut s = String::with_capacity(self.wavelengths.len() * 16 + 256);
-        s.push_str(&format!("# {label}\n"));
-        s.push_str(&format!(
-            "# Digitized from chart image {image_name} with eulumdat-digitize\n"
-        ));
-        if let Some(src) = source {
-            s.push_str(&format!("# Source: {src}\n"));
-        }
-        s.push_str(
-            "# Relative spectral power, peak normalised to 1.0 — no absolute radiometric scale.\n",
-        );
-        s.push_str("# Wavelength[nm]\tRelative_Power\n");
-        for (wl, v) in self.wavelengths.iter().zip(&self.values) {
-            s.push_str(&format!("{}\t{:.6}\n", fmt_g(*wl), v));
-        }
-        s
+        spd_text(
+            label,
+            &format!("chart image {image_name}"),
+            source,
+            &self.wavelengths,
+            &self.values,
+        )
     }
 
     /// One-line summary of the detected peaks, e.g. `452 nm (0.69, FWHM 25 nm) · 648 nm (1.00, FWHM 85 nm)`.
     pub fn peak_summary(&self) -> String {
-        self.peaks
-            .iter()
-            .map(|p| {
-                format!(
-                    "{:.0} nm ({:.2}, FWHM {:.0} nm)",
-                    p.wavelength_nm, p.relative, p.fwhm_nm
-                )
-            })
-            .collect::<Vec<_>>()
-            .join(" · ")
+        peak_list(&self.peaks)
     }
+}
+
+/// `.spd` text of a relative spectrum (what [`Digitized::to_spd`] writes):
+/// `# label`, `# Digitized from <origin> with eulumdat-digitize`, the source
+/// line when given, the "relative, peak 1" note, then `nm<TAB>value` lines.
+pub fn spd_text(
+    label: &str,
+    origin: &str,
+    source: Option<&str>,
+    wl: &[f64],
+    values: &[f64],
+) -> String {
+    let mut s = String::with_capacity(wl.len() * 16 + 256);
+    s.push_str(&format!("# {label}\n"));
+    s.push_str(&format!(
+        "# Digitized from {origin} with eulumdat-digitize\n"
+    ));
+    if let Some(src) = source {
+        s.push_str(&format!("# Source: {src}\n"));
+    }
+    s.push_str(
+        "# Relative spectral power, peak normalised to 1.0 — no absolute radiometric scale.\n",
+    );
+    s.push_str("# Wavelength[nm]\tRelative_Power\n");
+    for (w, v) in wl.iter().zip(values) {
+        s.push_str(&format!("{}\t{:.6}\n", fmt_g(*w), v));
+    }
+    s
+}
+
+/// Distinct peaks of a relative spectrum (as [`Digitized::peaks`]).
+pub fn peaks_of(wl: &[f64], rel: &[f64]) -> Vec<Peak> {
+    find_peaks(wl, rel)
+}
+
+/// `452 nm (0.69, FWHM 25 nm) · …` for a list of peaks.
+pub fn peak_list(peaks: &[Peak]) -> String {
+    peaks
+        .iter()
+        .map(|p| {
+            format!(
+                "{:.0} nm ({:.2}, FWHM {:.0} nm)",
+                p.wavelength_nm, p.relative, p.fwhm_nm
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Shortest plain decimal for a wavelength (`650`, `650.5`).
@@ -364,21 +428,10 @@ pub fn digitize(img: ImageRef<'_>, opts: &Options) -> Result<Digitized, Error> {
     let mut warnings = Vec::new();
 
     // Background and ink ----------------------------------------------------
-    let bg = match opts.bg_color {
-        Some(c) => [c[0] as f64, c[1] as f64, c[2] as f64],
-        None => estimate_background(&img),
-    };
-    let ink_tol2 = opts.ink_tolerance * opts.ink_tolerance;
-    let mut ink = vec![false; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            ink[y * w + x] = dist2(img.rgb(x, y), bg) > ink_tol2;
-        }
-    }
+    let (ink, bg) = ink_mask(&img, opts);
 
     // Axes ------------------------------------------------------------------
     let (x_axis, y_axis, axis_rgb) = find_axes(&img, &ink)?;
-    let y_axis_col = (y_axis.0 + y_axis.1) as f64 / 2.0;
     let plot_left = y_axis.1 + 1;
     let plot_bottom = x_axis.0; // exclusive: rows < plot_bottom are inside
                                 // The plot area ends where the axis lines end: titles above and legends
@@ -392,46 +445,90 @@ pub fn digitize(img: ImageRef<'_>, opts: &Options) -> Result<Digitized, Error> {
         None => estimate_fill(&img, &ink, plot_left, plot_right, plot_top, plot_bottom)
             .unwrap_or(axis_rgb),
     };
-    let cov = coverage(
-        &img,
-        &ink,
-        bg,
-        fill,
-        axis_rgb,
-        x_axis,
-        y_axis,
-        opts.coverage_floor,
-    );
+    // A fill in many colours (a spectrum drawn in its own colours, as
+    // spectroradiometer reports do: blue → red, then black in the infrared)
+    // has no one fill colour: then any ink is the curve. Only when no colour
+    // was picked and less than half of the plot's ink is near the dominant
+    // colour.
+    // Recognised by its hues: saturated ink in four or more of six hue
+    // sectors (grey grid lines and blends with the background do not
+    // count; a one-colour curve keeps one hue), and by being an area: ink
+    // right above the axis over most of the plot's width (several coloured
+    // line curves have many hues too, but do not rest on the axis). A
+    // picked colour cannot name such a curve, so it is not used then.
+    let resting = (plot_left..plot_right.min(w))
+        .filter(|&x| plot_bottom >= 2 && ink[(plot_bottom - 2) * w + x])
+        .count();
+    let area = resting * 2 >= plot_right.min(w).saturating_sub(plot_left);
+    let many_colours = area && {
+        let mut sectors = [0usize; 6];
+        let mut saturated = 0usize;
+        for y in plot_top..plot_bottom {
+            for x in plot_left..plot_right.min(w) {
+                if !ink[y * w + x] {
+                    continue;
+                }
+                let [r, g, b] = img.rgb(x, y);
+                let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+                if mx - mn < 80.0 {
+                    continue;
+                }
+                let d = mx - mn;
+                let hue = if mx == r {
+                    ((g - b) / d).rem_euclid(6.0)
+                } else if mx == g {
+                    (b - r) / d + 2.0
+                } else {
+                    (r - g) / d + 4.0
+                };
+                sectors[(hue as usize).min(5)] += 1;
+                saturated += 1;
+            }
+        }
+        saturated > 200 && sectors.iter().filter(|&&n| n * 20 >= saturated).count() >= 4
+    };
+    let cov = if many_colours {
+        // any ink, except the y-axis line's fringe (anti-aliasing, JPEG
+        // ringing) in the columns next to it: like the axis colour, or grey
+        // (a spectrum fill is violet / blue at the axis)
+        (0..w * h)
+            .map(|i| {
+                let x = i % w;
+                let fringe = x <= y_axis.1 + 3 && x + 3 >= y_axis.0;
+                let p = img.rgb(x, i / w);
+                let grey = p.iter().cloned().fold(f64::MIN, f64::max)
+                    - p.iter().cloned().fold(f64::MAX, f64::min)
+                    < 40.0;
+                if !ink[i] || (fringe && (grey || dist2(p, axis_rgb) < 90.0 * 90.0)) {
+                    0.0
+                } else {
+                    1.0
+                }
+            })
+            .collect()
+    } else {
+        coverage(
+            &img,
+            &ink,
+            bg,
+            fill,
+            axis_rgb,
+            x_axis,
+            y_axis,
+            opts.coverage_floor,
+        )
+    };
+    if many_colours {
+        warnings.push("the fill has many colours: any ink above the axis read as the curve".into());
+    }
 
     // X calibration ----------------------------------------------------------------
     let mut x_from_labels = false;
     let x_points: Vec<(f64, f64)> = match &opts.x_calibration {
         Some(p) => p.clone(),
         None => {
-            let mut px = find_x_ticks(&ink, w, h, x_axis, plot_left);
-            if px.len() < 2 {
-                x_from_labels = true;
-                px = find_x_labels(&ink, w, h, x_axis, plot_left);
-            }
-            let inserted = repair_spacing(&mut px);
-            if inserted > 0 {
-                warnings.push(format!(
-                    "{inserted} tick position(s) interpolated into gaps of the detected tick pattern"
-                ));
-            }
-            // The y-axis line is a tick when a label sits centred under it
-            // (closer to the axis than to any detected tick).
-            let spacing = median_spacing(&px).unwrap_or(w as f64 / 20.0);
-            if let Some(c) = label_centre_near(&ink, w, h, x_axis, y_axis_col, spacing * 0.15) {
-                let nearest_tick = px
-                    .iter()
-                    .map(|p| (p - c).abs())
-                    .fold(f64::INFINITY, f64::min);
-                if (c - y_axis_col).abs() < nearest_tick {
-                    px.insert(0, y_axis_col);
-                }
-            }
-            px.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            let (px, from_labels) = x_positions(&ink, w, h, x_axis, y_axis, &mut warnings);
+            x_from_labels = from_labels;
             let vals: Vec<f64> = match &opts.x_ticks {
                 Some(t) => t.clone(),
                 None => {
@@ -552,6 +649,7 @@ pub fn digitize(img: ImageRef<'_>, opts: &Options) -> Result<Digitized, Error> {
             axis: to_u8(axis_rgb),
             fill: to_u8(fill),
             nm_per_px: ax,
+            spectrum_fill: many_colours,
         },
         warnings,
         trace,
@@ -559,6 +657,360 @@ pub fn digitize(img: ImageRef<'_>, opts: &Options) -> Result<Digitized, Error> {
 }
 
 #[inline]
+/// Ink = pixels farther than the tolerance from the background colour.
+fn ink_mask(img: &ImageRef<'_>, opts: &Options) -> (Vec<bool>, [f64; 3]) {
+    let (w, h) = (img.width, img.height);
+    let bg = match opts.bg_color {
+        Some(c) => [c[0] as f64, c[1] as f64, c[2] as f64],
+        None => estimate_background(img),
+    };
+    let ink_tol2 = opts.ink_tolerance * opts.ink_tolerance;
+    let mut ink = vec![false; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            ink[y * w + x] = dist2(img.rgb(x, y), bg) > ink_tol2;
+        }
+    }
+    (ink, bg)
+}
+
+/// The x positions the tick values are paired with: tick marks, or the
+/// label centres when they give more; gaps of the pattern filled; the
+/// y-axis line when a label is centred under it. Sorted.
+fn x_positions(
+    ink: &[bool],
+    w: usize,
+    h: usize,
+    x_axis: (usize, usize),
+    y_axis: (usize, usize),
+    warnings: &mut Vec<String>,
+) -> (Vec<f64>, bool) {
+    let plot_left = y_axis.1 + 1;
+    let y_axis_col = (y_axis.0 + y_axis.1) as f64 / 2.0;
+    let mut from_labels = false;
+    let mut px = find_x_ticks(ink, w, h, x_axis, plot_left);
+    // labels give more positions than the ticks found: label digits
+    // standing right under the axis were taken for ticks, or ticks
+    // are missing; the labels are the better scale then
+    let labels = find_x_labels(ink, w, h, x_axis, plot_left);
+    if px.len() < 2 || labels.len() > px.len() {
+        from_labels = true;
+        px = labels;
+    }
+    let inserted = repair_spacing(&mut px);
+    if inserted > 0 {
+        warnings.push(format!(
+            "{inserted} tick position(s) interpolated into gaps of the detected tick pattern"
+        ));
+    }
+    // The y-axis line is a tick when a label sits centred under it
+    // (closer to the axis than to any detected tick).
+    let spacing = median_spacing(&px).unwrap_or(w as f64 / 20.0);
+    if let Some(c) = label_centre_near(ink, w, h, x_axis, y_axis_col, spacing * 0.15) {
+        let nearest_tick = px
+            .iter()
+            .map(|p| (p - c).abs())
+            .fold(f64::INFINITY, f64::min);
+        if (c - y_axis_col).abs() < nearest_tick {
+            px.insert(0, y_axis_col);
+        }
+    }
+    px.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    (px, from_labels)
+}
+
+/// A label's box in the picture, pixels (ends exclusive).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LabelBox {
+    pub x0: f64,
+    pub y0: f64,
+    pub x1: f64,
+    pub y1: f64,
+}
+
+/// Where a picture's x scale is, before its values are known: the
+/// positions the tracer pairs with the tick values (`Options::x_range` =
+/// the values at the first and the last) and the label blocks of the first
+/// text line under the axis (what text recognition reads).
+#[derive(Debug, Clone, PartialEq)]
+pub struct XScale {
+    /// Pixels, sorted.
+    pub positions: Vec<f64>,
+    /// Left to right; their centres stand under the positions they name.
+    pub labels: Vec<LabelBox>,
+    /// The positions are the label centres (no tick marks found).
+    pub from_labels: bool,
+}
+
+/// The x scale's places in a picture (same detection as `digitize`).
+pub fn x_scale(img: ImageRef<'_>, opts: &Options) -> Result<XScale, Error> {
+    let (w, h) = (img.width, img.height);
+    let (ink, _) = ink_mask(&img, opts);
+    let (x_axis, y_axis, _) = find_axes(&img, &ink)?;
+    let (positions, from_labels) = x_positions(&ink, w, h, x_axis, y_axis, &mut Vec::new());
+    let (blocks, rows) = x_label_blocks(&ink, w, h, x_axis, y_axis.0.saturating_sub(2));
+    let labels = blocks
+        .into_iter()
+        .map(|(s, e)| LabelBox {
+            x0: s as f64,
+            y0: rows.0 as f64,
+            x1: e as f64,
+            y1: rows.1 as f64,
+        })
+        .collect();
+    Ok(XScale {
+        positions,
+        labels,
+        from_labels,
+    })
+}
+
+/// Tick values read from the labels of an x scale.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TickReading {
+    /// Values at the first and the last of `XScale::positions`.
+    pub first: f64,
+    pub last: f64,
+    /// The value each label shows by the fitted scale (`XScale::labels`
+    /// order).
+    pub label_values: Vec<f64>,
+    /// Labels read exactly as the scale says, of those read at all.
+    pub exact: usize,
+    pub read: usize,
+}
+
+/// Values of the x scale from the texts read on its labels (`texts[i]`
+/// for `scale.labels[i]`, `None` = not read). Text recognition misreads
+/// small digits (380 as "300", 535 as "838"), so this is no average: tick
+/// labels step evenly, and among the scales through two readings (as read,
+/// or with one digit swapped for a look-alike) the one whose labels look
+/// most like what was read wins, round numbers breaking ties. `None` when
+/// fewer than two labels were read, or no scale matches two of them as
+/// read.
+pub fn ticks_from_labels(scale: &XScale, texts: &[Option<String>]) -> Option<TickReading> {
+    let centres: Vec<f64> = scale.labels.iter().map(|l| (l.x0 + l.x1) / 2.0).collect();
+    let reads: Vec<(usize, String)> = texts
+        .iter()
+        .enumerate()
+        .take(centres.len())
+        .filter_map(|(i, t)| Some((i, label_number(t.as_deref()?)?)))
+        .collect();
+    if reads.len() < 2 {
+        return None;
+    }
+    let decimals = reads
+        .iter()
+        .map(|(_, r)| r.split('.').nth(1).map_or(0, str::len))
+        .max()
+        .unwrap_or(0);
+    let unit = 10f64.powi(-(decimals as i32));
+    // to the labels' precision (÷ a power of ten: 0.6 stays 0.6)
+    let per = 10f64.powi(decimals as i32);
+    let snap = |v: f64| (v * per).round() / per;
+    // evenly spaced labels: an index per label (a missing label leaves a
+    // gap of two), the scale = first + index × step exactly
+    let spacing = {
+        let mut d: Vec<f64> = centres.windows(2).map(|p| p[1] - p[0]).collect();
+        d.sort_by(f64::total_cmp);
+        d.get(d.len() / 2).copied().unwrap_or(0.0)
+    };
+    let index: Option<Vec<i64>> = (spacing > 0.0)
+        .then(|| {
+            centres
+                .iter()
+                .map(|c| ((c - centres[0]) / spacing).round() as i64)
+                .collect::<Vec<_>>()
+        })
+        .filter(|k: &Vec<i64>| {
+            k.iter()
+                .zip(&centres)
+                .all(|(k, c)| (c - centres[0] - *k as f64 * spacing).abs() < 0.2 * spacing)
+        });
+    let fmt = |v: f64| format!("{:.*}", decimals, v + 0.0);
+    let mut best: Option<(f64, Vec<f64>)> = None;
+    let mut seen = std::collections::HashSet::new();
+    for (a, (i, ri)) in reads.iter().enumerate() {
+        for (j, rj) in reads.iter().skip(a + 1) {
+            for vi in look_alikes(ri) {
+                for vj in look_alikes(rj) {
+                    let (Ok(xi), Ok(xj)) = (vi.parse::<f64>(), vj.parse::<f64>()) else {
+                        continue;
+                    };
+                    // the values of every label under this scale
+                    let values: Vec<f64> = match &index {
+                        Some(k) => {
+                            let step = (xj - xi) / (k[*j] - k[*i]) as f64;
+                            // a step the labels can print
+                            if step <= 0.0 || ((step / unit).round() - step / unit).abs() > 1e-6 {
+                                continue;
+                            }
+                            k.iter()
+                                .map(|kk| snap(xi + (kk - k[*i]) as f64 * step))
+                                .collect()
+                        }
+                        None => {
+                            let b = (xj - xi) / (centres[*j] - centres[*i]);
+                            if b <= 0.0 {
+                                continue;
+                            }
+                            centres
+                                .iter()
+                                .map(|c| snap(xi + (c - centres[*i]) * b))
+                                .collect()
+                        }
+                    };
+                    let key: Vec<String> = values.iter().map(|v| fmt(*v)).collect();
+                    if !seen.insert(key.clone()) {
+                        continue;
+                    }
+                    let mut score: f64 =
+                        reads.iter().map(|(k, r)| digit_likeness(r, &key[*k])).sum();
+                    // round numbers: the first value and the step
+                    let step = values.get(1).map_or(0.0, |v1| v1 - values[0]);
+                    score += 0.05 * (roundness(values[0] / unit) + roundness(step / unit));
+                    if best.as_ref().is_none_or(|(s, _)| score > *s) {
+                        best = Some((score, values));
+                    }
+                }
+            }
+        }
+    }
+    let (_, values) = best?;
+    let exact = reads.iter().filter(|(k, r)| *r == fmt(values[*k])).count();
+    if exact < 2 && !(exact == 1 && reads.len() >= 3) {
+        return None;
+    }
+    // the scale at the tracer's positions: the value of the label under a
+    // position (a tick or the label's own centre), else the line through
+    // the labels
+    let at = |x: f64| {
+        if let Some(k) = (0..centres.len())
+            .filter(|&k| (centres[k] - x).abs() < 0.2 * spacing.max(1.0))
+            .min_by(|&a, &b| (centres[a] - x).abs().total_cmp(&(centres[b] - x).abs()))
+        {
+            return values[k];
+        }
+        let (n, sx, sy, sxx, sxy) = centres.iter().zip(&values).fold(
+            (0.0, 0.0, 0.0, 0.0, 0.0),
+            |(n, sx, sy, sxx, sxy), (c, v)| (n + 1.0, sx + c, sy + v, sxx + c * c, sxy + c * v),
+        );
+        let b = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+        let a = (sy - b * sx) / n;
+        snap(a + b * x)
+    };
+    let (first, last) = (at(*scale.positions.first()?), at(*scale.positions.last()?));
+    Some(TickReading {
+        first,
+        last,
+        label_values: values,
+        exact,
+        read: reads.len(),
+    })
+}
+
+/// The number in a label's text ("−90", "1000", "0,5"), as digits with a
+/// point, or `None`.
+fn label_number(t: &str) -> Option<String> {
+    let mut out = String::new();
+    for c in t.trim().chars() {
+        match c {
+            '0'..='9' => out.push(c),
+            '.' | ',' if !out.contains('.') && !out.is_empty() => out.push('.'),
+            '-' | '−' | '–' if out.is_empty() => out.push('-'),
+            _ => {}
+        }
+    }
+    let out = out.trim_end_matches('.').to_string();
+    out.chars().any(|c| c.is_ascii_digit()).then_some(out)
+}
+
+/// Digits text recognition takes for each other in small print.
+const LOOK_ALIKE: &[(char, char)] = &[
+    ('0', '8'),
+    ('0', '6'),
+    ('0', '9'),
+    ('3', '8'),
+    ('5', '8'),
+    ('6', '8'),
+    ('8', '9'),
+    ('5', '6'),
+    ('3', '5'),
+    ('1', '7'),
+    ('2', '7'),
+    ('4', '9'),
+];
+
+fn look_alike(a: char, b: char) -> bool {
+    LOOK_ALIKE
+        .iter()
+        .any(|&(x, y)| (x, y) == (a, b) || (y, x) == (a, b))
+}
+
+/// A reading and the readings one look-alike digit away.
+fn look_alikes(r: &str) -> Vec<String> {
+    let mut out = vec![r.to_string()];
+    let chars: Vec<char> = r.chars().collect();
+    for (k, &c) in chars.iter().enumerate() {
+        for &(x, y) in LOOK_ALIKE {
+            let other = if c == x {
+                y
+            } else if c == y {
+                x
+            } else {
+                continue;
+            };
+            let mut v = chars.clone();
+            v[k] = other;
+            out.push(v.into_iter().collect());
+        }
+    }
+    out
+}
+
+/// How much a reading looks like a value's text, 0 … 1: the same digits
+/// count 1, look-alikes ½; another length counts nothing (a lost minus
+/// sign: the rest, × 0.8).
+fn digit_likeness(read: &str, want: &str) -> f64 {
+    if let Some(rest) = want.strip_prefix('-') {
+        if !read.starts_with('-') {
+            return 0.8 * digit_likeness(read, rest);
+        }
+    }
+    let (a, b): (Vec<char>, Vec<char>) = (read.chars().collect(), want.chars().collect());
+    if a.len() != b.len() || a.is_empty() {
+        return 0.0;
+    }
+    a.iter()
+        .zip(&b)
+        .map(|(x, y)| {
+            if x == y {
+                1.0
+            } else if look_alike(*x, *y) {
+                0.5
+            } else {
+                0.0
+            }
+        })
+        .sum::<f64>()
+        / a.len() as f64
+}
+
+/// 0 … 1, how round a whole number is (multiples of 100, 50, 10, 5).
+fn roundness(v: f64) -> f64 {
+    let v = v.round().abs() as i64;
+    if v == 0 || v % 100 == 0 {
+        1.0
+    } else if v % 50 == 0 {
+        0.8
+    } else if v % 10 == 0 {
+        0.6
+    } else if v % 5 == 0 {
+        0.4
+    } else {
+        0.0
+    }
+}
+
 fn dist2(a: [f64; 3], b: [f64; 3]) -> f64 {
     (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)
 }
@@ -761,8 +1213,38 @@ fn find_axes(img: &ImageRef<'_>, ink: &[bool]) -> Result<(Band, Band, [f64; 3]),
     let col_cand: Vec<bool> = (0..w)
         .map(|x| x >= margin && x < w - margin && col_run[x] as f64 >= max_col as f64 * 0.8)
         .collect();
-    let x_group = runs(&row_cand).into_iter().last().ok_or(Error::NoAxes)?;
-    let y_group = runs(&col_cand).into_iter().next().ok_or(Error::NoAxes)?;
+    // An axis has its numbers on the outside: below the x-axis, left of the
+    // y-axis. A frame drawn around the whole chart (test reports such as
+    // EVERFINE's) is a longer line further out with nothing beyond it, so
+    // the lowest / leftmost candidate with ink beyond it wins; without such
+    // a candidate the lowest / leftmost one, as before.
+    let ink_below = |g: (usize, usize)| -> usize {
+        let (from, to) = ((g.1 + 2).min(h), (g.1 + 40).min(h));
+        (from..to)
+            .map(|y| (0..w).filter(|&x| ink[y * w + x]).count())
+            .sum()
+    };
+    let ink_left = |g: (usize, usize)| -> usize {
+        let (from, to) = (g.0.saturating_sub(60), g.0.saturating_sub(2));
+        (from..to)
+            .map(|x| (0..h).filter(|&y| ink[y * w + x]).count())
+            .sum()
+    };
+    let row_groups = runs(&row_cand);
+    let col_groups = runs(&col_cand);
+    let x_group = row_groups
+        .iter()
+        .rev()
+        .find(|g| ink_below(**g) >= 15)
+        .or(row_groups.last())
+        .copied()
+        .ok_or(Error::NoAxes)?;
+    let y_group = col_groups
+        .iter()
+        .find(|g| ink_left(**g) >= 15)
+        .or(col_groups.first())
+        .copied()
+        .ok_or(Error::NoAxes)?;
 
     // Axis colour: median ink colour of the outermost row of the x-axis group.
     let mut m = MedianColour::new();
@@ -914,21 +1396,69 @@ fn repair_spacing(px: &mut Vec<f64>) -> usize {
 
 /// Column-wise ink profile of the label band below the x-axis, merged into
 /// glyph blocks; returns each block's centre column.
-fn x_label_blocks(ink: &[bool], w: usize, h: usize, x_axis: (usize, usize)) -> Vec<(usize, usize)> {
+fn x_label_blocks(
+    ink: &[bool],
+    w: usize,
+    h: usize,
+    x_axis: (usize, usize),
+    left: usize,
+) -> (Vec<(usize, usize)>, (usize, usize)) {
     let r0 = (x_axis.1 + 3).min(h);
-    let r1 = (x_axis.1 + 3 + (h / 8).max(20)).min(h);
-    let bits: Vec<bool> = (0..w)
-        .map(|x| (r0..r1).filter(|&y| ink[y * w + x]).count() >= 2)
-        .collect();
+    let r_max = (x_axis.1 + 3 + (h / 8).max(20)).min(h);
+    // the first line of text under the axis: from the first row with ink
+    // to the first blank row; rows crossed by a line (a frame round the
+    // chart) are not text, and the axis title further down is not read
+    let row_ink = |y: usize| (0..w).filter(|&x| ink[y * w + x]).count();
+    let text_row = |y: usize| {
+        let n = row_ink(y);
+        n > 0 && n < w / 2
+    };
+    // ... or to where the ink thins to a fifth of the line's fullest row
+    // (glyph bottoms; a title right under the numbers, as in small
+    // pictures, then is not read with them). A band of narrow strokes
+    // starting at the axis is a row of tick marks: the next band then.
     let gap = (w / 150).max(4);
-    let mut merged: Vec<(usize, usize)> = Vec::new();
-    for (s, e) in runs(&bits) {
-        match merged.last_mut() {
-            Some(last) if s - last.1 <= gap => last.1 = e,
-            _ => merged.push((s, e)),
+    let mut from = r0;
+    for _ in 0..2 {
+        let Some(r_start) = (from..r_max).find(|&y| text_row(y)) else {
+            return (Vec::new(), (0, 0));
+        };
+        let mut r1 = r_start;
+        let mut fullest = 0;
+        while r1 < r_max && text_row(r1) {
+            let n = row_ink(r1);
+            if r1 - r_start >= 3 && n * 5 < fullest {
+                break;
+            }
+            fullest = fullest.max(n);
+            r1 += 1;
         }
+        let min_ink = if r1 - r_start >= 6 { 2 } else { 1 };
+        let bits: Vec<bool> = (0..w)
+            .map(|x| (r_start..r1).filter(|&y| ink[y * w + x]).count() >= min_ink)
+            .collect();
+        let strokes = runs(&bits);
+        // (only right of the y-axis: marks left of it are outside the plot)
+        let inside: Vec<&(usize, usize)> = strokes.iter().filter(|(_, e)| *e > left + 2).collect();
+        let ticks =
+            r_start <= r0 + 1 && !inside.is_empty() && inside.iter().all(|(s, e)| e - s <= 6);
+        if ticks {
+            from = r1 + 1;
+            continue;
+        }
+        let mut merged: Vec<(usize, usize)> = Vec::new();
+        for (s, e) in strokes {
+            match merged.last_mut() {
+                Some(last) if s - last.1 <= gap => last.1 = e,
+                _ => merged.push((s, e)),
+            }
+        }
+        return (
+            merged.into_iter().filter(|(s, e)| e - s >= 4).collect(),
+            (r_start, r1),
+        );
     }
-    merged.into_iter().filter(|(s, e)| e - s >= 4).collect()
+    (Vec::new(), (0, 0))
 }
 
 /// Centres of the label glyph blocks below the x-axis, right of the plot's left edge.
@@ -939,7 +1469,8 @@ fn find_x_labels(
     x_axis: (usize, usize),
     plot_left: usize,
 ) -> Vec<f64> {
-    x_label_blocks(ink, w, h, x_axis)
+    x_label_blocks(ink, w, h, x_axis, plot_left)
+        .0
         .into_iter()
         .map(|(s, e)| (s + e - 1) as f64 / 2.0)
         .filter(|&c| c > plot_left as f64 + 3.0)
@@ -956,7 +1487,8 @@ fn label_centre_near(
     col: f64,
     tol: f64,
 ) -> Option<f64> {
-    x_label_blocks(ink, w, h, x_axis)
+    x_label_blocks(ink, w, h, x_axis, col.max(0.0) as usize)
+        .0
         .into_iter()
         .map(|(s, e)| (s + e - 1) as f64 / 2.0)
         .filter(|c| (c - col).abs() <= tol)
@@ -1526,6 +2058,254 @@ mod tests {
         assert_eq!(d.wavelengths.len(), 121);
         assert_eq!(d.peaks.len(), 2);
         assert!((d.peaks[1].wavelength_nm - 650.0).abs() <= 2.5);
+    }
+
+    /// A spectroradiometer report's chart (EVERFINE style): a frame round
+    /// the whole chart, the fill drawn in the colour of each wavelength and
+    /// black in the infrared, no tick marks, the numbers just under the axis
+    /// and the axis title on the next text line. The frame is not the axis,
+    /// the fill counts in every colour, the labels give the scale.
+    #[test]
+    fn report_chart_with_frame_and_spectrum_coloured_fill() {
+        let (bg, black) = ([255u8, 255, 255], [10u8, 10, 10]);
+        let mut px = vec![255u8; W * H * 3];
+        let set = |px: &mut Vec<u8>, x: usize, y: usize, c: [u8; 3]| {
+            let i = (y * W + x) * 3;
+            px[i..i + 3].copy_from_slice(&c);
+        };
+        let colour = |nm: f64| -> [u8; 3] {
+            match nm {
+                n if n < 450.0 => [60, 0, 200],
+                n if n < 490.0 => [0, 120, 255],
+                n if n < 520.0 => [0, 200, 120],
+                n if n < 560.0 => [110, 220, 0],
+                n if n < 590.0 => [255, 230, 0],
+                n if n < 620.0 => [255, 120, 0],
+                n if n < 700.0 => [200, 0, 0],
+                _ => black,
+            }
+        };
+        let col_of = |nm: f64| 102.0 + (nm - 200.0) * PX_PER_NM;
+        // a white LED: blue chip and a broad phosphor band
+        let white_led = |nm: f64| {
+            0.7 * (-((nm - 450.0) / 10.0).powi(2) / 2.0).exp()
+                + (-((nm - 600.0) / 60.0).powi(2) / 2.0).exp()
+        };
+        // the frame round everything
+        for x in 20..880usize {
+            set(&mut px, x, 5, black);
+            set(&mut px, x, 494, black);
+        }
+        for y in 5..495usize {
+            set(&mut px, 20, y, black);
+            set(&mut px, 879, y, black);
+        }
+        // fill, axes
+        for x in 105..=850usize {
+            let nm = (x as f64 - 102.0) / PX_PER_NM + 200.0;
+            let top = 450.0 - white_led(nm) * 400.0;
+            for y in 0..450usize {
+                if (y as f64 + 1.0) - top >= 0.5 {
+                    set(&mut px, x, y, colour(nm));
+                }
+            }
+        }
+        for x in 100..=850usize {
+            for y in 450..452usize {
+                set(&mut px, x, y, black);
+            }
+        }
+        for y in 50..452usize {
+            for x in 100..102usize {
+                set(&mut px, x, y, black);
+            }
+            // the axis line's fringe (anti-aliasing / JPEG ringing)
+            set(&mut px, 102, y, [140, 140, 140]);
+        }
+        // the numbers right under the axis, the title on the next line
+        let mut nm = 200.0;
+        while nm <= 800.0 {
+            let c = col_of(nm).round() as usize;
+            for d in 0..3usize {
+                let x0 = c - 15 + d * 11;
+                for x in x0..x0 + 8 {
+                    for y in 454..468usize {
+                        set(&mut px, x, y, black);
+                    }
+                }
+            }
+            nm += 100.0;
+        }
+        for x in 420..520usize {
+            for y in 470..484usize {
+                set(&mut px, x, y, black);
+            }
+        }
+        // labels left of the y axis
+        for k in 0..5usize {
+            for x in 60..90usize {
+                for y in 440 - k * 80..452 - k * 80 {
+                    set(&mut px, x, y, black);
+                }
+            }
+        }
+        let _ = bg;
+        let d = digitize(
+            ImageRef::new(W, H, 3, &px).unwrap(),
+            &Options {
+                x_range: Some((200.0, 800.0)),
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            d.calibration.x_axis_rows.1, 451,
+            "{:?}",
+            d.calibration.x_axis_rows
+        );
+        assert_eq!(
+            d.calibration.y_axis_cols.0, 100,
+            "{:?}",
+            d.calibration.y_axis_cols
+        );
+        assert!(d.calibration.x_from_labels);
+        assert_eq!(
+            d.calibration.x_points.len(),
+            7,
+            "{:?}",
+            d.calibration.x_points
+        );
+        assert!(
+            d.calibration.x_residual < 1.0,
+            "{}",
+            d.calibration.x_residual
+        );
+        assert_eq!(d.peaks.len(), 2, "{:?}", d.peaks);
+        assert!(
+            (d.peaks[0].wavelength_nm - 450.0).abs() <= 2.0,
+            "{:?}",
+            d.peaks[0]
+        );
+        // a band 60 nm wide is flat to one pixel row over ±4 nm
+        assert!(
+            (d.peaks[1].wavelength_nm - 600.0).abs() <= 5.0,
+            "{:?}",
+            d.peaks[1]
+        );
+        // 0.7 plus the phosphor band's tail at 450 nm
+        assert!(
+            (d.peaks[0].relative - 0.744).abs() < 0.03,
+            "{:?}",
+            d.peaks[0]
+        );
+        assert!(
+            d.warnings.iter().any(|w| w.contains("many colours")),
+            "{:?}",
+            d.warnings
+        );
+        assert!(d.calibration.spectrum_fill);
+        // the y axis's fringe is not a curve reaching the top
+        let at = |nm: f64| d.values[d.wavelengths.iter().position(|&w| w == nm).unwrap()];
+        assert!(
+            at(200.0) < 0.05 && at(203.0) < 0.05,
+            "{} {}",
+            at(200.0),
+            at(203.0)
+        );
+    }
+
+    /// A chart exported with a transparent background (black at alpha 0,
+    /// as PDF renderers and drawing tools write it) reads like the same chart
+    /// on white.
+    /// Tick values from misread axis labels: the evenly stepped scale that
+    /// looks most like what was read.
+    #[test]
+    fn ticks_from_misread_labels() {
+        let scale = |centres: &[f64], positions: &[f64]| XScale {
+            positions: positions.to_vec(),
+            labels: centres
+                .iter()
+                .map(|c| LabelBox {
+                    x0: c - 7.0,
+                    y0: 200.0,
+                    x1: c + 7.0,
+                    y1: 207.0,
+                })
+                .collect(),
+            from_labels: false,
+        };
+        let texts = |t: &[&str]| -> Vec<Option<String>> {
+            t.iter()
+                .map(|s| (!s.is_empty()).then(|| s.to_string()))
+                .collect()
+        };
+        // the spectroradiometer report: 380 … 1000 nm in steps of 155,
+        // read from 7 px digits as "380", "838", "0", "045", "1000"
+        let s = scale(
+            &[41.5, 104.5, 168.0, 230.5, 293.0],
+            &[41.0, 104.0, 167.5, 230.0, 292.5],
+        );
+        let r = ticks_from_labels(&s, &texts(&["380", "838", "0", "045", "1000"])).unwrap();
+        assert_eq!((r.first, r.last), (380.0, 1000.0));
+        assert_eq!(r.label_values, [380.0, 535.0, 690.0, 845.0, 1000.0]);
+        assert_eq!((r.exact, r.read), (2, 5));
+        // angles with their signs (a degree sign is no digit) and a label
+        // not read
+        let c: Vec<f64> = (0..7).map(|k| 100.0 + 50.0 * k as f64).collect();
+        let r = ticks_from_labels(
+            &scale(&c, &c),
+            &texts(&["-90", "-60", "", "0", "30", "60", "90°"]),
+        )
+        .unwrap();
+        assert_eq!((r.first, r.last), (-90.0, 90.0));
+        // minus signs lost
+        let r = ticks_from_labels(
+            &scale(&c, &c),
+            &texts(&["90", "60", "30", "0", "30", "60", "90"]),
+        )
+        .unwrap();
+        assert_eq!((r.first, r.last), (-90.0, 90.0));
+        // ticks between the labels (every second tick labelled): the
+        // positions without a label get the line through the labels
+        let ticks: Vec<f64> = (0..13).map(|k| 100.0 + 25.0 * k as f64).collect();
+        let r = ticks_from_labels(
+            &scale(&c, &ticks),
+            &texts(&["-90", "-60", "-30", "0", "30", "60", "90"]),
+        )
+        .unwrap();
+        assert_eq!((r.first, r.last), (-90.0, 90.0));
+        // decimals
+        let r = ticks_from_labels(
+            &scale(&c[..5], &c[..5]),
+            &texts(&["0.0", "0.2", "0.4", "0.5", "0.8"]),
+        )
+        .unwrap();
+        assert_eq!(r.label_values, [0.0, 0.2, 0.4, 0.6, 0.8]);
+        // one label, or nothing that two readings agree on: no guess
+        assert!(ticks_from_labels(&s, &texts(&["", "", "", "", "1000"])).is_none());
+        assert!(ticks_from_labels(&s, &texts(&["17", "", "", "", "2"])).is_none());
+    }
+
+    #[test]
+    fn transparent_background_reads_as_white() {
+        let st = mono();
+        let px = synth(&st);
+        let rgba: Vec<u8> = px
+            .chunks(3)
+            .flat_map(|c| {
+                if [c[0], c[1], c[2]] == st.bg {
+                    [0, 0, 0, 0]
+                } else {
+                    [c[0], c[1], c[2], 255]
+                }
+            })
+            .collect();
+        let opts = Options {
+            x_range: Some((200.0, 800.0)),
+            ..Options::default()
+        };
+        let d = digitize(ImageRef::new(W, H, 4, &rgba).unwrap(), &opts).unwrap();
+        check_curve(&d, 1.5);
     }
 
     #[test]

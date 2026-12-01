@@ -800,16 +800,11 @@ fn build_mc_geometry(glazing: Glazing) -> Scene {
         thickness_mm: 0.0,
         diffusion_pct: 100.0,
     });
-    // goniosim `Sheet`s are single surfaces (thickness is not traced), so a
-    // pane is modelled as ONE interface: IOR 1.0 (no bending — a real pane
-    // has two parallel faces and only offsets the ray), Fresnel folded into
-    // the measured τ, and τ passed squared because the clear transmitter
-    // applies √τ per surface. Haze is visual-only here.
+    // A goniosim `Sheet` is one thin surface that stands for the whole pane.
+    // IOR 1.0 makes it a plain filter: no bending (a real pane has two
+    // parallel faces and only offsets the ray), Fresnel folded into the
+    // measured τ, the same τ at every angle. Haze is visual-only here.
     let tau = glazing.tau_curve();
-    let tau_sq = Spd::new(
-        tau.wavelengths(),
-        &tau.values().iter().map(|t| t * t).collect::<Vec<_>>(),
-    );
     let tau_v = tau.integral_weighted(photopic)
         / Spd::uniform(300.0, 10.0, &vec![1.0; 51]).integral_weighted(photopic);
     let glass = scene.add_material_spectral(
@@ -817,13 +812,13 @@ fn build_mc_geometry(glazing: Glazing) -> Scene {
             name: glazing.label().into(),
             reflectance_pct: 0.0,
             ior: 1.0,
-            transmittance_pct: (tau_v * tau_v * 100.0).clamp(1.0, 99.0),
+            transmittance_pct: (tau_v * 100.0).clamp(1.0, 99.0),
             thickness_mm: glazing.thickness_mm(),
             diffusion_pct: 0.0,
         },
         SpectralOverride {
             dispersion: None,
-            transmittance_curve: Some(tau_sq),
+            transmittance_curve: Some(tau),
         },
     );
 
@@ -2745,7 +2740,7 @@ fn setup_ui(mut commands: Commands, state: Res<GreenhouseState>) {
                 ..default()
             },
             BackgroundColor(PANEL_BG),
-            Interaction::default(),
+            bevy::picking::hover::Hovered::default(),
             DashboardPanel,
             TabGroup::default(),
         ))
@@ -3128,8 +3123,10 @@ fn update_slider_visuals(
     }
 }
 
-fn ui_wants_pointer(panel: &Query<&Interaction, With<DashboardPanel>>) -> bool {
-    panel.iter().any(|i| *i != Interaction::None)
+fn ui_wants_pointer(panel: &Query<&bevy::picking::hover::Hovered, With<DashboardPanel>>) -> bool {
+    // the pointer is over the panel or one of its children (Bevy 0.20:
+    // `Hovered` replaces the deprecated `Interaction`)
+    panel.iter().any(|h| h.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -3145,7 +3142,7 @@ fn fly_camera_look(
     mouse_button: Res<ButtonInput<MouseButton>>,
     keys: Res<ButtonInput<KeyCode>>,
     time: Res<Time>,
-    panel: Query<&Interaction, With<DashboardPanel>>,
+    panel: Query<&bevy::picking::hover::Hovered, With<DashboardPanel>>,
 ) {
     let mut key_delta = Vec2::ZERO;
     let rotate_speed = 1.5;
@@ -3223,7 +3220,7 @@ fn fly_camera_move(
 fn fly_camera_zoom(
     mut query: Query<(&mut Transform, &FlyCamera)>,
     accumulated: Res<bevy::input::mouse::AccumulatedMouseScroll>,
-    panel: Query<&Interaction, With<DashboardPanel>>,
+    panel: Query<&bevy::picking::hover::Hovered, With<DashboardPanel>>,
 ) {
     if ui_wants_pointer(&panel) {
         return;

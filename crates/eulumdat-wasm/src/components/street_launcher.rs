@@ -43,8 +43,8 @@ pub fn StreetLauncher() -> impl IntoView {
         });
     }
 
-    let on_click = move |_| {
-        if loaded.get() || loading.get() {
+    let start = move || {
+        if loaded.get_untracked() || loading.get_untracked() {
             return;
         }
         set_loading.set(true);
@@ -64,6 +64,19 @@ pub fn StreetLauncher() -> impl IntoView {
             }
         });
     };
+    let on_click = move |_| start();
+    // A start-up link to this tab (`#tab=street…`, a shared link) loads
+    // the designer without the extra click.
+    let linked = use_context::<super::app::RtLinkParams>().is_some_and(|p| {
+        p.0.with_value(|v| v.iter().any(|(k, val)| k == "tab" && val == "street"))
+    });
+    if !initial && linked {
+        Effect::new(move |prev: Option<()>| {
+            if prev.is_none() {
+                start();
+            }
+        });
+    }
 
     view! {
         <div class="street-launcher">

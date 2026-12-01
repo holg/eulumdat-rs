@@ -27,77 +27,9 @@ struct RoundtripResult {
 
 fn roundtrip(content: &str, name: &str, num_photons: u64) -> RoundtripResult {
     let ldt = Eulumdat::parse(content).unwrap();
-    let lamp_flux = ldt.luminous_flux();
-    // Use calculated flux from intensity data — matches what FromLvk actually emits.
-    // calculated_luminous_flux returns lm/klm, multiply by lamp_flux/1000 for actual lm.
-    let calc_flux_klm = eulumdat::PhotometricCalculations::calculated_luminous_flux(&ldt);
-    let calculated_flux = calc_flux_klm * lamp_flux / 1000.0;
-    let c_res = if ldt.c_plane_distance > 0.0 {
-        ldt.c_plane_distance
-    } else {
-        15.0
-    };
-    let g_res = if ldt.g_plane_distance > 0.0 {
-        ldt.g_plane_distance
-    } else {
-        5.0
-    };
-
-    let mut scene = Scene::new();
-    scene.add_source(Source::from_lvk(
-        nalgebra::Point3::origin(),
-        nalgebra::Rotation3::identity(),
-        ldt.clone(),
-        calculated_flux,
-    ));
-
-    // Detector resolution: use the source's resolution for uniform grids.
-    // For non-uniform (Dc=0), use 5° as a reasonable compromise.
-    let det_c_res = if c_res > 0.0 { c_res } else { 5.0 };
-    let det_g_res = if g_res > 0.0 { g_res } else { 5.0 };
-    let config = TracerConfig {
-        num_photons,
-        detector_c_resolution: det_c_res,
-        detector_g_resolution: det_g_res,
-        seed: 42,
-        ..TracerConfig::default()
-    };
-
-    let result = Tracer::trace(&scene, &config);
-    let energy_frac = result.stats.total_energy_detected / result.stats.total_energy_emitted;
-
-    let export_cfg = ExportConfig {
-        c_step_deg: c_res,
-        g_step_deg: g_res,
-        symmetry: Some(ldt.symmetry),
-        luminaire_name: format!("{name} (roundtrip)"),
-        manufacturer: ldt.identification.clone(),
-        luminaire_dimensions_mm: (ldt.length, ldt.width, ldt.height),
-        luminous_area_mm: (ldt.luminous_area_length, ldt.luminous_area_width),
-    };
-    // Use source angles only when C-plane spacing is truly non-uniform (Dc=0, Nc>1).
-    // For uniform grids, use the fast resample+to_candela path.
-    let use_source_c = ldt.c_plane_distance.abs() < 0.01 && ldt.c_angles.len() > 1;
-    let use_source_g = ldt.g_plane_distance.abs() < 0.01 && ldt.g_angles.len() > 1;
-    let mut sim_ldt = detector_to_eulumdat_at_angles(
-        &result.detector,
-        calculated_flux,
-        lamp_flux,
-        if use_source_c {
-            Some(&ldt.c_angles)
-        } else {
-            None
-        },
-        if use_source_g {
-            Some(&ldt.g_angles)
-        } else {
-            None
-        },
-        &export_cfg,
-    );
-    sim_ldt.lamp_sets = ldt.lamp_sets.clone();
-    sim_ldt.type_indicator = ldt.type_indicator;
-    sim_ldt.light_output_ratio = ldt.light_output_ratio * energy_frac;
+    // the virtual goniophotometer in one call: source file in, traced file
+    // out, on the source file's scale
+    let sim_ldt = simulate_cover(&ldt, None, num_photons, 42).ldt;
 
     let cmp = PhotometricComparison::from_eulumdat(&ldt, &sim_ldt, "Original", "Simulated");
     let orig_summary = PhotometricSummary::from_eulumdat(&ldt);

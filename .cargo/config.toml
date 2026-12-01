@@ -15,7 +15,20 @@ include = [{ path = "local-siblings.toml", optional = true }]
 # the whole build. Splitting into two `-C link-arg=` entries keeps each flag a
 # single token, so the probe passes and the flags still reach wasm-ld at link.
 [target.wasm32-unknown-unknown]
-rustflags = ["-C", "link-arg=--initial-memory=268435456", "-C", "link-arg=--max-memory=4294967296"]
+# SIMD (wasm simd128, in every browser with WebGPU): the text recognition's
+# rten kernels and the other number crunching run several times faster.
+# web_sys_unstable_apis: wgpu 30 (Bevy 0.20) uses `web_sys::VideoFrame`,
+# which web-sys 0.3.91 (paired with the pinned wasm-bindgen 0.2.114 and its
+# CLI) still keeps behind this cfg.
+rustflags = [
+  "-C",
+  "link-arg=--initial-memory=268435456",
+  "-C",
+  "link-arg=--max-memory=4294967296",
+  "-C",
+  "target-feature=+simd128",
+  "--cfg=web_sys_unstable_apis",
+]
 
 [target.aarch64-unknown-linux-ohos]
 linker = "/Users/htr/Library/OpenHarmony/Sdk/20/native/llvm/bin/aarch64-unknown-linux-ohos-clang"

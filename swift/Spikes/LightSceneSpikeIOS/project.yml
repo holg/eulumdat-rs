@@ -1,0 +1,67 @@
+# P0 spikes on iPhone / iPad: S2 the Light scene drawn by Rust (wgpu on
+# Metal) into a CAMetalLayer, S3 a PDF report by Typst in Rust, S4 text
+# recognition by rten in Rust (time and memory), S1 a Bevy app (TM-25 ray
+# viewer) in our own view. Generate the Xcode project with
+#   (cd swift/Spikes/LightSceneSpikeIOS && xcodegen)
+# after scripts/build-apple.sh --release (the xcframework needs the iOS slices).
+name: LightSceneSpike
+options:
+  bundleIdPrefix: eu.trahe
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+packages:
+  CandelabraKit:
+    path: ../../CandelabraKit
+targets:
+  LightSceneSpike:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+      # S3: two template luminaires for the PDF report
+      - path: ../../../crates/eulumdat-wasm/templates/road_luminaire.ldt
+        buildPhase: resources
+      - path: ../../../crates/eulumdat-wasm/templates/fluorescent_luminaire.ldt
+        buildPhase: resources
+      # S4: plan pictures (our synthetic fixtures) and the OCR models
+      # (git-ignored; scripts/fetch-ocr-models.py) as the folder "ocr"
+      - path: ../../../crates/eulumdat-digitize/tests/fixtures/floorplan/sketch_not_to_scale.png
+        buildPhase: resources
+      - path: ../../../crates/eulumdat-digitize/tests/fixtures/floorplan/flat_100dpi.png
+        buildPhase: resources
+      - path: ../../../crates/eulumdat-wasm/src/static/ocr
+        type: folder
+        buildPhase: resources
+      # S1: a synthetic TM-25 ray file (our numbers: cargo run -p eulumdat-tm25
+      # --example make_coloured_rayfile -- tmp/s1/coloured.TM25RAY)
+      - path: ../../../tmp/s1/coloured.TM25RAY
+        buildPhase: resources
+    dependencies:
+      - package: CandelabraKit
+        product: CandelabraKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: eu.trahe.candelabra.spike.lightscene
+        PRODUCT_NAME: Light Scene Spike
+        DEVELOPMENT_TEAM: U4GT5CZ7J7
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UIRequiresFullScreen: NO
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        OTHER_LDFLAGS: ["-framework", "SystemConfiguration"]
+      configs:
+        # stripped executable: the Rust library carries debug info (the
+        # iPad's USB 2 install of 165 MB took ~10 min)
+        Release:
+          DEPLOYMENT_POSTPROCESSING: YES
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: non-global
+          DEBUG_INFORMATION_FORMAT: dwarf

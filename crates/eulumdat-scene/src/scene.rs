@@ -514,8 +514,8 @@ pub struct BuiltScene {
     pub movables: Vec<Movable>,
 }
 
-pub const MAX_PRIMS: usize = 256;
-pub const MAX_LAMPS: usize = 128;
+pub const MAX_PRIMS: usize = 768;
+pub const MAX_LAMPS: usize = 384;
 
 /// Lane width per EN 13201, two lanes.
 pub const LANE_WIDTH: f32 = 3.5;
@@ -655,6 +655,148 @@ pub struct ScenePlan {
     /// designer): the "back" button goes there.
     #[serde(default)]
     pub street: bool,
+    /// A whole floor (the Interior designer's floor): its rooms and the
+    /// pieces of its walls; `outline` is then the floor's bounds.
+    #[serde(default)]
+    pub floor: Option<PlanFloor>,
+}
+
+/// A whole floor in a planned scene.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PlanFloor {
+    /// Each room's name and outline (x, z): a measuring grid each.
+    pub rooms: Vec<(String, Vec<Vec2>)>,
+    /// The walls' pieces: footprint (x, z; a rectangle as four corners),
+    /// bottom and top height.
+    pub walls: Vec<(Vec<Vec2>, f32, f32)>,
+}
+
+/// Names of the floor's room grids ("room 1" …; the plan has the rooms'
+/// own names in the same order).
+pub const ROOM_GRIDS: [&str; 48] = [
+    "room 1", "room 2", "room 3", "room 4", "room 5", "room 6", "room 7", "room 8", "room 9",
+    "room 10", "room 11", "room 12", "room 13", "room 14", "room 15", "room 16", "room 17",
+    "room 18", "room 19", "room 20", "room 21", "room 22", "room 23", "room 24", "room 25",
+    "room 26", "room 27", "room 28", "room 29", "room 30", "room 31", "room 32", "room 33",
+    "room 34", "room 35", "room 36", "room 37", "room 38", "room 39", "room 40", "room 41",
+    "room 42", "room 43", "room 44", "room 45", "room 46", "room 47", "room 48",
+];
+
+/// A floor model (`eulumdat::zonal::floor3d`) as a planned scene. Each
+/// fixture's type: `room_photometry[room]` for normal luminaires (0 = the
+/// scene's luminaire, n = `photometries[n - 1]`), `emergency_type` for
+/// emergency ones; emergency lighting (routes, points) when given.
+pub fn plan_from_floor(
+    model: &eulumdat::zonal::floor3d::FloorModel,
+    name: String,
+    photometries: Vec<PlanPhotometry>,
+    room_photometry: &[u8],
+    emergency_type: u8,
+    emergency: Option<PlanEmergency>,
+) -> ScenePlan {
+    use eulumdat::zonal::floor3d::Part;
+    let v = |p: (f64, f64)| Vec2::new(p.0 as f32, p.1 as f32);
+    let (x0, y0, x1, y1) = model.bounds();
+    let luminaires = model
+        .fixtures
+        .iter()
+        .map(|f| PlanLuminaire {
+            // under the ceiling (a light centre on its surface is shaded by
+            // it), as the Interior designer hangs them
+            position: Vec3::new(f.x as f32, f.z.min(model.height - 0.12) as f32, f.y as f32),
+            rotation_deg: f.rotation_deg as f32,
+            tilt_deg: 0.0,
+            pole: None,
+            pendant: false,
+            photometry: if f.emergency {
+                emergency_type
+            } else {
+                f.room
+                    .and_then(|r| room_photometry.get(r).copied())
+                    .unwrap_or(0)
+            },
+            role: if f.emergency {
+                LampRole::Emergency
+            } else {
+                LampRole::Normal
+            },
+        })
+        .collect();
+    ScenePlan {
+        name,
+        indoor: true,
+        outline: vec![v((x0, y0)), v((x1, y0)), v((x1, y1)), v((x0, y1))],
+        height: model.height as f32,
+        reflectances: [0.7, 0.5, 0.2],
+        plane: 0.8,
+        luminaires,
+        sensors: Vec::new(),
+        sensor_height: model.height as f32,
+        note: None,
+        photometries,
+        emergency,
+        emergency_mode: false,
+        street: false,
+        floor: Some(PlanFloor {
+            rooms: model
+                .rooms
+                .iter()
+                .map(|(n, o)| (n.clone(), o.iter().map(|p| v(*p)).collect()))
+                .collect(),
+            walls: model
+                .prisms
+                .iter()
+                .filter(|p| matches!(p.part, Part::Wall | Part::Lintel) && p.footprint.len() == 4)
+                .map(|p| {
+                    (
+                        p.footprint.iter().map(|q| v(*q)).collect(),
+                        p.z0 as f32,
+                        p.z1 as f32,
+                    )
+                })
+                .collect(),
+        }),
+    }
+}
+
+impl EmStandard {
+    /// What a profile requires, for the scene's check (`open_place`: the
+    /// kind of the open areas; `lux_max`: top of the false colours).
+    pub fn from_limits(
+        l: &eulumdat::emergency::Limits,
+        open_place: eulumdat::emergency::PlaceCategory,
+        lux_max: f32,
+    ) -> Self {
+        use eulumdat::emergency::PlaceCategory as P;
+        let finite = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
+        let rl = l.route_limits(P::EscapeCorridor);
+        let al = l.area_limits(open_place);
+        EmStandard {
+            name: l.name.clone(),
+            route_centre_lx: rl.centre_min_lx as f32,
+            route_band_lx: rl.band_min_lx as f32,
+            route_ratio: finite(rl.max_ratio),
+            route_avg_lx: rl.avg_min_lx as f32,
+            route_band_share: rl.band_share as f32,
+            route_edge_max_m: if rl.edge_max_m.is_finite() {
+                rl.edge_max_m as f32
+            } else {
+                0.0
+            },
+            ratio_over_band: rl.ratio_over_band,
+            area_avg_lx: al.avg_min_lx as f32,
+            stairs_lx: l.route_limits(P::StairsOrRefuge).band_min_lx as f32,
+            area_lx: al.min_lx as f32,
+            area_ratio: finite(al.max_ratio),
+            area_border_m: al.border_m as f32,
+            vertical_lx: if l.checks_emphasis() {
+                l.emphasis_min_vertical_lx as f32
+            } else {
+                0.0
+            },
+            lux_max,
+        }
+    }
 }
 
 /// A street from the Street designer as a planned scene: the roadway
@@ -855,6 +997,7 @@ impl ScenePlan {
             emergency: None,
             emergency_mode: false,
             street: false,
+            floor: None,
         }
     }
 }
@@ -1029,15 +1172,59 @@ fn build_planned(p: &SceneParams, plan: &ScenePlan) -> BuiltScene {
         ceiling.reflectance = rho_c;
         ceiling.cutaway = Some((v3(centre.x, h, centre.y), Vec3::NEG_Y));
         boxes.push(ceiling);
-        for i in 0..n {
-            let (a, b) = (outline[i], outline[(i + 1) % n]);
-            if (b - a).length() < 0.05 {
-                continue;
+        if let Some(fl) = plan.floor.as_ref() {
+            // a floor: every wall piece; its lowest metre always shown, the
+            // rest hidden from a camera above the ceiling (a cut model seen
+            // from above, whole walls when walking inside)
+            const CUT: f32 = 1.0;
+            for (fp, y0, y1) in fl.walls.iter().filter(|w| w.0.len() == 4) {
+                let (a, b, c) = (fp[0], fp[1], fp[2]);
+                let d = b - a;
+                let len = d.length();
+                let thick = (c - b).length();
+                if len < 0.02 || thick < 0.005 {
+                    continue;
+                }
+                let dir = d / len;
+                let x = Vec3::new(dir.x, 0.0, dir.y);
+                let z = x.cross(Vec3::Y);
+                let rot = Mat3::from_cols(x, Vec3::Y, z);
+                let mid = (fp[0] + fp[1] + fp[2] + fp[3]) * 0.25;
+                let mut piece = |lo: f32, hi: f32, cut: bool| {
+                    if hi - lo < 0.01 {
+                        return;
+                    }
+                    let mut w = obb(
+                        Vec3::new(mid.x, 0.5 * (lo + hi), mid.y),
+                        Vec3::new(0.5 * len, 0.5 * (hi - lo), 0.5 * thick),
+                        rot,
+                        mat::WALL,
+                    );
+                    w.reflectance = rho_w;
+                    if cut {
+                        w.cutaway = Some((v3(mid.x, h - 0.01, mid.y), Vec3::NEG_Y));
+                    }
+                    boxes.push(w);
+                };
+                let (y0, y1) = (*y0, (*y1).min(h));
+                if y0 < CUT {
+                    piece(y0, y1.min(CUT), false);
+                    piece(CUT, y1, true);
+                } else {
+                    piece(y0, y1, true);
+                }
             }
-            let (mut wall, nin, mid) = edge_box(a, b, t, 0.0, h, true);
-            wall.reflectance = rho_w;
-            wall.cutaway = Some((v3(mid.x, 0.0, mid.y), Vec3::new(nin.x, 0.0, nin.y)));
-            boxes.push(wall);
+        } else {
+            for i in 0..n {
+                let (a, b) = (outline[i], outline[(i + 1) % n]);
+                if (b - a).length() < 0.05 {
+                    continue;
+                }
+                let (mut wall, nin, mid) = edge_box(a, b, t, 0.0, h, true);
+                wall.reflectance = rho_w;
+                wall.cutaway = Some((v3(mid.x, 0.0, mid.y), Vec3::new(nin.x, 0.0, nin.y)));
+                boxes.push(wall);
+            }
         }
     } else {
         for i in 0..n {
@@ -1179,11 +1366,32 @@ fn build_planned(p: &SceneParams, plan: &ScenePlan) -> BuiltScene {
         v3(0.0, 0.0, size.y.max(0.1)),
         Vec3::Y,
     );
-    let mut grid = norm_grid(if plan.indoor { "workplane" } else { "ground" }, r.clone());
-    grid.outline = Some(outline.clone());
-    let mut grids = vec![grid];
-    if plan.indoor {
-        grids.extend(eye_grids(lo, size, Some(&outline)));
+    let mut grids = Vec::new();
+    if let Some(fl) = plan.floor.as_ref() {
+        // a floor: a workplane grid per room
+        for (k, (_, o)) in fl.rooms.iter().enumerate().take(ROOM_GRIDS.len()) {
+            if o.len() < 3 {
+                continue;
+            }
+            let (rlo, rhi) = outline_bounds(o);
+            let rs = rhi - rlo;
+            let rr = receiver(
+                v3(rlo.x, plane, rlo.y),
+                v3(rs.x.max(0.1), 0.0, 0.0),
+                v3(0.0, 0.0, rs.y.max(0.1)),
+                Vec3::Y,
+            );
+            let mut g = norm_grid(ROOM_GRIDS[k], rr);
+            g.outline = Some(o.clone());
+            grids.push(g);
+        }
+    } else {
+        let mut grid = norm_grid(if plan.indoor { "workplane" } else { "ground" }, r.clone());
+        grid.outline = Some(outline.clone());
+        grids.push(grid);
+        if plan.indoor {
+            grids.extend(eye_grids(lo, size, Some(&outline)));
+        }
     }
     if let Some(em) = plan.emergency.as_ref().filter(|_| p.emergency) {
         // EN 1838 measures on the floor: points every 0.5 m along each

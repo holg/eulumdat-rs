@@ -39,6 +39,7 @@ pub mod photometry;
 pub mod scene;
 pub mod sensing;
 pub mod sync;
+pub mod timeline;
 pub mod viewer;
 
 /// The tracer: entry points `trace` (8×8 per pixel), `probe` (64 per

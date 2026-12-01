@@ -15,6 +15,13 @@ pub enum RoomPreset {
     ConferenceRoom,
     Restroom,
     ParkingGarage,
+    /// Homes are outside EN 12464-1: a guidance value for general lighting.
+    LivingRoom,
+    /// Homes are outside EN 12464-1: a guidance value for general lighting.
+    Bedroom,
+    /// Homes are outside EN 12464-1: a guidance value for general lighting
+    /// (the worktop wants more, 500 lx, as a task area).
+    Kitchen,
 }
 
 impl RoomPreset {
@@ -30,6 +37,9 @@ impl RoomPreset {
             Self::ConferenceRoom,
             Self::Restroom,
             Self::ParkingGarage,
+            Self::LivingRoom,
+            Self::Bedroom,
+            Self::Kitchen,
         ]
     }
 
@@ -45,10 +55,15 @@ impl RoomPreset {
             Self::ConferenceRoom => "Conference Room",
             Self::Restroom => "Restroom",
             Self::ParkingGarage => "Parking Garage",
+            Self::LivingRoom => "Living Room",
+            Self::Bedroom => "Bedroom",
+            Self::Kitchen => "Kitchen",
         }
     }
 
-    /// Target illuminance in lux (EN 12464-1 / IES RP-1).
+    /// Target illuminance in lux (EN 12464-1 / IES RP-1; homes, which
+    /// EN 12464-1 does not cover, get guidance values for general
+    /// lighting: living room 200 lx, bedroom 100 lx, kitchen 300 lx).
     pub fn target_lux(&self) -> f64 {
         match self {
             Self::OpenOffice => 500.0,
@@ -61,6 +76,9 @@ impl RoomPreset {
             Self::ConferenceRoom => 500.0,
             Self::Restroom => 200.0,
             Self::ParkingGarage => 75.0,
+            Self::LivingRoom => 200.0,
+            Self::Bedroom => 100.0,
+            Self::Kitchen => 300.0,
         }
     }
 
@@ -76,6 +94,9 @@ impl RoomPreset {
             Self::ConferenceRoom => Room::new(8.0, 5.0, 2.8, 0.80, 0.0),
             Self::Restroom => Room::new(4.0, 3.0, 2.8, 0.0, 0.0),
             Self::ParkingGarage => Room::new(30.0, 15.0, 3.0, 0.0, 0.0),
+            Self::LivingRoom => Room::new(5.0, 4.0, 2.5, 0.0, 0.0),
+            Self::Bedroom => Room::new(4.0, 3.5, 2.5, 0.0, 0.0),
+            Self::Kitchen => Room::new(4.0, 3.0, 2.5, 0.85, 0.0),
         }
     }
 }

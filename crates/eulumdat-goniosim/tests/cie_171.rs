@@ -282,6 +282,8 @@ fn cie_tc_5_8_integrating_cube() {
             seed: 5800 + (rho * 100.0) as u64,
             max_trails: 0,
             detector_mode: DetectorMode::Photopic,
+            absorb_returned: false,
+            spectral_resolution: (15.0, 5.0),
         };
 
         let result = Tracer::trace(&scene, &config);
@@ -890,6 +892,8 @@ fn cie_tc_5_7_diffuse_with_obstruction() {
         seed: 5700,
         max_trails: 0,
         detector_mode: DetectorMode::Photopic,
+        absorb_returned: false,
+        spectral_resolution: (15.0, 5.0),
     };
     let result_clear = Tracer::trace(&scene_clear, &config);
 

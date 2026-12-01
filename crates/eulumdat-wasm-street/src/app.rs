@@ -60,10 +60,29 @@ use eulumdat_i18n::Locale;
 
 /// Which region's standard is authoritative for the current design.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum AuthoritativeStandard {
+pub(crate) enum AuthoritativeStandard {
     Rp8,
     En13201,
     Cjj45,
+}
+
+impl AuthoritativeStandard {
+    /// Link id (`standard=`).
+    fn id(self) -> &'static str {
+        match self {
+            Self::Rp8 => "rp8",
+            Self::En13201 => "en13201",
+            Self::Cjj45 => "cjj45",
+        }
+    }
+    fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "rp8" => Some(Self::Rp8),
+            "en13201" => Some(Self::En13201),
+            "cjj45" => Some(Self::Cjj45),
+            _ => None,
+        }
+    }
 }
 
 /// EN 13201 comes in two families per §A.2/§A.3 — the user picks which
@@ -127,8 +146,20 @@ pub fn StreetApp() -> impl IntoView {
     // authoritative standard (MLO applies regardless of region).
     let (mlo_zone, _) = signal(LightingZone::LZ2);
 
-    // Authoritative standard. No auto-detect — user picks.
-    let (standard, set_standard) = signal(AuthoritativeStandard::Rp8);
+    // Authoritative standard. No auto-detect — user picks (or the link
+    // names it: `standard=en13201`, kept in the address bar).
+    let (standard, set_standard) = signal(
+        crate::link::get("standard")
+            .and_then(|v| AuthoritativeStandard::from_id(&v))
+            .unwrap_or(AuthoritativeStandard::Rp8),
+    );
+    Effect::new(move |_| {
+        let s = standard.get();
+        crate::link::set(
+            "standard",
+            (s != AuthoritativeStandard::Rp8).then_some(s.id()),
+        );
+    });
 
     // RP-8 decision tree inputs.
     let (rp8_road, set_rp8_road) = signal(RoadClass::Collector);
@@ -406,6 +437,9 @@ pub fn StreetApp() -> impl IntoView {
                     view! { <AdvisorPanel heading=heading tips=tips /> }
                 })
             }}
+
+            <crate::observer::StreetObserverPanel ldc=ldc layout=layout area_result=area_result
+                standard=standard en_class=en_class locale=locale />
 
             <OptimizerPanel
                 ldc=ldc

@@ -116,13 +116,17 @@ pub mod dispersion;
 pub mod lut;
 pub mod mesopic;
 pub mod metrics;
+pub mod observer;
 pub mod spd;
 pub mod synth;
 pub mod uv;
+pub mod weighting;
+pub mod weighting_compare;
 
 pub use colorimetry::{analyze, Colorimetry};
 pub use dispersion::Sellmeier;
 pub use mesopic::{mesopic_coefficient, mesopic_luminance};
-pub use metrics::{melanopic_der, sp_ratio, SpectralMetrics};
+pub use metrics::{melanopic_der, sp_ratio, weighted_per_photopic, SpectralMetrics};
 pub use spd::{Spd, SpectralSampler};
 pub use uv::{ActionSpectrum, ACTINIC_LIMIT_J_PER_M2};
+pub use weighting::{builtin_curve, builtin_curves, weighted_dose, WeightedDose, WeightingCurve};

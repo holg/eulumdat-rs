@@ -220,9 +220,13 @@ impl PhotometricCalculations {
         }
     }
 
-    /// Calculate the luminous flux from the stored intensity distribution.
+    /// The luminous flux the stored intensity distribution sends out, **per
+    /// 1000 lumens of lamp flux**: the integral of the cd/klm table over the
+    /// sphere, times the conversion factor. For a consistent file this is
+    /// 10 × the light output ratio in percent.
     ///
-    /// This uses the conversion factor to convert from cd/klm to actual lumens.
+    /// Not lumens: multiply by `ldt.luminous_flux() / 1000.0` for the
+    /// luminaire's output in lumens.
     pub fn calculated_luminous_flux(ldt: &Eulumdat) -> f64 {
         Self::total_output(ldt) * ldt.conversion_factor
     }

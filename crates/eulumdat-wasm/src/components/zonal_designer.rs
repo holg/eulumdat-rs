@@ -3,8 +3,8 @@
 use eulumdat::diagram::SvgTheme;
 use eulumdat::scene3d::{build_interior_scene, fit_scale, render_scene_svg, CameraPreset};
 use eulumdat::zonal::{
-    compute_cavity_ratios, compute_ppb_overlay, compute_zonal, LightLossFactor, LlfPreset,
-    PlanFrame, ReflectancePreset, Reflectances, Room, RoomPreset, SolveMode, ZonalSvg,
+    compute_cavity_ratios, LightLossFactor, LlfPreset, PlanFrame, ReflectancePreset, Reflectances,
+    Room, RoomPreset, SolveMode, ZonalSvg,
 };
 use eulumdat::CuTable;
 use eulumdat::Eulumdat;
@@ -85,12 +85,17 @@ fn encode_positions(v: &[(f64, f64)]) -> String {
 
 fn encode_shape(v: &[(f64, f64)]) -> String {
     v.iter()
-        .map(|(u, w)| format!("{u:.3},{w:.3}"))
+        .map(|(u, w)| format!("{u:.4},{w:.4}"))
         .collect::<Vec<_>>()
         .join(";")
 }
 
 // ── URL state serialization ──────────────────────────────────────────────────
+
+/// Observer comparison defaults: annual operating time (EN 15193-1 for
+/// offices / schools, h/yr) and the U₀ the whole-luminaire layouts keep.
+const OBS_HOURS: f64 = 2250.0;
+const OBS_U0: f64 = 0.60;
 
 /// Build a URL hash string from zonal designer params.
 #[allow(clippy::too_many_arguments)]
@@ -114,9 +119,9 @@ fn zonal_params_to_hash(
 ) -> String {
     let mut parts = vec![
         format!("preset={preset}"),
-        format!("l={l:.1}"),
-        format!("w={w:.1}"),
-        format!("h={h:.1}"),
+        format!("l={l:.2}"),
+        format!("w={w:.2}"),
+        format!("h={h:.2}"),
         format!("wp={wp:.2}"),
         format!("sus={sus:.2}"),
         format!("target={target:.0}"),
@@ -165,6 +170,12 @@ fn parse_interior_hash_params() -> Option<std::collections::HashMap<String, Stri
 }
 
 /// Update the URL hash without triggering a page reload.
+/// Write the Interior link without a reload (the floor opens a room with
+/// its own link before the designer starts).
+pub(crate) fn set_hash(hash: &str) {
+    set_interior_url_hash(hash);
+}
+
 fn set_interior_url_hash(hash: &str) {
     if let Some(window) = web_sys::window() {
         if let Ok(history) = window.history() {
@@ -405,6 +416,22 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     let (pdf_exporting, set_pdf_exporting) = signal(false);
     let (link_copied, set_link_copied) = signal(false);
 
+    // ─── Observer comparison settings (link keys obsh, obsref, obsu0,
+    // written when not the default; the global observer as `observer`) ──
+    let obs_hours = RwSignal::new(url_f64("obsh", OBS_HOURS).clamp(1.0, 8760.0));
+    let obs_reference = RwSignal::new(
+        url_get("obsref")
+            .and_then(|v| eulumdat_spectrum::observer::NetReference::from_id(&v))
+            .unwrap_or_default(),
+    );
+    let obs_u0 = RwSignal::new(url_f64("obsu0", OBS_U0).clamp(0.0, 1.0));
+    let obs_report = RwSignal::new(false);
+    let obs_open = RwSignal::new(url_get("obs").is_some_and(|v| v == "1"));
+    let observer = super::observer_ui::use_observer();
+
+    // the floor whose room this is (when one is open in the designer)
+    let floor = super::floor_view::floor_ctx();
+
     // ─── URL sync: update hash whenever parameters change ────────────────
     Effect::new(move |_| {
         let preset_idx = RoomPreset::all()
@@ -453,7 +480,28 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         if let Some(p) = ifc_positions.get() {
             hash.push_str(&format!("&lfix={}", encode_positions(&p)));
         }
+        let o = observer.get();
+        if o != eulumdat_spectrum::observer::Observer::V2 {
+            hash.push_str(&format!("&observer={}", o.id()));
+        }
+        if obs_hours.get() != OBS_HOURS {
+            hash.push_str(&format!("&obsh={:.0}", obs_hours.get()));
+        }
+        let r = obs_reference.get();
+        if r != eulumdat_spectrum::observer::NetReference::default() {
+            hash.push_str(&format!("&obsref={}", r.id()));
+        }
+        if (obs_u0.get() - OBS_U0).abs() > 1e-9 {
+            hash.push_str(&format!("&obsu0={:.2}", obs_u0.get()));
+        }
+        if obs_open.get() {
+            hash.push_str("&obs=1");
+        }
         set_interior_url_hash(&hash);
+        // a room of a floor: its design follows
+        if let Some(fc) = floor {
+            fc.room_designed(&hash);
+        }
     });
 
     // ─── A room from an IFC building model ──────────────────────────────
@@ -552,6 +600,9 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         set_rsdd.set(l.rsdd);
     };
 
+    // ─── Observer comparison (Fryc et al. 2026) ─────────────────────────
+    let obs_spectrum = use_context::<super::observer_ui::LuminaireSpectrum>();
+
     // ─── CU table (Memo — computed once per LDT change) ────────────────
     let cu_table = Memo::new(move |_| CuTable::calculate(&ldc.get()));
 
@@ -569,7 +620,10 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         let llf = LightLossFactor::new(lld.get(), ldd.get(), bf.get(), rsdd.get());
         let ct = cu_table.get();
 
-        let mut zr = compute_zonal(
+        // the same computation as a room of a floor (`design_room`)
+        let fixed = ifc_positions.get();
+        let moves = lum_moves.get();
+        let zr = eulumdat::zonal::design_room(
             &ldc.get(),
             &room,
             &reflectances,
@@ -577,46 +631,12 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             target_illuminance.get(),
             &ct,
             solve_mode.get(),
-            Some(fixed_count.get()),
-            Some(target_lpd.get()),
+            fixed_count.get(),
+            target_lpd.get(),
+            fixed.as_deref(),
+            Some((moves.key.as_str(), moves.list.as_slice())),
+            show_ppb.get() || show_3d.get(),
         );
-        // Luminaires from a building model instead of the solved grid.
-        let fixed = ifc_positions.get();
-        if let Some(pos) = fixed.as_ref() {
-            zr = zr.with_positions(pos, room.area());
-        }
-        // Luminaires moved by hand (only for the grid they were moved in;
-        // on top of the model's positions).
-        let key = grid_key(&zr.layout);
-        let hand: Vec<(usize, f64, f64)> = lum_moves.with(|m| {
-            m.for_key(&key)
-                .iter()
-                .map(|&(i, x, y)| (i, x.clamp(0.0, room.length), y.clamp(0.0, room.width)))
-                .collect()
-        });
-        if fixed.is_some() {
-            for (i, x, y) in hand {
-                if let Some(m) = zr.layout.moved.get_mut(i) {
-                    *m = (i, x, y);
-                }
-            }
-        } else {
-            zr.layout.moved = hand;
-        }
-
-        // PPB overlay (for heatmap view or 3D scene lighting)
-        if (show_ppb.get() || show_3d.get()) && zr.layout.count > 0 {
-            let ppb = compute_ppb_overlay(
-                &ldc.get(),
-                &zr.layout,
-                &room,
-                30, // grid resolution
-                zr.llf_total,
-                zr.cu,
-                zr.achieved_illuminance,
-            );
-            zr.ppb = Some(ppb);
-        }
 
         // Sync designer data to localStorage for Bevy 3D viewer
         super::bevy_scene::save_designer_interior_to_storage(
@@ -628,6 +648,28 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         );
 
         zr
+    });
+    let observer_cmp = Memo::new(move |_| {
+        let (spd, synth) = obs_spectrum?.0.get()?;
+        let room = Room::new(
+            room_length.get(),
+            room_width.get(),
+            room_height.get(),
+            workplane_height.get(),
+            suspension_length.get(),
+        )
+        .with_outline(shape_m());
+        super::observer_ui::interior_comparison(
+            &ldc.get(),
+            &room,
+            &result.get(),
+            &spd,
+            synth,
+            obs_hours.get(),
+            obs_reference.get(),
+            obs_u0.get(),
+            &locale.get().ui.observer,
+        )
     });
 
     // ─── Luminaire info ─────────────────────────────────────────────────
@@ -1236,6 +1278,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             emergency,
             emergency_mode,
             street: false,
+            floor: None,
         }
     };
 
@@ -1902,6 +1945,11 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                     let routes = emergency.routes.get_untracked();
                                     typ.push_str(&emergency_typst(&er, &routes, &room, &r.layout, &theme, u, &floor.get_untracked()));
                                 }
+                                if obs_report.get_untracked() {
+                                    if let Some(c) = observer_cmp.get_untracked() {
+                                        typ.push_str(&super::observer_ui::interior_typst(&c, &locale.get_untracked().ui.observer));
+                                    }
+                                }
 
                                 typ.push_str("#pagebreak()\n\n");
                                 typ.push_str("== Coefficient of Utilization Table\n\n");
@@ -2166,6 +2214,8 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                         })}
                         <SensorResults plan=sensor_plan energy=sensor_energy show_all=sensors.show_all/>
                         <EmergencyResults result=em_result/>
+                        <super::observer_ui::InteriorObserverPanel cmp=observer_cmp hours=obs_hours
+                            reference=obs_reference u0=obs_u0 include=obs_report open=obs_open />
                     </div>
 
                     // Tab-driven view panel

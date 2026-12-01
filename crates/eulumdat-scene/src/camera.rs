@@ -127,8 +127,14 @@ impl OrbitCamera {
     pub fn matrices(&self, aspect: f32) -> (Mat4, Mat4) {
         let eye = self.eye();
         let near = (self.view.distance * 0.01).clamp(0.02, 0.5);
-        let view = Mat4::look_at_rh(eye, self.view.target, Vec3::Y);
-        let proj = Mat4::perspective_rh(self.fov_y, aspect.max(0.01), near, 2000.0);
+        let view = glam::camera::rh::view::look_at_mat4(eye, self.view.target, Vec3::Y);
+        // right-handed, depth 0..1 (wgpu / Metal / DirectX)
+        let proj = glam::camera::rh::proj::directx::perspective(
+            self.fov_y,
+            aspect.max(0.01),
+            near,
+            2000.0,
+        );
         let vp = proj * view;
         (vp, vp.inverse())
     }
@@ -147,4 +153,23 @@ impl OrbitCamera {
 pub fn eye_of(v: &CameraView) -> Vec3 {
     let cp = v.pitch.cos();
     v.target + v.distance * Vec3::new(cp * v.yaw.sin(), v.pitch.sin(), cp * v.yaw.cos())
+}
+
+#[cfg(test)]
+mod tests {
+    use glam::{Mat4, Vec3};
+
+    #[test]
+    #[allow(deprecated)]
+    fn glam_camera_functions_match_the_old_ones() {
+        // glam 0.33 deprecated Mat4::look_at_rh / perspective_rh; the
+        // replacements must give the same matrices (depth 0..1, y up)
+        let (eye, target) = (Vec3::new(8.0, 6.0, 8.0), Vec3::new(0.0, 1.0, -2.0));
+        let a = glam::camera::rh::view::look_at_mat4(eye, target, Vec3::Y);
+        let b = Mat4::look_at_rh(eye, target, Vec3::Y);
+        assert!(a.abs_diff_eq(b, 1e-6));
+        let a = glam::camera::rh::proj::directx::perspective(0.8, 1.6, 0.05, 2000.0);
+        let b = Mat4::perspective_rh(0.8, 1.6, 0.05, 2000.0);
+        assert!(a.abs_diff_eq(b, 1e-6));
+    }
 }

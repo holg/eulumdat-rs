@@ -24,6 +24,8 @@ csr = ["leptos/csr"]
 console_error_panic_hook.workspace = true
 eulumdat = { workspace = true, features = ["serde"] }
 eulumdat-i18n.workspace = true
+# the observer comparison (Fryc et al. 2026)
+eulumdat-spectrum.workspace = true
 js-sys.workspace = true
 leptos.workspace = true
 # the layout handed to the Light scene ("Open in Light scene")

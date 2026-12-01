@@ -317,7 +317,7 @@ fn frame(shared: &SharedRef, now: f64) {
     let table = viewer.ies_table();
     gpu.renderer
         .render(&gpu.device, &gpu.queue, &input, table, &view);
-    texture.present();
+    gpu.queue.present(texture);
     if let Some(values) = gpu.renderer.take_probe_values(&gpu.device) {
         viewer.probe_values = values;
     }
@@ -381,7 +381,7 @@ fn cpu_frame(s: &mut Shared, input: &eulumdat_scene::viewer::FrameInput, dt: f32
         size.x,
         size.y,
     ) {
-        let _ = ctx.put_image_data(&image, 0.0, 0.0);
+        let _ = crate::canvas_px::put_image_data(&ctx, &image);
     }
 }
 
@@ -1604,6 +1604,9 @@ fn RtControlPanel(
     on_save_scene: Callback<()>,
 ) -> impl IntoView {
     let ui_sensor = Memo::new(move |_| use_locale().get().ui.sensor.clone());
+    // the tracer's restart counter (provided by the tab), taken now: a
+    // click handler cannot look contexts up
+    let restart_tracer = use_context::<WriteSignal<u32>>();
     let t = Memo::new(move |_| use_locale().get().ui.light_scene.clone());
     let (open, set_open) = signal(true);
     let upd = move |f: &dyn Fn(&mut SyncSettings)| set_settings.update(|s| f(s));
@@ -2055,7 +2058,7 @@ fn RtControlPanel(
                             </button>
                             <button style="flex: 1; padding: 6px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer;"
                                 title=move || t.get().restart_tip
-                                on:click=move |_| { if let Some(r) = use_context::<WriteSignal<u32>>() { r.update(|v| *v += 1); } }>
+                                on:click=move |_| { if let Some(r) = restart_tracer { r.update(|v| *v += 1); } }>
                                 {move || t.get().restart}
                             </button>
                         </div>
