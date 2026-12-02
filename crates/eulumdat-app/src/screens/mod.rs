@@ -3,6 +3,7 @@
 //!
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
+//! - [`sensors`]: presence and motion detectors (plan, diagrams, ranges).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
 //!   and tested against.
 
@@ -10,9 +11,14 @@ use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
 
 pub mod gallery;
 pub mod light_scene;
+pub mod sensors;
 
 /// The routes [`open`] knows.
-pub const ROUTES: &[&str] = &[light_scene::LightScenePanel::ROUTE, gallery::Gallery::ROUTE];
+pub const ROUTES: &[&str] = &[
+    light_scene::LightScenePanel::ROUTE,
+    sensors::SensorScreen::ROUTE,
+    gallery::Gallery::ROUTE,
+];
 
 /// Open a screen by its route, in the state of a link.
 pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSession>> {
@@ -23,6 +29,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }
+        sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
         _ => None,
     }

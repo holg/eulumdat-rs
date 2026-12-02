@@ -53,6 +53,14 @@ pub enum Effect {
         id: String,
         url: String,
     },
+    /// Make a PDF from Typst source (the resource `typst`) and let the user
+    /// save or share it as `name`. When it is made (or has failed) the
+    /// shell tells the screen with a `data` event named `report`:
+    /// `{"ok": true}` or `{"ok": false, "error": "…"}`.
+    Report {
+        name: String,
+        typst: String,
+    },
     /// A passing message.
     Toast {
         text: String,

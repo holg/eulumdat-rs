@@ -6235,7 +6235,7 @@ tr.delta-major .metric-percent {
 }
 
 .ui-split > .ui-n:first-child {
-    width: 280px;
+    width: 300px;
     flex: none;
     overflow-y: auto;
 }
@@ -6785,8 +6785,12 @@ button.ui-section-head {
     height: 6px;
 }
 
+/* as wide as its content, never narrower than a side panel or wider than
+   the place it has */
 .ui-grid-table {
-    width: 100%;
+    width: max-content;
+    min-width: min(100%, 22em);
+    max-width: 100%;
     border-collapse: collapse;
     font-size: 0.875em;
     font-variant-numeric: tabular-nums;
@@ -6801,6 +6805,11 @@ button.ui-section-head {
 
 .ui-grid-table td {
     padding: 1px 2px;
+}
+
+.ui-grid-table th + th,
+.ui-grid-table td + td {
+    padding-left: 1.2em;
 }
 
 .ui-grid-table th[data-part="sort"] {

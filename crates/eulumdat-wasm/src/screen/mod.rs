@@ -416,6 +416,18 @@ impl<S> ScreenHandle<S> {
         lock(&self.hooks.effects).push(Arc::new(hook));
     }
 
+    /// Tell the screen something from its shell (the answer to an effect:
+    /// `Screen::data`).
+    pub fn data(&self, name: &str, data: serde_json::Value) {
+        self.renderer.send(
+            eulumdat_app::ui::ROOT,
+            EventKind::Data {
+                name: name.to_string(),
+                data,
+            },
+        );
+    }
+
     /// The screen's state as link keys.
     pub fn link(&self) -> LinkPairs {
         lock(&self.session).link()

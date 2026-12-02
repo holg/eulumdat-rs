@@ -1,4 +1,4 @@
-mod app;
+pub(crate) mod app;
 mod area_designer;
 mod beam_angle_diagram;
 mod bevy_scene;

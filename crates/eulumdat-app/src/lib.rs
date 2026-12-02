@@ -11,10 +11,12 @@
 //! - [`ui`]: screens described once and drawn by every platform's renderer
 //!   (the nodes, the builder, sessions, patches).
 //! - [`screens`]: the tools' screens.
+//! - [`sensors`]: sensor files as the app holds them, the demo sensors.
 
 pub mod library;
 pub mod project;
 pub mod screens;
+pub mod sensors;
 pub mod ui;
 
 /// The strings of the app's languages (a screen's [`ui::Env`] holds one).

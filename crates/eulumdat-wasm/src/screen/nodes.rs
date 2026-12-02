@@ -1084,8 +1084,13 @@ fn graphic(r: &Renderer, cell: &Cell) -> AnyView {
                 } else {
                     String::new()
                 };
-                if p.height > 0.0 {
-                    format!("{ratio} max-height: {}px;", p.height)
+                if p.height > 0.0 && w > 0.0 && h > 0.0 {
+                    // as high as asked for, and no wider than that makes it
+                    format!(
+                        "{ratio} max-height: {}px; max-width: {}px;",
+                        p.height,
+                        f64::from(p.height) * w / h
+                    )
                 } else {
                     ratio
                 }

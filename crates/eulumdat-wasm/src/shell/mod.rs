@@ -28,8 +28,9 @@ pub fn hash_pairs() -> LinkPairs {
         .collect()
 }
 
+/// The pairs as the address bar's fragment (`#key=value&…`).
 fn hash_of(pairs: &LinkPairs) -> String {
-    pairs
+    let text = pairs
         .iter()
         .map(|(k, v)| {
             let v = js_sys::encode_uri_component(v)
@@ -38,14 +39,45 @@ fn hash_of(pairs: &LinkPairs) -> String {
             format!("{k}={v}")
         })
         .collect::<Vec<_>>()
-        .join("&")
+        .join("&");
+    format!("#{text}")
 }
 
 /// What the shell does for any screen: its link in the address bar, the
 /// clipboard, a URL to open, a file to save. False for what it does not
 /// know (a fragment's intents are its host's).
-pub fn run_effect<S>(handle: &ScreenHandle<S>, effect: &ShellEffect) -> bool {
+pub fn run_effect<S: 'static>(handle: &ScreenHandle<S>, effect: &ShellEffect) -> bool {
     match effect {
+        ShellEffect::Report { name, typst } => {
+            // Typst in the browser; the screen hears when it is done
+            let Some(Resource::Text { text: source, .. }) = handle.resource(typst) else {
+                handle.data(
+                    "report",
+                    serde_json::json!({"ok": false, "error": "no source"}),
+                );
+                return true;
+            };
+            let (handle, name) = (handle.clone(), name.clone());
+            wasm_bindgen_futures::spawn_local(async move {
+                let answer = match crate::components::app::compile_typst_to_pdf(&source).await {
+                    Ok(pdf) => {
+                        file_handler::download_bytes(&name, &pdf, "application/pdf");
+                        serde_json::json!({"ok": true})
+                    }
+                    Err(error) => {
+                        web_sys::console::error_1(&format!("report failed: {error}").into());
+                        // the Typst source still gives a report (compiled elsewhere)
+                        file_handler::download_file(
+                            &name.replace(".pdf", ".typ"),
+                            &source,
+                            "text/plain",
+                        );
+                        serde_json::json!({"ok": false, "error": error})
+                    }
+                };
+                handle.data("report", answer);
+            });
+        }
         ShellEffect::SetLink { pairs } => crate::link_state::write_hash(&hash_of(pairs)),
         ShellEffect::CopyText { text } => {
             if let Some(window) = web_sys::window() {
