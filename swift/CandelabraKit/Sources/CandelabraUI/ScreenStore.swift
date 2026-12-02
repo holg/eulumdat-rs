@@ -3,6 +3,7 @@
 import CandelabraKit
 import CoreGraphics
 import Foundation
+import ImageIO
 import Observation
 
 /// One node. Its view observes this box, nothing else.
@@ -103,6 +104,11 @@ public final class ScreenStore {
     @ObservationIgnored private var slots: [String: Slot] = [:]
     @ObservationIgnored private var images: [ImageKey: CGImage] = [:]
     @ObservationIgnored private var imagesWanted: Set<ImageKey> = []
+    /// Picture files (PNG, JPEG) decoded, by resource.
+    @ObservationIgnored private var pictures: [ResRef: CGImage] = [:]
+    @ObservationIgnored private var picturesWanted: Set<ResRef> = []
+    /// Files the user picked, by the token the screen knows them by.
+    @ObservationIgnored private var files: [String: URL] = [:]
     /// Counts pictures made (views waiting for one read it).
     public private(set) var imageGeneration = 0
 
@@ -238,7 +244,66 @@ public final class ScreenStore {
             cameOrWent = true
         }
         if cameOrWent { generation += 1 }
-        for effect in reply.effects { onEffect?(effect) }
+        for effect in reply.effects where !answer(effect) { onEffect?(effect) }
+    }
+
+    // MARK: files
+
+    /// A file the user picked: the screen is told its name and size and a
+    /// token; its bytes go to the screen when it asks for them
+    /// (`read_file`).
+    public func picked(_ node: String, url: URL) {
+        let token = url.absoluteString
+        files[token] = url
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        send {
+            UIEvent.json(["seq": $0, "node": node, "e": "file", "token": token, "name": url.lastPathComponent, "size": size])
+        }
+    }
+
+    /// Bytes for the screen (the answer to `read_file` is named
+    /// `file:<token>`, the answer to `fetch` by its id; empty when they
+    /// could not be had).
+    public func give(_ name: String, _ bytes: Data) {
+        queue.async { [weak self, session] in
+            let reply = session.give(name: name, bytes: bytes)
+            DispatchQueue.main.async {
+                if let decoded = UIReply.decode(reply) { self?.apply(decoded) }
+                self?.onReply?()
+            }
+        }
+    }
+
+    /// What every shell does the same way: a picked file read, a file
+    /// fetched. False when the effect is the shell's own.
+    private func answer(_ effect: ShellEffect) -> Bool {
+        switch effect.fx {
+        case "read_file":
+            let token = effect.fields.string("token")
+            let url = files[token] ?? URL(string: token) ?? URL(fileURLWithPath: token)
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                // (a file from the system's picker is the app's only inside this pair)
+                let scoped = url.startAccessingSecurityScopedResource()
+                let bytes = (try? Data(contentsOf: url)) ?? Data()
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                DispatchQueue.main.async { self?.give("file:\(token)", bytes) }
+            }
+            return true
+        case "fetch":
+            let id = effect.fields.string("id")
+            guard let url = URL(string: effect.fields.string("url")) else {
+                give(id, Data())
+                return true
+            }
+            URLSession.shared.dataTask(with: url) { [weak self] data, response, _ in
+                let ok = (response as? HTTPURLResponse).map { (200..<300).contains($0.statusCode) } ?? (data != nil)
+                let bytes = ok ? (data ?? Data()) : Data()
+                DispatchQueue.main.async { self?.give(id, bytes) }
+            }.resume()
+            return true
+        default:
+            return false
+        }
     }
 
     // MARK: pictures
@@ -275,12 +340,46 @@ public final class ScreenStore {
         return nil
     }
 
+    /// A picture resource (a PNG or JPEG file, or plain pixels) decoded.
+    /// Nil until it is made (the view reads `imageGeneration`).
+    public func picture(_ res: ResRef) -> CGImage? {
+        if let made = pictures[res] { return made }
+        guard !picturesWanted.contains(res) else { return nil }
+        picturesWanted.insert(res)
+        let session = self.session
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let made = session.resource(id: res.id).flatMap(Self.decoded)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.picturesWanted.remove(res)
+                guard let made else { return }
+                self.pictures = self.pictures.filter { $0.key.id != res.id }
+                self.pictures[res] = made
+                self.imageGeneration += 1
+            }
+        }
+        return nil
+    }
+
+    nonisolated static func decoded(_ data: ResourceData) -> CGImage? {
+        if data.mime == "image/x-rgba" {
+            return cgImage(RgbaImage(width: data.width, height: data.height, pixels: data.bytes), straight: true)
+        }
+        guard let source = CGImageSourceCreateWithData(data.bytes as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
     nonisolated static func cgImage(_ picture: RgbaImage) -> CGImage? {
+        cgImage(picture, straight: false)
+    }
+
+    /// `straight`: the colours are not multiplied by their alpha.
+    nonisolated static func cgImage(_ picture: RgbaImage, straight: Bool) -> CGImage? {
         guard let provider = CGDataProvider(data: Data(picture.pixels) as CFData) else { return nil }
         return CGImage(
             width: Int(picture.width), height: Int(picture.height), bitsPerComponent: 8, bitsPerPixel: 32,
             bytesPerRow: Int(picture.width) * 4, space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            bitmapInfo: CGBitmapInfo(rawValue: (straight ? CGImageAlphaInfo.last : CGImageAlphaInfo.premultipliedLast).rawValue),
             provider: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
     }
 }

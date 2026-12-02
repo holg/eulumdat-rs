@@ -325,6 +325,40 @@ impl ScreenUi {
         }
     }
 
+    /// True while the screen works beside the UI (a picture of it waits).
+    pub fn working(&self) -> bool {
+        self.session.working()
+    }
+
+    /// A file for the screen, as its file dialog would tell it: it goes to
+    /// the screen's first file picker (the path is the token the screen
+    /// asks the bytes by). False when the screen has none.
+    pub fn open_file(&mut self, path: &std::path::Path) -> bool {
+        let mut pickers: Vec<&NodeId> = self
+            .nodes
+            .values()
+            .filter(|n| matches!(n.kind, Kind::FilePick(_)) && n.enabled)
+            .map(|n| &n.id)
+            .collect();
+        pickers.sort();
+        let Some(node) = pickers.first().map(|id| (*id).clone()) else {
+            return false;
+        };
+        let size = std::fs::metadata(path).map_or(0, |m| m.len());
+        self.send(UiEvent::new(
+            node,
+            EventKind::File {
+                token: path.to_string_lossy().into_owned(),
+                name: path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default(),
+                size,
+            },
+        ));
+        true
+    }
+
     /// Bytes for the screen from the app (a fetched file).
     pub fn give(&mut self, name: &str, bytes: Vec<u8>) {
         let patch = self.session.give(name, bytes);
@@ -968,13 +1002,37 @@ impl Walk<'_> {
                         ui.weak(&node.label);
                     }
                     for option in &p.options {
-                        let mut label = RichText::new(with_icon(&option.icon, &option.label));
-                        if !option.color.is_empty() {
-                            label = label.color(color_of(&option.color, ui.visuals().text_color()));
-                        }
-                        let button = egui::Button::selectable(is_on(option), label)
+                        let label = with_icon(&option.icon, &option.label);
+                        let clicked = if option.color.is_empty() {
+                            let button = egui::Button::selectable(is_on(option), label)
+                                .frame_when_inactive(true);
+                            ui.add_enabled(option.enabled, button).clicked()
+                        } else {
+                            // the colour an option stands for (a curve's, a
+                            // series'), as a swatch before its words
+                            let swatch = egui::IdSalt::new("swatch");
+                            let button = egui::Button::selectable(
+                                is_on(option),
+                                (egui::Atom::custom(swatch, egui::Vec2::splat(11.0)), label),
+                            )
                             .frame_when_inactive(true);
-                        if ui.add_enabled(option.enabled, button).clicked() {
+                            let made = ui
+                                .add_enabled_ui(option.enabled, |ui| button.atom_ui(ui))
+                                .inner;
+                            if let Some(rect) = made.rect(swatch) {
+                                let ink = ui.visuals().text_color();
+                                ui.painter()
+                                    .rect_filled(rect, 2.0, color_of(&option.color, ink));
+                                ui.painter().rect_stroke(
+                                    rect,
+                                    2.0,
+                                    egui::Stroke::new(0.5, ink.gamma_multiply(0.4)),
+                                    egui::StrokeKind::Inside,
+                                );
+                            }
+                            made.clicked()
+                        };
+                        if clicked {
                             picked = Some(option.key.clone());
                         }
                     }

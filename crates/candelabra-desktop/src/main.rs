@@ -4,10 +4,17 @@
 //!   candelabra --screen sensors --link "sensor=demo"
 //!   candelabra --screen gallery --shot out.png [--size 1000x1400] [--dark] [--lang de]
 //!
+//!   candelabra --screen picture-colours --open chart.png --shot out.png \
+//!       --send '{"node":"picture","e":"pointer","phase":"down","x":20,"y":20}' …
+//!
 //! `--shot` draws the screen off screen and writes a PNG (no window);
 //! `--wire` sends every event and patch through JSON; `--save-dir DIR`
 //! writes reports there without asking; `--seconds N` closes the window
-//! after N seconds and says how many frames it drew.
+//! after N seconds and says how many frames it drew. For a picture:
+//! `--press NODE` presses a button, `--open FILE` gives the screen a file as
+//! its file dialog would, `--send JSON` sends an event as the protocol
+//! writes it; each waits for what the screen makes of it (`--wait S`: at
+//! most that long, 5 s when not given).
 
 use std::sync::Arc;
 
@@ -30,7 +37,12 @@ struct Options {
     save_dir: Option<std::path::PathBuf>,
     /// Press these nodes' buttons before the picture (`--press report`).
     press: Vec<String>,
-    /// Wait until no report is being made, at most this long (s).
+    /// A file for the screen, as its file dialog would give it.
+    open: Option<std::path::PathBuf>,
+    /// Events for the screen as the protocol writes them, in order, after
+    /// the file (`--send '{"node":"view","e":"change","value":"polar"}'`).
+    send: Vec<String>,
+    /// How long a picture waits for what is made beside the UI (s).
     wait: f64,
     /// Close the window after this long (s) and say what was drawn.
     seconds: Option<f64>,
@@ -48,6 +60,8 @@ impl Options {
             wire: false,
             save_dir: None,
             press: Vec::new(),
+            open: None,
+            send: Vec::new(),
             wait: 0.0,
             seconds: None,
         };
@@ -79,6 +93,8 @@ impl Options {
                 "--wire" => o.wire = true,
                 "--save-dir" => o.save_dir = args.next().map(Into::into),
                 "--press" => o.press.extend(args.next()),
+                "--open" => o.open = args.next().map(Into::into),
+                "--send" => o.send.extend(args.next()),
                 "--wait" => o.wait = args.next().and_then(|s| s.parse().ok()).unwrap_or(0.0),
                 "--seconds" => o.seconds = args.next().and_then(|s| s.parse().ok()),
                 other => eprintln!("unknown argument {other}"),
@@ -344,7 +360,9 @@ fn main() {
         }
         let size = egui::vec2(options.size.0, options.size.1);
         let dark = options.dark.unwrap_or(false);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(options.wait);
+        // what is made beside the UI (a report, a picture read) gets this
+        // long each time
+        let patience = std::time::Duration::from_secs_f64(options.wait.max(5.0));
         // one context for every frame: the screen's textures live in it
         let image = OffScreen::new(size, 2.0, dark).and_then(|mut screen| {
             // the screen alone unless something is made for it meanwhile
@@ -359,16 +377,39 @@ fn main() {
                     }
                 });
             };
-            for _ in 0..4 {
-                frame(&mut screen, &mut app);
+            // frames until the screen and the app have nothing in the making
+            let settle = |screen: &mut OffScreen, app: &mut DesktopApp| {
+                let deadline = std::time::Instant::now() + patience;
+                for _ in 0..4 {
+                    frame(screen, app);
+                }
+                while (app.busy() || app.screen_mut().is_some_and(|s| s.working()))
+                    && std::time::Instant::now() < deadline
+                {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                    frame(screen, app);
+                }
+                for _ in 0..2 {
+                    frame(screen, app);
+                }
+            };
+            settle(&mut screen, &mut app);
+            if let Some(path) = &options.open {
+                if !app.screen_mut().is_some_and(|s| s.open_file(path)) {
+                    eprintln!("the screen takes no file");
+                }
+                settle(&mut screen, &mut app);
             }
-            // reports the screen asked for are made first
-            while app.busy() && std::time::Instant::now() < deadline {
-                std::thread::sleep(std::time::Duration::from_millis(50));
-                frame(&mut screen, &mut app);
-            }
-            for _ in 0..2 {
-                frame(&mut screen, &mut app);
+            for event in &options.send {
+                match serde_json::from_str::<eulumdat_app::ui::UiEvent>(event) {
+                    Ok(event) => {
+                        if let Some(s) = app.screen_mut() {
+                            s.send(event);
+                        }
+                    }
+                    Err(error) => eprintln!("--send {event}: {error}"),
+                }
+                settle(&mut screen, &mut app);
             }
             screen.image()
         });

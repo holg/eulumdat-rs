@@ -221,14 +221,22 @@ struct ChoiceNode: View {
                     store.change(node.id, option.key)
                 }
             } label: {
-                Text(option.icon.isEmpty ? option.label : "\(option.icon) \(option.label)")
-                    .font(.footnote)
-                    .lineLimit(1)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .frame(maxWidth: .infinity)
-                    .background(on ? Color.accentColor : Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
-                    .foregroundStyle(on ? Color.white : Color.primary)
+                HStack(spacing: 6) {
+                    // the colour an option stands for (a curve's, a series')
+                    if let colour = protocolColor(option.color) {
+                        RoundedRectangle(cornerRadius: 3).fill(colour)
+                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.primary.opacity(0.25), lineWidth: 0.5))
+                            .frame(width: 12, height: 12)
+                    }
+                    Text(option.icon.isEmpty ? option.label : "\(option.icon) \(option.label)")
+                        .font(.footnote)
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .background(on ? Color.accentColor : Color.secondary.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
+                .foregroundStyle(on ? Color.white : Color.primary)
             }
             .buttonStyle(.plain)
             .disabled(!option.enabled)
@@ -445,13 +453,8 @@ struct FilePickNode: View {
         .buttonStyle(.bordered)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: node.p.bool("multiple")) { result in
             guard case .success(let urls) = result else { return }
-            for url in urls {
-                // the path is the token: the shell resolves it to the bytes
-                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                store.send {
-                    UIEvent.json(["seq": $0, "node": node.id, "e": "file", "token": url.absoluteString, "name": url.lastPathComponent, "size": size])
-                }
-            }
+            // (the store keeps the file and gives the screen its bytes when asked)
+            for url in urls { store.picked(node.id, url: url) }
         }
     }
 }

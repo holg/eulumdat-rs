@@ -160,6 +160,7 @@ fn on_a_thread_the_answer_shows_the_work_and_the_result_comes_later() {
         |s| matches!(s.table().get("busy").map(|n| &n.kind), Some(Kind::Progress(p)) if p.text == "adding"),
     );
     assert_eq!(s.model().sum, None);
+    assert!(s.working());
     let Kind::Progress(p) = &s.table().get("busy").unwrap().kind else {
         panic!()
     };
@@ -167,6 +168,7 @@ fn on_a_thread_the_answer_shows_the_work_and_the_result_comes_later() {
     open.send(()).unwrap();
     until(&mut s, &woken, |s| s.model().sum.is_some());
     assert_eq!(s.model().sum, Some(55));
+    assert!(!s.working());
     assert!(s.table().get("busy").is_none() && s.table().get("sum").is_some());
     assert!(matches!(&s.take_effects()[..], [Effect::Intent { name, .. }] if name == "added"));
 }

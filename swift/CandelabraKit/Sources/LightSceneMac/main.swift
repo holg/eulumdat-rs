@@ -8,6 +8,7 @@
 //                             [--lang de] [--no-panel] [--demo] [--panel-shot out.png]
 //   swift run LightSceneMac --screen sensors --link "sensor=demo" [--seconds 6]
 //                             [--demo] [--panel-shot out.png] [--out-dir DIR]
+//   swift run LightSceneMac --screen picture-colours --file chart.png [--demo]
 //
 // --screen <route> shows any shared screen by itself (no Light scene): the
 // gallery, the Sensors screen; reports it asks for are written to --out-dir.
@@ -32,6 +33,8 @@ struct Options {
     var lang = ScreenEnv.systemLanguage
     var panel = true
     var demo = false
+    /// A file for the screen (`picture-colours`: the chart picture to open).
+    var file: String?
     var panelShot: String? = nil
     var screen: String? = nil
     var outDir = NSTemporaryDirectory()
@@ -53,6 +56,7 @@ struct Options {
             case "--panel-shot": panelShot = next()
             case "--screen": screen = next()
             case "--out-dir": outDir = next() ?? outDir
+            case "--file": file = next()
             case "--size":
                 if let s = next()?.split(separator: "x"), s.count == 2,
                    let w = Double(s[0]), let h = Double(s[1]) {
@@ -301,6 +305,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 print(String(format: "plan drag: %d events applied, %d replaced, mean %.2f ms, worst %.2f ms, reply %d bytes",
                              t.events, t.replaced, t.meanMs, t.worstMs, t.meanBytes))
                 print("plan: U0 \(store.node("uniformity")?.p.string("text") ?? "?"), \(store.node("moved")?.p.string("text") ?? "nothing moved")")
+            }
+        }
+        if route == "picture-colours", let path = options.file {
+            // a chart picture: opened as the file dialog would, a box
+            // dragged round it, then the second colour
+            let after = { (s: Double, work: @escaping () -> Void) in DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: work) }
+            after(0.5) { store.picked("open", url: URL(fileURLWithPath: path)) }
+            after(1.5) {
+                guard let node = store.node("picture") else {
+                    print("picture: not shown (\(store.node("error")?.p.string("text") ?? "no error said"))")
+                    return
+                }
+                let w = node.p["world"].array.compactMap(\.double)
+                print("picture: \(store.node("name")?.p.string("text") ?? "?")")
+                for (phase, x, y) in [("down", 0.03, 0.03), ("move", 0.5, 0.5), ("up", 0.97, 0.97)] {
+                    store.send { UIEvent.pointer(seq: $0, node: "picture", phase: phase, x: w[2] * x, y: w[3] * y, pxPerUnit: 2) }
+                }
+            }
+            after(3.0) {
+                let found = store.node("colour")?.options ?? []
+                print("picture: \(found.count) colours \(found.map(\.label)), curve of \(store.node("picture")?.facts["curve"] ?? "0") points")
+                if options.demo, let other = found.last?.key { store.change("colour", other) }
             }
         }
         guard let seconds = options.seconds else { return }

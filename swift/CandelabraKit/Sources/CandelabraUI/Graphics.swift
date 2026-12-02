@@ -66,6 +66,8 @@ struct GraphicModel {
     let claims: String
     let height: Double
     let base: ResRef?
+    /// "svg" (made into pixels by the core) or "image" (a picture file).
+    let baseKind: String
 
     init(_ node: UINode) {
         let w = node.p["world"].array.compactMap(\.double)
@@ -75,6 +77,7 @@ struct GraphicModel {
         claims = node.p["claims"].string ?? "none"
         height = node.p.double("height") ?? 0
         base = ResRef(node.p["base"])
+        baseKind = node.p["base_kind"].string ?? "svg"
     }
 
     var hasCamera: Bool { camera != "none" }
@@ -199,10 +202,14 @@ struct GraphicNode: View {
         let ink = scheme == .dark ? "#9aa4b2" : "#5b6472"
         let pixels = { (k: CGFloat) in (Int(frame.size.width * scale * k), Int(frame.size.height * scale * k)) }
         if let base = model.base {
-            // the fine one when it is made, the plain one meanwhile
-            let sharp = store.image(base, width: pixels(fine).0, height: pixels(fine).1, ink: ink)
-            let plain = sharp == nil && fine > 1 ? store.image(base, width: pixels(1).0, height: pixels(1).1, ink: ink) : nil
-            if let picture = sharp ?? plain {
+            // a picture file as it is; an SVG at the fineness shown (the fine
+            // one when it is made, the plain one meanwhile)
+            let file = model.baseKind == "image" ? store.picture(base) : nil
+            let sharp = model.baseKind == "image" ? nil : store.image(base, width: pixels(fine).0, height: pixels(fine).1, ink: ink)
+            let plain =
+                model.baseKind != "image" && sharp == nil && fine > 1
+                ? store.image(base, width: pixels(1).0, height: pixels(1).1, ink: ink) : nil
+            if let picture = file ?? sharp ?? plain {
                 let k = zoom
                 Image(decorative: picture, scale: scale)
                     .resizable()
@@ -269,18 +276,23 @@ struct GraphicNode: View {
     private func zoomButtons(_ model: GraphicModel) -> some View {
         let view = cameraView(camera, in: model.world)
         let close = view.width < model.world.width * 0.999
-        return HStack(spacing: 4) {
-            Button { setCamera(zoomedView(view, in: model.world, anchor: .center, factor: 1 / 1.5), model) } label: { Image(systemName: "plus") }
+        let mark = { (name: String) in Image(systemName: name).frame(width: 22, height: 20).contentShape(Rectangle()) }
+        // (on a plate of their own: the picture under them may be anything)
+        return HStack(spacing: 2) {
+            Button { setCamera(zoomedView(view, in: model.world, anchor: .center, factor: 1 / 1.5), model) } label: { mark("plus") }
                 .accessibilityLabel("Zoom in")
-            Button { setCamera(zoomedView(view, in: model.world, anchor: .center, factor: 1.5), model) } label: { Image(systemName: "minus") }
+            Button { setCamera(zoomedView(view, in: model.world, anchor: .center, factor: 1.5), model) } label: { mark("minus") }
                 .disabled(!close)
                 .accessibilityLabel("Zoom out")
-            Button { setCamera(nil, model) } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+            Button { setCamera(nil, model) } label: { mark("arrow.up.left.and.arrow.down.right") }
                 .disabled(!close)
                 .accessibilityLabel("Show all")
         }
-        .buttonStyle(.bordered)
-        .controlSize(.small)
+        .buttonStyle(.plain)
+        .font(.footnote.weight(.medium))
+        .padding(3)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color.primary.opacity(0.15), lineWidth: 0.5))
         .padding(6)
     }
 

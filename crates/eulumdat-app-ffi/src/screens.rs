@@ -294,6 +294,12 @@ impl ScreenSession {
         Self::reply(&mut inner)
     }
 
+    /// True while the screen works beside the UI (a job runs, or its
+    /// result waits for [`ScreenSession::take_changes`]).
+    pub fn working(&self) -> bool {
+        self.inner.lock().unwrap().session.working()
+    }
+
     /// Bytes for the screen: a file it asked to read (the effect
     /// `read_file` with a token: `name` is `"file:<token>"`), a fetched
     /// file (`fetch` with an id: `name` is the id). Empty when the shell

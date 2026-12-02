@@ -19,6 +19,10 @@ use crate::ui::{
 /// How near a pixel's colour must be to the chosen one (RGB distance).
 const TOLERANCE: f64 = 60.0;
 
+/// A run of this many pixels down a column is a fill, not a line: the
+/// curve is its upper edge.
+const FILL_FROM: usize = 12;
+
 /// A picture as it was opened and as pixels.
 pub struct Picture {
     pub name: String,
@@ -99,8 +103,9 @@ pub fn colours_in(picture: &Picture, area: [f64; 4]) -> Vec<Found> {
         .collect()
 }
 
-/// The curve of `rgb` inside `area`: per pixel column the middle of the
-/// topmost run of pixels of that colour.
+/// The curve of `rgb` inside `area`: per pixel column the topmost run of
+/// pixels of that colour, its middle for a line, its upper edge for a fill
+/// (a run of 12 pixels or more).
 pub fn trace(picture: &Picture, area: [f64; 4], rgb: [u8; 3]) -> Vec<[f64; 2]> {
     let (w, h) = (picture.width as usize, picture.height as usize);
     let (x0, x1) = (area[0].max(0.0) as usize, (area[2].ceil() as usize).min(w));
@@ -118,7 +123,12 @@ pub fn trace(picture: &Picture, area: [f64; 4], rgb: [u8; 3]) -> Vec<[f64; 2]> {
             continue;
         };
         let end = (top..y1).take_while(|y| near(x, *y)).last().unwrap_or(top);
-        curve.push([x as f64 + 0.5, (top + end) as f64 / 2.0 + 0.5]);
+        let y = if end - top >= FILL_FROM {
+            top as f64
+        } else {
+            (top + end) as f64 / 2.0 + 0.5
+        };
+        curve.push([x as f64 + 0.5, y]);
     }
     curve
 }

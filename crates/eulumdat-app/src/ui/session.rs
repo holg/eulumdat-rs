@@ -420,6 +420,13 @@ impl<S: Screen> Session<S> {
         self.cycle()
     }
 
+    /// True while work beside the UI runs or its result has not been taken
+    /// in yet (a shell that draws on demand keeps looking; a test or a
+    /// picture of the screen waits for it).
+    pub fn working(&self) -> bool {
+        !self.jobs.is_empty()
+    }
+
     /// Start the jobs handlers asked for, stop the slots they named.
     fn begin(&mut self, (spawned, cancelled): (Vec<Spawn<S>>, Vec<String>)) {
         for slot in cancelled {
@@ -583,6 +590,8 @@ pub trait DynSession: Send {
     fn give(&mut self, name: &str, bytes: Vec<u8>) -> Patch;
     /// What changed because of work beside the UI (after a wake).
     fn poll(&mut self) -> Patch;
+    /// True while work beside the UI runs or waits to be taken in.
+    fn working(&self) -> bool;
     /// How work beside the UI runs here, and how the shell is woken.
     fn set_runner(&mut self, runner: Runner);
     /// The typed session (`Session<S>`), for a host that knows the screen.
@@ -623,6 +632,9 @@ impl<S: Screen> DynSession for Session<S> {
     }
     fn poll(&mut self) -> Patch {
         Session::poll(self)
+    }
+    fn working(&self) -> bool {
+        Session::working(self)
     }
     fn set_runner(&mut self, runner: Runner) {
         Session::set_runner(self, runner)
