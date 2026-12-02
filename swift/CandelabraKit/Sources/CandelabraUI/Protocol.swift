@@ -59,6 +59,10 @@ public enum JSON: Equatable, Sendable {
     public func strings(_ key: String) -> [String] { self[key].array.compactMap(\.string) }
 }
 
+/// The protocol this renderer is written for (`docs/ui-protocol.md`): the
+/// library's `screenProtocol()` must say the same.
+public let rendererProtocol: UInt32 = 1
+
 /// The node kinds of protocol v1.
 public enum NodeKind: String, CaseIterable, Sendable {
     case screen, split, section, stack, tabs, list, divider

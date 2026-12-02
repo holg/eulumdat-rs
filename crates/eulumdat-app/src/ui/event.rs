@@ -91,7 +91,6 @@ pub enum PointerPhase {
     #[default]
     Tap,
     DoubleTap,
-    Hover,
     Cancel,
 }
 

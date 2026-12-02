@@ -449,6 +449,13 @@ impl ScreenSession {
 }
 
 /// The routes [`open_screen`] knows.
+/// The protocol the screens of this library speak (`docs/ui-protocol.md`):
+/// a renderer written for another one must not draw them.
+#[uniffi::export]
+pub fn screen_protocol() -> u32 {
+    eulumdat_app::ui::PROTOCOL
+}
+
 #[uniffi::export]
 pub fn screen_routes() -> Vec<String> {
     eulumdat_app::screens::ROUTES

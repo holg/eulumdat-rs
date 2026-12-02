@@ -2,6 +2,7 @@
 // (crates/eulumdat-app/tests/golden): this renderer reads every node of the
 // gallery with no kind unknown, and every answer of the scripted run. A
 // change to the protocol that this renderer does not follow fails here.
+import CandelabraKit
 import XCTest
 
 @testable import CandelabraUI
@@ -18,7 +19,11 @@ final class GoldenTests: XCTestCase {
 
 
     /// The protocol this renderer is written for.
-    private let written = 1
+    private let written = Int(rendererProtocol)
+
+    func testTheLibrarySpeaksTheRenderersProtocol() {
+        XCTAssertEqual(screenProtocol(), rendererProtocol)
+    }
 
     func testEveryNodeOfTheGalleryIsRead() throws {
         let file = try golden("gallery.snapshot.json")

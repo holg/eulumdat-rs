@@ -123,6 +123,19 @@ impl Walk<'_> {
         if !p.alt.is_empty() {
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &p.alt));
         }
+        // the pointer the screen asks for over its picture (a tool is on)
+        if node.enabled && response.hovered() {
+            let icon = match p.cursor.as_str() {
+                "crosshair" => Some(egui::CursorIcon::Crosshair),
+                "grab" => Some(egui::CursorIcon::Grab),
+                "move" => Some(egui::CursorIcon::Move),
+                "pointer" => Some(egui::CursorIcon::PointingHand),
+                _ => None,
+            };
+            if let Some(icon) = icon {
+                ui.ctx().set_cursor_icon(icon);
+            }
+        }
         let mut state = self.graphics.remove(&node.id).unwrap_or_default();
         let mut view = current_view(world, state.view);
         let mut camera_moved = false;
