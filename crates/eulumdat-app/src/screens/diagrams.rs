@@ -23,7 +23,10 @@ use eulumdat::{
 use eulumdat_i18n::Locale;
 
 use super::svg_theme;
-use crate::ui::{key_of, Column, Cx, Effect, Env, LinkPairs, Opt, Resource, Row, Screen, Tone, Ui};
+use crate::ui::node::Claims;
+use crate::ui::{
+    key_of, Column, Cx, Effect, Env, LinkPairs, Opt, PointerPhase, Resource, Row, Screen, Tone, Ui,
+};
 
 /// A view of the light distribution.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -243,7 +246,16 @@ pub struct Diagrams {
     pub log_scale: bool,
     /// BUG: with the zones' lumens.
     pub bug_details: bool,
+    /// 3D: the solid turned about its vertical axis (°), and how steeply
+    /// it is looked at from above (°).
+    pub turn: f64,
+    pub view_tilt: f64,
+    /// 3D: where a drag on the picture began, and the view then.
+    grab: Option<([f64; 2], f64, f64)>,
 }
+
+/// The 3D view as it is first shown.
+const VIEW_TILT: f64 = 60.0;
 
 impl Default for Diagrams {
     fn default() -> Self {
@@ -262,6 +274,9 @@ impl Default for Diagrams {
             area: 20.0,
             log_scale: false,
             bug_details: false,
+            turn: 0.0,
+            view_tilt: VIEW_TILT,
+            grab: None,
         }
     }
 }
@@ -371,7 +386,9 @@ impl Diagrams {
                     analysis.is_batwing,
                 )
             }
-            View::Butterfly => ButterflyDiagram::from_eulumdat(ldt, w, h, 60.0).to_svg(w, h, theme),
+            View::Butterfly => {
+                ButterflyDiagram::render_svg_turned(ldt, w, h, self.view_tilt, self.turn, theme)
+            }
             View::Heatmap => {
                 let summary = PhotometricSummary::from_eulumdat(ldt);
                 HeatmapDiagram::from_eulumdat(ldt, w, h).to_svg_with_summary(w, h, theme, &summary)
@@ -471,6 +488,7 @@ impl Diagrams {
                 self.area.to_bits(),
             ),
             (self.log_scale, self.bug_details),
+            (self.turn.to_bits(), self.view_tilt.to_bits()),
             (self.units == UnitSystem::Imperial, env.dark, &env.lang),
         ))
     }
@@ -515,6 +533,10 @@ impl Screen for Diagrams {
                 "area" => d.area = number(value).map_or(d.area, |v| v.clamp(10.0, 100.0)),
                 "log" => d.log_scale = value == "1",
                 "details" => d.bug_details = value == "1",
+                "turn" => d.turn = number(value).map_or(d.turn, |v| v.rem_euclid(360.0)),
+                "viewtilt" => {
+                    d.view_tilt = number(value).map_or(d.view_tilt, |v| v.clamp(10.0, 85.0))
+                }
                 _ => {}
             }
         }
@@ -550,6 +572,14 @@ impl Screen for Diagrams {
                 }
                 if self.area != d.area {
                     add("area", format!("{}", self.area));
+                }
+            }
+            View::Butterfly => {
+                if self.turn != d.turn {
+                    add("turn", format!("{:.0}", self.turn));
+                }
+                if self.view_tilt != d.view_tilt {
+                    add("viewtilt", format!("{:.0}", self.view_tilt));
                 }
             }
             View::Vh if self.log_scale => add("log", "1".into()),
@@ -613,8 +643,23 @@ impl Screen for Diagrams {
             )
         });
         let footprint = matches!(self.view, View::Isolux | View::IsoluxBands);
-        if matches!(self.view, View::Cone) || footprint || cut.is_some() {
+        // (a card is a still picture: its 3D view is the usual one)
+        let turnable = self.view == View::Butterfly && self.frame != Frame::Card;
+        if matches!(self.view, View::Cone) || footprint || cut.is_some() || turnable {
             ui.grid(230.0, |ui| {
+                if turnable {
+                    let s = &t.ui.light_scene;
+                    ui.slider("turn", &s.rotation, self.turn, 0.0..=360.0)
+                        .step(1.0)
+                        .unit("°")
+                        .live()
+                        .on_change(|m, v, _| m.turn = v);
+                    ui.slider("view_tilt", &s.tilt, self.view_tilt, 10.0..=85.0)
+                        .step(1.0)
+                        .unit("°")
+                        .live()
+                        .on_change(|m, v, _| m.view_tilt = v);
+                }
                 if matches!(self.view, View::Cone) {
                     let (lo, hi, step) = range(units, (1.0, 15.0, 0.5), (3.0, 50.0, 1.0));
                     ui.slider(
@@ -697,6 +742,13 @@ impl Screen for Diagrams {
                 ui.toggle("details", &b.show_details, self.bug_details)
                     .on_change(|m, on, _| m.bug_details = on);
             }
+            if turnable && (self.turn != 0.0 || self.view_tilt != VIEW_TILT) {
+                ui.button("reset_view", &t.ui.light_scene.reset_view)
+                    .on_press(|m, _| {
+                        m.turn = 0.0;
+                        m.view_tilt = VIEW_TILT;
+                    });
+            }
             if !planes.is_empty() {
                 if cut.is_some() {
                     ui.button("cplane_off", format!("✕ {}", t.diagram.cone.all_planes))
@@ -729,18 +781,47 @@ impl Screen for Diagrams {
         let picture = ui.svg("diagram", size, key, |m, env| {
             Resource::svg(m.svg(env, &svg_theme(env)))
         });
-        match self.frame {
+        let picture = match self.frame {
             Frame::Tool => picture.wheel_zoom().height(560.0),
             Frame::Page => picture.wheel_zoom().height(640.0),
             // (as wide as its place, and the wheel scrolls the page)
             Frame::Card => picture,
+        };
+        // the 3D view is turned by dragging it: across turns the solid,
+        // up and down tilts the view
+        let picture = if turnable {
+            picture
+                .claims(Claims::Drag)
+                .cursor("grab")
+                .on_pointer(|m, p, _| match p.phase {
+                    PointerPhase::Down => m.grab = Some(([p.x, p.y], m.turn, m.view_tilt)),
+                    PointerPhase::Move | PointerPhase::Up => {
+                        let Some((from, turn, tilt)) = m.grab else {
+                            return;
+                        };
+                        // (the picture is 500 units wide: once across is a half turn)
+                        m.turn = (turn + (p.x - from[0]) * 0.36).rem_euclid(360.0).round();
+                        m.view_tilt = (tilt + (p.y - from[1]) * 0.2).clamp(10.0, 85.0).round();
+                        if p.phase == PointerPhase::Up {
+                            m.grab = None;
+                        }
+                    }
+                    PointerPhase::Cancel => m.grab = None,
+                    _ => {}
+                })
+        } else {
+            picture
+        };
+        let picture = picture
+            .alt(self.view.title(t))
+            .fact("view", self.view.id())
+            .fact(
+                "cplane",
+                self.c_plane.map_or(String::new(), |c| format!("{c:.0}")),
+            );
+        if turnable {
+            picture.fact("turn", format!("{:.0}", self.turn));
         }
-        .alt(self.view.title(t))
-        .fact("view", self.view.id())
-        .fact(
-            "cplane",
-            self.c_plane.map_or(String::new(), |c| format!("{c:.0}")),
-        );
         // the same picture as a file: on paper white, whatever the screen
         // wears (it goes into reports and data sheets)
         ui.resource("file", key, |m, env| {
@@ -748,6 +829,9 @@ impl Screen for Diagrams {
         });
 
         // ---- what belongs under the picture
+        if turnable {
+            ui.hint(&t.ui.butterfly.drag_hint).id("drag_hint");
+        }
         match self.view {
             View::Cone => self.cone_table(ui, &ldt),
             View::Vh => {

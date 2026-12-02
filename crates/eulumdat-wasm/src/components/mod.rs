@@ -1,7 +1,6 @@
 pub(crate) mod app;
 mod area_designer;
 mod bevy_scene;
-mod butterfly_3d;
 mod compare_panel;
 mod dashboard;
 pub mod datasheet_view;

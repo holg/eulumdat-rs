@@ -341,3 +341,82 @@ fn the_file_is_on_white_in_the_dark_too() {
     // (the picture on the screen is the dark one)
     assert_ne!(svg(&s, &picture(&s).base.unwrap().id), light);
 }
+
+#[test]
+fn the_3d_view_is_turned_by_its_sliders_and_by_dragging_it() {
+    use crate::ui::node::Claims;
+    use crate::ui::PointerPhase;
+    let app = AppCtx::new();
+    app.set_luminaire(sample("road-luminaire").unwrap());
+    let mut s = open(&app, &[("diagram", "3d")]);
+    assert_eq!(s.table().problems(), Vec::<String>::new());
+    assert_eq!((s.model().turn, s.model().view_tilt), (0.0, 60.0));
+    // not turned: the core's usual picture
+    let ldt = app.ldt().0.unwrap();
+    let usual = ButterflyDiagram::from_eulumdat(&ldt, 500.0, 450.0, 60.0).to_svg(
+        500.0,
+        450.0,
+        &SvgTheme::light_with_locale(&s.env().locale),
+    );
+    assert_eq!(svg(&s, &picture(&s).base.unwrap().id), usual);
+    assert_eq!(picture(&s).claims, Claims::Drag);
+    assert!(s.table().get("reset_view").is_none());
+    // the sliders
+    let first = picture(&s).base.unwrap().rev;
+    s.dispatch(UiEvent::change("turn", Value::Num(90.0)));
+    assert_eq!(s.model().turn, 90.0);
+    let turned = picture(&s).base.unwrap().rev;
+    assert_ne!(first, turned);
+    s.dispatch(UiEvent::change("view_tilt", Value::Num(30.0)));
+    assert_eq!(s.model().view_tilt, 30.0);
+    // a drag across turns the solid, up and down tilts the view; it starts
+    // from the view as it was grabbed
+    let pointer = |phase, x: f64, y: f64| {
+        UiEvent::new(
+            "diagram",
+            EventKind::Pointer {
+                phase,
+                x,
+                y,
+                px_per_unit: 1.0,
+                button: 0,
+                mods: 0,
+            },
+        )
+    };
+    s.dispatch(pointer(PointerPhase::Down, 200.0, 200.0));
+    s.dispatch(pointer(PointerPhase::Move, 250.0, 200.0));
+    assert_eq!((s.model().turn, s.model().view_tilt), (108.0, 30.0));
+    s.dispatch(pointer(PointerPhase::Move, 300.0, 300.0));
+    assert_eq!((s.model().turn, s.model().view_tilt), (126.0, 50.0));
+    s.dispatch(pointer(PointerPhase::Up, 300.0, 300.0));
+    // a move without a grab is none
+    s.dispatch(pointer(PointerPhase::Move, 10.0, 10.0));
+    assert_eq!((s.model().turn, s.model().view_tilt), (126.0, 50.0));
+    // held to what a view can be: past a full turn it goes on, the tilt stops
+    s.dispatch(pointer(PointerPhase::Down, 0.0, 0.0));
+    s.dispatch(pointer(PointerPhase::Up, 900.0, 900.0));
+    assert_eq!((s.model().turn, s.model().view_tilt), (90.0, 85.0));
+    // the link keeps the view; the usual one again by its button
+    let link = s.link();
+    assert!(
+        link.contains(&("turn".to_string(), "90".to_string())),
+        "{link:?}"
+    );
+    assert!(link.contains(&("viewtilt".to_string(), "85".to_string())));
+    let again = open(
+        &app,
+        &[("diagram", "3d"), ("turn", "90"), ("viewtilt", "85")],
+    );
+    assert_eq!((again.model().turn, again.model().view_tilt), (90.0, 85.0));
+    s.dispatch(UiEvent::press("reset_view"));
+    assert_eq!((s.model().turn, s.model().view_tilt), (0.0, 60.0));
+    assert!(s.table().get("reset_view").is_none());
+    assert_eq!(s.table().problems(), Vec::<String>::new());
+
+    // a card is the usual view, still
+    let mut card = Session::with_model(Env::new("en"), Diagrams::card(View::Butterfly));
+    card.update(|m, _| m.show(Some(ldt.clone())));
+    assert!(card.table().get("turn").is_none() && card.table().get("drag_hint").is_none());
+    assert_eq!(picture(&card).claims, Claims::None);
+}

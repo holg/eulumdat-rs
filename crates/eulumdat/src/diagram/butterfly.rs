@@ -82,6 +82,19 @@ impl ButterflyDiagram {
     /// * `height` - Output height in pixels
     /// * `tilt_degrees` - Viewing angle from above (60° is typical)
     pub fn from_eulumdat(ldt: &Eulumdat, width: f64, height: f64, tilt_degrees: f64) -> Self {
+        Self::from_eulumdat_turned(ldt, width, height, tilt_degrees, 0.0)
+    }
+
+    /// The diagram with the solid turned about its vertical axis by
+    /// `turn_degrees` (a view to rotate by hand). Turned, the wings are
+    /// drawn far ones first, so near ones cover them.
+    pub fn from_eulumdat_turned(
+        ldt: &Eulumdat,
+        width: f64,
+        height: f64,
+        tilt_degrees: f64,
+        turn_degrees: f64,
+    ) -> Self {
         let cx = width / 2.0;
         let cy = height / 2.0 + 25.0; // Offset down slightly for labels
         let margin = 70.0;
@@ -99,13 +112,21 @@ impl ButterflyDiagram {
 
         // Create projection
         let projection =
-            IsometricProjection::new(tilt_degrees, cx, cy, scale.scale_max, max_radius);
+            IsometricProjection::new(tilt_degrees, cx, cy, scale.scale_max, max_radius)
+                .turned(turn_degrees);
 
         // Expand C-plane data based on symmetry
         let c_plane_data = expand_c_planes(ldt);
 
         // Generate wings
-        let wings = generate_wings(&c_plane_data, &ldt.g_angles, &projection);
+        let mut wings = generate_wings(&c_plane_data, &ldt.g_angles, &projection);
+        if turn_degrees != 0.0 {
+            wings.sort_by(|a, b| {
+                projection
+                    .depth(b.c_angle)
+                    .total_cmp(&projection.depth(a.c_angle))
+            });
+        }
 
         // Generate grid circles
         let grid_circles = generate_grid_circles(4, scale.scale_max, &projection);
@@ -136,6 +157,19 @@ impl ButterflyDiagram {
     ) -> String {
         let diagram = Self::from_eulumdat(ldt, width, height, tilt_degrees);
         diagram.to_svg(width, height, theme)
+    }
+
+    /// The SVG of the turned view ([`Self::from_eulumdat_turned`]).
+    pub fn render_svg_turned(
+        ldt: &Eulumdat,
+        width: f64,
+        height: f64,
+        tilt_degrees: f64,
+        turn_degrees: f64,
+        theme: &SvgTheme,
+    ) -> String {
+        Self::from_eulumdat_turned(ldt, width, height, tilt_degrees, turn_degrees)
+            .to_svg(width, height, theme)
     }
 }
 
@@ -359,6 +393,57 @@ fn generate_c_plane_lines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_turned_view_turns_the_wings_and_draws_far_ones_first() {
+        let ldt = Eulumdat {
+            symmetry: Symmetry::None,
+            c_angles: (0..8).map(|i| f64::from(i) * 45.0).collect(),
+            g_angles: vec![0.0, 45.0, 90.0],
+            // more light towards C0 than elsewhere
+            intensities: (0..8)
+                .map(|i| vec![100.0, if i == 0 { 300.0 } else { 120.0 }, 60.0])
+                .collect(),
+            ..Default::default()
+        };
+        let plain = ButterflyDiagram::from_eulumdat(&ldt, 500.0, 450.0, 60.0);
+        let same = ButterflyDiagram::from_eulumdat_turned(&ldt, 500.0, 450.0, 60.0, 0.0);
+        assert_eq!(plain.wings.len(), same.wings.len());
+        assert_eq!(plain.wings[0].points, same.wings[0].points);
+        // the planes in the file's order while not turned
+        let order: Vec<f64> = plain.wings.iter().map(|w| w.c_angle).collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+        // a quarter turn: where C0 pointed, C270 points now
+        let turned = ButterflyDiagram::from_eulumdat_turned(&ldt, 500.0, 450.0, 60.0, 90.0);
+        let wing = |d: &ButterflyDiagram, c: f64| {
+            d.wings
+                .iter()
+                .find(|w| (w.c_angle - c).abs() < 1e-9)
+                .unwrap()
+                .points
+                .clone()
+        };
+        let (before, after) = (wing(&plain, 0.0), wing(&turned, 270.0));
+        // (the shapes differ, C0 is the strong plane; the directions agree)
+        let tip = |points: &[Point2D]| (points[3].x - points[0].x, points[3].y - points[0].y);
+        let (a, b) = (tip(&before), tip(&after));
+        assert!(
+            a.0 > 0.0 && b.0 > 0.0 && (a.1 - b.1).abs() < 1e-6,
+            "{a:?} {b:?}"
+        );
+        // far wings first: the last one drawn points to the viewer
+        let last = turned.wings.last().unwrap().c_angle;
+        let first = turned.wings.first().unwrap().c_angle;
+        let depth = |c: f64| (c + 90.0).to_radians().sin();
+        assert!(depth(first) > 0.99 && depth(last) < -0.99, "{first} {last}");
+        // a full turn is the view not turned (but for the drawing order)
+        let full = ButterflyDiagram::from_eulumdat_turned(&ldt, 500.0, 450.0, 60.0, 360.0);
+        let (p, q) = (wing(&plain, 45.0), wing(&full, 45.0));
+        assert!(p
+            .iter()
+            .zip(&q)
+            .all(|(p, q)| (p.x - q.x).abs() < 1e-6 && (p.y - q.y).abs() < 1e-6));
+    }
 
     #[allow(clippy::field_reassign_with_default)]
     fn create_test_ldt() -> Eulumdat {

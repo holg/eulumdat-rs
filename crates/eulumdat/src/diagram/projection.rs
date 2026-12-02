@@ -21,9 +21,25 @@ pub struct IsometricProjection {
     pub center_y: f64,
     /// Scale factor for intensity to radius conversion
     pub scale: f64,
+    /// The solid turned about its vertical axis, in radians (0: C0 points
+    /// to the right).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub rotation: f64,
 }
 
 impl IsometricProjection {
+    /// The same view of the solid turned about its vertical axis.
+    pub fn turned(mut self, degrees: f64) -> Self {
+        self.rotation = degrees.to_radians();
+        self
+    }
+
+    /// How far behind the picture's plane the direction of a C-plane lies
+    /// (larger: farther from the viewer). Wings are drawn far ones first.
+    pub fn depth(&self, c_angle: f64) -> f64 {
+        (c_angle.to_radians() + self.rotation).sin()
+    }
+
     /// Create a new isometric projection
     ///
     /// # Arguments
@@ -48,6 +64,7 @@ impl IsometricProjection {
             } else {
                 1.0
             },
+            rotation: 0.0,
         }
     }
 
@@ -61,7 +78,7 @@ impl IsometricProjection {
     /// # Returns
     /// 2D point in screen coordinates
     pub fn project(&self, c_angle: f64, g_angle: f64, intensity: f64) -> Point2D {
-        let c_rad = c_angle.to_radians();
+        let c_rad = c_angle.to_radians() + self.rotation;
         let g_rad = g_angle.to_radians();
 
         // Convert spherical to cartesian (lighting coordinates)

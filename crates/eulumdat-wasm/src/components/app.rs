@@ -37,7 +37,6 @@ use eulumdat_i18n::Locale;
 
 use super::area_designer::AreaDesigner;
 use super::bevy_scene::BevySceneViewer;
-use super::butterfly_3d::Butterfly3D;
 use super::compare_panel::ComparePanel;
 use super::dashboard::{Dashboard, Feature};
 use super::daylight_sky::DaylightSky;
@@ -1940,13 +1939,14 @@ pub fn App() -> impl IntoView {
     // Helper to generate SVG for the current diagram
     let generate_current_svg = move || -> Option<(String, String)> {
         let current_tab = active_tab.get();
-        let ldc_val = ldc.get();
-        let theme = eulumdat::diagram::SvgTheme::light(); // Use light theme for export
+        // (made anew for another luminaire)
+        ldc.track();
 
         match current_tab {
             // the diagram pages are shared screens: the picture as the
             // user set it, on white
             Tab::Diagram2D
+            | Tab::Diagram3D
             | Tab::Heatmap
             | Tab::Cone
             | Tab::BugRating
@@ -1957,14 +1957,6 @@ pub fn App() -> impl IntoView {
             | Tab::FloodlightIsocandela => crate::shell::shown_diagram().and_then(|view| {
                 Some((crate::shell::shown_diagram_svg()?, view.file().to_string()))
             }),
-            Tab::Diagram3D => {
-                // Butterfly/3D diagram
-                let butterfly = eulumdat::diagram::ButterflyDiagram::from_eulumdat(
-                    &ldc_val, 600.0, 500.0, 60.0,
-                );
-                let svg = butterfly.to_svg(600.0, 500.0, &theme);
-                Some((svg, "butterfly_3d_diagram.svg".to_string()))
-            }
             Tab::Spectral => {
                 // Spectral diagram from ATLA doc
                 let doc = atla_doc.get();
@@ -2515,7 +2507,6 @@ pub fn App() -> impl IntoView {
                                         let loc = locale.get();
                                         let prefix = loc.ui.header.export_svg_prefix.clone();
                                         match tab {
-                                            Tab::Diagram3D => format!("{} ({})", prefix, loc.ui.tabs.diagram_3d),
                                             Tab::Spectral => format!("{} ({})", prefix, loc.ui.tabs.spectral),
                                             Tab::Greenhouse => format!("{} ({})", prefix, loc.ui.tabs.greenhouse),
                                             // a diagram page: the view it shows
@@ -3047,19 +3038,7 @@ pub fn App() -> impl IntoView {
                                 Tab::DirectRatios => crate::shell::data_page(&[Part::DirectRatios]),
                                 Tab::Intensity => crate::shell::tool("intensity-table", "intensity-tab"),
                                 Tab::Diagram2D => crate::shell::diagram_page(ldc, &[View::Polar, View::Cartesian, View::Beam]),
-                                Tab::Diagram3D => view! {
-                                    <div class="diagram-3d-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_3d.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.diagram.rotate_hint.clone()}</span>
-                                        </div>
-                                        <DiagramZoom>
-                                            <div class="diagram-fullwidth">
-                                                <Butterfly3D ldc=ldc />
-                                            </div>
-                                        </DiagramZoom>
-                                    </div>
-                                }.into_any(),
+                                Tab::Diagram3D => crate::shell::diagram_page(ldc, &[View::Butterfly]),
                                 Tab::Heatmap => crate::shell::diagram_page(ldc, &[View::Heatmap]),
                                 Tab::Cone => crate::shell::diagram_page(ldc, &[View::Cone]),
                                 Tab::Spectral => {

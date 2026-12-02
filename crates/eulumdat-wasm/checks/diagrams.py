@@ -186,10 +186,37 @@ def editor():
 
     tab("lcs", "lcs", "Luminaire Classification System")
     check("its footer", len(p.ev(TEXT("footer"))) > 10)
-    # the 3D tab is the editor's own canvas still; the menu has its picture
-    p.ev("location.hash = '#tab=3d&sample=road-luminaire'; location.reload()")
-    check("the 3D tab keeps its own view", wait(p, "!!document.querySelector('.diagram-3d-tab canvas, .diagram-3d-tab svg')", 30))
+    # the 3D view: it turns once by itself when opened, then it is the user's to turn
+    tab("3d", "3d", "3D Butterfly Diagram")
+    TURN = f"parseFloat({N('diagram')}.dataset.turn || '0')"
+    check("the older canvas is gone", not p.ev("!!document.querySelector('.diagram-3d-tab, canvas.butterfly-3d')"))
+    t0 = p.ev(TURN)
+    p.pump(1.0)
+    t1 = p.ev(TURN)
+    check("it turns by itself when opened", t1 != t0, f"{t0} -> {t1}")
+    # grabbed with the mouse: the turning stops, the drag turns and tilts it
+    p.ev(f"{N('diagram')}.scrollIntoView({{block: 'center'}})")
+    p.pump(0.3)
+    r = rect(p, f"{N('diagram')}.querySelector('[data-part=graphic]')")
+    cx, cy = r[0] + r[2] / 2, r[1] + r[3] / 2
+    mouse(p, "mouseMoved", cx, cy)
+    mouse(p, "mousePressed", cx, cy, 1)
+    p.pump(0.2)
+    held = p.ev(TURN)
+    for i in range(1, 9):
+        mouse(p, "mouseMoved", cx + 10 * i, cy + 6 * i, 1)
+        p.pump(0.03)
+    mouse(p, "mouseReleased", cx + 80, cy + 48, 0)
+    p.pump(0.4)
+    dragged = p.ev(TURN)
+    check("a drag turns it", dragged != held and wait(p, f"{TEXT('view_tilt')}.includes('°')", 2), f"{held} -> {dragged}")
+    p.pump(1.0)
+    check("and it stays where the user left it", p.ev(TURN) == dragged, f"{dragged} -> {p.ev(TURN)}")
+    check("the sliders say the same", f"{dragged:.0f}" in p.ev(TEXT("turn")), p.ev(TEXT("turn")))
+    click(p, "reset_view")
+    check("the usual view again by its button", wait(p, f"{TURN} === 0 && !{N('reset_view')}", 4), str(p.ev(TURN)))
     check("and its export", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (3D)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.innerText"))
+    shot(p, "3d")
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
     p.close()

@@ -74,6 +74,8 @@ pub fn diagram_page(ldc: ReadSignal<Eulumdat>, views: &[View]) -> AnyView {
             shown_changed();
         }
     });
+    // the 3D view turns once by itself, until the user takes it
+    let taken = (views == [View::Butterfly]).then(|| turn_once(&screen));
     on_cleanup({
         let screen = screen.clone();
         move || {
@@ -90,7 +92,70 @@ pub fn diagram_page(ldc: ReadSignal<Eulumdat>, views: &[View]) -> AnyView {
             }
         }
     });
-    view! { <div class="diagram-page">{screen.view()}</div> }.into_any()
+    let take = move || {
+        if let Some(taken) = &taken {
+            taken.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    };
+    let (by_pointer, by_wheel, by_key) = (take.clone(), take.clone(), take);
+    view! {
+        <div
+            class="diagram-page"
+            on:pointerdown=move |_| by_pointer()
+            on:wheel=move |_| by_wheel()
+            on:keydown=move |_| by_key()
+        >
+            {screen.view()}
+        </div>
+    }
+    .into_any()
+}
+
+/// The 3D view turns by itself when it is opened: quickly at first, then
+/// slowly, once around (the screen itself has no clock: this is the web's
+/// own touch). It stops when what is returned is set: the user did
+/// something on the page.
+fn turn_once(screen: &ScreenHandle<Diagrams>) -> Arc<std::sync::atomic::AtomicBool> {
+    use std::cell::Cell;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+    use std::time::Duration;
+
+    let taken = Arc::new(AtomicBool::new(false));
+    let handle = Arc::new(Mutex::new(None::<IntervalHandle>));
+    let stop = {
+        let handle = handle.clone();
+        move || {
+            let interval = handle.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(interval) = interval {
+                interval.clear();
+            }
+        }
+    };
+    let turned = Cell::new(0.0_f64);
+    let tick = {
+        let (screen, stop, taken) = (screen.clone(), stop.clone(), taken.clone());
+        move || {
+            let done = turned.get();
+            if taken.load(Ordering::Relaxed) || done >= 360.0 {
+                stop();
+                return;
+            }
+            // (about 50° a second for the first third, then 10°)
+            let step = if done < 120.0 { 2.0 } else { 0.4 };
+            turned.set(done + step);
+            screen.update(move |m| {
+                if m.luminaire().is_some() {
+                    m.turn = (m.turn + step).rem_euclid(360.0);
+                }
+            });
+        }
+    };
+    if let Ok(interval) = set_interval_with_handle(tick, Duration::from_millis(40)) {
+        *handle.lock().unwrap_or_else(|e| e.into_inner()) = Some(interval);
+        on_cleanup(stop);
+    }
+    taken
 }
 
 /// One view as a picture among others (the dashboard's detail row): what
