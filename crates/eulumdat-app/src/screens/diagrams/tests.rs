@@ -28,6 +28,14 @@ fn picture(s: &Session<Diagrams>) -> GraphicProps {
     }
 }
 
+/// What a text node says.
+fn text(s: &Session<Diagrams>, id: &str) -> String {
+    match &s.table().get(id).unwrap_or_else(|| panic!("{id}")).kind {
+        Kind::Label(p) => p.text.clone(),
+        other => panic!("{id}: {other:?}"),
+    }
+}
+
 fn svg(s: &Session<Diagrams>, id: &str) -> String {
     match s.resource(id) {
         Some(Resource::Text { text, .. }) => text,
@@ -243,4 +251,93 @@ fn budget_of_a_slider_step() {
         bytes / 20
     );
     assert!(bytes / 20 < 2_000);
+}
+
+#[test]
+fn a_page_of_a_host_offers_its_views_under_their_heading() {
+    use crate::ui::node::{Camera, ChoiceWidget};
+    let ldt = sample("road-luminaire").unwrap().ldt;
+    let page = Diagrams::page(&[View::Polar, View::Cartesian, View::Beam]);
+    let mut s = Session::with_model(Env::new("en"), page);
+    s.update(|m, _| m.show(Some(ldt.clone())));
+    assert_eq!(s.table().problems(), Vec::<String>::new());
+    // the view's full name, a switch between the three, no file button (the
+    // host's menus save it)
+    assert_eq!(text(&s, "heading"), "Polar Diagram");
+    let Kind::Choice(chooser) = &s.table().get("view").unwrap().kind else {
+        panic!("a choice")
+    };
+    assert_eq!(chooser.widget, ChoiceWidget::Segmented);
+    let keys: Vec<&str> = chooser.options.iter().map(|o| o.key.as_str()).collect();
+    assert_eq!(keys, ["polar", "cartesian", "beam"]);
+    assert!(s.table().get("save").is_none());
+    assert_eq!(picture(&s).camera, Camera::Zoom);
+    assert!(picture(&s).wheel);
+    // a view that is not on offer is not taken
+    s.dispatch(UiEvent::change("view", Value::Text("heatmap".into())));
+    assert_eq!(s.model().view, View::Polar);
+    s.dispatch(UiEvent::change("view", Value::Text("beam".into())));
+    assert_eq!(s.model().view, View::Beam);
+    assert_eq!(text(&s, "heading"), "Beam Angle");
+    assert!(text(&s, "about").contains("IES"));
+    // the file a host saves is there all the same, on white
+    assert!(svg(&s, "file").starts_with("<svg"));
+
+    // one view alone: no chooser; what it is in a line (without the web's
+    // words on the mouse)
+    let mut s = Session::with_model(Env::new("en"), Diagrams::page(&[View::Bug]));
+    s.update(|m, _| m.show(Some(ldt.clone())));
+    assert!(s.table().get("view").is_none());
+    assert_eq!(text(&s, "heading"), "BUG Rating Analysis");
+    assert_eq!(text(&s, "about"), "IES TM-15-11");
+    assert!(s.table().get("details").is_some() && s.table().get("rating").is_some());
+    assert_eq!(s.table().problems(), Vec::<String>::new());
+}
+
+#[test]
+fn a_card_is_the_picture_with_what_it_lets_the_user_set() {
+    use crate::ui::node::Camera;
+    let ldt = sample("road-luminaire").unwrap().ldt;
+    for view in View::ALL {
+        let mut s = Session::with_model(Env::new("de"), Diagrams::card(view));
+        s.update(|m, _| m.show(Some(ldt.clone())));
+        assert_eq!(s.table().problems(), Vec::<String>::new(), "{view:?}");
+        for absent in ["heading", "view", "about", "save"] {
+            assert!(s.table().get(absent).is_none(), "{view:?} {absent}");
+        }
+        // still: the wheel scrolls the list it stands in
+        let p = picture(&s);
+        assert_eq!((p.camera, p.wheel, p.height), (Camera::None, false, 0.0));
+        assert!(svg(&s, &p.base.unwrap().id).starts_with("<svg"));
+    }
+    // the footprint in bands has the footprint's sliders, and they redraw it
+    let mut s = Session::with_model(Env::new("en"), Diagrams::card(View::IsoluxBands));
+    s.update(|m, _| m.show(Some(ldt.clone())));
+    let before = picture(&s).base.unwrap().rev;
+    for id in ["iso_height", "tilt", "area"] {
+        assert!(s.table().get(id).is_some(), "{id}");
+    }
+    s.dispatch(UiEvent::change("tilt", Value::Num(20.0)));
+    assert_eq!(s.model().tilt, 20.0);
+    assert_ne!(picture(&s).base.unwrap().rev, before);
+    assert_eq!(
+        s.model().link(),
+        vec![
+            ("diagram".to_string(), "isolux-bands".to_string()),
+            ("tilt".to_string(), "20".to_string())
+        ]
+    );
+}
+
+#[test]
+fn the_file_is_on_white_in_the_dark_too() {
+    let app = AppCtx::new();
+    app.set_luminaire(sample("road-luminaire").unwrap());
+    let mut env = env_with(&app);
+    let light = svg(&Session::<Diagrams>::open(env.clone(), &Vec::new()), "file");
+    env.dark = true;
+    let s = Session::<Diagrams>::open(env, &Vec::new());
+    assert_eq!(svg(&s, "file"), light);
+    // (the picture on the screen is the dark one)
+    assert_ne!(svg(&s, &picture(&s).base.unwrap().id), light);
 }

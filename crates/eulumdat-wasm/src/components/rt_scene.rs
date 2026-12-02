@@ -1619,7 +1619,7 @@ fn control_panel(links: PanelLinks) -> impl IntoView {
     } = links;
     let (language, _) = crate::i18n::use_language();
     let locale = use_locale();
-    let dark = super::theme::use_theme().mode == super::theme::ThemeMode::Dark;
+    let dark = super::theme::use_theme() == super::theme::ThemeMode::Dark;
     let env = move || {
         web_env(language.get().code(), Arc::new(locale.get()), dark).with_caps(&[CAP_PLACE_PICKER])
     };

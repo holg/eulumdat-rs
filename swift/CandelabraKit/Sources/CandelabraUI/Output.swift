@@ -145,12 +145,20 @@ struct TableNode: View {
         let selectable = node.p.bool("selectable")
         // a row keeps its place in the grid only without modifiers of its
         // own: colours, the pick and the tap sit on the cells
+        // (columns without names: a list of pairs; the header row is only
+        // there to align the columns)
+        let named = columns.contains { !$0.string("title").isEmpty || $0.bool("sortable") }
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
             GridRow {
                 ForEach(Array(columns.enumerated()), id: \.offset) { i, column in
-                    header(column)
-                        .foregroundStyle(.secondary)
-                        .gridColumnAlignment(alignment(columns, i))
+                    if named {
+                        header(column)
+                            .foregroundStyle(.secondary)
+                            .gridColumnAlignment(alignment(columns, i))
+                    } else {
+                        Color.clear.frame(width: 1, height: 0)
+                            .gridColumnAlignment(alignment(columns, i))
+                    }
                 }
             }
             if rows.isEmpty {

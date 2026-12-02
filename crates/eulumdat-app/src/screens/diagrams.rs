@@ -20,6 +20,7 @@ use eulumdat::diagram::{
 use eulumdat::{
     BugDiagram, Eulumdat, PhotometricCalculations, PhotometricSummary, SymmetryHandler, UnitSystem,
 };
+use eulumdat_i18n::Locale;
 
 use super::svg_theme;
 use crate::ui::{key_of, Column, Cx, Effect, Env, LinkPairs, Opt, Resource, Row, Screen, Tone, Ui};
@@ -36,6 +37,9 @@ pub enum View {
     Cone,
     Vh,
     Isolux,
+    /// The footprint in discrete bands with a stepped legend (as on the
+    /// sheets of the building trade).
+    IsoluxBands,
     IsoView,
     Isocandela,
     Bug,
@@ -43,7 +47,7 @@ pub enum View {
 }
 
 impl View {
-    pub const ALL: [View; 12] = [
+    pub const ALL: [View; 13] = [
         View::Polar,
         View::Cartesian,
         View::Beam,
@@ -52,6 +56,7 @@ impl View {
         View::Cone,
         View::Vh,
         View::Isolux,
+        View::IsoluxBands,
         View::IsoView,
         View::Isocandela,
         View::Bug,
@@ -69,6 +74,7 @@ impl View {
             View::Cone => "cone",
             View::Vh => "vh",
             View::Isolux => "isolux",
+            View::IsoluxBands => "isolux-bands",
             View::IsoView => "iso-view",
             View::Isocandela => "isocandela",
             View::Bug => "bug",
@@ -80,8 +86,9 @@ impl View {
         View::ALL.into_iter().find(|v| v.id() == id)
     }
 
-    fn title(self, env: &Env) -> String {
-        let t = &env.locale.ui.tabs;
+    /// Its short name (a chip, a tab).
+    pub fn title(self, locale: &Locale) -> String {
+        let t = &locale.ui.tabs;
         match self {
             View::Polar => &t.polar,
             View::Cartesian => &t.cartesian,
@@ -91,6 +98,12 @@ impl View {
             View::Cone => &t.cone,
             View::Vh => &t.floodlight_vh,
             View::Isolux => &t.floodlight_isolux,
+            View::IsoluxBands => {
+                return format!(
+                    "{} ({})",
+                    t.floodlight_isolux, locale.dashboard.templates.aec
+                )
+            }
             View::IsoView => &t.iso_view,
             View::Isocandela => &t.floodlight_isocandela,
             View::Bug => &t.bug_rating,
@@ -99,11 +112,52 @@ impl View {
         .clone()
     }
 
-    /// The group it stands in (the editor's tab groups).
-    fn group(self, env: &Env) -> String {
-        let t = &env.locale.ui.tabs;
+    /// Its full name (a page's heading).
+    pub fn heading(self, locale: &Locale) -> String {
+        let (t, d) = (&locale.ui.diagram, &locale.diagram.title);
         match self {
-            View::Vh | View::Isolux | View::IsoView | View::Isocandela => &t.floodlight,
+            View::Polar => &d.polar,
+            View::Cartesian => &d.cartesian,
+            View::Cone => &d.cone,
+            View::Butterfly => &t.title_3d,
+            View::Heatmap => &t.title_heatmap,
+            View::Vh => &t.title_floodlight_vh,
+            View::Isolux => &t.title_isolux,
+            View::IsoView => &t.title_iso_view,
+            View::Isocandela => &t.title_isocandela,
+            View::Bug => &t.title_bug,
+            View::Lcs => &t.title_lcs,
+            View::Beam | View::IsoluxBands => return self.title(locale),
+        }
+        .clone()
+    }
+
+    /// One line on what it shows (the standard it follows), where there
+    /// is something to say.
+    pub fn about(self, locale: &Locale) -> Option<String> {
+        let t = &locale.ui;
+        // (the web's older lines go on about the mouse: "… | Scroll to zoom")
+        let first = |line: &String| line.split(" | ").next().unwrap_or_default().to_string();
+        let line = match self {
+            View::Vh => first(&t.floodlight.vh_subtitle),
+            View::Isolux | View::IsoluxBands => first(&t.floodlight.isolux_subtitle),
+            View::IsoView => first(&t.diagram.desc_iso_view),
+            View::Isocandela => first(&t.floodlight.isocandela_subtitle),
+            View::Bug => first(&t.spectral.bug_subtitle),
+            View::Lcs => first(&t.spectral.lcs_subtitle),
+            View::Beam => first(&t.diagram.beam_angle_tooltip),
+            _ => String::new(),
+        };
+        Some(line).filter(|l| !l.is_empty())
+    }
+
+    /// The group it stands in (the editor's tab groups).
+    fn group(self, locale: &Locale) -> String {
+        let t = &locale.ui.tabs;
+        match self {
+            View::Vh | View::Isolux | View::IsoluxBands | View::IsoView | View::Isocandela => {
+                &t.floodlight
+            }
             View::Bug | View::Lcs => &t.analysis,
             _ => &t.diagrams,
         }
@@ -120,6 +174,7 @@ impl View {
             View::Cone => (500.0, 400.0),
             View::Vh => (600.0, 400.0),
             View::Isolux | View::IsoView | View::Isocandela => (600.0, 500.0),
+            View::IsoluxBands => (500.0, 500.0),
             View::Bug if bug_details => (550.0, 350.0),
             View::Bug => (400.0, 350.0),
             View::Lcs => (510.0, 315.0),
@@ -127,7 +182,7 @@ impl View {
     }
 
     /// The saved picture's file name.
-    fn file(self) -> &'static str {
+    pub fn file(self) -> &'static str {
         match self {
             View::Polar => "polar_diagram.svg",
             View::Cartesian => "cartesian_diagram.svg",
@@ -137,12 +192,27 @@ impl View {
             View::Cone => "cone_diagram.svg",
             View::Vh => "floodlight_vh.svg",
             View::Isolux => "isolux_footprint.svg",
+            View::IsoluxBands => "isolux_bands.svg",
             View::IsoView => "isolux_iso_view.svg",
             View::Isocandela => "isocandela.svg",
             View::Bug => "bug_rating.svg",
             View::Lcs => "lcs_classification.svg",
         }
     }
+}
+
+/// How much stands around the picture.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Frame {
+    /// The tool by itself: the chooser, the view's settings, the picture
+    /// to zoom, its file to save.
+    #[default]
+    Tool,
+    /// A page of a host with its own navigation: the view's heading and
+    /// what it is, its settings, the picture to zoom.
+    Page,
+    /// A picture among others: the view's settings and the picture, still.
+    Card,
 }
 
 /// The screen's state.
@@ -153,6 +223,11 @@ pub struct Diagrams {
     shown: u64,
     /// The luminaire is the host's, not the app's.
     pub hosted: bool,
+    /// The views on offer (none: all of them). With one view there is no
+    /// chooser.
+    pub offered: Vec<View>,
+    /// How much stands around the picture.
+    pub frame: Frame,
     pub units: UnitSystem,
     pub view: View,
     /// The C-plane cut shown instead of the usual picture (polar,
@@ -176,6 +251,8 @@ impl Default for Diagrams {
             ldt: None,
             shown: 0,
             hosted: false,
+            offered: Vec::new(),
+            frame: Frame::Tool,
             units: UnitSystem::default(),
             view: View::default(),
             c_plane: None,
@@ -195,6 +272,38 @@ impl Diagrams {
         Self {
             hosted: true,
             ..Self::default()
+        }
+    }
+
+    /// A page of a host: these views (the first one shown), the host's
+    /// luminaire.
+    pub fn page(views: &[View]) -> Self {
+        Self {
+            hosted: true,
+            offered: views.to_vec(),
+            frame: Frame::Page,
+            view: views.first().copied().unwrap_or_default(),
+            ..Self::default()
+        }
+    }
+
+    /// One view as a picture among others, with the host's luminaire.
+    pub fn card(view: View) -> Self {
+        Self {
+            hosted: true,
+            offered: vec![view],
+            frame: Frame::Card,
+            view,
+            ..Self::default()
+        }
+    }
+
+    /// The views the user can choose from.
+    pub fn views(&self) -> Vec<View> {
+        if self.offered.is_empty() {
+            View::ALL.to_vec()
+        } else {
+            self.offered.clone()
         }
     }
 
@@ -295,7 +404,7 @@ impl Diagrams {
                 };
                 FloodlightCartesianDiagram::from_eulumdat(ldt, w, h, scale).to_svg(w, h, theme)
             }
-            View::Isolux => {
+            View::Isolux | View::IsoluxBands => {
                 let params = IsoluxParams {
                     mounting_height: self.iso_height,
                     tilt_angle: self.tilt,
@@ -303,8 +412,12 @@ impl Diagrams {
                     area_half_depth: self.area,
                     grid_resolution: 60,
                 };
-                IsoluxDiagram::from_eulumdat_with_units(ldt, w, h, params, units)
-                    .to_svg_with_units(w, h, theme, units)
+                let diagram = IsoluxDiagram::from_eulumdat_with_units(ldt, w, h, params, units);
+                if self.view == View::Isolux {
+                    diagram.to_svg_with_units(w, h, theme, units)
+                } else {
+                    diagram.to_svg_aec(w, h, theme, units)
+                }
             }
             View::IsoView => {
                 let params = IsoluxParams {
@@ -428,7 +541,7 @@ impl Screen for Diagrams {
         }
         match self.view {
             View::Cone if self.height != d.height => add("height", format!("{}", self.height)),
-            View::Isolux => {
+            View::Isolux | View::IsoluxBands => {
                 if self.iso_height != d.iso_height {
                     add("isoheight", format!("{}", self.iso_height));
                 }
@@ -456,19 +569,35 @@ impl Screen for Diagrams {
             ui.notice("empty", &t.goniosim.select_luminaire);
             return;
         };
-        let options = View::ALL
-            .into_iter()
-            .map(|v| Opt::new(v.id(), v.title(env)).group(v.group(env)))
-            .collect();
-        ui.choice("view", "", self.view.id(), options)
-            .chips()
+        let offered = self.views();
+        if self.frame == Frame::Page {
+            ui.heading(self.view.heading(t)).id("heading");
+        }
+        if offered.len() > 1 {
+            let options = offered
+                .iter()
+                .map(|v| Opt::new(v.id(), v.title(t)).group(v.group(t)))
+                .collect();
+            let chooser = ui.choice("view", "", self.view.id(), options);
+            // (a few views side by side: a switch; many: chips that wrap)
+            if offered.len() <= 4 {
+                chooser.segmented()
+            } else {
+                chooser.chips()
+            }
             .on_change(|m, key, _| {
-                if let Some(view) = View::from_id(key) {
+                if let Some(view) = View::from_id(key).filter(|v| m.views().contains(v)) {
                     m.view = view;
                     // (each view has its own cuts)
                     m.c_plane = None;
                 }
             });
+        }
+        if self.frame != Frame::Card {
+            if let Some(about) = self.view.about(t) {
+                ui.hint(about).id("about");
+            }
+        }
 
         // ---- what the view lets the user set: sliders side by side, then
         // the switches and buttons in a row
@@ -483,7 +612,8 @@ impl Screen for Diagrams {
                     .unwrap_or(0),
             )
         });
-        if matches!(self.view, View::Cone | View::Isolux) || cut.is_some() {
+        let footprint = matches!(self.view, View::Isolux | View::IsoluxBands);
+        if matches!(self.view, View::Cone) || footprint || cut.is_some() {
             ui.grid(230.0, |ui| {
                 if matches!(self.view, View::Cone) {
                     let (lo, hi, step) = range(units, (1.0, 15.0, 0.5), (3.0, 50.0, 1.0));
@@ -498,7 +628,7 @@ impl Screen for Diagrams {
                     .live()
                     .on_change(move |m, v, _| m.height = units.to_meters(v));
                 }
-                if matches!(self.view, View::Isolux) {
+                if footprint {
                     let f = &t.ui.floodlight;
                     let (lo, hi, step) = range(units, (3.0, 30.0, 0.5), (10.0, 100.0, 1.0));
                     ui.slider(
@@ -577,15 +707,18 @@ impl Screen for Diagrams {
                         .on_press(move |m, _| m.c_plane = Some(first));
                 }
             }
-            let name = self.view.file();
-            ui.button("save", &t.ui.file.export_svg)
-                .on_press(move |_, cx| {
-                    cx.effect(Effect::SaveFile {
-                        name: name.into(),
-                        mime: "image/svg+xml".into(),
-                        resource: "file".into(),
-                    })
-                });
+            // (a host with its own menus saves the file from there)
+            if self.frame == Frame::Tool {
+                let name = self.view.file();
+                ui.button("save", &t.ui.file.export_svg)
+                    .on_press(move |_, cx| {
+                        cx.effect(Effect::SaveFile {
+                            name: name.into(),
+                            mime: "image/svg+xml".into(),
+                            resource: "file".into(),
+                        })
+                    });
+            }
         })
         .wrap()
         .id("bar");
@@ -593,25 +726,25 @@ impl Screen for Diagrams {
         // ---- the picture
         let size = self.view.size(self.bug_details);
         let key = self.key(env);
-        ui.svg("diagram", size, key, |m, env| {
+        let picture = ui.svg("diagram", size, key, |m, env| {
             Resource::svg(m.svg(env, &svg_theme(env)))
-        })
-        .wheel_zoom()
-        .height(560.0)
-        .alt(self.view.title(env))
+        });
+        match self.frame {
+            Frame::Tool => picture.wheel_zoom().height(560.0),
+            Frame::Page => picture.wheel_zoom().height(640.0),
+            // (as wide as its place, and the wheel scrolls the page)
+            Frame::Card => picture,
+        }
+        .alt(self.view.title(t))
         .fact("view", self.view.id())
         .fact(
             "cplane",
             self.c_plane.map_or(String::new(), |c| format!("{c:.0}")),
         );
-        // the same picture as a file: in its own colours, not the page's
+        // the same picture as a file: on paper white, whatever the screen
+        // wears (it goes into reports and data sheets)
         ui.resource("file", key, |m, env| {
-            let theme = if env.dark {
-                SvgTheme::dark_with_locale(&env.locale)
-            } else {
-                SvgTheme::light_with_locale(&env.locale)
-            };
-            Resource::svg(m.svg(env, &theme))
+            Resource::svg(m.svg(env, &SvgTheme::light_with_locale(&env.locale)))
         });
 
         // ---- what belongs under the picture

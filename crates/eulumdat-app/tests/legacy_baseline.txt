@@ -1,4 +1,4 @@
-# Leptos components still to move into shared screens: 65 files, 45362 lines.
+# Leptos components still to move into shared screens: 49 files, 42675 lines.
 # Kept by tests/legacy_ratchet.rs; numbers only go down.
 eulumdat-wasm-quiz/src/app.rs 270
 eulumdat-wasm-quiz/src/config_screen.rs 248
@@ -8,39 +8,25 @@ eulumdat-wasm-quiz/src/quiz_view.rs 267
 eulumdat-wasm-quiz/src/results_view.rs 159
 eulumdat-wasm-street/src/app.rs 2204
 eulumdat-wasm-street/src/observer.rs 232
-eulumdat-wasm/src/components/app.rs 4057
+eulumdat-wasm/src/components/app.rs 3686
 eulumdat-wasm/src/components/area_designer.rs 2746
-eulumdat-wasm/src/components/beam_angle_diagram.rs 31
 eulumdat-wasm/src/components/bevy_scene.rs 640
-eulumdat-wasm/src/components/bim_panel.rs 146
-eulumdat-wasm/src/components/bug_rating.rs 117
 eulumdat-wasm/src/components/butterfly_3d.rs 671
-eulumdat-wasm/src/components/butterfly_diagram.rs 25
-eulumdat-wasm/src/components/cartesian_diagram.rs 102
 eulumdat-wasm/src/components/compare_panel.rs 958
-eulumdat-wasm/src/components/cone_diagram.rs 153
-eulumdat-wasm/src/components/dashboard.rs 1639
+eulumdat-wasm/src/components/dashboard.rs 1593
 eulumdat-wasm/src/components/datasheet_view.rs 239
 eulumdat-wasm/src/components/daylight_sky.rs 495
 eulumdat-wasm/src/components/diagram_zoom.rs 164
-eulumdat-wasm/src/components/floodlight_cartesian.rs 89
 eulumdat-wasm/src/components/floor_view.rs 2880
 eulumdat-wasm/src/components/goniosim.rs 1609
 eulumdat-wasm/src/components/goniosim_spectral.rs 443
 eulumdat-wasm/src/components/greenhouse_demo.rs 198
 eulumdat-wasm/src/components/greenhouse_diagram.rs 34
 eulumdat-wasm/src/components/ifc_import.rs 274
-eulumdat-wasm/src/components/intensity_heatmap.rs 24
-eulumdat-wasm/src/components/isocandela_diagram.rs 23
-eulumdat-wasm/src/components/isolux_aec.rs 39
-eulumdat-wasm/src/components/isolux_footprint.rs 145
-eulumdat-wasm/src/components/isolux_isometric.rs 57
-eulumdat-wasm/src/components/lcs_classification.rs 26
 eulumdat-wasm/src/components/ldc_digitize.rs 709
 eulumdat-wasm/src/components/location_picker.rs 264
 eulumdat-wasm/src/components/moon_outdoor.rs 277
 eulumdat-wasm/src/components/observer_ui.rs 609
-eulumdat-wasm/src/components/polar_diagram.rs 86
 eulumdat-wasm/src/components/project_editor.rs 526
 eulumdat-wasm/src/components/projects_ui.rs 1442
 eulumdat-wasm/src/components/rt_scene.rs 1773
@@ -54,11 +40,9 @@ eulumdat-wasm/src/components/spectral_diagram.rs 853
 eulumdat-wasm/src/components/spectral_ui.rs 524
 eulumdat-wasm/src/components/spectrum_demo.rs 246
 eulumdat-wasm/src/components/street_launcher.rs 123
-eulumdat-wasm/src/components/tabs.rs 804
-eulumdat-wasm/src/components/theme.rs 218
+eulumdat-wasm/src/components/theme.rs 64
 eulumdat-wasm/src/components/tm25_mix.rs 372
 eulumdat-wasm/src/components/tm25_viewer.rs 871
-eulumdat-wasm/src/components/validation_panel.rs 249
 eulumdat-wasm/src/components/weighting_compare.rs 2180
 eulumdat-wasm/src/components/weighting_view.rs 1203
 eulumdat-wasm/src/components/zonal_designer.rs 2717

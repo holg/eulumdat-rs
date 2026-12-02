@@ -107,7 +107,7 @@ Layout:
 | `screen` | `title`, `actions` [Action], `accept` [text] | the root. `actions`: toolbar buttons (`press` with `item` = the action's id). `accept`: the files it takes when dropped (extensions with their dot, media types, `image/*`); they come as `file` events on the root |
 | `split` | – | children: side, main. How they share a narrow screen is the renderer's |
 | `section` | `collapsible`, `open`, `start_open` | a titled group. `open` given: the screen keeps the state (`open` event); else the renderer does, starting with `start_open` |
-| `stack` | `axis` (`column`, `row`, `grid`), `min_column`, `wrap`, `tight` | |
+| `stack` | `axis` (`column`, `row`, `grid`), `min_column`, `wrap`, `tight` | a `grid` has as many columns of at least `min_column` points as fit. Its cells are a form: a `number` field, a `text` or a menu `choice` in a cell shows its name over its field, the field as wide as the cell (beside it, a long name leaves no room for the value); a `row` inside ends that |
 | `tabs` | `value`, `options` [Opt] | children: the chosen tab's content. `change` with the tab's key |
 | `list` | `empty` | children are its items; `empty` shows when there are none |
 | `divider` | – | |
@@ -291,6 +291,27 @@ start-up link) puts them into the same state (`AppCtx::open_file`), and
 builds its navigation from the catalogue of tools
 (`eulumdat_app::screens::catalog`): routes with their titles, groups and
 one line on what each does, in the user's language.
+
+### A screen inside an app's own views
+
+Until the web's older views have moved, shared screens stand among them, in
+three ways (`crates/eulumdat-wasm/src/shell`):
+
+- **A tool of the app** (`shell::tool(route, class)`): the screen as it is
+  by itself, on the app's state. The editor's own signals and that state are
+  kept in step by one bridge (`shell::bridge`: the luminaire, its file name,
+  the units, both ways), so the screen shows what the editor shows and an
+  edit made in it is the editor's.
+- **A page or a card with the host's own data** (`Diagrams::page(views)`,
+  `Diagrams::card(view)`, `Validation::hosted()`): the host brings the
+  luminaire (`show`), because it is not the app's (a row of the dashboard) or
+  because the host splits one tool over several of its tabs.
+- **A fragment** of a larger old view (the Light scene's panel, the
+  Interior plan): the host brings the state, follows the model and answers
+  the screen's intents.
+
+A screen says in its model which it is (`hosted`, a frame), never by
+looking at the platform.
 
 ## What a renderer must do
 

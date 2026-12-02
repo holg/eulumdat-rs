@@ -68,7 +68,13 @@ fn sort_word(t: &TableProps, column: &Column) -> &'static str {
 
 /// The table's elements with what the node says now.
 fn markup(t: &TableProps) -> String {
-    let mut out = String::from("<thead><tr>");
+    // (columns without names: a list of pairs, no header row)
+    let named = t.columns.iter().any(|c| !c.title.is_empty() || c.sortable);
+    let mut out = String::from(if named {
+        "<thead><tr>"
+    } else {
+        "<thead hidden><tr>"
+    });
     for c in &t.columns {
         let _ = write!(out, "<th class=\"{}\"", align_class(c.align));
         if c.sortable {

@@ -88,8 +88,13 @@ impl Env {
         self.stored.get(key).map(String::as_str)
     }
 
+    /// With these capabilities too (what a shell can do beyond the usual).
     pub fn with_caps(mut self, caps: &[&str]) -> Self {
-        self.caps = caps.iter().map(|c| c.to_string()).collect();
+        for cap in caps {
+            if !self.has(cap) {
+                self.caps.push(cap.to_string());
+            }
+        }
         self
     }
 

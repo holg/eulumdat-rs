@@ -263,16 +263,21 @@ struct StackNode: View {
         let tight = node.p.bool("tight")
         switch node.p.string("axis") {
         case "row":
+            // (things side by side are no form, also inside one)
             if node.p.bool("wrap") {
                 FlowLayout(spacing: tight ? 4 : 8) { Children(ids: node.children) }
+                    .environment(\.inForm, false)
             } else {
                 HStack(alignment: .center, spacing: tight ? 4 : 8) { Children(ids: node.children) }
+                    .environment(\.inForm, false)
             }
         case "grid":
+            // a form: each cell's control has its name over its field
             let column = CGFloat(node.p.double("min_column") ?? 160)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(column, 60)), spacing: 8)], alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(column, 60)), spacing: 8, alignment: .topLeading)], alignment: .leading, spacing: 8) {
                 Children(ids: node.children)
             }
+            .environment(\.inForm, true)
         default:
             VStack(alignment: .leading, spacing: tight ? 2 : 8) { Children(ids: node.children) }
         }

@@ -186,7 +186,9 @@ impl AppCtx {
         if ldt == *luminaire.ldt {
             return;
         }
-        luminaire.doc = Arc::new(LuminaireOpticalData::from_eulumdat(&ldt));
+        // the document follows, keeping what an LDT cannot hold (a
+        // spectrum, BIM data, the header's further fields)
+        luminaire.doc = Arc::new(luminaire.doc.with_eulumdat(&ldt));
         luminaire.ldt = Arc::new(ldt);
         self.set_luminaire(luminaire);
     }

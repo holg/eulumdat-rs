@@ -30,30 +30,21 @@ pub(crate) async fn compile_typst_to_pdf(typst_source: &str) -> Result<Vec<u8>, 
 }
 
 use crate::i18n::{use_locale, LanguageSelectorCompact};
+use eulumdat_app::screens::bim::has_bim_data;
+use eulumdat_app::screens::data::Part;
+use eulumdat_app::screens::diagrams::View;
 use eulumdat_i18n::Locale;
 
 use super::area_designer::AreaDesigner;
-use super::beam_angle_diagram::BeamAngleDiagram;
 use super::bevy_scene::BevySceneViewer;
-use super::bim_panel::{has_bim_data, BimPanel, BimPanelEmpty};
-use super::bug_rating::BugRating;
 use super::butterfly_3d::Butterfly3D;
-use super::cartesian_diagram::CartesianDiagram;
 use super::compare_panel::ComparePanel;
-use super::cone_diagram::{ConeDiagramView, ConeIlluminanceTableView};
 use super::dashboard::{Dashboard, Feature};
 use super::daylight_sky::DaylightSky;
 use super::diagram_zoom::DiagramZoom;
-use super::floodlight_cartesian::FloodlightCartesian;
 use super::goniosim::GonioSimDemo;
 use super::greenhouse_demo::GreenhouseDemo;
 use super::greenhouse_diagram::GreenhouseDiagramView;
-use super::intensity_heatmap::IntensityHeatmap;
-use super::isocandela_diagram::IsocandelaDiagramView;
-use super::isolux_footprint::IsoluxFootprint;
-use super::isolux_isometric::IsoluxIsometric;
-use super::lcs_classification::LcsClassification;
-use super::polar_diagram::PolarDiagram;
 use super::rt_scene::RtSceneViewer;
 use super::sensor_view::{
     report_typst, RecognisedSensorLdt, SensorFile, SensorFiles, SensorUi, SensorView,
@@ -62,10 +53,8 @@ use super::skyglow_demo::SkyglowDemo;
 use super::spectral_diagram::{SpectralDiagramView, SpectralViewRequest};
 use super::spectrum_demo::SpectrumDemo;
 use super::street_launcher::StreetLauncher;
-use super::tabs::{DimensionsTab, DirectRatiosTab, GeneralTab, LampSetsTab};
 use super::templates::ALL_TEMPLATES;
 use super::theme::{ThemeMode, ThemeProvider};
-use super::validation_panel::ValidationPanel;
 
 // Storage keys - must match eulumdat-bevy/src/viewer/wasm_sync.rs
 const LDT_STORAGE_KEY: &str = "eulumdat_current_ldt";
@@ -332,14 +321,6 @@ impl Tab {
             MainTab::Sensor => &[Tab::SensorTab],
         }
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub enum DiagramType {
-    #[default]
-    Polar,
-    Cartesian,
-    BeamAngle,
 }
 
 /// Create a default ATLA document for new files
@@ -948,9 +929,6 @@ pub fn App() -> impl IntoView {
     // i18n locale for UI strings
     let locale = use_locale();
     let (drag_active, set_drag_active) = signal(false);
-    let (diagram_type, set_diagram_type) = signal(DiagramType::default());
-    let (mounting_height, set_mounting_height) = signal(3.0_f64); // Default 3m mounting height for cone diagram
-    let (selected_c_plane, set_selected_c_plane) = signal(None::<f64>); // None = overall, Some(angle) = specific C-plane
     let (greenhouse_height, set_greenhouse_height) = signal(2.0_f64); // Default 2m for greenhouse PPFD
     let (theme_mode, set_theme_mode) = signal(detect_system_theme());
     let (unit_system, set_unit_system) = signal(load_unit_system());
@@ -959,6 +937,13 @@ pub fn App() -> impl IntoView {
         save_unit_system(unit_system.get());
     });
     provide_context((unit_system, set_unit_system));
+    // the editor's luminaire is the app's: shared screens work on it
+    crate::shell::bridge(
+        (atla_doc, set_atla_doc),
+        (current_file, set_current_file),
+        (selected_lamp_set, set_selected_lamp_set),
+        unit_system,
+    );
 
     // Deep-link parameters from the URL fragment (`#tab=light-scene&scene=
     // street&mode=points&sample=road-luminaire`), parsed once so the Light
@@ -1959,35 +1944,19 @@ pub fn App() -> impl IntoView {
         let theme = eulumdat::diagram::SvgTheme::light(); // Use light theme for export
 
         match current_tab {
-            Tab::Diagram2D => {
-                // Use the current diagram type (Polar, Cartesian, or BeamAngle)
-                match diagram_type.get() {
-                    DiagramType::Polar => {
-                        let polar = eulumdat::diagram::PolarDiagram::from_eulumdat(&ldc_val);
-                        let summary = eulumdat::PhotometricSummary::from_eulumdat(&ldc_val);
-                        let svg = polar.to_svg_with_summary(600.0, 600.0, &theme, &summary);
-                        Some((svg, "polar_diagram.svg".to_string()))
-                    }
-                    DiagramType::Cartesian => {
-                        let cartesian = eulumdat::diagram::CartesianDiagram::from_eulumdat(
-                            &ldc_val, 600.0, 450.0, 8,
-                        );
-                        let summary = eulumdat::PhotometricSummary::from_eulumdat(&ldc_val);
-                        let svg = cartesian.to_svg_with_summary(600.0, 450.0, &theme, &summary);
-                        Some((svg, "cartesian_diagram.svg".to_string()))
-                    }
-                    DiagramType::BeamAngle => {
-                        let polar = eulumdat::diagram::PolarDiagram::from_eulumdat(&ldc_val);
-                        let analysis =
-                            eulumdat::PhotometricCalculations::beam_field_analysis(&ldc_val);
-                        let show_both = analysis.is_batwing;
-                        let svg = polar.to_svg_with_beam_field_angles(
-                            600.0, 600.0, &theme, &analysis, show_both,
-                        );
-                        Some((svg, "beam_angle_diagram.svg".to_string()))
-                    }
-                }
-            }
+            // the diagram pages are shared screens: the picture as the
+            // user set it, on white
+            Tab::Diagram2D
+            | Tab::Heatmap
+            | Tab::Cone
+            | Tab::BugRating
+            | Tab::Lcs
+            | Tab::FloodlightVH
+            | Tab::FloodlightIsolux
+            | Tab::FloodlightIsoView
+            | Tab::FloodlightIsocandela => crate::shell::shown_diagram().and_then(|view| {
+                Some((crate::shell::shown_diagram_svg()?, view.file().to_string()))
+            }),
             Tab::Diagram3D => {
                 // Butterfly/3D diagram
                 let butterfly = eulumdat::diagram::ButterflyDiagram::from_eulumdat(
@@ -1995,37 +1964,6 @@ pub fn App() -> impl IntoView {
                 );
                 let svg = butterfly.to_svg(600.0, 500.0, &theme);
                 Some((svg, "butterfly_3d_diagram.svg".to_string()))
-            }
-            Tab::Heatmap => {
-                let heatmap =
-                    eulumdat::diagram::HeatmapDiagram::from_eulumdat(&ldc_val, 700.0, 500.0);
-                let summary = eulumdat::PhotometricSummary::from_eulumdat(&ldc_val);
-                let svg = heatmap.to_svg_with_summary(700.0, 500.0, &theme, &summary);
-                Some((svg, "intensity_heatmap.svg".to_string()))
-            }
-            Tab::Cone => {
-                let height = mounting_height.get();
-                let cone = match selected_c_plane.get() {
-                    Some(c) => {
-                        eulumdat::diagram::ConeDiagram::from_eulumdat_for_plane(&ldc_val, height, c)
-                    }
-                    None => eulumdat::diagram::ConeDiagram::from_eulumdat(&ldc_val, height),
-                };
-                let loc = locale.get();
-                let labels = eulumdat::diagram::ConeDiagramLabels {
-                    beam_angle: loc.diagram.cone.beam_angle.clone(),
-                    field_angle: loc.diagram.cone.field_angle.clone(),
-                    mounting_height: loc.diagram.cone.mounting_height.clone(),
-                    beam_diameter: loc.diagram.cone.beam_diameter.clone(),
-                    field_diameter: loc.diagram.cone.field_diameter.clone(),
-                    intensity_50: loc.diagram.cone.intensity_50.clone(),
-                    intensity_10: loc.diagram.cone.intensity_10.clone(),
-                    floor: loc.diagram.cone.floor.clone(),
-                    meter: loc.diagram.cone.meter.clone(),
-                    c_plane_label: loc.diagram.cone.c_plane.clone(),
-                };
-                let svg = cone.to_svg_with_units(600.0, 450.0, &theme, &labels, unit_system.get());
-                Some((svg, "cone_diagram.svg".to_string()))
             }
             Tab::Spectral => {
                 // Spectral diagram from ATLA doc
@@ -2067,62 +2005,6 @@ pub fn App() -> impl IntoView {
                 let svg = diagram.to_svg(600.0, 450.0, &gh_theme);
                 Some((svg, "greenhouse_ppfd.svg".to_string()))
             }
-            Tab::BugRating => {
-                let diagram = eulumdat::BugDiagram::from_eulumdat(&ldc_val);
-                let svg = diagram.to_svg_with_details(600.0, 400.0, &theme);
-                Some((svg, "bug_rating.svg".to_string()))
-            }
-            Tab::Lcs => {
-                let diagram = eulumdat::BugDiagram::from_eulumdat(&ldc_val);
-                let svg = diagram.to_lcs_svg(600.0, 400.0, &theme);
-                Some((svg, "lcs_classification.svg".to_string()))
-            }
-            Tab::FloodlightVH => {
-                let y_scale = eulumdat::diagram::YScale::Linear;
-                let diagram = eulumdat::diagram::FloodlightCartesianDiagram::from_eulumdat(
-                    &ldc_val, 600.0, 400.0, y_scale,
-                );
-                let svg = diagram.to_svg(600.0, 400.0, &theme);
-                Some((svg, "floodlight_vh.svg".to_string()))
-            }
-            Tab::FloodlightIsolux => {
-                let params = eulumdat::diagram::IsoluxParams::default();
-                let diagram =
-                    eulumdat::diagram::IsoluxDiagram::from_eulumdat(&ldc_val, 600.0, 500.0, params);
-                let svg = diagram.to_svg(600.0, 500.0, &theme);
-                Some((svg, "isolux_footprint.svg".to_string()))
-            }
-            Tab::FloodlightIsoView => {
-                let params = eulumdat::diagram::IsoluxParams {
-                    area_half_width: 30.0,
-                    area_half_depth: 15.0,
-                    ..eulumdat::diagram::IsoluxParams::default()
-                };
-                let diagram = eulumdat::diagram::IsoluxDiagram::from_eulumdat(
-                    &ldc_val, 1200.0, 500.0, params,
-                );
-                let title = if !ldc_val.luminaire_name.is_empty() {
-                    format!("ISO view {}", ldc_val.luminaire_name)
-                } else {
-                    "ISO view".to_string()
-                };
-                let svg = diagram.to_svg_isometric(
-                    1200.0,
-                    500.0,
-                    &theme,
-                    &eulumdat::diagram::IsometricConfig::default(),
-                    UnitSystem::default(),
-                    &ldc_val,
-                    &title,
-                );
-                Some((svg, "iso_view.svg".to_string()))
-            }
-            Tab::FloodlightIsocandela => {
-                let diagram =
-                    eulumdat::diagram::IsocandelaDiagram::from_eulumdat(&ldc_val, 600.0, 500.0);
-                let svg = diagram.to_svg(600.0, 500.0, &theme);
-                Some((svg, "isocandela_contour.svg".to_string()))
-            }
             // Non-diagram tabs - no SVG export available
             Tab::General
             | Tab::Dimensions
@@ -2143,6 +2025,9 @@ pub fn App() -> impl IntoView {
             | Tab::SensorTab => None,
         }
     };
+
+    // (made once per change, not once per menu item that asks)
+    let has_diagram = Memo::new(move |_| generate_current_svg().is_some());
 
     let on_export_svg = move |_| {
         if let Some((svg_content, default_filename)) = generate_current_svg() {
@@ -2620,51 +2505,42 @@ pub fn App() -> impl IntoView {
                                 <div class="menu-section">{move || locale.get().ui.header.file_menu.section_diagram.clone()}</div>
                                 <button
                                     class=move || {
-                                        if generate_current_svg().is_some() { "menu-item" } else { "menu-item disabled" }
+                                        if has_diagram.get() { "menu-item" } else { "menu-item disabled" }
                                     }
                                     on:click=on_export_svg
-                                    disabled=move || generate_current_svg().is_none()
+                                    disabled=move || !has_diagram.get()
                                 >
                                     {move || {
                                         let tab = active_tab.get();
                                         let loc = locale.get();
                                         let prefix = loc.ui.header.export_svg_prefix.clone();
                                         match tab {
-                                            Tab::Diagram2D => match diagram_type.get() {
-                                                DiagramType::Polar => format!("{} ({})", prefix, loc.ui.tabs.polar),
-                                                DiagramType::Cartesian => format!("{} ({})", prefix, loc.ui.tabs.cartesian),
-                                                DiagramType::BeamAngle => format!("{} ({})", prefix, loc.ui.tabs.beam_angle),
-                                            },
                                             Tab::Diagram3D => format!("{} ({})", prefix, loc.ui.tabs.diagram_3d),
-                                            Tab::Heatmap => format!("{} ({})", prefix, loc.ui.tabs.heatmap),
-                                            Tab::Cone => format!("{} ({})", prefix, loc.ui.tabs.cone),
                                             Tab::Spectral => format!("{} ({})", prefix, loc.ui.tabs.spectral),
                                             Tab::Greenhouse => format!("{} ({})", prefix, loc.ui.tabs.greenhouse),
-                                            Tab::BugRating => format!("{} ({})", prefix, loc.ui.tabs.bug_rating),
-                                            Tab::Lcs => format!("{} ({})", prefix, loc.ui.tabs.lcs),
-                                            Tab::FloodlightVH => format!("{} ({})", prefix, loc.ui.tabs.floodlight_vh),
-                                            Tab::FloodlightIsolux => format!("{} ({})", prefix, loc.ui.tabs.floodlight_isolux),
-                                            Tab::FloodlightIsoView => format!("{} ({})", prefix, loc.ui.tabs.iso_view),
-                                            Tab::FloodlightIsocandela => format!("{} ({})", prefix, loc.ui.tabs.floodlight_isocandela),
-                                            _ => prefix,
+                                            // a diagram page: the view it shows
+                                            _ => match crate::shell::shown_diagram() {
+                                                Some(view) => format!("{} ({})", prefix, view.title(&loc)),
+                                                None => prefix,
+                                            },
                                         }
                                     }}
                                 </button>
                                 <button
                                     class=move || {
-                                        if generate_current_svg().is_some() { "menu-item" } else { "menu-item disabled" }
+                                        if has_diagram.get() { "menu-item" } else { "menu-item disabled" }
                                     }
                                     on:click=on_export_png
-                                    disabled=move || generate_current_svg().is_none()
+                                    disabled=move || !has_diagram.get()
                                 >
                                     {move || locale.get().ui.header.export_png.clone()}
                                 </button>
                                 <button
                                     class=move || {
-                                        if generate_current_svg().is_some() { "menu-item" } else { "menu-item disabled" }
+                                        if has_diagram.get() { "menu-item" } else { "menu-item disabled" }
                                     }
                                     on:click=on_export_jpeg
-                                    disabled=move || generate_current_svg().is_none()
+                                    disabled=move || !has_diagram.get()
                                 >
                                     {move || locale.get().ui.header.export_jpeg.clone()}
                                 </button>
@@ -3165,76 +3041,12 @@ pub fn App() -> impl IntoView {
                                 <RtSceneViewer active=Signal::derive(move || active_tab.get() == Tab::SceneRtTab) ldc=ldc />
                             </div>
                             {move || match active_tab.get() {
-                                Tab::General => view! {
-                                    <GeneralTab ldc=ldc set_ldc=set_ldc />
-                                }.into_any(),
-                                Tab::Dimensions => view! {
-                                    <DimensionsTab ldc=ldc set_ldc=set_ldc />
-                                }.into_any(),
-                                Tab::LampSets => view! {
-                                    <LampSetsTab ldc=ldc set_ldc=set_ldc selected=selected_lamp_set set_selected=set_selected_lamp_set />
-                                }.into_any(),
-                                Tab::DirectRatios => view! {
-                                    <DirectRatiosTab ldc=ldc set_ldc=set_ldc />
-                                }.into_any(),
-                                Tab::Intensity => view! {
-                                    <div class="intensity-tab">
-                                        <div class="intensity-table-section">
-                                            <div class="table-header">
-                                                <span>{move || locale.get().ui.intensity.title.clone()}</span>
-                                                <span class="table-info">
-                                                    {move || {
-                                                        let l = ldc.get();
-                                                        let template = locale.get().ui.intensity.table_info.clone();
-                                                        template.replace("{c_planes}", &l.c_angles.len().to_string())
-                                                            .replace("{g_angles}", &l.g_angles.len().to_string())
-                                                    }}
-                                                </span>
-                                            </div>
-                                            {crate::shell::intensity_table(ldc, set_ldc)}
-                                        </div>
-                                    </div>
-                                }.into_any(),
-                                Tab::Diagram2D => view! {
-                                    <div class="diagram-2d-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_2d.clone()}</span>
-                                            <div class="diagram-controls">
-                                                <div class="diagram-toggle">
-                                                    <button
-                                                        class=move || format!("btn-toggle{}", if diagram_type.get() == DiagramType::Polar { " active" } else { "" })
-                                                        on:click=move |_| set_diagram_type.set(DiagramType::Polar)
-                                                    >
-                                                        {move || locale.get().ui.diagram.polar.clone()}
-                                                    </button>
-                                                    <button
-                                                        class=move || format!("btn-toggle{}", if diagram_type.get() == DiagramType::Cartesian { " active" } else { "" })
-                                                        on:click=move |_| set_diagram_type.set(DiagramType::Cartesian)
-                                                    >
-                                                        {move || locale.get().ui.diagram.cartesian.clone()}
-                                                    </button>
-                                                    <button
-                                                        class=move || format!("btn-toggle{}", if diagram_type.get() == DiagramType::BeamAngle { " active" } else { "" })
-                                                        on:click=move |_| set_diagram_type.set(DiagramType::BeamAngle)
-                                                        title=move || locale.get().ui.diagram.beam_angle_tooltip.clone()
-                                                    >
-                                                        {move || locale.get().ui.diagram.beam_angle.clone()}
-                                                    </button>
-                                                </div>
-                                                <span class="zoom-hint">{move || locale.get().ui.diagram.zoom_hint.clone()}</span>
-                                            </div>
-                                        </div>
-                                        <DiagramZoom>
-                                            <div class="diagram-fullwidth">
-                                                {move || match diagram_type.get() {
-                                                    DiagramType::Polar => view! { <PolarDiagram ldc=ldc /> }.into_any(),
-                                                    DiagramType::Cartesian => view! { <CartesianDiagram ldc=ldc /> }.into_any(),
-                                                    DiagramType::BeamAngle => view! { <BeamAngleDiagram ldc=ldc /> }.into_any(),
-                                                }}
-                                            </div>
-                                        </DiagramZoom>
-                                    </div>
-                                }.into_any(),
+                                Tab::General => crate::shell::data_page(&[Part::General, Part::Summary]),
+                                Tab::Dimensions => crate::shell::data_page(&[Part::Dimensions]),
+                                Tab::LampSets => crate::shell::data_page(&[Part::LampSets]),
+                                Tab::DirectRatios => crate::shell::data_page(&[Part::DirectRatios]),
+                                Tab::Intensity => crate::shell::tool("intensity-table", "intensity-tab"),
+                                Tab::Diagram2D => crate::shell::diagram_page(ldc, &[View::Polar, View::Cartesian, View::Beam]),
                                 Tab::Diagram3D => view! {
                                     <div class="diagram-3d-tab">
                                         <div class="diagram-header">
@@ -3248,112 +3060,8 @@ pub fn App() -> impl IntoView {
                                         </DiagramZoom>
                                     </div>
                                 }.into_any(),
-                                Tab::Heatmap => view! {
-                                    <div class="heatmap-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_heatmap.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.diagram.zoom_hint.clone()}</span>
-                                        </div>
-                                        <DiagramZoom>
-                                            <div class="diagram-fullwidth">
-                                                <IntensityHeatmap ldc=ldc />
-                                            </div>
-                                        </DiagramZoom>
-                                    </div>
-                                }.into_any(),
-                                Tab::Cone => {
-                                    // Get expanded C-plane angles for the slider
-                                    let c_angles = Memo::new(move |_| {
-                                        let l = ldc.get();
-                                        eulumdat::SymmetryHandler::expand_c_angles(&l)
-                                    });
-                                    let has_variation = Memo::new(move |_| {
-                                        eulumdat::diagram::ConeDiagram::has_c_plane_variation(&ldc.get())
-                                    });
-
-                                    view! {
-                                        <div class="cone-tab">
-                                            <div class="diagram-header">
-                                                <span class="diagram-title">{move || locale.get().diagram.title.cone.clone()}</span>
-                                                <div class="mounting-height-control">
-                                                    <label>{move || locale.get().diagram.cone.mounting_height.clone()}</label>
-                                                    <input
-                                                        type="range"
-                                                        prop:min=move || match unit_system.get() { UnitSystem::Metric => "1", _ => "3" }
-                                                        prop:max=move || match unit_system.get() { UnitSystem::Metric => "15", _ => "50" }
-                                                        prop:step=move || match unit_system.get() { UnitSystem::Metric => "0.5", _ => "1" }
-                                                        prop:value=move || unit_system.get().convert_meters(mounting_height.get()).to_string()
-                                                        on:input=move |ev| {
-                                                            if let Ok(value) = event_target_value(&ev).parse::<f64>() {
-                                                                set_mounting_height.set(unit_system.get().to_meters(value));
-                                                            }
-                                                        }
-                                                    />
-                                                    <span class="value-display">
-                                                        {move || unit_system.get().format_distance(mounting_height.get())}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            // C-plane selector
-                                            {move || {
-                                                if has_variation.get() {
-                                                    let angles = c_angles.get();
-                                                    let max_idx = if angles.is_empty() { 0 } else { angles.len() - 1 };
-                                                    view! {
-                                                        <div class="c-plane-control">
-                                                            <label>{move || locale.get().diagram.cone.c_plane.clone()}</label>
-                                                            <input
-                                                                type="range"
-                                                                min="0"
-                                                                max=max_idx.to_string()
-                                                                step="1"
-                                                                prop:value=move || {
-                                                                    match selected_c_plane.get() {
-                                                                        Some(cp) => {
-                                                                            let a = c_angles.get();
-                                                                            a.iter().position(|&x| (x - cp).abs() < 0.01)
-                                                                                .unwrap_or(0)
-                                                                                .to_string()
-                                                                        }
-                                                                        None => "0".to_string(),
-                                                                    }
-                                                                }
-                                                                on:input=move |ev| {
-                                                                    if let Ok(idx) = event_target_value(&ev).parse::<usize>() {
-                                                                        let a = c_angles.get();
-                                                                        if let Some(&angle) = a.get(idx) {
-                                                                            set_selected_c_plane.set(Some(angle));
-                                                                        }
-                                                                    }
-                                                                }
-                                                            />
-                                                            <span class="value-display">
-                                                                {move || {
-                                                                    match selected_c_plane.get() {
-                                                                        Some(cp) => format!("C {cp:.0}°"),
-                                                                        None => locale.get().diagram.cone.all_planes.clone(),
-                                                                    }
-                                                                }}
-                                                            </span>
-                                                        </div>
-                                                    }.into_any()
-                                                } else {
-                                                    view! {
-                                                        <div class="c-plane-control symmetric-note">
-                                                            <span class="text-muted">{move || locale.get().diagram.cone.symmetric_note.clone()}</span>
-                                                        </div>
-                                                    }.into_any()
-                                                }
-                                            }}
-                                            <DiagramZoom>
-                                                <div class="diagram-fullwidth">
-                                                    <ConeDiagramView ldc=ldc mounting_height=mounting_height c_plane=selected_c_plane />
-                                                </div>
-                                            </DiagramZoom>
-                                            <ConeIlluminanceTableView ldc=ldc mounting_height=mounting_height c_plane=selected_c_plane />
-                                        </div>
-                                    }.into_any()
-                                },
+                                Tab::Heatmap => crate::shell::diagram_page(ldc, &[View::Heatmap]),
+                                Tab::Cone => crate::shell::diagram_page(ldc, &[View::Cone]),
                                 Tab::Spectral => {
                                     let is_dark = Memo::new(move |_| theme_mode.get() == ThemeMode::Dark);
                                     view! {
@@ -3409,82 +3117,13 @@ pub fn App() -> impl IntoView {
                                         </div>
                                     }.into_any()
                                 },
-                                Tab::BugRating => view! {
-                                    <div class="bug-rating-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_bug.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.spectral.bug_subtitle.clone()}</span>
-                                        </div>
-                                        <DiagramZoom>
-                                            <div class="diagram-fullwidth">
-                                                <BugRating ldc=ldc />
-                                            </div>
-                                        </DiagramZoom>
-                                    </div>
-                                }.into_any(),
-                                Tab::Lcs => view! {
-                                    <div class="lcs-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_lcs.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.spectral.lcs_subtitle.clone()}</span>
-                                        </div>
-                                        <DiagramZoom>
-                                            <div class="diagram-fullwidth">
-                                                <LcsClassification ldc=ldc />
-                                            </div>
-                                        </DiagramZoom>
-                                    </div>
-                                }.into_any(),
-                                Tab::FloodlightVH => view! {
-                                    <div class="floodlight-vh-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_floodlight_vh.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.floodlight.vh_subtitle.clone()}</span>
-                                        </div>
-                                        <DiagramZoom>
-                                            <div class="diagram-fullwidth">
-                                                <FloodlightCartesian ldc=ldc />
-                                            </div>
-                                        </DiagramZoom>
-                                    </div>
-                                }.into_any(),
-                                Tab::FloodlightIsolux => view! {
-                                    <div class="isolux-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_isolux.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.floodlight.isolux_subtitle.clone()}</span>
-                                        </div>
-                                        <IsoluxFootprint ldc=ldc />
-                                    </div>
-                                }.into_any(),
-                                Tab::FloodlightIsoView => view! {
-                                    <div class="iso-view-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_iso_view.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.diagram.desc_iso_view.clone()}</span>
-                                        </div>
-                                        <IsoluxIsometric ldc=ldc />
-                                    </div>
-                                }.into_any(),
-                                Tab::FloodlightIsocandela => view! {
-                                    <div class="isocandela-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">{move || locale.get().ui.diagram.title_isocandela.clone()}</span>
-                                            <span class="text-muted">{move || locale.get().ui.floodlight.isocandela_subtitle.clone()}</span>
-                                        </div>
-                                        <DiagramZoom>
-                                            <div class="diagram-fullwidth">
-                                                <IsocandelaDiagramView ldc=ldc />
-                                            </div>
-                                        </DiagramZoom>
-                                    </div>
-                                }.into_any(),
-                                Tab::ValidationTab => view! {
-                                    <div class="validation-tab">
-                                        <h3>{move || locale.get().ui.validation.title.clone()}</h3>
-                                        <ValidationPanel ldc=ldc />
-                                    </div>
-                                }.into_any(),
+                                Tab::BugRating => crate::shell::diagram_page(ldc, &[View::Bug]),
+                                Tab::Lcs => crate::shell::diagram_page(ldc, &[View::Lcs]),
+                                Tab::FloodlightVH => crate::shell::diagram_page(ldc, &[View::Vh]),
+                                Tab::FloodlightIsolux => crate::shell::diagram_page(ldc, &[View::Isolux]),
+                                Tab::FloodlightIsoView => crate::shell::diagram_page(ldc, &[View::IsoView]),
+                                Tab::FloodlightIsocandela => crate::shell::diagram_page(ldc, &[View::Isocandela]),
+                                Tab::ValidationTab => crate::shell::validation(ldc),
                                 Tab::CompareTab => view! {
                                     <div class="compare-tab">
                                         <ComparePanel
@@ -3497,17 +3136,7 @@ pub fn App() -> impl IntoView {
                                         />
                                     </div>
                                 }.into_any(),
-                                Tab::BimTab => view! {
-                                    <div class="bim-tab">
-                                        {move || {
-                                            if has_bim_data(&atla_doc.get()) {
-                                                view! { <BimPanel atla_doc=atla_doc /> }.into_any()
-                                            } else {
-                                                view! { <BimPanelEmpty /> }.into_any()
-                                            }
-                                        }}
-                                    </div>
-                                }.into_any(),
+                                Tab::BimTab => crate::shell::bim_page(),
                                 Tab::SceneRtTab => view! { <div></div> }.into_any(),
                                 Tab::Scene3DTab => view! {
                                     <div class="scene-3d-tab">

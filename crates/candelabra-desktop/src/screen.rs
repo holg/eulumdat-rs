@@ -505,6 +505,7 @@ impl ScreenUi {
                 scripted_files: &mut self.scripted_files,
                 events: &mut events,
                 now,
+                form: false,
             };
             walk.node(ui, &self.root);
             walk.send_waiting_when_due(ui.ctx());
@@ -537,6 +538,19 @@ struct Walk<'a> {
     scripted_files: &'a mut Option<Vec<std::path::PathBuf>>,
     events: &'a mut Vec<UiEvent>,
     now: f64,
+    /// In a cell of a grid: a form, where a control's name stands over its
+    /// field and the field is as wide as the cell.
+    form: bool,
+}
+
+/// A control's name and its field: side by side, or the name on top in a
+/// form's cell.
+fn named<R>(form: bool, ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
+    if form {
+        ui.vertical(add).inner
+    } else {
+        ui.horizontal(add).inner
+    }
 }
 
 fn tone_color(ui: &egui::Ui, tone: Tone) -> Option<Color32> {
@@ -834,11 +848,15 @@ impl Walk<'_> {
 
     fn stack(&mut self, ui: &mut egui::Ui, node: &Node, p: &StackProps) {
         match p.axis {
-            Axis::Row if p.wrap => {
-                ui.horizontal_wrapped(|ui| self.children(ui, node));
-            }
             Axis::Row => {
-                ui.horizontal(|ui| self.children(ui, node));
+                // (things side by side are no form, also inside one)
+                let outer = std::mem::replace(&mut self.form, false);
+                if p.wrap {
+                    ui.horizontal_wrapped(|ui| self.children(ui, node));
+                } else {
+                    ui.horizontal(|ui| self.children(ui, node));
+                }
+                self.form = outer;
             }
             Axis::Column => {
                 ui.vertical(|ui| {
@@ -857,6 +875,7 @@ impl Walk<'_> {
                 // cells of one width, their tops in a line, on as many
                 // lines as they need
                 let layout = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
+                let outer = std::mem::replace(&mut self.form, true);
                 ui.with_layout(layout, |ui| {
                     for child in &node.children {
                         ui.allocate_ui_with_layout(
@@ -869,6 +888,7 @@ impl Walk<'_> {
                         );
                     }
                 });
+                self.form = outer;
             }
         }
     }
@@ -974,31 +994,45 @@ impl Walk<'_> {
             }
             NumberWidget::Slider => self.slider(ui, node, p, shown),
             NumberWidget::Field => {
-                ui.horizontal(|ui| {
+                let form = self.form;
+                named(form, ui, |ui| {
                     let name = (!node.label.is_empty()).then(|| ui.weak(&node.label).id);
-                    let (response, text) =
-                        self.field(ui, node, &p.text, "", !p.error.is_empty(), 90.0);
-                    let response = match name {
-                        Some(name) => response.labelled_by(name),
-                        None => response,
-                    };
-                    let response = hover(
-                        response,
-                        if p.error.is_empty() {
-                            &node.help
+                    // the field and its unit on one line
+                    ui.horizontal(|ui| {
+                        let unit = if p.unit.is_empty() {
+                            0.0
                         } else {
-                            &p.error
-                        },
-                    );
-                    if response.changed() && p.live {
-                        self.change(&node.id, Value::Text(text.clone()), Phase::Live);
-                    }
-                    if response.lost_focus() && text != p.text {
-                        self.change(&node.id, Value::Text(text), Phase::Commit);
-                    }
-                    if !p.unit.is_empty() {
-                        ui.weak(&p.unit);
-                    }
+                            8.0 * p.unit.chars().count() as f32 + 10.0
+                        };
+                        let width = if form {
+                            (ui.available_width() - unit - 10.0).clamp(50.0, 200.0)
+                        } else {
+                            90.0
+                        };
+                        let (response, text) =
+                            self.field(ui, node, &p.text, "", !p.error.is_empty(), width);
+                        let response = match name {
+                            Some(name) => response.labelled_by(name),
+                            None => response,
+                        };
+                        let response = hover(
+                            response,
+                            if p.error.is_empty() {
+                                &node.help
+                            } else {
+                                &p.error
+                            },
+                        );
+                        if response.changed() && p.live {
+                            self.change(&node.id, Value::Text(text.clone()), Phase::Live);
+                        }
+                        if response.lost_focus() && text != p.text {
+                            self.change(&node.id, Value::Text(text), Phase::Commit);
+                        }
+                        if !p.unit.is_empty() {
+                            ui.weak(&p.unit);
+                        }
+                    });
                 });
             }
             NumberWidget::Stepper => {
@@ -1066,7 +1100,7 @@ impl Walk<'_> {
         let mut picked: Option<String> = None;
         match p.widget {
             ChoiceWidget::Menu if !p.multi => {
-                ui.horizontal(|ui| {
+                named(self.form, ui, |ui| {
                     if !node.label.is_empty() {
                         ui.weak(&node.label);
                     }
@@ -1181,9 +1215,14 @@ impl Walk<'_> {
     }
 
     fn text(&mut self, ui: &mut egui::Ui, node: &Node, p: &TextProps) {
-        ui.horizontal(|ui| {
+        let form = self.form;
+        named(form, ui, |ui| {
             let name = (!node.label.is_empty()).then(|| ui.weak(&node.label).id);
-            let width = ui.available_width().clamp(80.0, 260.0);
+            let width = if form {
+                (ui.available_width() - 14.0).clamp(80.0, 420.0)
+            } else {
+                ui.available_width().clamp(80.0, 260.0)
+            };
             let (response, text) = self.field(
                 ui,
                 node,

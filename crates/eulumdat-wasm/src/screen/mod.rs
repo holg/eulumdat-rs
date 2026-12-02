@@ -498,6 +498,11 @@ impl<S> ScreenHandle<S> {
         self.renderer.route
     }
 
+    /// The same running screen (not another one of the same kind).
+    pub fn same(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.session, &other.session)
+    }
+
     /// Another language or appearance.
     pub fn set_env(&self, env: Env) {
         let patch = lock(&self.session).set_env(env);
@@ -583,5 +588,9 @@ pub fn web_env(lang: &str, locale: Arc<eulumdat_i18n::Locale>, dark: bool) -> En
         .and_then(|w| w.as_f64())
         .is_some_and(|w| w < 640.0);
     env.stored = services::stored();
+    // pictures are drawn in the page's own colours: they follow its theme
+    env = env.with_caps(&[eulumdat_app::screens::CAP_CSS_VARIABLES]);
+    // every screen of the page is a tool of the one app
+    env.app = crate::shell::app();
     env
 }

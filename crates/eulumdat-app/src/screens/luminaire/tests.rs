@@ -44,6 +44,28 @@ fn every_sample_is_a_luminaire() {
     assert!(sample("nope").is_none());
 }
 
+/// The samples with a spectrum and with BIM data are copies of the
+/// editor's templates (where this crate stands beside the editor's).
+#[test]
+fn the_document_samples_are_the_editors_templates() {
+    let templates =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../eulumdat-wasm/templates");
+    if !templates.is_dir() {
+        return;
+    }
+    for (id, _, file, text) in SAMPLES.iter().filter(|s| s.2.ends_with(".xml")) {
+        let theirs = std::fs::read_to_string(templates.join(file)).unwrap_or_default();
+        assert!(*text == theirs, "{file} differs from the editor's template");
+        // and they carry what they are there for
+        let doc = sample(id).unwrap().doc;
+        if id.contains("bim") {
+            assert!(crate::screens::bim::has_bim_data(&doc), "{id}");
+        } else {
+            assert!(doc.emitters[0].spectral_distribution.is_some(), "{id}");
+        }
+    }
+}
+
 #[test]
 fn a_picked_file_becomes_the_apps_luminaire() {
     let app = AppCtx::new();

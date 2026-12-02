@@ -30,11 +30,13 @@ impl Walk<'_> {
             }
             _ => egui::Layout::left_to_right(egui::Align::Center),
         };
+        // (columns without names: a list of pairs, no header row)
+        let named = p.columns.iter().any(|c| !c.title.is_empty() || c.sortable);
         egui::Grid::new("table")
             .striped(true)
             .spacing(egui::vec2(14.0, 3.0))
             .show(ui, |ui| {
-                for (i, column) in p.columns.iter().enumerate() {
+                for (i, column) in p.columns.iter().enumerate().filter(|_| named) {
                     ui.with_layout(align(i), |ui| {
                         let sorted = p.sort == column.key;
                         let mark = if !sorted {
@@ -62,7 +64,9 @@ impl Walk<'_> {
                         }
                     });
                 }
-                ui.end_row();
+                if named {
+                    ui.end_row();
+                }
                 if p.rows.is_empty() && !p.empty.is_empty() {
                     ui.weak(&p.empty);
                     ui.end_row();

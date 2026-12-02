@@ -3,6 +3,9 @@
 //!
 //! - [`luminaire`]: the luminaire in work: a file opened, a sample taken;
 //!   what it is in a few numbers.
+//! - [`data`]: its data: the file's header to change, what follows from the
+//!   light distribution.
+//! - [`bim`]: its BIM parameters (TM-32-24), listed and saved.
 //! - [`diagrams`]: its light distribution in every usual view.
 //! - [`validation`]: what is wrong or missing in its data.
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
@@ -23,7 +26,9 @@ use eulumdat::diagram::SvgTheme;
 
 use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
 
+pub mod bim;
 pub mod catalog;
+pub mod data;
 pub mod diagrams;
 pub mod gallery;
 pub mod intensity;
@@ -54,6 +59,8 @@ pub fn svg_theme(env: &Env) -> SvgTheme {
 /// The routes [`open`] knows.
 pub const ROUTES: &[&str] = &[
     luminaire::LuminaireHub::ROUTE,
+    data::LuminaireData::ROUTE,
+    bim::Bim::ROUTE,
     diagrams::Diagrams::ROUTE,
     validation::Validation::ROUTE,
     light_scene::LightScenePanel::ROUTE,
@@ -71,6 +78,8 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
     }
     match route {
         luminaire::LuminaireHub::ROUTE => Some(boxed::<luminaire::LuminaireHub>(env, link)),
+        data::LuminaireData::ROUTE => Some(boxed::<data::LuminaireData>(env, link)),
+        bim::Bim::ROUTE => Some(boxed::<bim::Bim>(env, link)),
         diagrams::Diagrams::ROUTE => Some(boxed::<diagrams::Diagrams>(env, link)),
         validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
         light_scene::LightScenePanel::ROUTE => {

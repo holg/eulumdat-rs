@@ -11,10 +11,11 @@ use eulumdat::{PhotometricSummary, Symmetry};
 use crate::app::{Luminaire, Opened};
 use crate::ui::{fill, fmt, Cx, Effect, Env, LinkPairs, Opt, Screen, Tone, Ui};
 
-/// The built-in luminaires: (link id, name, file name, EULUMDAT text).
-/// Copies of the editor's templates (kept equal by `eulumdat-scene`'s
-/// tests), a small choice to start with.
-pub const SAMPLES: [(&str, &str, &str, &str); 6] = [
+/// The built-in luminaires: (link id, name, file name, the file's text:
+/// EULUMDAT, or a TM-33 / ATLA document for `.xml`). Copies of the editor's
+/// templates (kept equal by tests), a small choice to start with: light
+/// distributions of several kinds, one with a spectrum, one with BIM data.
+pub const SAMPLES: [(&str, &str, &str, &str); 8] = [
     (
         "road-luminaire",
         "Road luminaire",
@@ -51,11 +52,27 @@ pub const SAMPLES: [(&str, &str, &str, &str); 6] = [
         "wiki-flood.ldt",
         include_str!("../../../eulumdat-scene/samples/wiki-flood.ldt"),
     ),
+    (
+        "demo-led-3000k",
+        "LED 3000 K (with spectrum)",
+        "demo_led_3000k.xml",
+        include_str!("../../demo/demo_led_3000k.xml"),
+    ),
+    (
+        "tm-32-24-office-downlight-bim",
+        "Office downlight (with BIM data)",
+        "tm-32-24_office_downlight_bim.xml",
+        include_str!("../../demo/tm-32-24_office_downlight_bim.xml"),
+    ),
 ];
 
 /// A built-in luminaire by its link id.
 pub fn sample(id: &str) -> Option<Luminaire> {
     let (_, _, file, text) = SAMPLES.iter().find(|s| s.0 == id)?;
+    if file.ends_with(".xml") {
+        let doc = eulumdat::atla::parse(text).ok()?;
+        return Some(Luminaire::from_doc(*file, doc));
+    }
     let ldt = eulumdat::Eulumdat::parse(text).ok()?;
     Some(Luminaire::from_ldt(*file, ldt))
 }

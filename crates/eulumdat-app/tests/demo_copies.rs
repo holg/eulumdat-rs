@@ -1,7 +1,9 @@
-//! `demo/` holds copies of our synthetic demo sensors (a published crate can
-//! only embed its own files). In the repository they must equal the
-//! originals in the `eulumdat` crate; in the packaged crate there is
-//! nothing to compare with.
+//! `demo/` holds copies of our synthetic demo sensors and of two of the
+//! editor's templates (a luminaire with a spectrum, one with BIM data): a
+//! published crate can only embed its own files. In the repository they
+//! must equal the originals (the `eulumdat` crate's sensor fixtures, the
+//! web editor's templates); in the packaged crate there is nothing to
+//! compare with.
 
 use std::path::Path;
 
@@ -28,7 +30,17 @@ fn demo_copies_match_the_originals() {
             "demo/{name} differs from fixtures/sensors/{name}"
         );
     }
+    // the hub's samples that are documents: the editor's templates
+    let templates = here.join("../eulumdat-wasm/templates");
+    let documents = ["demo_led_3000k.xml", "tm-32-24_office_downlight_bim.xml"];
+    if templates.is_dir() {
+        for name in documents {
+            let original = std::fs::read(templates.join(name)).unwrap();
+            let copy = std::fs::read(here.join("demo").join(name)).unwrap();
+            assert!(original == copy, "demo/{name} differs from the template");
+        }
+    }
     // and nothing else lies there unchecked
     let listed = std::fs::read_dir(here.join("demo")).unwrap().count();
-    assert_eq!(listed, names.len());
+    assert_eq!(listed, names.len() + documents.len());
 }

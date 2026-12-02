@@ -17,18 +17,10 @@
 //!
 //! Template preference is persisted to `localStorage`.
 
-use super::beam_angle_diagram::BeamAngleDiagram;
-use super::bug_rating::BugRating;
-use super::cartesian_diagram::CartesianDiagram;
-use super::cone_diagram::ConeDiagramView;
-use super::isocandela_diagram::IsocandelaDiagramView;
-use super::isolux_aec::IsoluxAec;
-use super::isolux_footprint::IsoluxFootprint;
-use super::isolux_isometric::IsoluxIsometric;
-use super::polar_diagram::PolarDiagram;
 use super::templates::{TemplateFormat, ALL_TEMPLATES};
 use crate::i18n::use_locale;
 use eulumdat::{Eulumdat, IesParser};
+use eulumdat_app::screens::diagrams::View;
 use leptos::prelude::*;
 
 // ── Dashboard Template Config ─────────────────────────────────────
@@ -173,6 +165,38 @@ enum DiagramSlot {
     Isocandela,
     Cone,
     BeamAngle,
+}
+
+impl DiagramSlot {
+    /// The shared diagrams screen's view that draws it.
+    fn view(self) -> View {
+        match self {
+            DiagramSlot::Polar => View::Polar,
+            DiagramSlot::Cartesian => View::Cartesian,
+            DiagramSlot::Isolux => View::Isolux,
+            DiagramSlot::IsoluxAec => View::IsoluxBands,
+            DiagramSlot::IsoluxIso => View::IsoView,
+            DiagramSlot::BugRating => View::Bug,
+            DiagramSlot::Isocandela => View::Isocandela,
+            DiagramSlot::Cone => View::Cone,
+            DiagramSlot::BeamAngle => View::Beam,
+        }
+    }
+
+    /// Its heading in the detail row.
+    fn title(self, t: &eulumdat_i18n::DashboardLocale) -> String {
+        match self {
+            DiagramSlot::Polar => &t.polar_title,
+            DiagramSlot::Cartesian => &t.cartesian_title,
+            DiagramSlot::Isolux | DiagramSlot::IsoluxAec => &t.iso_lux_title,
+            DiagramSlot::IsoluxIso => &t.iso_view_title,
+            DiagramSlot::BugRating => &t.bug_title,
+            DiagramSlot::Isocandela => &t.iso_curve_title,
+            DiagramSlot::Cone => &t.beam_intensities_title,
+            DiagramSlot::BeamAngle => &t.beam_angle_title,
+        }
+        .clone()
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -1485,21 +1509,7 @@ fn ZoomOverlay(ldc: Eulumdat, diagram: DiagramSlot, on_close: Callback<()>) -> i
                     "\u{2715}"
                 </button>
                 <div class="zoom-overlay-diagram">
-                    {match diagram {
-                        DiagramSlot::Polar => view! { <PolarDiagram ldc=ldt_sig /> }.into_any(),
-                        DiagramSlot::Cartesian => view! { <CartesianDiagram ldc=ldt_sig /> }.into_any(),
-                        DiagramSlot::Isolux => view! { <IsoluxFootprint ldc=ldt_sig /> }.into_any(),
-                        DiagramSlot::IsoluxAec => view! { <IsoluxAec ldc=ldt_sig /> }.into_any(),
-                        DiagramSlot::IsoluxIso => view! { <IsoluxIsometric ldc=ldt_sig /> }.into_any(),
-                        DiagramSlot::BugRating => view! { <BugRating ldc=ldt_sig /> }.into_any(),
-                        DiagramSlot::Isocandela => view! { <IsocandelaDiagramView ldc=ldt_sig /> }.into_any(),
-                        DiagramSlot::Cone => {
-                            let (mh, _) = signal(3.0_f64);
-                            let (cp, _) = signal(None::<f64>);
-                            view! { <ConeDiagramView ldc=ldt_sig mounting_height=mh c_plane=cp /> }.into_any()
-                        },
-                        DiagramSlot::BeamAngle => view! { <BeamAngleDiagram ldc=ldt_sig /> }.into_any(),
-                    }}
+                    {crate::shell::diagram_zoomed(ldt_sig, diagram.view())}
                 </div>
             </div>
         </div>
@@ -1562,67 +1572,11 @@ fn LuminaireDetailStatic(ldc: Eulumdat, diagrams: Vec<DiagramSlot>) -> impl Into
 
     view! {
         <div class="luminaire-detail">
-            {diagrams.into_iter().map(|slot| {
-                match slot {
-                    DiagramSlot::Polar => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.polar_title.clone()}</h4>
-                            <PolarDiagram ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                    DiagramSlot::Cartesian => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.cartesian_title.clone()}</h4>
-                            <CartesianDiagram ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                    DiagramSlot::Isolux => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.iso_lux_title.clone()}</h4>
-                            <IsoluxFootprint ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                    DiagramSlot::IsoluxAec => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.iso_lux_title.clone()}</h4>
-                            <IsoluxAec ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                    DiagramSlot::IsoluxIso => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.iso_view_title.clone()}</h4>
-                            <IsoluxIsometric ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                    DiagramSlot::BugRating => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.bug_title.clone()}</h4>
-                            <BugRating ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                    DiagramSlot::Isocandela => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.iso_curve_title.clone()}</h4>
-                            <IsocandelaDiagramView ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                    DiagramSlot::Cone => {
-                        let (mh, _) = signal(3.0_f64);
-                        let (cp, _) = signal(None::<f64>);
-                        view! {
-                            <div class="detail-diagram">
-                                <h4>{move || locale.get().dashboard.beam_intensities_title.clone()}</h4>
-                                <ConeDiagramView ldc=ldt_sig mounting_height=mh c_plane=cp />
-                            </div>
-                        }.into_any()
-                    },
-                    DiagramSlot::BeamAngle => view! {
-                        <div class="detail-diagram">
-                            <h4>{move || locale.get().dashboard.beam_angle_title.clone()}</h4>
-                            <BeamAngleDiagram ldc=ldt_sig />
-                        </div>
-                    }.into_any(),
-                }
+            {diagrams.into_iter().map(|slot| view! {
+                <div class="detail-diagram">
+                    <h4>{move || slot.title(&locale.get().dashboard)}</h4>
+                    {crate::shell::diagram_card(ldt_sig, slot.view())}
+                </div>
             }).collect_view()}
         </div>
     }

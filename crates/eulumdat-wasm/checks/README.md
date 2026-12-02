@@ -12,7 +12,9 @@ to a native renderer.
 | `gallery.py` | every node kind of the protocol and every service of the shell (`?screen=gallery`) |
 | `picture.py` | a picked file, work beside the UI, a box dragged on a picture, the text recognition |
 | `sensors.py` | the Sensors screen, alone and in the editor; its PDF report |
-| `intensity.py` | the intensity table: cells edited in place, 1 752 cells |
+| `intensity.py` | the intensity table: cells edited in place (in the editor through the app's shared state), 1 752 cells |
+| `diagrams.py` | the luminaire's diagrams and its validation: the editor's tabs, the File menu's export, the dashboard's cards and zoom overlay |
+| `data.py` | the luminaire's data (the editor's Info tabs): fields typed, lamp sets added and removed, direct ratios; a spectrum stays through an edit; the BIM tab and its files |
 | `interior_plan.py` | the Interior plan: luminaires, sensors and emergency luminaires dragged; drawing tools; zoom |
 | `light_panel.py` | the Light scene's panel inside the Light scene tab |
 

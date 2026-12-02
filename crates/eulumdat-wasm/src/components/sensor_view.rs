@@ -225,7 +225,7 @@ pub fn SensorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     // contexts are taken now: a handler cannot look them up
     let recognised = use_context::<RecognisedSensorLdt>();
     let report_spectrum = use_context::<super::app::ReportSpectrum>();
-    let dark = super::theme::use_theme().mode == super::theme::ThemeMode::Dark;
+    let dark = super::theme::use_theme() == super::theme::ThemeMode::Dark;
     let env = move || {
         web_env(language.get().code(), Arc::new(locale.get()), dark).with_caps(&[CAP_CSS_VARIABLES])
     };

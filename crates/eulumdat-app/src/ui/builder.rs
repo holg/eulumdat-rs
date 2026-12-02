@@ -370,6 +370,22 @@ impl<'a, M: 'static> Ui<'a, M> {
         self.stack(Axis::Grid, min_column, body)
     }
 
+    /// A part of a screen with a name of its own and no heading: its
+    /// children stand below each other and their ids start with `id` (as a
+    /// section's do), so they are the same whether the part has a heading
+    /// or not.
+    pub fn group(&mut self, id: &str, body: impl FnOnce(&mut Ui<'_, M>)) -> StackRef<'_, M> {
+        let slot = self.container(
+            id,
+            Kind::Stack(StackProps {
+                axis: Axis::Column,
+                ..Default::default()
+            }),
+            body,
+        );
+        StackRef { slot }
+    }
+
     /// One entry of a list (or any named row): its children's ids start
     /// with `key`, so they stay the same wherever the entry stands.
     pub fn item(&mut self, key: &str, body: impl FnOnce(&mut Ui<'_, M>)) -> StackRef<'_, M> {

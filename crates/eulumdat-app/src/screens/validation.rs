@@ -166,6 +166,10 @@ impl Validation {
         }
     }
 
+    pub fn luminaire(&self) -> Option<&Arc<Eulumdat>> {
+        self.ldt.as_ref()
+    }
+
     pub fn findings(&self) -> Option<&Findings> {
         self.found.as_ref().map(|(_, f)| &**f)
     }

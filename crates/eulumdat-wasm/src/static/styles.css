@@ -659,16 +659,6 @@ textarea::placeholder {
     text-align: center;
 }
 
-/* Scale SVG diagrams to fit their grid cell */
-.luminaire-detail .detail-diagram .polar-diagram,
-.luminaire-detail .detail-diagram .cartesian-diagram,
-.luminaire-detail .detail-diagram .isolux-diagram,
-.luminaire-detail .detail-diagram .isolux-aec-container,
-.luminaire-detail .detail-diagram .bug-rating-diagram {
-    width: 100%;
-    max-width: 100%;
-}
-
 .luminaire-detail .detail-diagram svg,
 .luminaire-detail .detail-diagram div[inner_html] svg,
 .luminaire-detail .detail-diagram > div {
@@ -1416,12 +1406,6 @@ textarea::placeholder {
     top: 0;
 }
 
-.form-row {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: 1rem;
-}
-
 /* Info Display */
 .info-grid {
     display: grid;
@@ -1434,21 +1418,6 @@ textarea::placeholder {
     .info-grid {
         grid-template-columns: 1fr;
     }
-}
-
-.info-item {
-    padding: 0.5rem;
-    background: var(--background);
-    border-radius: 4px;
-}
-
-.info-label {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-}
-
-.info-value {
-    font-weight: 500;
 }
 
 /* The editor's intensity table (the shared screen intensity-table): a
@@ -1515,27 +1484,6 @@ textarea::placeholder {
     border-radius: 6px;
 }
 
-.btn-toggle {
-    padding: 0.25rem 0.75rem;
-    border: none;
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: 0.75rem;
-    font-weight: 500;
-    transition: all 0.2s;
-}
-
-.btn-toggle:hover {
-    color: var(--text-primary);
-}
-
-.btn-toggle.active {
-    background: var(--primary-color);
-    color: white;
-}
-
 /* Responsive diagram toggle */
 @media (max-width: 480px) {
     .diagram-toggle {
@@ -1543,23 +1491,6 @@ textarea::placeholder {
         padding: 1px;
     }
 
-    .btn-toggle {
-        padding: 0.2rem 0.5rem;
-        font-size: 0.65rem;
-    }
-}
-
-/* Polar Diagram */
-.polar-diagram {
-    width: 100%;
-    aspect-ratio: 1;
-    background: var(--surface);
-    border-radius: 8px;
-}
-
-.polar-diagram svg {
-    width: 100%;
-    height: 100%;
 }
 
 /* Sensors tab diagrams */
@@ -1573,307 +1504,6 @@ textarea::placeholder {
 .sensor-diagram svg {
     width: 100%;
     height: auto;
-}
-
-/* Cartesian Diagram */
-.cartesian-diagram {
-    width: 100%;
-    background: var(--surface);
-    border-radius: 8px;
-}
-
-.cartesian-diagram svg {
-    width: 100%;
-    height: auto;
-}
-
-/* Validation Messages */
-.validation-panel {
-    display: flex;
-    flex-direction: column;
-    gap: 1.5rem;
-    padding: 1rem;
-}
-
-.schema-validation-section,
-.ldt-validation-section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1rem;
-}
-
-.validation-header {
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin-bottom: 1rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border);
-}
-
-/* Schema Status Cards */
-.schema-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-}
-
-@media (max-width: 600px) {
-    .schema-grid {
-        grid-template-columns: 1fr;
-    }
-}
-
-.schema-card {
-    padding: 0.75rem;
-    border-radius: 6px;
-    text-align: center;
-    border: 1px solid var(--border);
-}
-
-.schema-card.valid {
-    background: var(--rating-bg-good);
-    border-color: var(--success-color);
-}
-
-.schema-card.warning {
-    background: var(--rating-bg-warn);
-    border-color: var(--warning-color);
-}
-
-.schema-card.invalid {
-    background: var(--rating-bg-bad);
-    border-color: var(--error-color);
-}
-
-.schema-name {
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    margin-bottom: 0.25rem;
-}
-
-.schema-status {
-    font-size: 0.875rem;
-    font-weight: 600;
-}
-
-.schema-card.valid .schema-status {
-    color: var(--success-color);
-}
-
-.schema-card.warning .schema-status {
-    color: var(--warning-color);
-}
-
-.schema-card.invalid .schema-status {
-    color: var(--error-color);
-}
-
-.schema-count {
-    font-size: 0.7rem;
-    color: var(--text-muted);
-    margin-top: 0.25rem;
-}
-
-/* Validation Details */
-.validation-details {
-    margin-top: 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    overflow: hidden;
-}
-
-.validation-details summary {
-    padding: 0.5rem 1rem;
-    background: var(--background);
-    cursor: pointer;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-}
-
-.validation-details summary:hover {
-    background: var(--surface-elevated);
-}
-
-.validation-details[open] summary {
-    border-bottom: 1px solid var(--border);
-}
-
-.validation-list {
-    padding: 0.5rem;
-}
-
-.validation-item {
-    padding: 0.5rem 0.75rem;
-    margin-bottom: 0.5rem;
-    border-radius: 4px;
-    font-size: 0.8rem;
-    display: flex;
-    align-items: flex-start;
-    gap: 0.5rem;
-}
-
-.validation-item:last-child {
-    margin-bottom: 0;
-}
-
-.validation-item.warning {
-    background: var(--rating-bg-ok);
-    color: var(--text-primary);
-}
-
-.validation-item.error {
-    background: var(--rating-bg-bad);
-    color: var(--text-primary);
-}
-
-.validation-item.success {
-    background: var(--rating-bg-good);
-    color: var(--text-primary);
-}
-
-.validation-code {
-    font-weight: 600;
-    font-family: monospace;
-    flex-shrink: 0;
-    min-width: 80px;
-}
-
-.validation-message {
-    flex: 1;
-}
-
-.validation-icon {
-    font-size: 1rem;
-    line-height: 1;
-}
-
-.validation-summary {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin-top: 0.5rem;
-    padding-top: 0.5rem;
-    border-top: 1px solid var(--border);
-}
-
-/* Legacy schema badge (remove if not used) */
-.schema-badge {
-    font-family: monospace;
-    font-weight: 600;
-    font-size: 0.7rem;
-    padding: 0.15rem 0.4rem;
-    border-radius: 3px;
-    background: var(--surface-elevated);
-    border: 1px solid var(--border);
-    min-width: 55px;
-    text-align: center;
-}
-
-.error-count {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin-left: auto;
-}
-
-.tm33-errors {
-    margin-top: 0.5rem;
-    margin-left: 0.5rem;
-}
-
-.tm33-errors summary {
-    cursor: pointer;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-}
-
-.tm33-errors summary:hover {
-    color: var(--text-secondary);
-}
-
-.error-details {
-    margin-top: 0.5rem;
-    padding-left: 0.5rem;
-    border-left: 2px solid var(--border);
-}
-
-.validation-item.small {
-    padding: 0.25rem 0.5rem;
-    margin-bottom: 0.25rem;
-    font-size: 0.7rem;
-}
-
-.validation-item.small .validation-code {
-    font-size: 0.65rem;
-}
-
-/* Lamp Sets */
-.lamp-set-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-    gap: 1rem;
-    flex-wrap: wrap;
-}
-
-.lamp-set-tabs {
-    display: flex;
-    gap: 0.25rem;
-    flex-wrap: wrap;
-}
-
-.lamp-set-tab {
-    padding: 0.25rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--background);
-    cursor: pointer;
-    font-size: 0.8rem;
-}
-
-.lamp-set-tab.active {
-    background: var(--primary-color);
-    color: white;
-    border-color: var(--primary-color);
-}
-
-.btn-add-lamp {
-    padding: 0.5rem 1rem;
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-/* Direct Ratios */
-.ratios-grid {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 0.5rem;
-}
-
-.ratio-item {
-    text-align: center;
-}
-
-.ratio-item label {
-    font-size: 0.7rem;
-    color: var(--text-secondary);
-}
-
-.ratio-item input {
-    width: 100%;
-    text-align: center;
-    padding: 0.25rem;
-    font-size: 0.8rem;
-    background: var(--surface);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    border-radius: 4px;
 }
 
 /* Drop Zone */
@@ -1957,12 +1587,6 @@ textarea::placeholder {
     gap: 1rem;
 }
 
-.intensity-diagram-section {
-    background: var(--background);
-    border-radius: 8px;
-    padding: 0.75rem;
-}
-
 .diagram-header {
     display: flex;
     flex-wrap: wrap;
@@ -1989,7 +1613,6 @@ textarea::placeholder {
         font-size: 0.85rem;
     }
 
-    .diagram-controls,
     .text-muted {
         font-size: 0.7rem;
     }
@@ -2000,34 +1623,6 @@ textarea::placeholder {
     justify-content: center;
     max-width: 400px;
     margin: 0 auto;
-}
-
-.intensity-table-section {
-    background: var(--background);
-    border-radius: 8px;
-    padding: 0.75rem;
-}
-
-.table-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 0.5rem;
-    font-weight: 500;
-    font-size: 0.9rem;
-}
-
-.table-info {
-    font-weight: 400;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-}
-
-/* 2D Diagram Tab */
-.diagram-2d-tab {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
 }
 
 .diagram-container-large {
@@ -2049,18 +1644,6 @@ textarea::placeholder {
     padding: 1rem;
 }
 
-.diagram-fullwidth .polar-diagram,
-.diagram-fullwidth .cartesian-diagram {
-    width: 100%;
-    max-width: 700px;
-}
-
-.diagram-fullwidth .polar-diagram svg,
-.diagram-fullwidth .cartesian-diagram svg {
-    width: 100%;
-    height: auto;
-}
-
 /* Responsive diagram container */
 @media (max-width: 768px) {
     .diagram-fullwidth {
@@ -2076,10 +1659,6 @@ textarea::placeholder {
         padding: 0.25rem;
     }
 
-    .diagram-fullwidth .polar-diagram,
-    .diagram-fullwidth .cartesian-diagram {
-        max-width: 100%;
-    }
 }
 
 /* ============================================
@@ -2125,20 +1704,14 @@ textarea::placeholder {
 
 /* Fallback media queries for browsers without container query support */
 @media (max-width: 400px) {
-    .diagram-fullwidth svg .detail-full,
-    .polar-diagram svg .detail-full,
-    .cartesian-diagram svg .detail-full {
+    .diagram-fullwidth svg .detail-full {
         display: none;
     }
 }
 
 @media (max-width: 300px) {
     .diagram-fullwidth svg .detail-compact,
-    .diagram-fullwidth svg .detail-full,
-    .polar-diagram svg .detail-compact,
-    .polar-diagram svg .detail-full,
-    .cartesian-diagram svg .detail-compact,
-    .cartesian-diagram svg .detail-full {
+    .diagram-fullwidth svg .detail-full {
         display: none;
     }
 }
@@ -2152,32 +1725,6 @@ textarea::placeholder {
 
 .diagram-zoomable:active {
     cursor: grabbing;
-}
-
-.diagram-zoomable .polar-diagram,
-.diagram-zoomable .cartesian-diagram {
-    transition: transform 0.1s ease-out;
-    transform-origin: center center;
-}
-
-/* Diagram controls header */
-.diagram-controls {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-}
-
-.zoom-hint {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    font-style: italic;
-}
-
-/* Responsive zoom hint */
-@media (max-width: 600px) {
-    .zoom-hint {
-        font-size: 0.65rem;
-    }
 }
 
 /* Diagram Zoom Component */
@@ -2253,13 +1800,6 @@ textarea::placeholder {
 
 .zoom-reset-btn:hover {
     background: var(--background);
-}
-
-/* Heatmap Tab */
-.heatmap-tab {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
 }
 
 /* Spectral Tab */
@@ -2900,244 +2440,6 @@ textarea::placeholder {
     font-size: 1.25rem;
 }
 
-.intensity-heatmap {
-    width: 100%;
-    max-width: 750px;
-    margin: 0 auto;
-    background: var(--surface);
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.intensity-heatmap svg {
-    width: 100%;
-    height: auto;
-    display: block;
-}
-
-.intensity-heatmap .no-data {
-    padding: 2rem;
-    text-align: center;
-    color: var(--text-secondary);
-}
-
-/* BUG Rating Tab */
-.bug-rating-tab {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.bug-rating-container {
-    width: 100%;
-    background: var(--surface);
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-    padding: 1rem;
-}
-
-.bug-rating-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--border);
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-
-.bug-rating-header h3 {
-    font-size: 1.1rem;
-    margin: 0;
-    color: var(--text-primary);
-}
-
-.bug-rating-edit {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-}
-
-.rating-inputs {
-    display: flex;
-    gap: 0.5rem;
-}
-
-.rating-input-group {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.rating-input-group label {
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: var(--text-primary);
-}
-
-.rating-input-group input {
-    width: 45px;
-    padding: 0.35rem 0.5rem;
-    border: 2px solid var(--border);
-    border-radius: 4px;
-    font-size: 0.9rem;
-    font-weight: 600;
-    text-align: center;
-    transition: border-color 0.2s;
-    background: var(--surface);
-    color: var(--text-primary);
-}
-
-.rating-input-group input:focus {
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
-}
-
-.rating-input-group input::-webkit-inner-spin-button,
-.rating-input-group input::-webkit-outer-spin-button {
-    opacity: 1;
-}
-
-.bug-rating-value {
-    font-size: 1rem;
-    font-weight: 700;
-    padding: 0.5rem 1rem;
-    border-radius: 6px;
-    border: 2px solid;
-}
-
-.bug-rating-svg-container {
-    width: 100%;
-    overflow-x: auto;
-    background: var(--diagram-bg);
-    border-radius: 8px;
-    padding: 0.5rem;
-}
-
-.bug-rating-svg {
-    display: block;
-    max-width: 100%;
-    height: auto;
-}
-
-/* LCS View Layout - diagram on left, tables on right in single SVG */
-.bug-rating-content.lcs-layout {
-    width: 100%;
-}
-
-.bug-rating-content.lcs-layout .lcs-svg {
-    width: 100%;
-    max-width: 510px;
-    height: auto;
-    display: block;
-    margin: 0 auto;
-}
-
-/* BUG Rating content layout */
-.bug-rating-content {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-}
-
-.bug-rating-diagram {
-    flex: 1 1 300px;
-    min-width: 280px;
-}
-
-.bug-rating-diagram svg {
-    width: 100%;
-    height: auto;
-}
-
-.bug-rating-tables {
-    flex: 1 1 250px;
-    min-width: 200px;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-}
-
-.bug-rating-footer {
-    margin-top: 1rem;
-    padding-top: 0.75rem;
-    border-top: 1px solid var(--border);
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    text-align: center;
-}
-
-/* Floodlight Tabs */
-.floodlight-vh-tab,
-.isolux-tab,
-.isocandela-tab {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.isolux-isometric-container {
-    width: 100%;
-    background: var(--surface);
-    border-radius: 8px;
-    padding: 0.5rem;
-}
-
-.isolux-isometric-diagram {
-    width: 100%;
-    min-height: 200px;
-}
-
-.isolux-isometric-diagram svg {
-    width: 100%;
-    height: auto;
-}
-
-.isolux-aec-container {
-    width: 100%;
-}
-
-.isolux-aec-diagram {
-    width: 100%;
-}
-
-.isolux-aec-diagram svg {
-    width: 100%;
-    height: auto;
-}
-
-.floodlight-vh-container,
-.isolux-container,
-.isocandela-container {
-    width: 100%;
-    background: var(--surface);
-    border-radius: 8px;
-    padding: 1rem;
-}
-
-.floodlight-diagram,
-.isolux-diagram,
-.isocandela-diagram {
-    width: 100%;
-    max-width: 750px;
-    margin: 0 auto;
-    background: var(--surface);
-    border-radius: 8px;
-    overflow: hidden;
-}
-
-.floodlight-diagram svg,
-.isolux-diagram svg,
-.isocandela-diagram svg {
-    width: 100%;
-    height: auto;
-    display: block;
-}
-
-.floodlight-controls,
 .isolux-controls {
     display: flex;
     flex-wrap: wrap;
@@ -3167,74 +2469,6 @@ textarea::placeholder {
     font-weight: 600;
     color: var(--text-primary);
     font-variant-numeric: tabular-nums;
-}
-
-.nema-badge {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.35rem 0.75rem;
-    background: var(--surface-alt, var(--background));
-    border-radius: 6px;
-    border: 1px solid var(--border);
-}
-
-.nema-label {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-}
-
-.nema-value {
-    font-weight: 700;
-    font-size: 0.95rem;
-    color: var(--text-primary);
-}
-
-.nema-details {
-    margin-top: 0.75rem;
-}
-
-.nema-table {
-    width: 100%;
-    max-width: 400px;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
-.nema-table th,
-.nema-table td {
-    padding: 0.35rem 0.75rem;
-    text-align: left;
-    border-bottom: 1px solid var(--border);
-}
-
-.nema-table th {
-    color: var(--text-secondary);
-    font-weight: 500;
-}
-
-.nema-table td {
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
-
-/* Cone Diagram Tab */
-.cone-tab {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.cone-diagram {
-    width: 100%;
-    aspect-ratio: 5/4;
-    background: var(--surface);
-    border-radius: 8px;
-}
-
-.cone-diagram svg {
-    width: 100%;
-    height: 100%;
 }
 
 .mounting-height-control {
@@ -3297,133 +2531,6 @@ textarea::placeholder {
     }
 }
 
-/* C-Plane Control */
-.c-plane-control {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--background);
-    border-radius: 6px;
-    font-size: 0.85rem;
-}
-
-.c-plane-control label {
-    color: var(--text-secondary);
-    white-space: nowrap;
-}
-
-.c-plane-control input[type="range"] {
-    width: 160px;
-    height: 4px;
-    -webkit-appearance: none;
-    background: var(--border);
-    border-radius: 2px;
-    cursor: pointer;
-}
-
-.c-plane-control input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 16px;
-    height: 16px;
-    background: var(--primary-color);
-    border-radius: 50%;
-    cursor: pointer;
-}
-
-.c-plane-control input[type="range"]::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    background: var(--primary-color);
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-}
-
-.c-plane-control .value-display {
-    font-weight: 600;
-    color: var(--text-primary);
-    min-width: 80px;
-}
-
-.c-plane-control.symmetric-note {
-    justify-content: center;
-    font-style: italic;
-}
-
-/* Illuminance Data Table */
-.illuminance-table-wrapper {
-    margin-top: 0.5rem;
-}
-
-.illuminance-table-title {
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    margin: 0 0 0.5rem 0;
-}
-
-.illuminance-no-data {
-    padding: 1rem;
-    text-align: center;
-    color: var(--text-secondary);
-    font-style: italic;
-}
-
-.illuminance-data-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.8rem;
-    font-variant-numeric: tabular-nums;
-}
-
-.illuminance-data-table th {
-    text-align: right;
-    padding: 0.35rem 0.5rem;
-    border-bottom: 2px solid var(--border);
-    color: var(--text-secondary);
-    font-weight: 600;
-    font-size: 0.75rem;
-    white-space: nowrap;
-}
-
-.illuminance-data-table td {
-    text-align: right;
-    padding: 0.3rem 0.5rem;
-    border-bottom: 1px solid var(--border);
-    color: var(--text-primary);
-}
-
-.illuminance-data-table tbody tr:hover {
-    background: var(--surface);
-}
-
-.illuminance-data-table th:first-child,
-.illuminance-data-table td:first-child {
-    text-align: left;
-}
-
-@media (max-width: 600px) {
-    .c-plane-control {
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-
-    .c-plane-control input[type="range"] {
-        width: 100%;
-        order: 3;
-    }
-
-    .illuminance-data-table {
-        font-size: 0.7rem;
-    }
-
-    .illuminance-data-table th,
-    .illuminance-data-table td {
-        padding: 0.25rem 0.3rem;
-    }
-}
-
 /* 3D Diagram Tab */
 .diagram-3d-tab {
     display: flex;
@@ -3467,53 +2574,18 @@ textarea::placeholder {
     font-style: italic;
 }
 
-/* Validation Tab */
-.validation-tab {
-    max-width: 900px;
-    margin: 0 auto;
-}
-
-.validation-section,
 .summary-section {
     background: var(--background);
     border-radius: 8px;
     padding: 1rem;
 }
 
-.validation-section h3,
 .summary-section h3 {
     font-size: 1rem;
     margin-bottom: 1rem;
     color: var(--text-primary);
     padding-bottom: 0.5rem;
     border-bottom: 1px solid var(--border);
-}
-
-.info-grid-wide {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.75rem;
-}
-
-@media (max-width: 768px) {
-    .info-grid-wide {
-        grid-template-columns: repeat(2, 1fr);
-    }
-}
-
-/* Butterfly Diagram */
-.butterfly-diagram {
-    width: 100%;
-    background: var(--surface);
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.butterfly-diagram svg {
-    width: 100%;
-    height: auto;
-    display: block;
 }
 
 /* 3D Canvas Container */
@@ -3631,60 +2703,6 @@ textarea::placeholder {
 /* ============================================
    CALCULATED PHOTOMETRIC SUMMARY
    ============================================ */
-.calculated-summary {
-    margin-top: 2rem;
-    padding-top: 1.5rem;
-    border-top: 2px solid var(--border);
-    background: linear-gradient(to bottom, var(--background), transparent);
-    padding: 1.5rem;
-    border-radius: 8px;
-}
-
-.calculated-summary .summary-header {
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--primary-color);
-    margin-bottom: 0.25rem;
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.calculated-summary .summary-header::before {
-    content: "⚡";
-    font-size: 0.875rem;
-}
-
-.calculated-summary .text-small {
-    font-size: 0.75rem;
-    margin-bottom: 1rem;
-}
-
-.calculated-summary .subsection-header {
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--text-secondary);
-    margin-top: 1.25rem;
-    margin-bottom: 0.75rem;
-    padding-bottom: 0.25rem;
-    border-bottom: 1px dashed var(--border);
-}
-
-.calculated-summary .info-grid-wide {
-    background: var(--surface);
-    padding: 0.75rem;
-    border-radius: 6px;
-    border: 1px solid var(--border);
-}
-
-.calculated-summary .info-item {
-    background: transparent;
-}
-
-.calculated-summary .info-value.mono {
-    font-family: 'SF Mono', 'Menlo', 'Monaco', 'Consolas', monospace;
-    letter-spacing: 0.05em;
-}
 
 /* ============================================
    LANGUAGE SELECTOR
@@ -3854,161 +2872,6 @@ textarea::placeholder {
    BIM PANEL STYLES
    TM-32-24 BIM Parameters display
    ============================================ */
-
-.bim-panel {
-    padding: 1rem;
-    max-width: 900px;
-    margin: 0 auto;
-}
-
-.bim-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-bottom: 1rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 2px solid var(--primary-color);
-}
-
-.bim-header h3 {
-    margin: 0;
-    font-size: 1.25rem;
-    color: var(--text-primary);
-}
-
-.bim-count {
-    font-size: 0.875rem;
-    color: var(--text-muted);
-    background: var(--background);
-    padding: 0.25rem 0.75rem;
-    border-radius: 12px;
-}
-
-.bim-summary {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 0.75rem 1rem;
-    margin-bottom: 1rem;
-    font-weight: 500;
-    color: var(--text-primary);
-}
-
-.bim-groups {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.bim-group {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    overflow: hidden;
-}
-
-.bim-group-title {
-    margin: 0;
-    padding: 0.75rem 1rem;
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-    background: var(--background);
-    border-bottom: 1px solid var(--border);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-.bim-table {
-    width: 100%;
-    border-collapse: collapse;
-}
-
-.bim-table tr:not(:last-child) {
-    border-bottom: 1px solid var(--border);
-}
-
-.bim-table td {
-    padding: 0.5rem 1rem;
-    font-size: 0.875rem;
-}
-
-.bim-key {
-    color: var(--text-secondary);
-    width: 40%;
-}
-
-.bim-value {
-    color: var(--text-primary);
-    font-weight: 500;
-    text-align: right;
-}
-
-.bim-actions {
-    display: flex;
-    gap: 0.75rem;
-    margin-top: 1.5rem;
-    padding-top: 1rem;
-    border-top: 1px solid var(--border);
-}
-
-.bim-info {
-    margin-top: 1rem;
-}
-
-.bim-info p {
-    margin: 0;
-    font-size: 0.8rem;
-}
-
-/* Empty state for BIM panel */
-.bim-empty {
-    text-align: center;
-    padding: 3rem 2rem;
-}
-
-.bim-empty-message h3 {
-    margin: 0 0 1rem;
-    color: var(--text-secondary);
-}
-
-.bim-empty-message p {
-    margin: 0.5rem 0;
-    color: var(--text-muted);
-    line-height: 1.5;
-}
-
-/* Dark theme adjustments */
-.theme-dark .bim-group-title {
-    background: var(--surface-elevated);
-}
-
-.theme-dark .bim-summary {
-    background: var(--surface-elevated);
-}
-
-/* Responsive BIM table */
-@media (max-width: 600px) {
-    .bim-table td {
-        display: block;
-        width: 100%;
-        padding: 0.25rem 1rem;
-    }
-
-    .bim-key {
-        padding-top: 0.75rem;
-        font-size: 0.75rem;
-    }
-
-    .bim-value {
-        text-align: left;
-        padding-bottom: 0.75rem;
-    }
-
-    .bim-actions {
-        flex-direction: column;
-    }
-}
 
 /* ========================================
    Compare Panel Styles
@@ -5380,32 +4243,6 @@ tr.delta-major .metric-percent {
     font-size: 0.75rem;
 }
 
-.sensor-recognised {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 6px 0 10px;
-    padding: 8px 12px;
-    border: 1px solid var(--primary-color);
-    border-radius: 6px;
-    background: var(--surface-elevated);
-    font-size: 0.85rem;
-    color: var(--text-primary);
-}
-
-.sensor-recognised span {
-    flex: 1 1 320px;
-}
-
-.sensor-upload-error {
-    flex-basis: 100%;
-    font-size: 0.75rem;
-    color: var(--warning-color, #d97706);
-    margin: 4px 0;
-    line-height: 1.35;
-}
-
 .zonal-sensors-hint,
 .zonal-sensors-method {
     font-size: 0.75rem;
@@ -5929,10 +4766,6 @@ tr.delta-major .metric-percent {
     color: #b45309;
     font-weight: 600;
 }
-.zonal-move-hint {
-    color: var(--text-secondary);
-    font-size: 0.75rem;
-}
 
 /* File menu sections (Project / Luminaire / Diagram and report) */
 .menu-section {
@@ -6111,7 +4944,6 @@ tr.delta-major .metric-percent {
     width: 100%;
     border: 0;
 }
-
 
 /* ============================================
    SHARED SCREENS (crates/eulumdat-wasm/src/screen)
@@ -6414,6 +5246,25 @@ button.ui-section-head {
 .ui-choice > .ui-control-label {
     width: 5.8em;
     flex: none;
+}
+
+/* a grid's cells are a form: a control's name stands over its field
+   (every renderer does so) */
+.ui-grid > .ui-number-field,
+.ui-grid > .ui-number-stepper,
+.ui-grid > .ui-text,
+.ui-grid > .ui-choice-menu {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 3px;
+}
+
+.ui-grid > .ui-number-field > .ui-control-label,
+.ui-grid > .ui-number-stepper > .ui-control-label,
+.ui-grid > .ui-text > .ui-control-label,
+.ui-grid > .ui-choice-menu > .ui-control-label {
+    width: auto;
 }
 
 .ui-field-box {
@@ -7184,4 +6035,152 @@ button.ui-section-head {
 
 .shell-asked:empty {
     display: none;
+}
+
+/* ---- the luminaire's diagrams and its validation as shared screens
+   (shell/luminaire.rs): a page of the editor, a card of the dashboard */
+.diagram-page,
+.validation-page {
+    font-size: 13px;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 4px 0 12px;
+}
+
+.diagram-page > .ui-root > .ui-n,
+.validation-page > .ui-root > .ui-n {
+    margin-bottom: 10px;
+}
+
+/* the picture in the middle of its page, on the page's ground */
+.diagram-page .ui-graphic {
+    display: flex;
+    justify-content: center;
+    padding: 12px;
+    background: var(--background);
+    border-radius: 8px;
+}
+
+.diagram-page .ui-graphic > .ui-graphic-stage {
+    flex: 1 1 auto;
+}
+
+.diagram-page .ui-table,
+.diagram-page .ui-section {
+    max-width: 760px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* the dashboard's overlay: the picture as large as the overlay lets it */
+.zoom-overlay-diagram .diagram-page {
+    max-width: none;
+}
+
+/* a card: what the view lets the user set, small, over the picture */
+.diagram-card {
+    width: 100%;
+    font-size: 11px;
+}
+
+.diagram-card .ui-row,
+.diagram-card .ui-grid {
+    margin-bottom: 4px;
+}
+
+.diagram-card .ui-graphic-stage {
+    width: 100%;
+}
+
+.diagram-card .ui-table {
+    font-size: 10px;
+}
+
+/* the switch between a page's views: as wide as its words */
+.diagram-page .ui-choice > .ui-options {
+    flex: 0 1 auto;
+}
+
+.diagram-page .ui-choice .ui-option {
+    flex: 0 0 auto;
+    padding: 5px 14px;
+}
+
+/* the Data tab: the intensity table as a tool of the app (shell::tool) */
+.intensity-tab > .ui-root {
+    font-size: 13px;
+    background: var(--background);
+    border-radius: 8px;
+    padding: 0.75rem;
+}
+
+.intensity-tab .ui-screen-title {
+    font-size: 0.9rem;
+    font-weight: 500;
+}
+
+/* a diagram's finer labels go on very small screens */
+@media (max-width: 400px) {
+    .diagram-page svg .detail-full,
+    .diagram-card svg .detail-full {
+        display: none;
+    }
+}
+
+@media (max-width: 300px) {
+    .diagram-page svg .detail-compact,
+    .diagram-card svg .detail-compact {
+        display: none;
+    }
+}
+
+/* the Info tabs: the luminaire's data as a shared screen (shell::data_page) */
+.data-page {
+    font-size: 13px;
+    max-width: 980px;
+}
+
+.data-page > .ui-root > .ui-n {
+    margin-bottom: 12px;
+}
+
+.data-page .ui-label-heading {
+    margin-top: 6px;
+}
+
+/* a form: every field's name over it, also where a field has a line to
+   itself */
+.data-page .ui-text,
+.data-page .ui-number-field,
+.data-page .ui-choice-menu {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 3px;
+}
+
+.data-page .ui-text > .ui-control-label,
+.data-page .ui-number-field > .ui-control-label,
+.data-page .ui-choice-menu > .ui-control-label {
+    width: auto;
+}
+
+/* the BIM tab: the luminaire's TM-32-24 parameters as a shared screen */
+.bim-page {
+    font-size: 13px;
+    max-width: 860px;
+}
+
+.bim-page > .ui-root > .ui-n {
+    margin-bottom: 10px;
+}
+
+.bim-page .ui-grid-table {
+    width: 100%;
+    table-layout: fixed;
+}
+
+.bim-page .ui-grid-table td:first-child {
+    color: var(--text-secondary);
+    width: 38%;
 }

@@ -82,11 +82,27 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            "luminaire-data",
+            &t.ui.tabs.info,
+            "📋",
+            Group::Luminaire,
+            &t.luminaire.summary.description,
+            true,
+        ),
+        tool(
             "intensity-table",
             &t.ui.tabs.intensity,
             "🔢",
             Group::Luminaire,
             &t.ui.data_table.copy_to_clipboard,
+            true,
+        ),
+        tool(
+            "bim",
+            &t.ui.tabs.bim,
+            "🏗",
+            Group::Luminaire,
+            &t.ui.bim.info_text,
             true,
         ),
         tool(

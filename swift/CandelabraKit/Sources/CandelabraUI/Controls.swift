@@ -68,21 +68,57 @@ struct SliderControl: View {
     }
 }
 
+/// A grid's cells are a form: a control's name stands over its field.
+private struct InFormKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var inForm: Bool {
+        get { self[InFormKey.self] }
+        set { self[InFormKey.self] = newValue }
+    }
+}
+
+/// A control's name and its field: side by side, or the name on top in a
+/// form's cell.
+struct Named<Content: View>: View {
+    let label: String
+    @ViewBuilder var content: Content
+    @Environment(\.inForm) private var inForm
+
+    var body: some View {
+        if inForm {
+            VStack(alignment: .leading, spacing: 3) {
+                if !label.isEmpty {
+                    Text(label).foregroundStyle(.secondary).lineLimit(2)
+                }
+                HStack(spacing: 6) { content }
+            }
+        } else {
+            HStack(spacing: 8) {
+                if !label.isEmpty {
+                    Text(label).foregroundStyle(.secondary)
+                }
+                content
+            }
+        }
+    }
+}
+
 struct NumberField: View {
     let node: UINode
     @Environment(ScreenStore.self) private var store
+    @Environment(\.inForm) private var inForm
     @State private var draft = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         let error = node.p.string("error")
-        HStack(spacing: 8) {
-            if !node.label.isEmpty {
-                Text(node.label).foregroundStyle(.secondary)
-            }
+        Named(label: node.label) {
             TextField(node.label, text: $draft)
                 .focused($focused)
-                .multilineTextAlignment(.trailing)
+                .multilineTextAlignment(inForm ? .leading : .trailing)
                 .textFieldStyle(.roundedBorder)
                 #if os(iOS)
                 .keyboardType(.numbersAndPunctuation)
@@ -142,6 +178,7 @@ struct StepperControl: View {
 struct ChoiceNode: View {
     let node: UINode
     @Environment(ScreenStore.self) private var store
+    @Environment(\.inForm) private var inForm
 
     var body: some View {
         let options = node.options
@@ -197,6 +234,12 @@ struct ChoiceNode: View {
     private func labelled<V: View>(@ViewBuilder _ control: () -> V) -> some View {
         if node.label.isEmpty {
             control()
+        } else if inForm {
+            // a form's cell: the name over the control
+            VStack(alignment: .leading, spacing: 3) {
+                Text(node.label).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                control().frame(maxWidth: .infinity, alignment: .leading)
+            }
         } else {
             HStack(spacing: 8) {
                 Text(node.label).font(.footnote).foregroundStyle(.secondary)
@@ -292,10 +335,7 @@ struct TextNode: View {
 
     private var textField: some View {
         let error = node.p.string("error")
-        return HStack(spacing: 8) {
-            if !node.label.isEmpty {
-                Text(node.label).foregroundStyle(.secondary)
-            }
+        return Named(label: node.label) {
             TextField(node.p.string("placeholder").isEmpty ? node.label : node.p.string("placeholder"), text: $draft)
                 .focused($focused)
                 .textFieldStyle(.roundedBorder)
