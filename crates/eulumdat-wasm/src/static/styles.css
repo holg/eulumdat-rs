@@ -5938,13 +5938,10 @@ tr.delta-major .metric-percent {
 }
 
 /* Moving luminaires / poles / sensors on a designer plan (plan_drag.rs) */
-.zonal-plan-drag {
-    touch-action: none;
-    cursor: grab;
-    user-select: none;
-}
-.zonal-plan-drag.dragging {
-    cursor: grabbing;
+/* the plan (the shared screen interior_plan, hosted by the designer):
+   in the middle of its panel */
+.zonal-plan-host .ui-graphic-stage {
+    margin: 0 auto;
 }
 .zonal-move-bar {
     display: flex;
@@ -6107,10 +6104,6 @@ tr.delta-major .metric-percent {
     font-weight: 600;
 }
 
-.zonal-plan-tool {
-    cursor: crosshair;
-}
-
 /* Pick a place on the geodb-rs globe (components/location_picker.rs) */
 .globe-picker-backdrop {
     position: fixed;
@@ -6219,6 +6212,19 @@ tr.delta-major .metric-percent {
 
 .ui-row > .ui-button {
     flex: 1 1 auto;
+}
+
+/* a row that wraps is a bar: its things keep their own size */
+.ui-row.ui-wrap > .ui-n {
+    flex: 0 1 auto;
+}
+
+.ui-row.ui-wrap > .ui-choice > .ui-control-label {
+    width: auto;
+}
+
+.ui-row.ui-wrap > .ui-choice .ui-option {
+    flex: 0 1 auto;
 }
 
 .ui-grid {
@@ -6879,15 +6885,125 @@ button.ui-section-head {
 }
 
 /* ---- graphics */
-.ui-graphic-base {
+.ui-graphic-stage {
+    position: relative;
     width: 100%;
+    overflow: hidden;
     color: var(--text-secondary);
 }
 
-.ui-graphic-base > svg {
+/* handles to drag, a camera, taps: the pointer is the graphic's */
+.ui-graphic-stage.ui-interactive {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.ui-graphic-cam {
+    position: absolute;
+    inset: 0;
+    transform-origin: 0 0;
+}
+
+.ui-graphic-base {
+    width: 100%;
+    height: 100%;
+}
+
+.ui-graphic-base > svg,
+.ui-graphic-base > img {
     display: block;
     width: 100%;
     height: 100%;
+    -webkit-user-drag: none;
+}
+
+/* what is drawn over the base: sized in the world (svg) or on the screen */
+.ui-graphic-over,
+.ui-graphic-marks {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+
+.ui-g-dot,
+.ui-g-handle,
+.ui-g-text {
+    position: absolute;
+    transform: translate(-50%, -50%);
+}
+
+.ui-g-dot {
+    border-radius: 50%;
+    box-sizing: border-box;
+}
+
+.ui-g-text {
+    white-space: nowrap;
+    line-height: 1;
+    font-style: normal;
+    transform: translate(-50%, -100%);
+}
+
+.ui-g-text.is-start {
+    transform: translate(0, -100%);
+}
+
+.ui-g-text.is-end {
+    transform: translate(-100%, -100%);
+}
+
+.ui-g-handle {
+    width: calc(2 * var(--r));
+    height: calc(2 * var(--r));
+    border-radius: 50%;
+    box-sizing: border-box;
+    background: var(--c, var(--accent-color, #2563eb));
+    border: 1px solid rgba(15, 23, 42, 0.8);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-style: normal;
+    font-size: calc(var(--r) * 1.1);
+    line-height: 1;
+}
+
+/* the one that is held or marked: a ring round it */
+.ui-g-handle.is-active,
+.ui-g-handle.is-held {
+    outline: 2px solid #f59e0b;
+    outline-offset: 3px;
+}
+
+.ui-graphic-tools {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: flex;
+    gap: 3px;
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+
+.ui-graphic-stage:hover .ui-graphic-tools,
+.ui-graphic-tools:focus-within,
+.ui-graphic-tools.is-close {
+    opacity: 1;
+}
+
+.ui-graphic-tools .ui-btn {
+    min-width: 1.9em;
+    padding: 0.15em 0.4em;
+    line-height: 1.2;
+}
+
+@media (hover: none) {
+    .ui-graphic-tools {
+        opacity: 1;
+    }
 }
 
 .ui-viewport-host {

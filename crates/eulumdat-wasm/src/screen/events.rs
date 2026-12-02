@@ -13,7 +13,7 @@ use eulumdat_app::ui::{EventKind, Phase, Value};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use super::Renderer;
+use super::{graphics, Renderer};
 
 /// How long a button that asked "sure?" waits for its second click.
 const CONFIRM_SECS: u64 = 4;
@@ -41,6 +41,15 @@ pub(crate) fn on_event(r: &Renderer, ev: &web_sys::Event) {
     };
     if kind == "keydown" {
         on_key(r, ev, &target);
+        return;
+    }
+    // pointers on a graphic: its handles, its camera, taps for the screen
+    let pointer = matches!(
+        kind.as_str(),
+        "pointerdown" | "pointermove" | "pointerup" | "pointercancel" | "wheel" | "dblclick"
+    );
+    // (a pointer going down elsewhere may still mean a slider, below)
+    if pointer && (graphics::on_pointer(r, ev, &target) || kind != "pointerdown") {
         return;
     }
     let Ok(Some(part_el)) = target.closest("[data-part]") else {
@@ -196,6 +205,7 @@ pub(crate) fn on_event(r: &Renderer, ev: &web_sys::Event) {
             }
         }
         ("click", "close") => r.send(&id, EventKind::Dismiss),
+        ("click", "camera") => graphics::camera_button(r, &id, &key(), &part_el),
         ("change", "file") => {
             if let Some(input) = part_el.dyn_ref::<web_sys::HtmlInputElement>() {
                 if let Some(files) = input.files() {
@@ -213,6 +223,12 @@ pub(crate) fn on_event(r: &Renderer, ev: &web_sys::Event) {
         }
         _ => {}
     }
+}
+
+/// A pointer let go (or taken away) anywhere on the page: what it held on a
+/// graphic is let go too.
+pub(crate) fn on_release(r: &Renderer, ev: &web_sys::PointerEvent) {
+    graphics::release(r, ev, ev.type_() == "pointercancel");
 }
 
 /// A button: at once, or after its question when it has one.

@@ -5,11 +5,11 @@
 
 use eulumdat_app::ui::node::*;
 // `Action` is also a Leptos name: ours
-use eulumdat_app::ui::{Action, Resource, ROOT};
+use eulumdat_app::ui::{Action, ROOT};
 use leptos::html;
 use leptos::prelude::*;
 
-use super::{events, Cell, Renderer};
+use super::{events, graphics, Cell, Renderer};
 
 /// Read a node's own properties: `props!(node, Number, |n, p| p.text.clone())`.
 macro_rules! props {
@@ -26,41 +26,49 @@ pub(crate) fn screen_root(r: Renderer) -> AnyView {
     let route = r.route;
     let on = {
         let r = r.clone();
-        move |ev: &web_sys::Event| events::on_event(&r, ev)
+        std::sync::Arc::new(move |ev: &web_sys::Event| events::on_event(&r, ev))
     };
-    // a slider let go anywhere on the page
+    // a slider or a graphic's handle let go anywhere on the page
     let release = {
         let r = r.clone();
-        window_event_listener(leptos::ev::pointerup, move |_| r.drag(None))
+        window_event_listener(leptos::ev::pointerup, move |ev| {
+            r.drag(None);
+            events::on_release(&r, &ev);
+        })
     };
     let cancel = {
         let r = r.clone();
-        window_event_listener(leptos::ev::pointercancel, move |_| r.drag(None))
+        window_event_listener(leptos::ev::pointercancel, move |ev| {
+            r.drag(None);
+            events::on_release(&r, &ev);
+        })
     };
     on_cleanup(move || {
         release.remove();
         cancel.remove();
     });
-    let (a, b, c, d, e, f, g, h) = (
-        on.clone(),
-        on.clone(),
-        on.clone(),
-        on.clone(),
-        on.clone(),
-        on.clone(),
-        on.clone(),
-        on,
-    );
+    // one listener function for every kind of event
+    macro_rules! on {
+        () => {{
+            let on = on.clone();
+            move |ev| on(AsRef::<web_sys::Event>::as_ref(&ev))
+        }};
+    }
     view! {
         <div class="ui-root" data-screen=route
-            on:click=move |ev| a(ev.as_ref())
-            on:input=move |ev| b(ev.as_ref())
-            on:change=move |ev| c(ev.as_ref())
-            on:focusin=move |ev| d(ev.as_ref())
-            on:focusout=move |ev| e(ev.as_ref())
-            on:keydown=move |ev| f(ev.as_ref())
-            on:pointerdown=move |ev| g(ev.as_ref())
-            on:compositionend=move |ev| h(ev.as_ref())
+            on:click=on!()
+            on:dblclick=on!()
+            on:input=on!()
+            on:change=on!()
+            on:focusin=on!()
+            on:focusout=on!()
+            on:keydown=on!()
+            on:pointerdown=on!()
+            on:pointermove=on!()
+            on:pointerup=on!()
+            on:pointercancel=on!()
+            on:wheel=on!()
+            on:compositionend=on!()
         >
             {node_view(r, ROOT.to_string())}
         </div>
@@ -250,7 +258,7 @@ fn kind_view(r: &Renderer, cell: &Cell) -> AnyView {
         Kind::Table(_) => table,
         Kind::Card(_) => card,
         Kind::Document(_) => document,
-        Kind::Graphic(_) => graphic,
+        Kind::Graphic(_) => graphics::view,
         Kind::Viewport(_) => viewport,
         Kind::Dialog(_) => dialog,
     });
@@ -994,7 +1002,7 @@ fn table(_r: &Renderer, cell: &Cell) -> AnyView {
                     " ▲"
                 };
                 if c.sortable {
-                    view! { <th class=align_class(c.align) data-part="sort" data-key=c.key.clone() aria-sort=sorted.then(|| if t.descending { "descending" } else { "ascending" })>{c.title.clone()}{mark}</th> }.into_any()
+                    view! { <th class=align_class(c.align) data-part="sort" data-key=c.key.clone() aria-sort=sorted.then_some(if t.descending { "descending" } else { "ascending" })>{c.title.clone()}{mark}</th> }.into_any()
                 } else {
                     view! { <th class=align_class(c.align)>{c.title.clone()}</th> }.into_any()
                 }
@@ -1059,47 +1067,6 @@ fn document(_r: &Renderer, cell: &Cell) -> AnyView {
 }
 
 // ---------------------------------------------------------------- graphics
-
-fn graphic(r: &Renderer, cell: &Cell) -> AnyView {
-    let node = cell.node.clone();
-    // the base picture: fetched again when its revision changes
-    let base = Memo::new({
-        let node = node.clone();
-        move |_| props!(node, Graphic, |_n, p| p.base.clone())
-    });
-    let picture = {
-        let r = r.clone();
-        move || match base.get().and_then(|b| r.resource(&b.id)) {
-            Some(Resource::Text { mime, text }) if mime == "image/svg+xml" => text,
-            _ => String::new(),
-        }
-    };
-    let style = {
-        let node = node.clone();
-        move || {
-            props!(node, Graphic, |_n, p| {
-                let [_, _, w, h] = p.world;
-                let ratio = if w > 0.0 && h > 0.0 {
-                    format!("aspect-ratio: {w} / {h};")
-                } else {
-                    String::new()
-                };
-                if p.height > 0.0 && w > 0.0 && h > 0.0 {
-                    // as high as asked for, and no wider than that makes it
-                    format!(
-                        "{ratio} max-height: {}px; max-width: {}px;",
-                        p.height,
-                        f64::from(p.height) * w / h
-                    )
-                } else {
-                    ratio
-                }
-            })
-        }
-    };
-    let alt = move || props!(node, Graphic, |_n, p| p.alt.clone());
-    view! { <div class="ui-graphic-base" role="img" aria-label=alt style=style inner_html=picture></div> }.into_any()
-}
 
 fn viewport(_r: &Renderer, cell: &Cell) -> AnyView {
     let node = cell.node.clone();

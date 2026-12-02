@@ -1797,6 +1797,17 @@ impl<M: 'static> GraphicRef<'_, M> {
         self
     }
 
+    /// The plain wheel zooms too (for a diagram that is the main thing of
+    /// its page; else the wheel scrolls the page).
+    pub fn wheel_zoom(mut self) -> Self {
+        let p = self.props();
+        if p.camera == Camera::None {
+            p.camera = Camera::Zoom;
+        }
+        p.wheel = true;
+        self
+    }
+
     /// As `zoom`, and the screen is told where the camera stands
     /// (`on_camera`).
     pub fn pan_zoom(mut self) -> Self {

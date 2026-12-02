@@ -7,6 +7,7 @@
 //! slider survives its own drag, a field its typing).
 //!
 //! - [`nodes`]: a view per node kind.
+//! - [`graphics`]: the `graphic` node: its overlay, handles and camera.
 //! - [`events`]: the listeners on the screen's root element; they turn DOM
 //!   events into the protocol's events (elements carry `data-node`,
 //!   `data-kind`, `data-part`).
@@ -22,12 +23,13 @@
 //! ```
 
 mod events;
+mod graphics;
 mod nodes;
 
 use std::collections::HashMap;
 use std::marker::PhantomData;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
 
 use eulumdat_app::ui::{
@@ -50,6 +52,22 @@ pub(crate) struct Cell {
     /// The user is at this control (dragging, typing): what the control
     /// shows is theirs until they are done, the node's value waits.
     pub editing: ArcRwSignal<bool>,
+    /// A graphic's camera and held handle (made when it is first drawn).
+    graphic: Arc<OnceLock<graphics::GraphicCell>>,
+}
+
+impl Cell {
+    fn new(node: Node) -> Self {
+        Self {
+            node: ArcRwSignal::new(node),
+            editing: ArcRwSignal::new(false),
+            graphic: Arc::new(OnceLock::new()),
+        }
+    }
+
+    pub(crate) fn graphic(&self) -> graphics::GraphicCell {
+        self.graphic.get_or_init(graphics::GraphicCell::new).clone()
+    }
 }
 
 type Cells = Arc<Mutex<HashMap<NodeId, Cell>>>;
@@ -63,13 +81,7 @@ fn apply(cells: &Cells, patch: &Patch) {
             match map.get(&node.id) {
                 Some(cell) => updates.push((cell.node.clone(), node.clone())),
                 None => {
-                    map.insert(
-                        node.id.clone(),
-                        Cell {
-                            node: ArcRwSignal::new(node.clone()),
-                            editing: ArcRwSignal::new(false),
-                        },
-                    );
+                    map.insert(node.id.clone(), Cell::new(node.clone()));
                 }
             }
         }
@@ -89,6 +101,12 @@ struct Pending {
     timer: TimeoutHandle,
 }
 
+/// Fetches a resource of the screen by its id.
+type Fetch = Arc<dyn Fn(&str) -> Option<Resource> + Send + Sync>;
+
+/// A host's listener for what a screen asks its shell to do.
+type EffectHook = Arc<dyn Fn(&ShellEffect) + Send + Sync>;
+
 /// What the node views and the event listeners share: the tree and the way
 /// back to the screen.
 #[derive(Clone)]
@@ -96,12 +114,14 @@ pub struct Renderer {
     pub(crate) route: &'static str,
     cells: Cells,
     dispatch: Arc<dyn Fn(UiEvent) + Send + Sync>,
-    resource: Arc<dyn Fn(&str) -> Option<Resource> + Send + Sync>,
+    resource: Fetch,
     seq: Arc<AtomicU64>,
     /// The button that asked "sure?" and waits for its second click.
     pub(crate) armed: ArcRwSignal<Option<NodeId>>,
     /// The slider being dragged.
     dragging: Arc<Mutex<Option<NodeId>>>,
+    /// What a pointer is doing on a graphic.
+    pub(crate) gesture: Arc<Mutex<Option<graphics::Gesture>>>,
     pending: Arc<Mutex<Option<Pending>>>,
     /// Picked files by token, until the host takes them.
     files: Arc<Mutex<HashMap<String, send_wrapper::SendWrapper<web_sys::File>>>>,
@@ -231,7 +251,7 @@ type AnySession = Arc<Mutex<Box<dyn DynSession>>>;
 
 struct Hooks {
     changed: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
-    effects: Mutex<Vec<Arc<dyn Fn(&ShellEffect) + Send + Sync>>>,
+    effects: Mutex<Vec<EffectHook>>,
     /// An event changed the model since the hooks last ran.
     dirty: AtomicBool,
     scheduled: AtomicBool,
@@ -332,6 +352,7 @@ fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S
             seq: Arc::new(AtomicU64::new(0)),
             armed: ArcRwSignal::new(None),
             dragging: Arc::new(Mutex::new(None)),
+            gesture: Arc::new(Mutex::new(None)),
             pending: Arc::new(Mutex::new(None)),
             files: Arc::new(Mutex::new(HashMap::new())),
         },

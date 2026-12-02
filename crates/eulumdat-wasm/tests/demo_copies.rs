@@ -12,13 +12,8 @@ fn demo_copies_match_the_originals() {
     if !fixtures.is_dir() {
         return;
     }
+    // (the demo sensors are the shared app crate's: eulumdat-app/demo)
     let pairs = [
-        ("sensors", "demo_ceiling_360.ldt"),
-        ("sensors", "demo_corridor.ldt"),
-        ("sensors", "demo_ceiling_sensxml.xml"),
-        ("sensors", "demo_wall_180_sensxml.xml"),
-        ("sensors", "demo_highbay_sensxml.xml"),
-        ("sensors", "demo_corridor_sensxml.xml"),
         ("emergency", "demo_em_route.ldt"),
         ("emergency", "demo_em_open.ldt"),
         ("colour_quality", "demo_led_3000k.spd"),

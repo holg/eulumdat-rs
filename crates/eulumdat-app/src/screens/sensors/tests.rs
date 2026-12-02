@@ -41,7 +41,7 @@ fn without_a_sensor_it_says_so() {
     let mut s = open(&[]);
     assert_eq!(s.table().problems(), Vec::<String>::new());
     assert!(s.table().get("none").is_some() && s.table().get("ranges").is_none());
-    assert!(!s.table().get("report").map_or(true, |n| n.enabled));
+    assert!(!s.table().get("report").is_none_or(|n| n.enabled));
     // the demo sensors: shown at once, and the host is told
     s.dispatch(UiEvent::press("demo"));
     assert_eq!(s.model().sensors.len(), 6);

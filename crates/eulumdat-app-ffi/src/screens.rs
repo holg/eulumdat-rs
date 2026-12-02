@@ -222,7 +222,8 @@ impl ScreenSession {
         }
     }
 
-    /// Read the model from a host in Rust.
+    /// Read the model from a host in Rust (the tests do).
+    #[cfg(test)]
     pub(crate) fn model<S: Screen, R>(&self, read: impl FnOnce(&S) -> R) -> Option<R> {
         let inner = self.inner.lock().unwrap();
         inner

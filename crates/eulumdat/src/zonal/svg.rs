@@ -56,6 +56,31 @@ impl PlanFrame {
     }
 }
 
+/// How a plan draws its luminaires.
+#[derive(Clone, Copy, PartialEq)]
+enum Dots {
+    /// As dots, one of them marked.
+    On(Option<usize>),
+    /// As grey rings (switched off).
+    Off,
+    /// Not at all (the caller draws them).
+    None,
+}
+
+impl PlanFrame {
+    /// The plan's picture in the room's own measure: x, y, width, height
+    /// in metres (the room's corner at 0, 0; y down). What is drawn over
+    /// the plan in metres lies on it with this rectangle.
+    pub fn world(&self) -> [f64; 4] {
+        [
+            -self.ox / self.scale,
+            -self.oy / self.scale,
+            self.width / self.scale,
+            self.height / self.scale,
+        ]
+    }
+}
+
 impl ZonalSvg {
     /// Room plan view: top-down rectangle with luminaire grid dots.
     pub fn room_plan(
@@ -104,6 +129,37 @@ impl ZonalSvg {
         overlay: &dyn Fn(f64, f64, f64) -> String,
         highlight: Option<usize>,
         luminaires_off: bool,
+    ) -> String {
+        let dots = if luminaires_off {
+            Dots::Off
+        } else {
+            Dots::On(highlight)
+        };
+        Self::plan(room, layout, theme, units, overlay, dots)
+    }
+
+    /// The plan without its luminaires: the room, the grid's lines and
+    /// labels, the overlay. For a view that draws the luminaires itself
+    /// (as things to drag: the plan under them stays the same picture
+    /// while one moves). Their places: [`LuminaireLayout::positions`]
+    /// through [`PlanFrame`].
+    pub fn room_plan_without_luminaires(
+        room: &Room,
+        layout: &LuminaireLayout,
+        theme: &SvgTheme,
+        units: UnitSystem,
+        overlay: &dyn Fn(f64, f64, f64) -> String,
+    ) -> String {
+        Self::plan(room, layout, theme, units, overlay, Dots::None)
+    }
+
+    fn plan(
+        room: &Room,
+        layout: &LuminaireLayout,
+        theme: &SvgTheme,
+        units: UnitSystem,
+        overlay: &dyn Fn(f64, f64, f64) -> String,
+        dots: Dots,
     ) -> String {
         let PlanFrame {
             width: svg_w,
@@ -175,15 +231,20 @@ impl ZonalSvg {
         }
 
         // Luminaire dots
-        for (i, (lx, ly)) in layout.positions().into_iter().enumerate() {
+        let positions = if dots == Dots::None {
+            Vec::new()
+        } else {
+            layout.positions()
+        };
+        for (i, (lx, ly)) in positions.into_iter().enumerate() {
             let x = ox + lx * scale;
             let y = oy + ly * scale;
-            if highlight == Some(i) {
+            if dots == Dots::On(Some(i)) {
                 svg.push_str(&format!(
                     r##"<circle cx="{x}" cy="{y}" r="9" fill="none" stroke="#f59e0b" stroke-width="2"/>"##
                 ));
             }
-            if luminaires_off {
+            if dots == Dots::Off {
                 svg.push_str(&format!(
                     r##"<circle cx="{x}" cy="{y}" r="4.5" fill="none" stroke="#cbd5e1" stroke-width="1.3"/>"##
                 ));

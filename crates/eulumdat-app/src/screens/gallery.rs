@@ -545,7 +545,16 @@ impl Gallery {
                         }
                     }
                 });
-            ui.hint("Drag the luminaire; tap the plan to leave a mark; wheel or pinch to zoom.");
+            ui.hint("Drag the luminaire; tap the plan to leave a mark; pinch, ctrl + wheel or the buttons zoom, a drag moves the zoomed picture.");
+        });
+        ui.section("diagram", "A picture the wheel zooms", |ui| {
+            ui.svg("curve", (120.0, 80.0), key_of(&1u8), |_, _| {
+                Resource::svg(CURVE_SVG)
+            })
+            .wheel_zoom()
+            .height(200.0)
+            .alt("A curve");
+            ui.hint("For a diagram that is the main thing of its page: the plain wheel zooms it.");
         });
         ui.section("engine", "A viewport", |ui| {
             ui.viewport("view", "none");
@@ -560,6 +569,14 @@ const PLAN_SVG: &str = concat!(
     r##"<rect x="10" y="10" width="100" height="60" fill="none" stroke="currentColor" stroke-width="1.5"/>"##,
     r##"<path d="M10 40h100M60 10v60" stroke="currentColor" stroke-width="0.4" stroke-dasharray="2 2"/>"##,
     r##"<text x="14" y="20" font-size="6" fill="currentColor" font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">Room 10 × 6 m</text>"##,
+    r##"</svg>"##
+);
+
+/// The picture of the zoom section: a curve over a grid.
+const CURVE_SVG: &str = concat!(
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80" width="120" height="80">"##,
+    r##"<path d="M10 10v60h100M10 55h100M10 40h100M10 25h100M35 10v60M60 10v60M85 10v60" fill="none" stroke="currentColor" stroke-width="0.3"/>"##,
+    r##"<path d="M10 68C30 66 40 20 60 18S90 60 110 64" fill="none" stroke="#2563eb" stroke-width="1.4"/>"##,
     r##"</svg>"##
 );
 

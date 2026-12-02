@@ -4,7 +4,7 @@ use eulumdat::diagram::SvgTheme;
 use eulumdat::scene3d::{build_interior_scene, fit_scale, render_scene_svg, CameraPreset};
 use eulumdat::zonal::{
     compute_cavity_ratios, LightLossFactor, LlfPreset, PlanFrame, ReflectancePreset, Reflectances,
-    Room, RoomPreset, SolveMode, ZonalSvg,
+    Room, RoomParams, RoomPreset, SolveMode, ZonalSvg,
 };
 use eulumdat::CuTable;
 use eulumdat::Eulumdat;
@@ -14,9 +14,12 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
 use crate::i18n::use_locale;
+use crate::screen::{web_env, ScreenHandle};
 use eulumdat::sensor::coverage::CoverageRoom;
+use eulumdat_app::screens::interior_plan::{self, InteriorPlan, Mark};
+use eulumdat_app::ui::Effect as ShellEffect;
 
-use super::plan_drag::{self, MoveWhat, Moves};
+use super::plan_drag::Moves;
 use super::zonal_emergency::{
     self, EmTool, EmergencyResults, EmergencySidebar, EmergencyState, PointDraft,
 };
@@ -24,11 +27,6 @@ use super::zonal_sensors::{
     self, fill, motion_for_preset, space_for_preset, CoreSensor, SensorPlanState, SensorResults,
     SensorSidebar,
 };
-
-/// Key of the luminaire grid the hand moves belong to.
-fn grid_key(layout: &eulumdat::zonal::LuminaireLayout) -> String {
-    format!("{}x{}:{}", layout.rows, layout.cols, layout.count)
-}
 
 /// Room outline from the link (`u,v;u,v;…`, corners relative to the
 /// room's bounds 0..1).
@@ -315,9 +313,6 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             .map(|v| Moves::decode(&v))
             .unwrap_or_default(),
     );
-    // What a drag on the plan moves, and what is being dragged.
-    let move_what = RwSignal::new(MoveWhat::Luminaires);
-    let dragging = RwSignal::new(None::<(MoveWhat, usize)>);
     // Room outline (link key `shape`): corners relative to the room's
     // bounds (0..1), so the length / width sliders stretch it. Drawn by
     // clicking the corners on the plan.
@@ -753,52 +748,176 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         let poly = room_polygon(&floor.get());
         em_result.with(|r| r.as_ref().map(|r| zonal_emergency::floor(r, &poly)))
     });
-    let em_points = move || -> Vec<(f64, f64)> {
-        em_result.with_untracked(|r| {
-            r.as_ref()
-                .filter(|r| r.source.which != zonal_emergency::EmLuminaire::Room)
-                .map(|r| r.positions.iter().map(|p| (p.0, p.1)).collect())
-                .unwrap_or_default()
-        })
-    };
     // Moves made for another layout (another count or placement) are not
     // applied; they are kept, so a link opened before its luminaire has
     // loaded (another grid at first) still shows them.
 
-    // ─── Dragging on the plan ───────────────────────────────────────────
-    let plan_ref = NodeRef::<leptos::html::Div>::new();
-    // Room point under the pointer, and pixels per metre of the drawing.
-    let pointer_in_room = move |ev: &web_sys::PointerEvent| -> Option<(f64, f64, f64)> {
-        let el = plan_ref.get_untracked()?;
-        let room = Room::new(
-            room_length.get_untracked(),
-            room_width.get_untracked(),
-            room_height.get_untracked(),
-            workplane_height.get_untracked(),
-            suspension_length.get_untracked(),
-        );
-        let f = PlanFrame::for_room(&room);
-        let (vx, vy) = plan_drag::viewbox_point(
-            &el,
-            ev.client_x() as f64,
-            ev.client_y() as f64,
-            f.width,
-            f.height,
-        )?;
-        let (x, y) = f.to_room(vx, vy);
-        Some((x, y, f.scale))
+    // ─── The plan: the shared screen `interior_plan`, hosted here ───────
+    // The designer brings the room, the luminaire and its own layers
+    // (sensors, emergency lighting); the plan gives the hand moves back and
+    // tells the taps while a tool is on.
+    let (language, _) = crate::i18n::use_language();
+    let plan_env = move || {
+        web_env(
+            language.get().code(),
+            std::sync::Arc::new(locale.get()),
+            false,
+        )
     };
-    let sensor_points = move || -> Vec<(f64, f64)> {
-        sensor_plan.with_untracked(|p| {
-            p.as_ref()
-                .map(|p| p.cov.positions.iter().map(|s| (s.x, s.y)).collect())
-                .unwrap_or_default()
-        })
-    };
-    let on_plan_pointerdown = move |ev: web_sys::PointerEvent| {
-        let Some((x, y, scale)) = pointer_in_room(&ev) else {
-            return;
+    let plan = ScreenHandle::new(untrack(plan_env), InteriorPlan::hosted());
+    Effect::new({
+        let plan = plan.clone();
+        move |first: Option<()>| {
+            let env = plan_env();
+            if first.is_some() {
+                plan.set_env(env);
+            }
+        }
+    });
+    Effect::new({
+        let plan = plan.clone();
+        move |_| {
+            let ldt = std::sync::Arc::new(ldc.get());
+            plan.update(move |m| m.ldt = Some(ldt));
+        }
+    });
+    Effect::new({
+        let plan = plan.clone();
+        move |_| {
+            let moves = lum_moves.get();
+            let params = RoomParams {
+                preset: room_preset.get(),
+                length: room_length.get(),
+                width: room_width.get(),
+                height: room_height.get(),
+                workplane: workplane_height.get(),
+                suspension: suspension_length.get(),
+                target: target_illuminance.get(),
+                reflectance_preset: refl_preset.get(),
+                reflectances: Reflectances::new(rho_ceiling.get(), rho_wall.get(), rho_floor.get()),
+                llf_preset: llf_preset.get(),
+                mode: solve_mode.get(),
+                count: fixed_count.get(),
+                lpd: target_lpd.get(),
+                shape: room_shape.get(),
+                fixed: ifc_positions.get(),
+                moves: (!moves.list.is_empty()).then_some((moves.key, moves.list)),
+                rest: Vec::new(),
+            };
+            let llf = LightLossFactor::new(lld.get(), ldd.get(), bf.get(), rsdd.get());
+            let units = units.get();
+            plan.update(move |m| {
+                if m.params != params {
+                    m.params = params;
+                }
+                m.llf = Some(llf);
+                m.units = units;
+            });
+        }
+    });
+    // the designer's own layers under the luminaires, and what of them can
+    // be dragged
+    Effect::new({
+        let plan = plan.clone();
+        move |_| {
+            let room = Room::new(
+                room_length.get(),
+                room_width.get(),
+                room_height.get(),
+                workplane_height.get(),
+                suspension_length.get(),
+            );
+            let f = PlanFrame::for_room(&room);
+            let em = em_result.get();
+            let em_floor_map = em_floor.get();
+            let apart = em
+                .as_ref()
+                .is_some_and(|er| er.source.which != zonal_emergency::EmLuminaire::Room);
+            // emergency conditions: the normal luminaires are off (unless
+            // they are the emergency lighting)
+            let luminaires_off = em_floor_map.is_some() && apart;
+            let mut layers = String::new();
+            if let (Some(g), Some(er)) = (em_floor_map.as_ref(), em.as_ref()) {
+                // the floor in the emergency light
+                layers.push_str(&zonal_emergency::floor_svg(
+                    g,
+                    &zonal_emergency::floor_bands(&er.limits),
+                    f.ox,
+                    f.oy,
+                    f.scale,
+                ));
+            }
+            let show_all = sensors.show_all.get();
+            let mut marks = Vec::new();
+            let mut marks_moved = 0;
+            sensor_plan.with(|p| {
+                if let Some(p) = p {
+                    layers.push_str(&p.overlay(f.ox, f.oy, f.scale, show_all));
+                    marks.extend(p.cov.positions.iter().enumerate().map(|(index, s)| Mark {
+                        kind: interior_plan::SENSORS.to_string(),
+                        index,
+                        x: s.x,
+                        y: s.y,
+                    }));
+                    marks_moved += p.moved;
+                }
+            });
+            layers.push_str(&zonal_emergency::overlay(
+                em.as_ref(),
+                &emergency.routes.get(),
+                &emergency.wip.get(),
+                f.ox,
+                f.oy,
+                f.scale,
+                true,
+            ));
+            if let Some(er) = em.as_ref() {
+                if apart {
+                    marks.extend(er.positions.iter().enumerate().map(|(index, p)| Mark {
+                        kind: interior_plan::EMERGENCY.to_string(),
+                        index,
+                        x: p.0,
+                        y: p.1,
+                    }));
+                }
+                marks_moved += er.moved;
+            }
+            // a tool takes the taps: an escape route, a point, the outline
+            let drawing_now = drawing_shape.get();
+            let tool = emergency.tool.get() != EmTool::Off || drawing_now;
+            let drawing = if drawing_now {
+                shape_wip.get()
+            } else {
+                Vec::new()
+            };
+            plan.update(move |m| {
+                if *m.layers != *layers {
+                    m.layers = layers.into();
+                }
+                m.marks = marks;
+                m.marks_moved = marks_moved;
+                m.luminaires_off = luminaires_off;
+                m.tool = tool;
+                m.drawing = drawing;
+            });
+        }
+    });
+    // the hand moves of the luminaires come back
+    plan.on_change(move |m: &InteriorPlan| {
+        let moves = match &m.params.moves {
+            Some((key, list)) => Moves {
+                key: key.clone(),
+                list: list.clone(),
+            },
+            None => Moves::default(),
         };
+        if lum_moves.with_untracked(|now| *now != moves) {
+            lum_moves.set(moves);
+        }
+    });
+    // A tap on the plan while a tool is on (room metres; `scale`: pixels
+    // per metre on the screen).
+    let on_plan_tap = move |x: f64, y: f64, scale: f64| {
         // Emergency lighting: drawing a route / placing safety equipment
         // (clicks off the room are ignored, near it they land on the wall)
         let tool = emergency.tool.get_untracked();
@@ -814,7 +933,6 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         );
         match tool {
             EmTool::Route => {
-                ev.prevent_default();
                 let (l, w) = (room_length.get_untracked(), room_width.get_untracked());
                 let p = (
                     (x.clamp(0.0, l) * 10.0).round() / 10.0,
@@ -828,7 +946,6 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 return;
             }
             EmTool::Point(kind) => {
-                ev.prevent_default();
                 let poly = room_polygon(&floor.get_untracked());
                 let facing = zonal_emergency::facing_from_walls(&poly, x, y);
                 emergency.points.update(|v| {
@@ -847,7 +964,6 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         // straight to the previous corner and to the bounds when close);
         // the first corner closes it.
         if drawing_shape.get_untracked() {
-            ev.prevent_default();
             let (l, w) = (room_length.get_untracked(), room_width.get_untracked());
             let snap = |v: f64, max: f64| {
                 let v = (v.clamp(0.0, max) * 10.0).round() / 10.0;
@@ -893,76 +1009,55 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 }
             }
             shape_wip.update(|v| v.push((px, py)));
-            return;
-        }
-        // within 14 px of the drawing
-        let reach = 14.0 / scale.max(1e-6);
-        let what = match move_what.get_untracked() {
-            MoveWhat::Sensors if sensor_plan.with_untracked(|p| p.is_some()) => MoveWhat::Sensors,
-            MoveWhat::Emergency if !em_points().is_empty() => MoveWhat::Emergency,
-            _ => MoveWhat::Luminaires,
-        };
-        let hit = match what {
-            MoveWhat::Luminaires => plan_drag::nearest(
-                &result.with_untracked(|r| r.layout.positions()),
-                (x, y),
-                reach,
-            ),
-            MoveWhat::Sensors => plan_drag::nearest(&sensor_points(), (x, y), reach),
-            MoveWhat::Emergency => plan_drag::nearest(&em_points(), (x, y), reach),
-        };
-        if let Some(i) = hit {
-            dragging.set(Some((what, i)));
-            if let Some(el) = ev
-                .current_target()
-                .and_then(|t| t.dyn_into::<web_sys::Element>().ok())
-            {
-                let _ = el.set_pointer_capture(ev.pointer_id());
-            }
-            ev.prevent_default();
         }
     };
-    let on_plan_pointermove = move |ev: web_sys::PointerEvent| {
-        let Some((what, i)) = dragging.get_untracked() else {
+    plan.on_effect(move |effect| {
+        let ShellEffect::Intent { name, arg } = effect else {
             return;
         };
-        let Some((x, y, _)) = pointer_in_room(&ev) else {
-            return;
-        };
-        let x = x.clamp(0.0, room_length.get_untracked());
-        let y = y.clamp(0.0, room_width.get_untracked());
-        match what {
-            MoveWhat::Luminaires => {
-                let key = result.with_untracked(|r| grid_key(&r.layout));
-                lum_moves.update(|m| m.set(&key, i, x, y));
-            }
-            MoveWhat::Sensors => {
-                if let Some(key) =
-                    sensor_plan.with_untracked(|p| p.as_ref().map(|p| p.move_key.clone()))
-                {
-                    sensors.moves.update(|m| m.set(&key, i, x, y));
+        let num = |key: &str| arg.get(key).and_then(|v| v.as_f64());
+        match name.as_str() {
+            interior_plan::intent::TAP => {
+                if let (Some(x), Some(y)) = (num("x"), num("y")) {
+                    on_plan_tap(x, y, num("px_per_m").unwrap_or(1.0));
                 }
             }
-            MoveWhat::Emergency => {
-                if let Some(key) =
-                    em_result.with_untracked(|r| r.as_ref().map(|r| r.move_key.clone()))
-                {
-                    emergency.moves.update(|m| m.set(&key, i, x, y));
+            // the second click of a double click ends an escape route
+            interior_plan::intent::DOUBLE_TAP => {
+                if emergency.tool.get_untracked() == EmTool::Route {
+                    emergency.finish_route();
                 }
             }
+            // a sensor or an emergency luminaire was dragged
+            interior_plan::intent::MOVE_MARK => {
+                let (Some(x), Some(y), Some(i)) = (num("x"), num("y"), num("index")) else {
+                    return;
+                };
+                let i = i as usize;
+                match arg.get("kind").and_then(|k| k.as_str()) {
+                    Some(interior_plan::SENSORS) => {
+                        if let Some(key) =
+                            sensor_plan.with_untracked(|p| p.as_ref().map(|p| p.move_key.clone()))
+                        {
+                            sensors.moves.update(|m| m.set(&key, i, x, y));
+                        }
+                    }
+                    Some(interior_plan::EMERGENCY) => {
+                        if let Some(key) =
+                            em_result.with_untracked(|r| r.as_ref().map(|r| r.move_key.clone()))
+                        {
+                            emergency.moves.update(|m| m.set(&key, i, x, y));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            interior_plan::intent::RESET_MARKS => {
+                sensors.moves.set(Moves::default());
+                emergency.moves.set(Moves::default());
+            }
+            _ => {}
         }
-    };
-    let on_plan_pointerup = move |_: web_sys::PointerEvent| dragging.set(None);
-    // How many luminaires / sensors are off their computed places.
-    let moved_count = Memo::new(move |_| {
-        result.with(|r| {
-            r.layout
-                .moved
-                .iter()
-                .filter(|e| e.0 < r.layout.count)
-                .count()
-        }) + sensor_plan.with(|p| p.as_ref().map(|p| p.moved).unwrap_or(0))
-            + em_result.with(|r| r.as_ref().map(|r| r.moved).unwrap_or(0))
     });
     let sensor_energy = Memo::new(move |_| {
         let power = luminaire_info.with(|i| i.2) * result.with(|r| r.layout.count as f64);
@@ -2042,74 +2137,8 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                 </div>
                             })}
                         </div>
-                        // Room plan SVG
-                        <div class="zonal-plan-svg zonal-plan-drag" node_ref=plan_ref
-                            class:dragging=move || dragging.get().is_some()
-                            on:pointerdown=on_plan_pointerdown
-                            on:pointermove=on_plan_pointermove
-                            on:pointerup=on_plan_pointerup
-                            on:pointercancel=on_plan_pointerup
-                            on:dblclick=move |_| {
-                                if emergency.tool.get_untracked() == EmTool::Route {
-                                    emergency.finish_route();
-                                }
-                            }
-                            class:zonal-plan-tool=move || emergency.tool.get() != EmTool::Off
-                            inner_html=move || {
-                            let r = result.get();
-                            let room = Room::new(
-                                room_length.get(), room_width.get(), room_height.get(),
-                                workplane_height.get(), suspension_length.get(),
-                            ).with_outline(shape_m());
-                            let highlight = match dragging.get() {
-                                Some((MoveWhat::Luminaires, i)) => Some(i),
-                                _ => None,
-                            };
-                            let em = em_result.get();
-                            let em_routes = emergency.routes.get();
-                            let em_wip = emergency.wip.get();
-                            let em_floor_map = em_floor.get();
-                            // emergency conditions: the normal luminaires are
-                            // off (unless they are the emergency lighting)
-                            let lums_off = em_floor_map.is_some()
-                                && em.as_ref().is_some_and(|er| er.source.which != zonal_emergency::EmLuminaire::Room);
-                            let mut svg = sensor_plan.with(|p| {
-                                let overlay = |ox, oy, s| {
-                                    let mut o = String::new();
-                                    // emergency conditions: the floor in the emergency light
-                                    if let (Some(g), Some(er)) = (em_floor_map.as_ref(), em.as_ref()) {
-                                        o.push_str(&zonal_emergency::floor_svg(g, &zonal_emergency::floor_bands(&er.limits), ox, oy, s));
-                                    }
-                                    o.push_str(&p.as_ref().map(|p| p.overlay(ox, oy, s, sensors.show_all.get())).unwrap_or_default());
-                                    o.push_str(&zonal_emergency::overlay(em.as_ref(), &em_routes, &em_wip, ox, oy, s, true));
-                                    o
-                                };
-                                ZonalSvg::room_plan_styled(
-                                    &room, &r.layout, &SvgTheme::light(), units.get(), &overlay, highlight, lums_off,
-                                )
-                            });
-                            // the outline being drawn
-                            let wip = shape_wip.get();
-                            if drawing_shape.get() && !wip.is_empty() && svg.ends_with("</svg>") {
-                                let f = PlanFrame::for_room(&room);
-                                let px = |x: f64| f.ox + x * f.scale;
-                                let py = |y: f64| f.oy + y * f.scale;
-                                svg.truncate(svg.len() - 6);
-                                let pts: Vec<String> = wip.iter().map(|&(x, y)| format!("{:.1},{:.1}", px(x), py(y))).collect();
-                                svg.push_str(&format!(
-                                    r##"<polyline points="{}" fill="none" stroke="#dc2626" stroke-width="2" stroke-dasharray="5,3"/>"##,
-                                    pts.join(" ")
-                                ));
-                                for (k, &(x, y)) in wip.iter().enumerate() {
-                                    svg.push_str(&format!(
-                                        r##"<circle cx="{:.1}" cy="{:.1}" r="{}" fill="rgba(220,38,38,0.75)" stroke="#991b1b"/>"##,
-                                        px(x), py(y), if k == 0 { 6 } else { 4 }
-                                    ));
-                                }
-                                svg.push_str("</svg>");
-                            }
-                            svg
-                        }></div>
+                        // The plan with what can be dragged on it, and its move bar
+                        <div class="zonal-plan-host">{plan.view()}</div>
                         <zonal_emergency::FloorLegend grid=em_floor result=em_result/>
                         // Room outline: how to draw it / what it is
                         {move || {
@@ -2128,35 +2157,6 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                 })
                             }
                         }}
-                        // Moving luminaires / sensors on the plan
-                        <div class="zonal-move-bar">
-                            <span class="zonal-move-label">{move || locale.get().zonal_designer.sensors.move_title.clone()}</span>
-                            <button class="zonal-move-btn" class:active=move || move_what.get() == MoveWhat::Luminaires || sensor_plan.with(|p| p.is_none())
-                                on:click=move |_| move_what.set(MoveWhat::Luminaires)
-                            >{move || format!("💡 {}", locale.get().zonal_designer.sensors.move_luminaires)}</button>
-                            {move || sensor_plan.with(|p| p.is_some()).then(|| view! {
-                                <button class="zonal-move-btn" class:active=move || move_what.get() == MoveWhat::Sensors
-                                    on:click=move |_| move_what.set(MoveWhat::Sensors)
-                                >{move || format!("📡 {}", locale.get().zonal_designer.sensors.move_sensors)}</button>
-                            })}
-                            {move || em_result.with(|r| r.as_ref().is_some_and(|r| r.source.which != zonal_emergency::EmLuminaire::Room && !r.positions.is_empty())).then(|| view! {
-                                <button class="zonal-move-btn" class:active=move || move_what.get() == MoveWhat::Emergency
-                                    on:click=move |_| move_what.set(MoveWhat::Emergency)
-                                >{move || format!("🚨 {}", locale.get().zonal_designer.emergency.move_label)}</button>
-                            })}
-                            {move || {
-                                let n = moved_count.get();
-                                (n > 0).then(|| view! {
-                                    <span class="zonal-move-count">{move || fill(&locale.get().zonal_designer.sensors.moved, &[("n", n.to_string())])}</span>
-                                    <button class="zonal-move-btn" on:click=move |_| {
-                                        lum_moves.set(Moves::default());
-                                        sensors.moves.set(Moves::default());
-                                        emergency.moves.set(Moves::default());
-                                    }>{move || format!("↺ {}", locale.get().zonal_designer.sensors.reset_moved)}</button>
-                                })
-                            }}
-                            <span class="zonal-move-hint">{move || locale.get().zonal_designer.sensors.drag_hint.clone()}</span>
-                        </div>
                         // Results summary table
                         <table class="zonal-stats-table">
                             <tr>
@@ -2548,7 +2548,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     text-transform: uppercase;
     opacity: 0.6;
 }
-.zonal-plan-svg svg, .zonal-iso-svg svg {
+.zonal-iso-svg svg {
     width: 100%;
     height: auto;
     max-height: 420px;

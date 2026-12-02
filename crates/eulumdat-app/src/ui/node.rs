@@ -808,6 +808,11 @@ pub struct GraphicProps {
     pub overlay: Vec<DrawOp>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub camera: Camera,
+    /// The plain wheel zooms (a diagram that is the page's main thing).
+    /// Without it only a pinch, ctrl / ⌘ + wheel and the zoom buttons do,
+    /// and the wheel scrolls the page the graphic is part of.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub wheel: bool,
     #[serde(default, skip_serializing_if = "is_default")]
     pub claims: Claims,
     #[serde(default, skip_serializing_if = "String::is_empty")]
