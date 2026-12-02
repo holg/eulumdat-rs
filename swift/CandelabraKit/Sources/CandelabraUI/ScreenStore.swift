@@ -17,6 +17,8 @@ public final class NodeBox: Identifiable {
 /// drag feels), for the spike's read-out and the device measurements.
 public struct ScreenTimings: Sendable {
     public var events = 0
+    /// Events that never went: a newer one of their kind took their place.
+    public var replaced = 0
     public var totalMs = 0.0
     public var worstMs = 0.0
     public var replyBytes = 0
@@ -47,6 +49,32 @@ private final class Observer: SessionObserver, @unchecked Sendable {
     }
 }
 
+/// An event that waits for its turn and may be replaced by a newer one of
+/// its kind meanwhile (a handle's position while it is dragged).
+private final class Slot: @unchecked Sendable {
+    private let lock = NSLock()
+    private var json: String?
+
+    init(_ json: String) { self.json = json }
+
+    /// False when the event has gone to the screen already.
+    func replace(_ newer: String) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard json != nil else { return false }
+        json = newer
+        return true
+    }
+
+    func take() -> String? {
+        lock.lock()
+        defer { lock.unlock() }
+        let taken = json
+        json = nil
+        return taken
+    }
+}
+
 /// The screen: its nodes, the way to send events, its pictures.
 @MainActor
 @Observable
@@ -71,6 +99,8 @@ public final class ScreenStore {
     /// Events go to the session in order, off the main thread.
     @ObservationIgnored private let queue = DispatchQueue(label: "eu.trahe.candelabra.screen", qos: .userInteractive)
     @ObservationIgnored private let observer: Observer
+    /// Events that wait and may still be replaced, by their key.
+    @ObservationIgnored private var slots: [String: Slot] = [:]
     @ObservationIgnored private var images: [ImageKey: CGImage] = [:]
     @ObservationIgnored private var imagesWanted: Set<ImageKey> = []
     /// Counts pictures made (views waiting for one read it).
@@ -108,22 +138,49 @@ public final class ScreenStore {
 
     /// Send an event (built with the next sequence number).
     public func send(_ event: (UInt64) -> String) {
+        // what comes after this event must not overtake it
+        slots.removeAll()
         let json = event(nextSeq())
         let sent = CFAbsoluteTimeGetCurrent()
-        let session = self.session
-        queue.async { [weak self] in
+        queue.async { [weak self, session] in
+            let reply = try? session.dispatch(event: json)
+            DispatchQueue.main.async { self?.applied(reply, sent: sent) }
+        }
+    }
+
+    /// Send an event of which only the newest matters (a handle's place
+    /// while it is dragged): while one of the same `key` still waits for
+    /// the screen, the new one takes its place. The screen then follows
+    /// the pointer as fast as it can, and never falls behind it.
+    public func sendLatest(_ key: String, _ event: (UInt64) -> String) {
+        let json = event(nextSeq())
+        if let waiting = slots[key], waiting.replace(json) {
+            timings.replaced += 1
+            return
+        }
+        let slot = Slot(json)
+        slots[key] = slot
+        let sent = CFAbsoluteTimeGetCurrent()
+        queue.async { [weak self, session] in
+            guard let json = slot.take() else { return }
             let reply = try? session.dispatch(event: json)
             DispatchQueue.main.async {
-                guard let self, let reply, let decoded = UIReply.decode(reply) else { return }
-                self.apply(decoded)
-                let ms = (CFAbsoluteTimeGetCurrent() - sent) * 1000
-                self.timings.events += 1
-                self.timings.totalMs += ms
-                self.timings.worstMs = max(self.timings.worstMs, ms)
-                self.timings.replyBytes += reply.utf8.count
-                self.onReply?()
+                guard let self else { return }
+                if self.slots[key] === slot { self.slots[key] = nil }
+                self.applied(reply, sent: sent)
             }
         }
+    }
+
+    private func applied(_ reply: String?, sent: CFAbsoluteTime) {
+        guard let reply, let decoded = UIReply.decode(reply) else { return }
+        apply(decoded)
+        let ms = (CFAbsoluteTimeGetCurrent() - sent) * 1000
+        timings.events += 1
+        timings.totalMs += ms
+        timings.worstMs = max(timings.worstMs, ms)
+        timings.replyBytes += reply.utf8.count
+        onReply?()
     }
 
     public func change(_ node: String, _ value: Any, live: Bool = false) {

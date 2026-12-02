@@ -276,6 +276,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + at, execute: step)
             }
         }
+        if options.demo, route == "gallery" {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { store.change("tabs", "graphics") }
+        }
+        if options.demo, route == "interior-plan" {
+            // a luminaire dragged across the room: 120 steps at a display's
+            // pace, as a finger sends them (the newest replaces one that waits)
+            let after = { (s: Double, work: @escaping () -> Void) in DispatchQueue.main.asyncAfter(deadline: .now() + s, execute: work) }
+            after(1.0) {
+                store.resetTimings()
+                store.send { UIEvent.handle(seq: $0, node: "plan", handle: "l0", phase: "down", x: 1, y: 1) }
+            }
+            for i in 0..<120 {
+                after(1.1 + Double(i) / 120) {
+                    let t = Double(i) / 119
+                    store.sendLatest("plan/l0") {
+                        UIEvent.handle(seq: $0, node: "plan", handle: "l0", phase: "move", x: 1 + 6 * t, y: 1 + 4 * t)
+                    }
+                }
+            }
+            after(2.2) { store.send { UIEvent.handle(seq: $0, node: "plan", handle: "l0", phase: "up", x: 7, y: 5) } }
+            after(2.7) {
+                let t = store.timings
+                print(String(format: "plan drag: %d events applied, %d replaced, mean %.2f ms, worst %.2f ms, reply %d bytes",
+                             t.events, t.replaced, t.meanMs, t.worstMs, t.meanBytes))
+                print("plan: U0 \(store.node("uniformity")?.p.string("text") ?? "?"), \(store.node("moved")?.p.string("text") ?? "nothing moved")")
+            }
+        }
         guard let seconds = options.seconds else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             let t = store.timings

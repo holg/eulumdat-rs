@@ -229,35 +229,7 @@ struct DocumentNode: View {
     }
 }
 
-// MARK: graphics
-
-struct GraphicNode: View {
-    let node: UINode
-    @Environment(ScreenStore.self) private var store
-    @Environment(\.displayScale) private var scale
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let world = node.p["world"].array.compactMap(\.double)
-        let (w, h) = world.count == 4 ? (max(world[2], 1), max(world[3], 1)) : (1, 1)
-        let limit = node.p.double("height") ?? 0
-        GeometryReader { geo in
-            // the picture is made at the pixels it is shown in, in the
-            // text colour of the theme
-            let _ = store.imageGeneration
-            let pixels = (Int(geo.size.width * scale), Int(geo.size.height * scale))
-            if let base = ResRef(node.p["base"]),
-               let picture = store.image(base, width: pixels.0, height: pixels.1, ink: scheme == .dark ? "#9aa4b2" : "#5b6472") {
-                Image(decorative: picture, scale: scale)
-                    .resizable()
-                    .frame(width: geo.size.width, height: geo.size.height)
-            }
-        }
-        .aspectRatio(w / h, contentMode: .fit)
-        .frame(maxHeight: limit > 0 ? limit : nil)
-        .accessibilityLabel(node.p.string("alt"))
-    }
-}
+// MARK: engines
 
 struct ViewportNode: View {
     let node: UINode
@@ -274,13 +246,16 @@ struct ViewportNode: View {
 
 // MARK: a row that wraps
 
-/// Children side by side, on as many lines as they need.
+/// Children side by side, on as many lines as they need. A row that wraps
+/// is a bar: each thing keeps its own size; with `stretch` each line is
+/// spread over the full width (a choice's options share it).
 struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    var stretch = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let rows = arrange(proposal.width ?? .infinity, subviews)
-        return CGSize(width: proposal.width ?? rows.width, height: rows.height)
+        return CGSize(width: stretch ? (proposal.width ?? rows.width) : rows.width, height: rows.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -311,8 +286,7 @@ struct FlowLayout: Layout {
             lineHeight = max(lineHeight, size.height)
             widest = max(widest, x - spacing)
         }
-        // each line is stretched to the full width (buttons share it)
-        if width.isFinite {
+        if stretch, width.isFinite {
             for line in lines where !line.isEmpty {
                 let used = line.reduce(CGFloat(0)) { $0 + frames[$1].width } + spacing * CGFloat(line.count - 1)
                 let extra = max(width - used, 0) / CGFloat(line.count)

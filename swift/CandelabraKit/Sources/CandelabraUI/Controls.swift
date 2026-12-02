@@ -163,7 +163,7 @@ struct ChoiceNode: View {
                 if node.p.string("widget") == "radio" {
                     VStack(spacing: 4) { optionButtons(options) }
                 } else {
-                    FlowLayout(spacing: 4) { optionButtons(options) }
+                    FlowLayout(spacing: 4, stretch: true) { optionButtons(options) }
                 }
             }
         default:

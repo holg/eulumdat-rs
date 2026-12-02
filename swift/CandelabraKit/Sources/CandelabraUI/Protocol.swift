@@ -234,4 +234,21 @@ public enum UIEvent {
     public static func dismiss(seq: UInt64, node: String) -> String {
         json(["seq": seq, "node": node, "e": "dismiss"])
     }
+
+    /// A handle of a graphic grabbed, moved, let go or tapped (`phase`:
+    /// down, move, up, tap, cancel), in the graphic's world.
+    public static func handle(seq: UInt64, node: String, handle: String, phase: String, x: Double, y: Double) -> String {
+        json(["seq": seq, "node": node, "e": "handle", "handle": handle, "phase": phase, "x": x, "y": y])
+    }
+
+    /// A pointer on a graphic's empty space (`phase`: tap, double_tap, down,
+    /// move, up, cancel), in its world.
+    public static func pointer(seq: UInt64, node: String, phase: String, x: Double, y: Double, pxPerUnit: Double) -> String {
+        json(["seq": seq, "node": node, "e": "pointer", "phase": phase, "x": x, "y": y, "px_per_unit": pxPerUnit, "button": 0, "mods": 0])
+    }
+
+    /// Where a graphic's camera stands: the world rectangle it shows.
+    public static func camera(seq: UInt64, node: String, world: [Double], pxPerUnit: Double) -> String {
+        json(["seq": seq, "node": node, "e": "camera", "world": world, "px_per_unit": pxPerUnit])
+    }
 }
