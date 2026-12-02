@@ -8,6 +8,11 @@
 //! - [`project`]: projects and the `*.candelabra.json` file format, share
 //!   links.
 //! - [`library`]: the old library of opened files and content ids.
+//! - [`ui`]: screens described once and drawn by every platform's renderer
+//!   (the nodes, the builder, sessions, patches).
+//! - [`screens`]: the tools' screens.
 
 pub mod library;
 pub mod project;
+pub mod screens;
+pub mod ui;

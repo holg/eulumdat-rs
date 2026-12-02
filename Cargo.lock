@@ -4544,6 +4544,8 @@ name = "eulumdat-app"
 version = "0.8.1"
 dependencies = [
  "base64 0.22.1",
+ "eulumdat-i18n",
+ "eulumdat-scene",
  "miniz_oxide",
  "serde",
  "serde_json",

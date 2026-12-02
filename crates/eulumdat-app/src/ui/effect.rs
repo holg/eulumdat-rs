@@ -1,0 +1,85 @@
+//! What a screen asks its shell to do: things only the platform can
+//! (files, the clipboard, navigation, the address bar).
+
+use serde::{Deserialize, Serialize};
+
+use super::node::Tone;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "fx", rename_all = "snake_case")]
+pub enum Effect {
+    /// Let the user pick files; they come back as `file` events on `node`.
+    OpenFile {
+        node: String,
+        accept: Vec<String>,
+        #[serde(default)]
+        multiple: bool,
+    },
+    /// Save / download the resource under this name.
+    SaveFile {
+        name: String,
+        mime: String,
+        resource: String,
+    },
+    /// The system's share sheet for the resource.
+    Share {
+        name: String,
+        mime: String,
+        resource: String,
+    },
+    CopyText {
+        text: String,
+    },
+    OpenUrl {
+        url: String,
+    },
+    /// Go to another screen.
+    Navigate {
+        route: String,
+        #[serde(default)]
+        link: Vec<(String, String)>,
+    },
+    /// The screen's link changed (the web writes it to the address bar).
+    SetLink {
+        pairs: Vec<(String, String)>,
+    },
+    /// Keep a small value (`None` removes it); the web: localStorage.
+    Store {
+        key: String,
+        value: Option<String>,
+    },
+    /// Fetch a URL; the bytes come back as a `data` event named `id`.
+    Fetch {
+        id: String,
+        url: String,
+    },
+    /// A passing message.
+    Toast {
+        text: String,
+        #[serde(default)]
+        tone: Tone,
+    },
+    /// Something the screen's host does (a fragment inside an older view:
+    /// "save the scene", "back to the designer"); `arg` as the host expects.
+    Intent {
+        name: String,
+        #[serde(default)]
+        arg: serde_json::Value,
+    },
+}
+
+impl Effect {
+    pub fn intent(name: impl Into<String>) -> Self {
+        Effect::Intent {
+            name: name.into(),
+            arg: serde_json::Value::Null,
+        }
+    }
+
+    pub fn intent_with(name: impl Into<String>, arg: impl Into<serde_json::Value>) -> Self {
+        Effect::Intent {
+            name: name.into(),
+            arg: arg.into(),
+        }
+    }
+}
