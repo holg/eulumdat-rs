@@ -8,7 +8,9 @@ import SwiftUI
 typealias Color = SwiftUI.Color
 
 /// The whole screen. Put it in a ScrollView or a split view as the shell
-/// likes; `viewport` hosts the engines a `viewport` node names.
+/// likes; `viewport` hosts the engines a `viewport` node names. The file
+/// dialogs its effects ask for come with it; its passing messages show
+/// where the shell puts `.toasts(of: store)` (on what fills the window).
 public struct ScreenView: View {
     let store: ScreenStore
     let viewport: ((String) -> AnyView)?
@@ -22,6 +24,8 @@ public struct ScreenView: View {
         NodeView(id: store.rootId)
             .environment(store)
             .environment(\.viewportHost, viewport)
+            // what the screen asks its shell for: file dialogs
+            .modifier(ShellServices(store: store))
     }
 }
 

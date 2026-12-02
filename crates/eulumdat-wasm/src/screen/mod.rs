@@ -12,6 +12,8 @@
 //! - `events`: the listeners on the screen's root element; they turn DOM
 //!   events into the protocol's events (elements carry `data-node`,
 //!   `data-kind`, `data-part`).
+//! - `services`: what the web does for any screen without its host (files,
+//!   the clipboard, saving and sharing, messages, kept values).
 //!
 //! A host that mounts a screen inside an older component (a fragment):
 //!
@@ -26,6 +28,7 @@
 mod events;
 mod graphics;
 mod nodes;
+mod services;
 mod tables;
 
 use std::collections::HashMap;
@@ -242,9 +245,7 @@ impl Renderer {
 
     /// Keep a picked file; the screen gets its token.
     pub(crate) fn keep_file(&self, file: web_sys::File) -> String {
-        let token = format!("file-{}", self.seq.fetch_add(1, Ordering::Relaxed) + 1);
-        lock(&self.files).insert(token.clone(), send_wrapper::SendWrapper::new(file));
-        token
+        services::keep_file(&self.files, file)
     }
 }
 
@@ -254,10 +255,15 @@ type AnySession = Arc<Mutex<Box<dyn DynSession>>>;
 /// Picked files by their token.
 type Files = Arc<Mutex<HashMap<String, send_wrapper::SendWrapper<web_sys::File>>>>;
 
+/// Sends an event to the screen (for what the renderer does by itself: the
+/// files of a dialog it opened).
+type SendEvent = Arc<dyn Fn(&str, EventKind) + Send + Sync>;
+
 struct Hooks {
     /// What any shell does the same way for a screen is done before the
     /// host hears of it: bytes of a picked file, of a fetched URL.
     files: Files,
+    send: Mutex<Option<SendEvent>>,
     changed: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
     effects: Mutex<Vec<EffectHook>>,
     /// An event changed the model since the hooks last ran.
@@ -296,10 +302,7 @@ fn notify(session: &AnySession, cells: &Cells, hooks: &Arc<Hooks>) {
     set_timeout(
         move || {
             hooks.scheduled.store(false, Ordering::Release);
-            let effects = lock(&session).take_effects();
-            for effect in &effects {
-                answer(&session, &cells, &hooks, effect);
-            }
+            let effects = answered(&session, &cells, &hooks);
             if hooks.dirty.swap(false, Ordering::AcqRel) {
                 let changed = lock(&hooks.changed).clone();
                 for hook in changed {
@@ -312,19 +315,25 @@ fn notify(session: &AnySession, cells: &Cells, hooks: &Arc<Hooks>) {
     );
 }
 
+/// What the screen asked for since the last look: the renderer does what
+/// is its own business (`services`), the rest is the host's and returned.
+fn answered(session: &AnySession, cells: &Cells, hooks: &Arc<Hooks>) -> Vec<ShellEffect> {
+    let effects = lock(session).take_effects();
+    let wire = wire_mode();
+    effects
+        .into_iter()
+        // (wire mode: as a native shell gets them)
+        .map(|effect| if wire { through_json(&effect) } else { effect })
+        .filter(|effect| !services::answer(session, cells, hooks, effect))
+        .collect()
+}
+
 fn tell_effects(hooks: &Hooks, effects: &[ShellEffect]) {
     if effects.is_empty() {
         return;
     }
     let listeners = lock(&hooks.effects).clone();
     for effect in effects {
-        // (bytes for the screen are the handle's own business: `answer`)
-        if matches!(
-            effect,
-            ShellEffect::ReadFile { .. } | ShellEffect::Fetch { .. }
-        ) {
-            continue;
-        }
         for hook in &listeners {
             hook(effect);
         }
@@ -339,44 +348,6 @@ fn take_in(session: &AnySession, cells: &Cells, hooks: &Arc<Hooks>, patch: Patch
     notify(session, cells, hooks);
 }
 
-/// The bytes a screen asked for: a picked file read, a file of the app
-/// fetched. They are given to the session when they are there (empty when
-/// they could not be had).
-fn answer(session: &AnySession, cells: &Cells, hooks: &Arc<Hooks>, effect: &ShellEffect) {
-    use wasm_bindgen::JsCast;
-    use wasm_bindgen_futures::JsFuture;
-    let (name, promise) = match effect {
-        ShellEffect::ReadFile { token } => {
-            let file = lock(&hooks.files).get(token).map(|f| (**f).clone());
-            (format!("file:{token}"), file.map(|f| f.array_buffer()))
-        }
-        ShellEffect::Fetch { id, url } => {
-            (id.clone(), web_sys::window().map(|w| w.fetch_with_str(url)))
-        }
-        _ => return,
-    };
-    let fetched = matches!(effect, ShellEffect::Fetch { .. });
-    let (session, cells, hooks) = (session.clone(), cells.clone(), hooks.clone());
-    wasm_bindgen_futures::spawn_local(async move {
-        let bytes = async {
-            let mut value = JsFuture::from(promise?).await.ok()?;
-            if fetched {
-                // a response: its body
-                let response: web_sys::Response = value.dyn_into().ok()?;
-                if !response.ok() {
-                    return None;
-                }
-                value = JsFuture::from(response.array_buffer().ok()?).await.ok()?;
-            }
-            Some(js_sys::Uint8Array::new(&value).to_vec())
-        }
-        .await
-        .unwrap_or_default();
-        let patch = lock(&session).give(&name, bytes);
-        take_in(&session, &cells, &hooks, patch);
-    });
-}
-
 fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S> {
     let cells: Cells = Arc::new(Mutex::new(HashMap::new()));
     apply(&cells, &session.snapshot());
@@ -384,6 +355,7 @@ fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S
     let files: Files = Arc::new(Mutex::new(HashMap::new()));
     let hooks = Arc::new(Hooks {
         files: files.clone(),
+        send: Mutex::new(None),
         changed: Mutex::new(Vec::new()),
         effects: Mutex::new(Vec::new()),
         dirty: AtomicBool::new(false),
@@ -431,6 +403,18 @@ fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S
         let session = session.clone();
         Arc::new(move |id: &str| lock(&session).resource(id))
     };
+    let seq = Arc::new(AtomicU64::new(0));
+    // (what the renderer does by itself tells the screen the same way)
+    *lock(&hooks.send) = Some({
+        let (dispatch, seq) = (dispatch.clone(), seq.clone());
+        Arc::new(move |node: &str, kind: EventKind| {
+            dispatch(UiEvent {
+                seq: seq.fetch_add(1, Ordering::Relaxed) + 1,
+                node: node.to_string(),
+                kind,
+            })
+        })
+    });
     ScreenHandle {
         session,
         hooks,
@@ -439,7 +423,7 @@ fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S
             cells,
             dispatch,
             resource,
-            seq: Arc::new(AtomicU64::new(0)),
+            seq,
             armed: ArcRwSignal::new(None),
             dragging: Arc::new(Mutex::new(None)),
             gesture: Arc::new(Mutex::new(None)),
@@ -476,9 +460,10 @@ impl<S: Screen + Clone> ScreenHandle<S> {
             (patch, s.take_effects())
         };
         apply(&self.renderer.cells, &patch);
-        for effect in &effects {
-            answer(&self.session, &self.renderer.cells, &self.hooks, effect);
-        }
+        let effects: Vec<ShellEffect> = effects
+            .into_iter()
+            .filter(|e| !services::answer(&self.session, &self.renderer.cells, &self.hooks, e))
+            .collect();
         tell_effects(&self.hooks, &effects);
     }
 
@@ -597,5 +582,6 @@ pub fn web_env(lang: &str, locale: Arc<eulumdat_i18n::Locale>, dark: bool) -> En
         .and_then(|w| w.inner_width().ok())
         .and_then(|w| w.as_f64())
         .is_some_and(|w| w < 640.0);
+    env.stored = services::stored();
     env
 }

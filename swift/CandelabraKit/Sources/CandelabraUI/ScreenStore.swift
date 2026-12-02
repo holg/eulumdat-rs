@@ -112,6 +112,21 @@ public final class ScreenStore {
     /// Where the app's own files lie (what a screen fetches without a
     /// scheme: `ocr/det.onnx`), in the order they are looked in.
     @ObservationIgnored public var assetFolders: [URL] = ScreenStore.defaultAssetFolders
+    /// Where the small values screens keep between runs are written.
+    @ObservationIgnored public var kept = KeptValues()
+    /// Puts text on the clipboard (the system's, unless a test says else).
+    @ObservationIgnored public var copyText: (String) -> Void = ScreenStore.copyToPasteboard
+    /// Opens a page (the system's browser, unless a test says else).
+    @ObservationIgnored public var openURL: (URL) -> Void = { ScreenStore.openInSystem($0) }
+    /// Passing messages that show now.
+    public private(set) var toasts: [Toast] = []
+    /// How long a passing message shows (s).
+    @ObservationIgnored public var toastSeconds = 4.0
+    /// A file the screen wants saved or shared: `ScreenView` shows the dialog.
+    public var exporting: FileToExport?
+    /// Files the screen asks the user for: `ScreenView` shows the dialog.
+    public var picking: FilesToPick?
+    @ObservationIgnored private var asked = 0
     /// Counts pictures made (views waiting for one read it).
     public private(set) var imageGeneration = 0
 
@@ -338,6 +353,46 @@ public final class ScreenStore {
                 DispatchQueue.main.async { self?.give(id, bytes) }
             }.resume()
             return true
+        case "copy_text":
+            copyText(effect.fields.string("text"))
+            return true
+        case "open_url":
+            if let url = URL(string: effect.fields.string("url")) { openURL(url) }
+            return true
+        case "store":
+            kept.set(effect.fields.string("key"), effect.fields["value"].string)
+            return true
+        case "toast":
+            asked += 1
+            let toast = Toast(id: asked, text: effect.fields.string("text"), tone: Tone(rawValue: effect.fields.string("tone")) ?? .normal)
+            toasts.append(toast)
+            DispatchQueue.main.asyncAfter(deadline: .now() + toastSeconds) { [weak self] in
+                self?.toasts.removeAll { $0.id == toast.id }
+            }
+            return true
+        case "save_file", "share":
+            // the resource is fetched beside the UI; the view shows the dialog
+            let name = effect.fields.string("name")
+            let mime = effect.fields.string("mime")
+            let share = effect.fx == "share"
+            let resource = effect.fields.string("resource")
+            let session = self.session
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                guard let found = session.resource(id: resource) else { return }
+                let data = found.bytes.isEmpty ? Data(found.text.utf8) : found.bytes
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    self.asked += 1
+                    self.exporting = FileToExport(id: self.asked, name: name, mime: mime, data: data, share: share)
+                }
+            }
+            return true
+        case "open_file":
+            asked += 1
+            picking = FilesToPick(
+                id: asked, node: effect.fields.string("node"), accept: effect.fields.strings("accept"),
+                multiple: effect.fields.bool("multiple"))
+            return true
         default:
             return false
         }
@@ -428,12 +483,16 @@ public struct ScreenEnv: Sendable {
     public var compact: Bool
     public var decimalComma = false
     public var caps: [String] = []
+    /// The small values the app kept between runs (`KeptValues.all`), as
+    /// the screen that opens gets them.
+    public var stored: [String: String] = [:]
 
-    public init(lang: String, dark: Bool, compact: Bool, caps: [String] = []) {
+    public init(lang: String, dark: Bool, compact: Bool, caps: [String] = [], stored: [String: String] = [:]) {
         self.lang = lang
         self.dark = dark
         self.compact = compact
         self.caps = caps
+        self.stored = stored
     }
 
     /// The app's language as the core names it ("pt-BR", "zh", "de" …).
@@ -450,7 +509,7 @@ public struct ScreenEnv: Sendable {
         day.dateFormat = "yyyy-MM-dd"
         return UIEvent.json([
             "lang": lang, "dark": dark, "compact": compact, "decimal_comma": decimalComma,
-            "today": day.string(from: Date()), "caps": caps,
+            "today": day.string(from: Date()), "caps": caps, "stored": stored,
         ])
     }
 }

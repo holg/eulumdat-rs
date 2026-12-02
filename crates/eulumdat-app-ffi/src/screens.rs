@@ -54,9 +54,12 @@ struct EnvSpec {
     /// `"YYYY-MM-DD"`, the device's local date.
     today: String,
     caps: Vec<String>,
+    /// The small values the app kept between runs (given when a screen
+    /// opens; a later `set_env` leaves them as they are).
+    stored: std::collections::BTreeMap<String, String>,
 }
 
-/// `{"lang":"de","dark":true,"compact":false,"today":"2026-12-02","caps":[]}`.
+/// `{"lang":"de","dark":true,"compact":false,"today":"2026-12-02","caps":[],"stored":{}}`.
 pub(crate) fn env_from_json(json: &str) -> Result<Env, CandelabraError> {
     let spec: EnvSpec = serde_json::from_str(json).map_err(|e| CandelabraError::InvalidInput {
         field: "env".into(),
@@ -83,6 +86,7 @@ pub(crate) fn env_from_json(json: &str) -> Result<Env, CandelabraError> {
     env.decimal_comma = spec.decimal_comma;
     env.today = spec.today;
     env.caps = spec.caps;
+    env.stored = spec.stored;
     Ok(env)
 }
 

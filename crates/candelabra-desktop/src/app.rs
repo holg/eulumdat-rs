@@ -30,6 +30,39 @@ pub struct DesktopApp {
     /// Folders with the app's own files, looked in before the usual ones
     /// (`--assets DIR`).
     pub assets: Vec<std::path::PathBuf>,
+    /// The file the small values screens keep between runs are written to
+    /// (they are in the environment's `stored`); `None`: kept for this run
+    /// only.
+    pub store: Option<std::path::PathBuf>,
+    /// Passing messages of a screen and until when they show (s).
+    toasts: Vec<(String, f64)>,
+    /// The open screen's state as link keys, as it last said them.
+    pub link: LinkPairs,
+}
+
+/// How long a passing message shows (s).
+const TOAST_SECS: f64 = 4.0;
+
+/// The values kept in `file` (a JSON object of strings); nothing when it is
+/// not there or not that.
+pub fn read_store(file: &std::path::Path) -> std::collections::BTreeMap<String, String> {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// Where the app keeps its small values on this system.
+pub fn store_file() -> Option<std::path::PathBuf> {
+    let var = |name: &str| std::env::var_os(name).map(std::path::PathBuf::from);
+    let folder = if cfg!(target_os = "macos") {
+        var("HOME")?.join("Library/Application Support")
+    } else if cfg!(windows) {
+        var("APPDATA")?
+    } else {
+        var("XDG_CONFIG_HOME").or_else(|| Some(var("HOME")?.join(".config")))?
+    };
+    Some(folder.join("Candelabra").join("store.json"))
 }
 
 impl DesktopApp {
@@ -43,7 +76,17 @@ impl DesktopApp {
             save_dir: None,
             wire: false,
             assets: Vec::new(),
+            store: None,
+            toasts: Vec::new(),
+            link: Vec::new(),
         }
+    }
+
+    /// Keep the screens' small values in `file`: what it holds now is the
+    /// environment's from here on.
+    pub fn keep_in(&mut self, file: std::path::PathBuf) {
+        self.env.stored = read_store(&file);
+        self.store = Some(file);
     }
 
     /// Show the screen of `route`, in the state of a link.
@@ -105,6 +148,29 @@ impl DesktopApp {
         }
         self.run_effects(ui.ctx());
         self.finish_reports(ui.ctx());
+        self.show_toasts(ui.ctx());
+    }
+
+    /// The screen's passing messages, at the foot of the window.
+    fn show_toasts(&mut self, ctx: &egui::Context) {
+        let now = ctx.input(|i| i.time);
+        self.toasts.retain(|(_, until)| *until > now);
+        if self.toasts.is_empty() {
+            return;
+        }
+        egui::Area::new(egui::Id::unique("toasts"))
+            .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -24.0))
+            .order(egui::Order::Foreground)
+            .interactable(false)
+            .show(ctx, |ui| {
+                for (text, _) in &self.toasts {
+                    egui::Frame::popup(ui.style()).show(ui, |ui| {
+                        ui.label(text.as_str());
+                    });
+                }
+            });
+        // (they go by themselves)
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
 
     /// The screen alone (no list of tools), scrolled.
@@ -126,6 +192,8 @@ impl DesktopApp {
         let Some(screen) = &mut self.screen else {
             return;
         };
+        let now = ctx.input(|i| i.time);
+        let mut go: Option<(String, LinkPairs)> = None;
         for effect in screen.take_effects() {
             match effect {
                 Effect::Report { name, typst } => match screen.resource(&typst) {
@@ -148,7 +216,8 @@ impl DesktopApp {
                 },
                 Effect::CopyText { text } => ctx.copy_text(text),
                 Effect::OpenUrl { url } => ctx.open_url(egui::OpenUrl::new_tab(url)),
-                Effect::SaveFile { name, resource, .. } => {
+                // (a desktop shares a file by saving it where the user says)
+                Effect::SaveFile { name, resource, .. } | Effect::Share { name, resource, .. } => {
                     let bytes = match screen.resource(&resource) {
                         Some(Resource::Text { text, .. }) => text.into_bytes(),
                         Some(Resource::Bytes { bytes, .. }) => bytes,
@@ -156,9 +225,42 @@ impl DesktopApp {
                     };
                     self.note = save(&self.save_dir, &name, &bytes);
                 }
-                Effect::Toast { text, .. } => self.note = text,
-                // a screen's link, a fragment's intents: nothing to do here yet
-                other => self.note = serde_json::to_string(&other).unwrap_or_default(),
+                Effect::Toast { text, .. } => {
+                    self.toasts.push((text, now + TOAST_SECS));
+                    ctx.request_repaint();
+                }
+                Effect::Store { key, value } => {
+                    match value {
+                        Some(value) => self.env.stored.insert(key, value),
+                        None => self.env.stored.remove(&key),
+                    };
+                    if let Some(file) = &self.store {
+                        if let Some(folder) = file.parent() {
+                            let _ = std::fs::create_dir_all(folder);
+                        }
+                        let text = serde_json::to_string_pretty(&self.env.stored);
+                        if let Err(error) = std::fs::write(file, text.unwrap_or_default()) {
+                            self.note = format!("{}: {error}", file.display());
+                        }
+                    }
+                }
+                Effect::OpenFile {
+                    node,
+                    accept,
+                    multiple,
+                } => screen.pick_files(&node, &accept, multiple),
+                Effect::Navigate { route, link } => go = Some((route, link)),
+                // (no address bar here: kept for whoever asks)
+                Effect::SetLink { pairs } => self.link = pairs,
+                // bytes for the screen are the renderer's own business
+                Effect::ReadFile { .. } | Effect::Fetch { .. } => {}
+                // a fragment's host would know: here it is only said
+                Effect::Intent { name, arg } => self.note = format!("{name} {arg}"),
+            }
+        }
+        if let Some((route, link)) = go {
+            if !self.open(&route, &link) {
+                self.note = format!("no screen {route}");
             }
         }
     }

@@ -198,6 +198,7 @@ struct PanelView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
+        .toasts(of: store)
     }
 }
 
@@ -240,7 +241,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// One shared screen as the whole window.
     private func showScreen(_ route: String, options: Options) {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        let env = ScreenEnv(lang: options.lang, dark: dark, compact: false)
+        // (a scripted run opens the screen as it opens the first time)
+        let kept = options.seconds == nil ? KeptValues().all : [:]
+        let env = ScreenEnv(lang: options.lang, dark: dark, compact: false, stored: kept)
         guard let session = try? openScreen(route: route, env: env.json, link: options.link ?? "") else {
             print("no screen \(route); there are: \(screenRoutes())")
             exit(1)

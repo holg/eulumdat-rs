@@ -349,6 +349,13 @@ fn main() {
     app.wire = options.wire;
     app.save_dir = options.save_dir.clone();
     app.assets = options.assets.clone();
+    // what screens keep between runs (not for a picture of a screen: that
+    // shows it as it opens the first time)
+    if options.shot.is_none() {
+        if let Some(file) = candelabra_desktop::app::store_file() {
+            app.keep_in(file);
+        }
+    }
     if let Some(route) = &options.screen {
         if !app.open(route, &options.link) {
             eprintln!(

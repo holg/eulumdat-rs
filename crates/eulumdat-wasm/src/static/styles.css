@@ -6730,6 +6730,57 @@ button.ui-section-head {
     justify-content: flex-start;
 }
 
+/* passing messages of a screen (the `toast` effect), at the foot of the page */
+.ui-toasts {
+    position: fixed;
+    left: 50%;
+    bottom: 28px;
+    z-index: 3000;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    transform: translateX(-50%);
+    pointer-events: none;
+}
+
+.ui-toast {
+    max-width: min(90vw, 520px);
+    padding: 9px 16px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    font-size: 14px;
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+    animation: ui-toast-in 0.18s ease-out;
+}
+
+.ui-toast.ui-tone-good {
+    border-left: 3px solid var(--success-color);
+}
+
+.ui-toast.ui-tone-warning {
+    border-left: 3px solid var(--warning-color);
+}
+
+.ui-toast.ui-tone-error {
+    border-left: 3px solid var(--error-color);
+}
+
+@keyframes ui-toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ui-toast {
+        animation: none;
+    }
+}
+
 .ui-actions {
     display: flex;
     flex-wrap: wrap;

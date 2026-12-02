@@ -8,7 +8,7 @@
 //! the ones before and hands the renderer only what changed.
 
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -18,7 +18,7 @@ use super::builder::{Build, Ui};
 use super::effect::Effect;
 use super::event::{EventKind, Phase, UiEvent, Value};
 use super::job::{Completion, Job, Runner, Spawn};
-use super::node::{Kind, Node, NodeId, ScreenProps};
+use super::node::{Kind, Node, NodeId, ScreenProps, Tone};
 use super::patch::{Patch, Table};
 use super::resource::Resource;
 
@@ -44,6 +44,10 @@ pub struct Env {
     pub today: String,
     /// What the platform offers: `"webgpu"`, `"share"`, `"camera"` …
     pub caps: Vec<String>,
+    /// The small values the app keeps between runs (a setting, a draft: the
+    /// web's localStorage, a native app's defaults), as they were when the
+    /// screen opened and with what it stored since ([`Effect::Store`]).
+    pub stored: BTreeMap<String, String>,
 }
 
 impl Env {
@@ -61,7 +65,13 @@ impl Env {
             decimal_comma: false,
             today: String::new(),
             caps: Vec::new(),
+            stored: BTreeMap::new(),
         }
+    }
+
+    /// A value the app kept ([`Cx::store`]).
+    pub fn stored(&self, key: &str) -> Option<&str> {
+        self.stored.get(key).map(String::as_str)
     }
 
     pub fn with_caps(mut self, caps: &[&str]) -> Self {
@@ -175,6 +185,24 @@ impl<M: ?Sized> Cx<'_, M> {
         self.effects.push(Effect::intent_with(name, arg));
     }
 
+    /// Keep a small value between runs under `key` (`None` forgets it): a
+    /// setting, a draft. It is in [`Env::stored`] from now on and the next
+    /// time a screen opens.
+    pub fn store(&mut self, key: &str, value: Option<&str>) {
+        self.effects.push(Effect::Store {
+            key: key.to_string(),
+            value: value.map(str::to_string),
+        });
+    }
+
+    /// A passing message.
+    pub fn toast(&mut self, text: impl Into<String>) {
+        self.effects.push(Effect::Toast {
+            text: text.into(),
+            tone: Tone::Normal,
+        });
+    }
+
     /// What the user typed cannot be taken: the control keeps it, marked,
     /// with this message, until a value is accepted.
     pub fn reject(&mut self, message: impl Into<String>) {
@@ -248,6 +276,8 @@ pub struct Session<S: Screen> {
     rev: u64,
     ack: u64,
     effects: Vec<Effect>,
+    /// How many of `effects` were looked at for values to keep.
+    stored_seen: usize,
     /// How work beside the UI runs here.
     runner: Runner,
     /// The jobs that run, by slot: which one (results of an older one in
@@ -283,6 +313,7 @@ impl<S: Screen> Session<S> {
             rev: 0,
             ack: 0,
             effects: Vec::new(),
+            stored_seen: 0,
             runner: Runner::inline(),
             jobs: HashMap::new(),
             tickets: 0,
@@ -482,13 +513,33 @@ impl<S: Screen> Session<S> {
 
     /// Another language or appearance.
     pub fn set_env(&mut self, env: Env) -> Patch {
+        // (what the screen keeps between runs is as it was when it opened
+        // and with what it stored since: another language does not change it)
+        let stored = std::mem::take(&mut self.env.stored);
         self.env = env;
+        self.env.stored = stored;
         self.cycle()
     }
 
     /// What the screen asked its shell to do since the last call.
     pub fn take_effects(&mut self) -> Vec<Effect> {
+        self.keep_stored();
+        self.stored_seen = 0;
         std::mem::take(&mut self.effects)
+    }
+
+    /// What handlers asked to keep is the environment's from then on (the
+    /// shell keeps it for the next run).
+    fn keep_stored(&mut self) {
+        for effect in self.effects.iter().skip(self.stored_seen) {
+            if let Effect::Store { key, value } = effect {
+                match value {
+                    Some(value) => self.env.stored.insert(key.clone(), value.clone()),
+                    None => self.env.stored.remove(key),
+                };
+            }
+        }
+        self.stored_seen = self.effects.len();
     }
 
     /// A resource a node named.
@@ -503,6 +554,7 @@ impl<S: Screen> Session<S> {
     }
 
     fn cycle(&mut self) -> Patch {
+        self.keep_stored();
         // results that are back go into the model, then what is computed
         // from it is refreshed; again while more come back (work that runs
         // at once), a few times at most
@@ -523,6 +575,7 @@ impl<S: Screen> Session<S> {
             }
         }
         self.take_arrived();
+        self.keep_stored();
 
         let mut build = Build::new(Node::new(ROOT, Kind::Screen(ScreenProps::default())));
         build.jobs = Arc::new(

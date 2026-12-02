@@ -166,6 +166,38 @@ pub struct ScreenUi {
     /// Where the app's own files lie (what a screen fetches without a
     /// scheme: `ocr/det.onnx`), in the order they are looked in.
     pub assets: Vec<std::path::PathBuf>,
+    /// What the next file dialog answers instead of being shown (a
+    /// scripted run, a test).
+    pub scripted_files: Option<Vec<std::path::PathBuf>>,
+}
+
+/// A picked file as the screen is told of it: its path is its token.
+fn file_event(node: &str, path: &std::path::Path) -> UiEvent {
+    UiEvent::new(
+        node,
+        EventKind::File {
+            token: path.to_string_lossy().into_owned(),
+            name: path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            size: std::fs::metadata(path).map_or(0, |m| m.len()),
+        },
+    )
+}
+
+/// The system's file dialog.
+fn ask_for_files(accept: &[String], multiple: bool) -> Vec<std::path::PathBuf> {
+    let mut dialog = rfd::FileDialog::new();
+    let extensions: Vec<&str> = accept.iter().filter_map(|a| a.strip_prefix('.')).collect();
+    if !extensions.is_empty() {
+        dialog = dialog.add_filter("", &extensions);
+    }
+    if multiple {
+        dialog.pick_files().unwrap_or_default()
+    } else {
+        dialog.pick_file().into_iter().collect()
+    }
 }
 
 /// The folders the app's own files are looked for in: `CANDELABRA_ASSETS`
@@ -213,6 +245,7 @@ impl ScreenUi {
             effects: Vec::new(),
             waker,
             assets: asset_folders(),
+            scripted_files: None,
         };
         let first = ui.session.snapshot();
         ui.apply(first);
@@ -372,6 +405,19 @@ impl ScreenUi {
         self.session.working()
     }
 
+    /// The system's file dialog (or what a scripted run answers for it);
+    /// each picked file goes to `node` as a `file` event, its path as the
+    /// token the screen asks its bytes by.
+    pub fn pick_files(&mut self, node: &str, accept: &[String], multiple: bool) {
+        let picked = match self.scripted_files.take() {
+            Some(files) => files,
+            None => ask_for_files(accept, multiple),
+        };
+        for path in picked {
+            self.send(file_event(node, &path));
+        }
+    }
+
     /// A file for the screen, as its file dialog would tell it: it goes to
     /// the screen's first file picker (the path is the token the screen
     /// asks the bytes by). False when the screen has none.
@@ -386,18 +432,7 @@ impl ScreenUi {
         let Some(node) = pickers.first().map(|id| (*id).clone()) else {
             return false;
         };
-        let size = std::fs::metadata(path).map_or(0, |m| m.len());
-        self.send(UiEvent::new(
-            node,
-            EventKind::File {
-                token: path.to_string_lossy().into_owned(),
-                name: path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-                size,
-            },
-        ));
+        self.send(file_event(&node, path));
         true
     }
 
@@ -438,6 +473,7 @@ impl ScreenUi {
                 waiting: &mut self.waiting,
                 pictures: &mut self.pictures,
                 graphics: &mut self.graphics,
+                scripted_files: &mut self.scripted_files,
                 events: &mut events,
                 now,
             };
@@ -469,6 +505,7 @@ struct Walk<'a> {
     waiting: &'a mut Option<(NodeId, String, f64)>,
     pictures: &'a mut Pictures,
     graphics: &'a mut HashMap<NodeId, graphic::GraphicState>,
+    scripted_files: &'a mut Option<Vec<std::path::PathBuf>>,
     events: &'a mut Vec<UiEvent>,
     now: f64,
 }
@@ -1254,35 +1291,15 @@ impl Walk<'_> {
         self.press(&node.id, "");
     }
 
-    /// The system's file dialog; each picked file's path is its token.
+    /// The system's file dialog (or a scripted run's answer); each picked
+    /// file's path is its token.
     fn pick_files(&mut self, node: &Node, p: &FilePickProps) {
-        let mut dialog = rfd::FileDialog::new();
-        let extensions: Vec<&str> = p
-            .accept
-            .iter()
-            .filter_map(|a| a.strip_prefix('.'))
-            .collect();
-        if !extensions.is_empty() {
-            dialog = dialog.add_filter("", &extensions);
-        }
-        let picked = if p.multiple {
-            dialog.pick_files().unwrap_or_default()
-        } else {
-            dialog.pick_file().into_iter().collect()
+        let picked = match self.scripted_files.take() {
+            Some(files) => files,
+            None => ask_for_files(&p.accept, p.multiple),
         };
         for path in picked {
-            let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-            self.events.push(UiEvent::new(
-                &node.id,
-                EventKind::File {
-                    token: path.to_string_lossy().into_owned(),
-                    name: path
-                        .file_name()
-                        .map(|n| n.to_string_lossy().into_owned())
-                        .unwrap_or_default(),
-                    size,
-                },
-            ));
+            self.events.push(file_event(&node.id, &path));
         }
     }
 

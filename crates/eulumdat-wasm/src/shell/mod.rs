@@ -43,9 +43,11 @@ fn hash_of(pairs: &LinkPairs) -> String {
     format!("#{text}")
 }
 
-/// What the shell does for any screen: its link in the address bar, the
-/// clipboard, a URL to open, a file to save. False for what it does not
-/// know (a fragment's intents are its host's).
+/// What the shell does for a screen that the renderer does not do by
+/// itself (`screen::services`: files, the clipboard, saving, messages, kept
+/// values): a report made with the browser's Typst, the screen's link in the
+/// address bar. False for what it does not know (a fragment's intents are
+/// its host's; another screen to go to is the page's that shows screens).
 pub fn run_effect<S: 'static>(handle: &ScreenHandle<S>, effect: &ShellEffect) -> bool {
     match effect {
         ShellEffect::Report { name, typst } => {
@@ -79,25 +81,6 @@ pub fn run_effect<S: 'static>(handle: &ScreenHandle<S>, effect: &ShellEffect) ->
             });
         }
         ShellEffect::SetLink { pairs } => crate::link_state::write_hash(&hash_of(pairs)),
-        ShellEffect::CopyText { text } => {
-            if let Some(window) = web_sys::window() {
-                let _ = window.navigator().clipboard().write_text(text);
-            }
-        }
-        ShellEffect::OpenUrl { url } => {
-            if let Some(window) = web_sys::window() {
-                let _ = window.open_with_url_and_target(url, "_blank");
-            }
-        }
-        ShellEffect::SaveFile {
-            name,
-            mime,
-            resource,
-        } => match handle.resource(resource) {
-            Some(Resource::Text { text, .. }) => file_handler::download_file(name, &text, mime),
-            Some(Resource::Bytes { bytes, .. }) => file_handler::download_bytes(name, &bytes, mime),
-            _ => return false,
-        },
         _ => return false,
     }
     true
@@ -198,8 +181,38 @@ pub fn screen_page(route: String) -> AnyView {
     // fragment's intents; checks read them there)
     let asked = RwSignal::new(Vec::<String>::new());
     handle.on_effect({
-        let handle = handle.clone();
+        let (handle, here) = (handle.clone(), route.clone());
         move |effect| {
+            // another screen (or this one in another state): another page
+            if let ShellEffect::Navigate { route, link } = effect {
+                if let Some(window) = web_sys::window() {
+                    let location = window.location();
+                    // (the page's other switches stay: `wire=1`)
+                    let before = location.search().unwrap_or_default();
+                    let search = if *route == here {
+                        before.clone()
+                    } else {
+                        let rest: Vec<&str> = before
+                            .trim_start_matches('?')
+                            .split('&')
+                            .filter(|kv| !kv.is_empty() && !kv.starts_with("screen="))
+                            .collect();
+                        let mut search = format!("?screen={route}");
+                        for kv in rest {
+                            search.push('&');
+                            search.push_str(kv);
+                        }
+                        search
+                    };
+                    let _ = location.set_href(&format!("{search}{}", hash_of(link)));
+                    if search == before {
+                        // only the fragment is another: the page stays, so
+                        // it is loaded again to open in that state
+                        let _ = location.reload();
+                    }
+                }
+                return;
+            }
             if !run_effect(&handle, effect) {
                 let text = serde_json::to_string(effect).unwrap_or_default();
                 asked.update(|list| list.push(text));

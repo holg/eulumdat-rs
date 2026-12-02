@@ -8,9 +8,12 @@
 
 use crate::ui::node::{Align, Claims, DiagLevel, Diagnostic, DrawOp, Space};
 use crate::ui::{
-    key_of, parse_number, Action, Column, Env, LinkPairs, Opt, PointerPhase, Resource, Row, Screen,
-    Tone, Ui,
+    key_of, parse_number, Action, Column, Effect, Env, LinkPairs, Opt, PointerPhase, Resource, Row,
+    Screen, Tone, Ui, ROOT,
 };
+
+/// The key the gallery keeps a value under between runs.
+pub const KEPT: &str = "gallery_keep";
 
 /// The gallery's state.
 #[derive(Clone, Debug, PartialEq)]
@@ -49,6 +52,9 @@ pub struct Gallery {
     // overlay
     pub dialog: bool,
     pub answer: String,
+    // shell
+    /// The value kept between runs.
+    pub keep: String,
 }
 
 impl Default for Gallery {
@@ -83,6 +89,7 @@ impl Default for Gallery {
             taps: Vec::new(),
             dialog: false,
             answer: String::new(),
+            keep: String::new(),
         }
     }
 }
@@ -143,8 +150,11 @@ impl Gallery {
 impl Screen for Gallery {
     const ROUTE: &'static str = "gallery";
 
-    fn open(_env: &Env, link: &LinkPairs) -> Self {
-        let mut g = Self::default();
+    fn open(env: &Env, link: &LinkPairs) -> Self {
+        let mut g = Self {
+            keep: env.stored(KEPT).unwrap_or_default().to_string(),
+            ..Self::default()
+        };
         for (key, value) in link {
             match key.as_str() {
                 "tab" => g.tab = value.clone(),
@@ -162,7 +172,10 @@ impl Screen for Gallery {
             .accept(&[".ldt", ".ies"])
             .on_action(|m, action, _| {
                 if action == "reset" {
-                    *m = Self::default();
+                    *m = Self {
+                        keep: std::mem::take(&mut m.keep),
+                        ..Self::default()
+                    };
                 }
             })
             .on_file(|m, file, _| m.files.push(format!("dropped {}", file.name)));
@@ -183,10 +196,12 @@ impl Screen for Gallery {
                         Opt::new("controls", "Controls"),
                         Opt::new("output", "Output"),
                         Opt::new("graphics", "Graphics"),
+                        Opt::new("shell", "Shell"),
                     ],
                     |ui| match self.tab.as_str() {
                         "output" => self.output(ui),
                         "graphics" => self.graphics(ui),
+                        "shell" => self.shell(ui),
                         _ => self.controls(ui),
                     },
                 )
@@ -216,6 +231,98 @@ impl Screen for Gallery {
 }
 
 impl Gallery {
+    /// What a screen asks its shell to do: every effect of the protocol
+    /// (a report is the Sensors screen's, an intent the Light scene
+    /// panel's; reading a picked file and fetching one of the app's files
+    /// the picture screen's).
+    fn shell(&self, ui: &mut Ui<'_, Self>) {
+        ui.section("files", "Files", |ui| {
+            let note = ui.resource("note", key_of(&self.name), |m, _| {
+                Resource::text(format!("Name: {}\n", m.name))
+            });
+            ui.row(|ui| {
+                let id = note.id.clone();
+                ui.button("save", "Save a file").on_press(move |_, cx| {
+                    cx.effect(Effect::SaveFile {
+                        name: "gallery-note.txt".into(),
+                        mime: "text/plain".into(),
+                        resource: id.clone(),
+                    })
+                });
+                let id = note.id.clone();
+                ui.button("share", "Share it").on_press(move |_, cx| {
+                    cx.effect(Effect::Share {
+                        name: "gallery-note.txt".into(),
+                        mime: "text/plain".into(),
+                        resource: id.clone(),
+                    })
+                });
+                ui.button("pick", "Open files…").on_press(|_, cx| {
+                    cx.effect(Effect::OpenFile {
+                        node: ROOT.into(),
+                        accept: vec![".ldt".into(), ".ies".into()],
+                        multiple: true,
+                    })
+                });
+            })
+            .wrap()
+            .id("file_bar");
+            ui.hint("Saved and shared: a text file with the name from the Controls tab. Opened files come to the screen as dropped ones do.");
+            ui.value(
+                "opened",
+                "Files",
+                if self.files.is_empty() {
+                    "–".to_string()
+                } else {
+                    self.files.join(", ")
+                },
+            );
+        });
+        ui.section("say", "Clipboard, messages, links", |ui| {
+            ui.row(|ui| {
+                ui.button("copy", "Copy the name").on_press(|m, cx| {
+                    cx.effect(Effect::CopyText {
+                        text: m.name.clone(),
+                    })
+                });
+                ui.button("toast", "Say something")
+                    .on_press(|m, cx| cx.toast(format!("Hello from {}", m.name)));
+                ui.button("url", "Open a page").on_press(|_, cx| {
+                    cx.effect(Effect::OpenUrl {
+                        url: "https://candelabra.eu/".into(),
+                    })
+                });
+                ui.button("go", "Go to Graphics").on_press(|_, cx| {
+                    cx.effect(Effect::Navigate {
+                        route: Self::ROUTE.into(),
+                        link: vec![("tab".into(), "graphics".into())],
+                    })
+                });
+            })
+            .wrap()
+            .id("say_bar");
+        });
+        ui.section("kept", "Kept between runs", |ui| {
+            let kept = ui.env().stored(KEPT).map(str::to_string);
+            ui.text("keep", "A value to keep", &self.keep)
+                .on_change(|m, text, cx| {
+                    m.keep = text.to_string();
+                    // (when the field is left, not for every letter)
+                    if !cx.live() {
+                        cx.store(KEPT, Some(text));
+                    }
+                });
+            ui.button("forget", "Forget it")
+                .enabled(kept.is_some())
+                .on_press(|m, cx| {
+                    m.keep.clear();
+                    cx.store(KEPT, None);
+                });
+            ui.value("stored", "Kept", kept.as_deref().unwrap_or("–"));
+            ui.hint("The shell keeps it (the web: localStorage; a native app: its defaults) and brings it when a screen opens.");
+        });
+    }
+
     fn controls(&self, ui: &mut Ui<'_, Self>) {
         ui.section("numbers", "Numbers", |ui| {
             ui.number("length", "Length", self.length)
@@ -635,7 +742,7 @@ const CURVE_SVG: &str = concat!(
 mod tests {
     use super::*;
     use crate::ui::node::Kind;
-    use crate::ui::{EventKind, Session, UiEvent, Value};
+    use crate::ui::{EventKind, Phase, Session, UiEvent, Value};
 
     fn open(link: &[(&str, &str)]) -> Session<Gallery> {
         let link: LinkPairs = link
@@ -648,13 +755,128 @@ mod tests {
     #[test]
     fn the_gallery_shows_every_kind() {
         let mut kinds = std::collections::BTreeSet::new();
-        for tab in ["controls", "output", "graphics"] {
+        for tab in ["controls", "output", "graphics", "shell"] {
             let s = open(&[("tab", tab), ("dialog", "1")]);
             assert_eq!(s.table().problems(), Vec::<String>::new(), "{tab}");
             kinds.extend(s.table().nodes.iter().map(|n| n.kind.name()));
         }
         let all: std::collections::BTreeSet<_> = Kind::NAMES.into_iter().collect();
         assert_eq!(kinds, all);
+    }
+
+    #[test]
+    fn the_shell_tab_asks_for_every_service() {
+        let mut s = open(&[("tab", "shell")]);
+        assert_eq!(s.table().problems(), Vec::<String>::new());
+        let press = |s: &mut Session<Gallery>, node: &str| {
+            s.dispatch(UiEvent::press(node));
+            s.take_effects()
+        };
+        let note = "tabs/files/note".to_string();
+        assert_eq!(
+            press(&mut s, "tabs/files/save"),
+            [Effect::SaveFile {
+                name: "gallery-note.txt".into(),
+                mime: "text/plain".into(),
+                resource: note.clone()
+            }]
+        );
+        assert!(
+            matches!(s.resource(&note), Some(Resource::Text { text, .. }) if text == "Name: Hall 3\n")
+        );
+        assert!(matches!(
+            &press(&mut s, "tabs/files/share")[..],
+            [Effect::Share { resource, .. }] if *resource == note
+        ));
+        assert_eq!(
+            press(&mut s, "tabs/files/pick"),
+            [Effect::OpenFile {
+                node: "root".into(),
+                accept: vec![".ldt".into(), ".ies".into()],
+                multiple: true
+            }]
+        );
+        // what the shell's dialog gives comes as a file of the screen
+        s.dispatch(UiEvent::new(
+            "root",
+            EventKind::File {
+                token: "t9".into(),
+                name: "road.ldt".into(),
+                size: 12,
+            },
+        ));
+        assert!(
+            matches!(&s.table().get("tabs/files/opened").unwrap().kind, Kind::Value(v) if v.text.contains("road.ldt"))
+        );
+        assert_eq!(
+            press(&mut s, "tabs/say/copy"),
+            [Effect::CopyText {
+                text: "Hall 3".into()
+            }]
+        );
+        assert!(matches!(
+            &press(&mut s, "tabs/say/toast")[..],
+            [Effect::Toast { text, .. }] if text == "Hello from Hall 3"
+        ));
+        assert!(
+            matches!(&press(&mut s, "tabs/say/url")[..], [Effect::OpenUrl { url }] if url.starts_with("https://"))
+        );
+        assert_eq!(
+            press(&mut s, "tabs/say/go"),
+            [Effect::Navigate {
+                route: "gallery".into(),
+                link: vec![("tab".into(), "graphics".into())]
+            }]
+        );
+    }
+
+    #[test]
+    fn a_value_is_kept_for_the_next_run() {
+        let kept = |s: &Session<Gallery>| match &s.table().get("tabs/kept/stored").unwrap().kind {
+            Kind::Value(v) => v.text.clone(),
+            _ => panic!(),
+        };
+        let mut s = open(&[("tab", "shell")]);
+        assert_eq!(kept(&s), "–");
+        assert!(!s.table().get("tabs/kept/forget").unwrap().enabled);
+        // typed: nothing is kept until the field is left
+        s.dispatch(UiEvent::new(
+            "tabs/kept/keep",
+            EventKind::Change {
+                value: Value::Text("amb".into()),
+                phase: Phase::Live,
+            },
+        ));
+        assert_eq!(s.take_effects(), []);
+        s.dispatch(UiEvent::change(
+            "tabs/kept/keep",
+            Value::Text("amber".into()),
+        ));
+        // the screen sees it at once, the shell is asked to keep it
+        assert_eq!(kept(&s), "amber");
+        assert!(s.table().get("tabs/kept/forget").unwrap().enabled);
+        assert_eq!(
+            s.take_effects(),
+            [Effect::Store {
+                key: KEPT.into(),
+                value: Some("amber".into())
+            }]
+        );
+        // the next run: the shell brings what it kept
+        let mut env = Env::new("en");
+        env.stored.insert(KEPT.into(), "amber".into());
+        let mut next = Session::<Gallery>::open(env, &vec![("tab".into(), "shell".into())]);
+        assert_eq!(next.model().keep, "amber");
+        assert_eq!(kept(&next), "amber");
+        next.dispatch(UiEvent::press("tabs/kept/forget"));
+        assert_eq!(kept(&next), "–");
+        assert_eq!(
+            next.take_effects(),
+            [Effect::Store {
+                key: KEPT.into(),
+                value: None
+            }]
+        );
     }
 
     #[test]
