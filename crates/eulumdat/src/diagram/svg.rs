@@ -5063,6 +5063,41 @@ impl FloodlightCartesianDiagram {
 // Overlay SVG methods for comparison
 // ============================================================================
 
+/// Width of a line of legend text at 11 px: an estimate (Latin letters
+/// about 0.56 em, everything else a full em), good enough to size a box.
+fn legend_text_width(text: &str) -> f64 {
+    text.chars()
+        .map(|c| if c.is_ascii() { 6.2 } else { 11.0 })
+        .sum()
+}
+
+/// A name in a legend entry, cut with "…" when the entry (the name, a
+/// space, `suffix`) would be wider than `room`.
+fn legend_name(name: &str, suffix: &str, room: f64) -> String {
+    let room = room - legend_text_width(suffix) - 6.2;
+    if legend_text_width(name) <= room {
+        return name.to_string();
+    }
+    let mut cut = String::new();
+    let mut used = 11.0; // the ellipsis
+    for c in name.chars() {
+        let w = if c.is_ascii() { 6.2 } else { 11.0 };
+        if used + w > room {
+            break;
+        }
+        cut.push(c);
+        used += w;
+    }
+    format!("{}…", cut.trim_end())
+}
+
+/// Text for an SVG element.
+fn escape_text(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+}
+
 impl PolarDiagram {
     /// Render two polar diagrams overlaid on a single SVG for comparison.
     ///
@@ -5215,9 +5250,42 @@ impl PolarDiagram {
         let entry_count = 1 + a_has_c90 as usize + 1 + b_has_c90 as usize;
         let legend_height = entry_count as f64 * 18.0 + 10.0;
         let legend_y = size - legend_height - 15.0;
+        // the box is as wide as its longest entry (names are file names of
+        // any length), at most the picture; longer names are cut
+        let legend_max = size - 20.0;
+        let text_room = legend_max - 34.0;
+        let mut suffixes_a = vec![a.c0_c180_curve.label.as_str()];
+        if a_has_c90 {
+            suffixes_a.push(a.c90_c270_curve.label.as_str());
+        }
+        let mut suffixes_b = vec![b.c0_c180_curve.label.as_str()];
+        if b_has_c90 {
+            suffixes_b.push(b.c90_c270_curve.label.as_str());
+        }
+        let longest = |suffixes: &[&str]| {
+            suffixes
+                .iter()
+                .copied()
+                .max_by(|x, y| legend_text_width(x).total_cmp(&legend_text_width(y)))
+                .unwrap_or("")
+                .to_string()
+        };
+        let name_a = legend_name(label_a, &longest(&suffixes_a), text_room);
+        let name_b = legend_name(label_b, &longest(&suffixes_b), text_room);
+        let widest = suffixes_a
+            .iter()
+            .map(|s| legend_text_width(&name_a) + 6.2 + legend_text_width(s))
+            .chain(
+                suffixes_b
+                    .iter()
+                    .map(|s| legend_text_width(&name_b) + 6.2 + legend_text_width(s)),
+            )
+            .fold(0.0, f64::max);
+        let legend_width = (widest + 34.0).clamp(170.0_f64.min(legend_max), legend_max);
+        let (label_a, label_b) = (escape_text(&name_a), escape_text(&name_b));
         svg.push_str(&format!(r#"<g transform="translate(15, {legend_y:.1})">"#));
         svg.push_str(&format!(
-            r#"<rect x="-5" y="-5" width="170" height="{legend_height:.1}" fill="{}" stroke="{}" stroke-width="1" rx="4"/>"#,
+            r#"<rect x="-5" y="-5" width="{legend_width:.0}" height="{legend_height:.1}" fill="{}" stroke="{}" stroke-width="1" rx="4"/>"#,
             theme.legend_bg, theme.axis
         ));
         let mut row = 0;
@@ -5435,13 +5503,40 @@ impl CartesianDiagram {
         let b_count = b.curves.len().min(2);
         let legend_entries = a_count + b_count;
         let legend_height = legend_entries as f64 * 18.0 + 10.0;
+        // as wide as its longest entry, at most the plot; longer names are cut
+        let legend_max = (plot_width - 10.0).max(60.0);
+        let text_room = legend_max - 34.0;
+        let longest = |curves: &[CartesianCurve]| {
+            curves
+                .iter()
+                .take(2)
+                .map(|c| c.label.clone())
+                .max_by(|x, y| legend_text_width(x).total_cmp(&legend_text_width(y)))
+                .unwrap_or_default()
+        };
+        let name_a = legend_name(label_a, &longest(&a.curves), text_room);
+        let name_b = legend_name(label_b, &longest(&b.curves), text_room);
+        let widest = a
+            .curves
+            .iter()
+            .take(2)
+            .map(|c| legend_text_width(&name_a) + 6.2 + legend_text_width(&c.label))
+            .chain(
+                b.curves
+                    .iter()
+                    .take(2)
+                    .map(|c| legend_text_width(&name_b) + 6.2 + legend_text_width(&c.label)),
+            )
+            .fold(0.0, f64::max);
+        let legend_width = (widest + 34.0).clamp(145.0_f64.min(legend_max), legend_max);
+        let (label_a, label_b) = (escape_text(&name_a), escape_text(&name_b));
         svg.push_str(&format!(
             r#"<g transform="translate({:.1}, {:.1})">"#,
             margin_left + 10.0,
             margin_top + 10.0
         ));
         svg.push_str(&format!(
-            r#"<rect x="-5" y="-5" width="145" height="{legend_height:.1}" fill="{}" stroke="{}" stroke-width="1" rx="4"/>"#,
+            r#"<rect x="-5" y="-5" width="{legend_width:.0}" height="{legend_height:.1}" fill="{}" stroke="{}" stroke-width="1" rx="4"/>"#,
             theme.legend_bg, theme.axis
         ));
 
@@ -5638,5 +5733,67 @@ mod tests {
         let svg = polar.to_svg(500.0, 500.0, &SvgTheme::dark());
 
         assert!(svg.contains("#0f172a")); // Dark background
+    }
+
+    /// The overlays' legends: as wide as their names (file names of any
+    /// length ran out of a fixed box), cut when the picture is too narrow,
+    /// and written as SVG text (a name with `&` broke the picture for every
+    /// strict reader).
+    #[test]
+    fn overlay_legends_fit_their_names_and_escape_them() {
+        let ldt = create_test_ldt();
+        let theme = SvgTheme::light();
+        let width_of = |svg: &str, after: &str| -> f64 {
+            let at = svg.rfind(after).expect("the legend's group");
+            let rect = &svg[at..];
+            let from = rect.find("width=\"").unwrap() + 7;
+            rect[from..from + rect[from..].find('"').unwrap()]
+                .parse()
+                .unwrap()
+        };
+        let polar = PolarDiagram::from_eulumdat(&ldt);
+        let cartesian = CartesianDiagram::from_eulumdat(&ldt, 640.0, 400.0, 8);
+        let long = "Demo · ceiling presence detector (sensor LDT)";
+
+        // short names: the boxes as they were
+        let svg = PolarDiagram::to_overlay_svg(&polar, &polar, 500.0, 500.0, &theme, "A", "B");
+        assert_eq!(width_of(&svg, "<g transform=\"translate(15,"), 170.0);
+        let svg = CartesianDiagram::to_overlay_svg(
+            &cartesian, &cartesian, 640.0, 400.0, &theme, "A", "B",
+        );
+        assert_eq!(width_of(&svg, "<g transform=\"translate("), 145.0);
+
+        // long names: wider boxes that hold them
+        let svg = PolarDiagram::to_overlay_svg(&polar, &polar, 500.0, 500.0, &theme, long, "B");
+        let w = width_of(&svg, "<g transform=\"translate(15,");
+        assert!(w > 300.0 && w <= 480.0, "{w}");
+        assert!(svg.contains(long));
+        let svg = CartesianDiagram::to_overlay_svg(
+            &cartesian, &cartesian, 640.0, 400.0, &theme, long, "B",
+        );
+        let w = width_of(&svg, "<g transform=\"translate(");
+        assert!(w > 300.0, "{w}");
+        assert!(svg.contains(long));
+
+        // a picture too narrow for the name: cut, never wider than it
+        let svg = PolarDiagram::to_overlay_svg(&polar, &polar, 260.0, 260.0, &theme, long, "B");
+        let w = width_of(&svg, "<g transform=\"translate(15,");
+        assert!(w <= 240.0, "{w}");
+        assert!(!svg.contains(long) && svg.contains("Demo · ceiling") && svg.contains('…'));
+
+        // names are text, not markup
+        let svg =
+            PolarDiagram::to_overlay_svg(&polar, &polar, 500.0, 500.0, &theme, "R&D <1>.ldt", "B");
+        assert!(svg.contains("R&amp;D &lt;1&gt;.ldt") && !svg.contains("R&D"));
+        let svg = CartesianDiagram::to_overlay_svg(
+            &cartesian,
+            &cartesian,
+            640.0,
+            400.0,
+            &theme,
+            "A",
+            "R&D <1>.ldt",
+        );
+        assert!(svg.contains("R&amp;D &lt;1&gt;.ldt") && !svg.contains("R&D"));
     }
 }
