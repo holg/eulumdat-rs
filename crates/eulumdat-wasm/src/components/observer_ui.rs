@@ -196,46 +196,6 @@ fn fmt(v: f64, d: usize) -> String {
     format!("{v:.d$}")
 }
 
-/// Source level (Spectrum Lab, spectral tab): LER and LER10, δΦv and R of
-/// `spd`, whatever observer is chosen.
-#[component]
-pub fn ObserverSourceCard(spd: Signal<Option<Spd>>) -> impl IntoView {
-    let locale = use_locale();
-    let data = Memo::new(move |_| {
-        let s = spd.get()?;
-        observer::compare(&s, NetReference::None, None)
-    });
-    let muted = "color: var(--text-muted, #8b949e); font-size: 0.82rem;";
-    view! {
-        {move || data.get().map(|c| {
-            let t = locale.get().ui.observer;
-            let tile = |label: String, value: String| view! {
-                <div style="padding: 8px 10px; border: 1px solid var(--border, #30363d); border-radius: 6px; min-width: 130px;">
-                    <div style=muted>{label}</div>
-                    <div style="font-size: 1.15rem; font-weight: 600;">{value}</div>
-                </div>
-            };
-            view! {
-                <div class="observer-card" data-delta=format!("{:.4}", c.gross) data-ler=format!("{:.3}", c.ler) data-ler10=format!("{:.3}", c.ler10)
-                    style="padding: 12px 14px; border: 1px solid var(--border, #30363d); border-radius: 8px; margin: 0 0 16px;">
-                    <div style="font-weight: 600; margin-bottom: 4px;">{t.card_title.clone()}</div>
-                    <ObserverCitation/>
-                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        {tile(t.ler2.clone(), format!("{} lm/W", fmt(c.ler, 1)))}
-                        {tile(t.ler10.clone(), format!("{} lm/W", fmt(c.ler10, 1)))}
-                        {tile(t.delta.clone(), format!("{} %", fmt(c.gross, 2)))}
-                        {tile(t.ratio.clone(), fmt(c.ratio, 4))}
-                    </div>
-                    <p style=format!("{muted} margin: 8px 0 0;")>
-                        {t.explain.replace("{d}", &fmt(c.gross, 2))}
-                    </p>
-                    <p style=format!("{muted} margin: 4px 0 0;")>{t.calc_note.clone()}</p>
-                </div>
-            }
-        })}
-    }
-}
-
 /// One scenario row of the installation comparison.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScenarioRow {

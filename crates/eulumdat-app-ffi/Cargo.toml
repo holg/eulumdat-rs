@@ -22,6 +22,9 @@ required-features = ["bindgen"]
 [features]
 # the binding generator (a build tool: never in the app's library)
 bindgen = ["uniffi/cli"]
+# measured vendor spectra in the Spectrum Lab (files of the repository, not
+# of the published crates; scripts/build-apple.sh turns it on)
+vendor-spectra = ["eulumdat-app/vendor-spectra"]
 
 [dependencies]
 bevy = { version = "0.20", default-features = false }

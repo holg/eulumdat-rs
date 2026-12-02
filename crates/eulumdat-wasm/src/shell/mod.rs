@@ -14,6 +14,7 @@ mod app_bridge;
 mod compare;
 mod daylight;
 mod luminaire;
+mod spectrum_lab;
 
 pub use app_bridge::{app, bridge};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};
@@ -23,6 +24,7 @@ pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
 };
+pub use spectrum_lab::spectrum_lab_page;
 
 /// The link keys after `#` in the address bar (`#scene=office&mode=points`).
 pub fn hash_pairs() -> LinkPairs {

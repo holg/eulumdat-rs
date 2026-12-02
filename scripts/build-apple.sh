@@ -30,9 +30,13 @@ case "$MODE" in
 esac
 
 cd "$ROOT"
+# our own builds carry what the repository has beyond the published crates:
+# the measured vendor spectra of the Spectrum Lab (docs/SPDs)
+FEATURES=()
+[[ -d "$ROOT/docs/SPDs" ]] && FEATURES=(--features vendor-spectra)
 for t in "${TARGETS[@]}"; do
   echo "▸ cargo build $CRATE ($t, $PROFILE)"
-  cargo build -q "${CARGO_PROFILE[@]}" -p "$CRATE" --target "$t"
+  cargo build -q "${CARGO_PROFILE[@]}" "${FEATURES[@]}" -p "$CRATE" --target "$t"
 done
 
 # bindings from the macOS dylib (both namespaces in library mode)

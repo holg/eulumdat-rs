@@ -5624,7 +5624,9 @@ button.ui-section-head {
     width: 38%;
 }
 
-/* the Daylight & Sky tab: the shared screen (shell::daylight_page) */
+/* the Spectrum Lab and Daylight & Sky tabs: shared screens
+   (shell::spectrum_lab_page, shell::daylight_page) */
+.spectrum-lab-page,
 .daylight-page {
     font-size: 13px;
     max-width: 1040px;
@@ -5632,6 +5634,7 @@ button.ui-section-head {
     padding: 12px 20px 24px;
 }
 
+.spectrum-lab-page > .ui-root > .ui-n,
 .daylight-page > .ui-root > .ui-n {
     margin-bottom: 12px;
 }

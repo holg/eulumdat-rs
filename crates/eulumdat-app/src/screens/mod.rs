@@ -45,6 +45,7 @@ pub mod picture;
 pub mod ppfd;
 pub mod sensor_compare;
 pub mod sensors;
+pub mod spectrum_lab;
 pub mod validation;
 
 /// The platform draws SVG in the page's own colours (CSS variables): the
@@ -74,6 +75,7 @@ pub const ROUTES: &[&str] = &[
     compare::Compare::ROUTE,
     validation::Validation::ROUTE,
     daylight::DaylightSky::ROUTE,
+    spectrum_lab::SpectrumLab::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
@@ -97,6 +99,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         compare::Compare::ROUTE => Some(boxed::<compare::Compare>(env, link)),
         validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
         daylight::DaylightSky::ROUTE => Some(boxed::<daylight::DaylightSky>(env, link)),
+        spectrum_lab::SpectrumLab::ROUTE => Some(boxed::<spectrum_lab::SpectrumLab>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }

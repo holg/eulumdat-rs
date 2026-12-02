@@ -122,6 +122,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            "spectrum-lab",
+            &t.spectrum_lab.title,
+            "🌈",
+            Group::Analysis,
+            &f.spectrum_lab_desc,
+            false,
+        ),
+        tool(
             "compare",
             &t.ui.tabs.compare,
             // (with the emoji selector: a plain arrow is drawn in the text's

@@ -10,6 +10,12 @@ readme = "README.md"
 keywords = ["lighting", "photometry", "eulumdat", "candelabra"]
 categories = ["science"]
 
+[features]
+# Measured vendor spectra as presets of the Spectrum Lab. The files are in
+# the repository's docs/SPDs and not part of the published crate, which
+# offers the synthetic demo LED instead. Our own builds turn it on.
+vendor-spectra = []
+
 [dependencies]
 base64.workspace = true
 eulumdat = { workspace = true, features = ["i18n"] }

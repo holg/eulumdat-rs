@@ -50,7 +50,7 @@ benchmark = []
 # Measured vendor spectra as presets of the Spectrum lab. The files are in
 # the repository's docs/SPDs and are not part of the published crate, which
 # offers the synthetic demo LED instead. build-wasm-split.sh turns it on.
-vendor-spectra = []
+vendor-spectra = ["eulumdat-app/vendor-spectra"]
 # Weighting curves whose redistribution permission is requested or whose
 # licence wording is pending (eulumdat-spectrum/data/weighting-restricted/,
 # git-ignored): only in our own site build (build-wasm-split.sh turns it on

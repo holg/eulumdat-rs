@@ -25,8 +25,6 @@ pub mod site_map;
 pub mod skyglow_demo;
 pub mod spd_digitize;
 mod spectral_diagram;
-mod spectral_ui;
-pub mod spectrum_demo;
 pub mod street_launcher;
 pub mod templates;
 pub mod theme;

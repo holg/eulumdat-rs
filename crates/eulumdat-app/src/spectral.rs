@@ -7,6 +7,127 @@ use eulumdat_goniosim::nalgebra::{Point3, Rotation3};
 use eulumdat_goniosim::*;
 use eulumdat_spectrum::mesopic::mesopic_luminance;
 
+// ── Vendor SPD presets ───────────────────────────────────────────────────
+
+/// Real measured vendor SPDs, embedded at compile time (feature
+/// `vendor-spectra`: the files live in the repository's `docs/SPDs`, not in
+/// the published crate, which shows the synthetic demo LED instead). Curated to tell the
+/// spectral story: a warm/cool high-CRI LED pair (Luxeon 90-CRI), the Yuji WB
+/// Day-vs-Nite pair (purpose-built for S/P demonstration), and a Signify lab
+/// spectrum. Each is parsed on demand via `eulumdat::parse_spd`.
+#[cfg(feature = "vendor-spectra")]
+pub const PRESETS: &[(&str, &str)] = &[
+    (
+        "Yuji WB Nite 2200K (amber, low S/P)",
+        include_str!("../../../docs/SPDs/Youji-Nite/Yuji_WB_Nite_2200K.csv"),
+    ),
+    (
+        "Yuji WB Nite 2700K",
+        include_str!("../../../docs/SPDs/Youji-Nite/Yuji_WB_Nite_2700K.csv"),
+    ),
+    (
+        "Luxeon 90-CRI 3000K (warm LED)",
+        include_str!("../../../docs/SPDs/Luxeon_SPD_fixed/Luxeon_90_3000K.spd"),
+    ),
+    (
+        "Luxeon 90-CRI 4000K (neutral LED)",
+        include_str!("../../../docs/SPDs/Luxeon_SPD_fixed/Luxeon_90_4000K.spd"),
+    ),
+    (
+        "Yuji WB Day 5000K (daylight)",
+        include_str!("../../../docs/SPDs/Youji-Nite/Yuji_WB_Day_5000K.csv"),
+    ),
+    (
+        "Luxeon 90-CRI 6500K (cool LED, high S/P)",
+        include_str!("../../../docs/SPDs/Luxeon_SPD_fixed/Luxeon_90_6500K.spd"),
+    ),
+    (
+        "Signify tunable (retail 'bread')",
+        include_str!("../../../docs/SPDs/Signify/Signify bread .csv"),
+    ),
+];
+
+/// Without the vendor spectra: our own synthetic white LED (3021 K).
+#[cfg(not(feature = "vendor-spectra"))]
+pub const PRESETS: &[(&str, &str)] = &[(
+    "Demo LED 3000 K (synthetic)",
+    include_str!("../demo/demo_led_3000k.spd"),
+)];
+
+/// A source-spectrum preset — an index into [`PRESETS`].
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SpdPreset(pub usize);
+
+impl SpdPreset {
+    pub fn label(&self) -> &'static str {
+        PRESETS.get(self.0).map(|p| p.0).unwrap_or("SPD")
+    }
+
+    /// Parse the embedded vendor SPD into a `SourceSpectrum`. Falls back to a
+    /// 3000 K synthetic spectrum if the file fails to parse.
+    pub fn spectrum(&self) -> SourceSpectrum {
+        match PRESETS.get(self.0) {
+            Some((_, content)) => match eulumdat::parse_spd(content) {
+                Ok(loaded) => SourceSpectrum::from_eulumdat(&loaded.spd),
+                Err(_) => SourceSpectrum::from_cct(3000.0),
+            },
+            None => SourceSpectrum::from_cct(3000.0),
+        }
+    }
+
+    pub fn index(&self) -> usize {
+        self.0
+    }
+    pub fn from_index(i: usize) -> Self {
+        SpdPreset(i.min(PRESETS.len().saturating_sub(1)))
+    }
+
+    /// Link id: the label up to its first "(", lower case, words joined
+    /// by "-" ("Luxeon 90-CRI 4000K (neutral LED)" → `luxeon-90-cri-4000k`).
+    /// Stable across builds, unlike the index (the preset list depends on
+    /// the `vendor-spectra` feature).
+    pub fn slug(&self) -> String {
+        let label = self.label();
+        let head = label.split('(').next().unwrap_or(label);
+        head.split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(|w| w.to_ascii_lowercase())
+            .collect::<Vec<_>>()
+            .join("-")
+    }
+
+    /// The preset with this link id.
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        (0..PRESETS.len()).map(SpdPreset).find(|p| p.slug() == slug)
+    }
+}
+
+// ── Spectrum files ───────────────────────────────────────────────────────
+
+/// Where the method of the two photometric observers is published (Fryc I
+/// et al. 2026, Scientific Reports).
+pub const OBSERVER_DOI_URL: &str = "https://doi.org/10.1038/s41598-026-79196-5";
+
+/// The spectrum of a spectrum file: TM-27 SPDX (`.spdx`), else a raw SPD /
+/// CSV as the spectrum loader reads it.
+pub fn spectrum_from_file(
+    name: &str,
+    text: &str,
+) -> Result<eulumdat::atla::SpectralDistribution, String> {
+    if name.to_lowercase().ends_with(".spdx") {
+        let data = eulumdat::atla::spdx::parse(text).map_err(|e| e.to_string())?;
+        let doc = eulumdat::atla::spdx::to_atla(&data);
+        return doc
+            .emitters
+            .into_iter()
+            .find_map(|e| e.spectral_distribution)
+            .ok_or_else(|| "no spectrum in the file".to_string());
+    }
+    eulumdat::atla::spd_loader::parse(text)
+        .map(|l| l.spd)
+        .map_err(|e| e.to_string())
+}
+
 // ── The metric bundle a trace produces ───────────────────────────────────
 
 /// The metrics computed from one spectral trace.

@@ -40,7 +40,20 @@ fn demo_copies_match_the_originals() {
             assert!(original == copy, "demo/{name} differs from the template");
         }
     }
+    // the Spectrum Lab's spectrum without the vendor ones: the colour
+    // quality demo's
+    let spectrum = "demo_led_3000k.spd";
+    let original = here
+        .join("../eulumdat/tests/fixtures/colour_quality")
+        .join(spectrum);
+    if original.is_file() {
+        let copy = std::fs::read(here.join("demo").join(spectrum)).unwrap();
+        assert!(
+            std::fs::read(original).unwrap() == copy,
+            "demo/{spectrum} differs"
+        );
+    }
     // and nothing else lies there unchecked
     let listed = std::fs::read_dir(here.join("demo")).unwrap().count();
-    assert_eq!(listed, names.len() + documents.len());
+    assert_eq!(listed, names.len() + documents.len() + 1);
 }

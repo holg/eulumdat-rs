@@ -231,6 +231,22 @@ impl AppCtx {
         self.set_luminaire(luminaire);
     }
 
+    /// Attach a spectrum file (`.spd`, `.csv`, `.spdx`) to the luminaire in
+    /// work: the emitter of the lamp set looked at gets it, the photometry
+    /// stays as it is. The error says why not (no luminaire, no spectrum in
+    /// the file).
+    pub fn attach_spectrum(&self, name: &str, text: &str) -> Result<(), String> {
+        let spectrum = crate::spectral::spectrum_from_file(name, text)?;
+        let Some(mut luminaire) = self.luminaire() else {
+            return Err("no luminaire to attach it to".to_string());
+        };
+        let mut doc = (*luminaire.doc).clone();
+        eulumdat::atla::spd_loader::attach_spd(&mut doc, &spectrum, Some(luminaire.lamp_set));
+        luminaire.doc = Arc::new(doc);
+        self.set_luminaire(luminaire);
+        Ok(())
+    }
+
     // --------------------------------------------------------------- files
 
     /// Open a file by what it is: a luminaire (EULUMDAT, IES LM-63, ATLA /

@@ -47,7 +47,6 @@ use super::sensor_view::{
 };
 use super::skyglow_demo::SkyglowDemo;
 use super::spectral_diagram::{SpectralDiagramView, SpectralViewRequest};
-use super::spectrum_demo::SpectrumDemo;
 use super::street_launcher::StreetLauncher;
 use super::templates::ALL_TEMPLATES;
 use super::theme::{ThemeMode, ThemeProvider};
@@ -3095,11 +3094,7 @@ pub fn App() -> impl IntoView {
                                         atla_doc.get().emitters.iter().find_map(|e| e.spectral_distribution.clone())
                                     }) />
                                 }.into_any(),
-                                Tab::SpectrumDemoTab => view! {
-                                    <SpectrumDemo ldc=ldc spectrum=Signal::derive(move || {
-                                        atla_doc.get().emitters.iter().find_map(|e| e.spectral_distribution.clone())
-                                    }) />
-                                }.into_any(),
+                                Tab::SpectrumDemoTab => crate::shell::spectrum_lab_page(),
                                 Tab::DaylightSkyTab => crate::shell::daylight_page(),
                                 Tab::SensorTab => view! {
                                     <SensorView ldc=ldc />
@@ -3571,22 +3566,4 @@ fn report_spectrum(
 #[derive(Clone, Copy)]
 pub struct AttachSpectrum(pub Callback<(String, String)>);
 
-/// The spectrum of a spectrum file: TM-27 SPDX (`.spdx`), else a raw SPD /
-/// CSV as the spectrum loader reads it.
-pub(crate) fn spectrum_from_file(
-    name: &str,
-    text: &str,
-) -> Result<eulumdat::atla::SpectralDistribution, String> {
-    if name.to_lowercase().ends_with(".spdx") {
-        let data = eulumdat::atla::spdx::parse(text).map_err(|e| e.to_string())?;
-        let doc = eulumdat::atla::spdx::to_atla(&data);
-        return doc
-            .emitters
-            .into_iter()
-            .find_map(|e| e.spectral_distribution)
-            .ok_or_else(|| "no spectrum in the file".to_string());
-    }
-    eulumdat::atla::spd_loader::parse(text)
-        .map(|l| l.spd)
-        .map_err(|e| e.to_string())
-}
+pub(crate) use eulumdat_app::spectral::spectrum_from_file;
