@@ -421,23 +421,20 @@ impl<S: Screen> Session<S> {
                 _ => Phase::Commit,
             };
             let mut cx = Cx::new(&self.env, phase, &mut effects, &mut rejected);
-            match (self.handlers.get(&event.node), self.table.get(&event.node)) {
-                (Some(handlers), Some(node)) => {
-                    for handler in handlers {
-                        handler(&mut self.model, node, &event, &mut cx);
-                    }
-                }
-                _ => {
-                    if event.node == ROOT || event.node.is_empty() {
-                        if let EventKind::Data { name, data } = &event.kind {
-                            self.model.data(name, data, &mut cx);
-                        }
-                    }
-                    // otherwise the node is gone (an event that was under
-                    // way while the screen changed) or takes no events:
-                    // dropped
+            // what the shell answers is the screen's (`Screen::data`),
+            // whatever the root takes itself (dropped files)
+            let to_root = event.node == ROOT || event.node.is_empty();
+            if let (true, EventKind::Data { name, data }) = (to_root, &event.kind) {
+                self.model.data(name, data, &mut cx);
+            } else if let (Some(handlers), Some(node)) =
+                (self.handlers.get(&event.node), self.table.get(&event.node))
+            {
+                for handler in handlers {
+                    handler(&mut self.model, node, &event, &mut cx);
                 }
             }
+            // (otherwise the node is gone, an event that was under way
+            // while the screen changed, or takes no events: dropped)
             cx.take_jobs()
         };
         self.effects = effects;

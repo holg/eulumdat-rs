@@ -11,9 +11,11 @@ use crate::components::file_handler;
 use crate::screen::{web_env, ScreenHandle};
 
 mod app_bridge;
+mod compare;
 mod luminaire;
 
 pub use app_bridge::{app, bridge};
+pub use compare::{compare_tab, template_luminaire};
 pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
@@ -69,7 +71,7 @@ pub fn run_effect<S: 'static>(handle: &ScreenHandle<S>, effect: &ShellEffect) ->
                 return true;
             };
             let (handle, name) = (handle.clone(), name.clone());
-            wasm_bindgen_futures::spawn_local(async move {
+            let make = async move {
                 let answer = match crate::components::app::compile_typst_to_pdf(&source).await {
                     Ok(pdf) => {
                         file_handler::download_bytes(&name, &pdf, "application/pdf");
@@ -87,7 +89,13 @@ pub fn run_effect<S: 'static>(handle: &ScreenHandle<S>, effect: &ShellEffect) ->
                     }
                 };
                 handle.data("report", answer);
-            });
+            };
+            // a moment later: the compiler keeps the page busy, and the
+            // screen saying that the report is being made is drawn first
+            set_timeout(
+                move || wasm_bindgen_futures::spawn_local(make),
+                std::time::Duration::from_millis(60),
+            );
         }
         ShellEffect::SetLink { pairs } => crate::link_state::write_hash(&hash_of(pairs)),
         _ => return false,

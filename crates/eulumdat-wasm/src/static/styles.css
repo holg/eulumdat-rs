@@ -2746,162 +2746,6 @@ textarea::placeholder {
    Compare Panel Styles
    ======================================== */
 
-.compare-panel {
-    padding: 1rem;
-}
-
-.compare-file-controls {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1rem;
-    margin-bottom: 1.5rem;
-}
-
-.compare-file-controls h4 {
-    margin: 0 0 0.75rem 0;
-    font-size: 0.95rem;
-}
-
-.compare-drop-zone {
-    border: 2px dashed var(--border);
-    border-radius: 8px;
-    padding: 1.5rem 1rem;
-    text-align: center;
-    transition: all 0.2s;
-}
-
-.compare-drop-zone.active {
-    border-color: var(--primary);
-    background: rgba(37, 99, 235, 0.05);
-}
-
-.compare-drop-zone p {
-    color: var(--text-secondary);
-    margin: 0 0 0.75rem 0;
-    font-size: 0.9rem;
-}
-
-.compare-file-b-name {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    margin-top: 0.75rem;
-    font-size: 0.9rem;
-}
-
-.compare-clear-btn {
-    background: none;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: 0.8rem;
-    padding: 0.1rem 0.4rem;
-    line-height: 1;
-    transition: all 0.2s;
-}
-
-.compare-clear-btn:hover {
-    background: var(--danger, #ef4444);
-    color: white;
-    border-color: var(--danger, #ef4444);
-}
-
-.compare-inputs {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    justify-content: center;
-}
-
-.compare-file-btn {
-    display: inline-block;
-    padding: 0.5rem 1rem;
-    background: var(--primary);
-    color: white;
-    border-radius: 6px;
-    cursor: pointer;
-    font-size: 0.85rem;
-    transition: background 0.2s;
-}
-
-.compare-file-btn:hover {
-    opacity: 0.9;
-}
-
-.compare-or {
-    color: var(--text-secondary);
-    font-size: 0.85rem;
-}
-
-.compare-template-select {
-    padding: 0.4rem 0.6rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    background: var(--surface);
-    color: var(--text);
-    font-size: 0.85rem;
-    max-width: 300px;
-}
-
-.compare-file-b-name {
-    margin-top: 0.5rem;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-}
-
-/* Similarity badge */
-.similarity-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem 1rem;
-    border-radius: 8px;
-    font-weight: 600;
-    margin-bottom: 1rem;
-}
-
-.similarity-label {
-    font-size: 0.85rem;
-    opacity: 0.8;
-}
-
-.similarity-value {
-    font-size: 1.25rem;
-}
-
-.similarity-high {
-    background: #dcfce7;
-    color: #166534;
-}
-
-.similarity-medium {
-    background: #fef9c3;
-    color: #854d0e;
-}
-
-.similarity-low {
-    background: #fee2e2;
-    color: #991b1b;
-}
-
-.theme-dark .similarity-high {
-    background: #14532d;
-    color: #86efac;
-}
-
-.theme-dark .similarity-medium {
-    background: #713f12;
-    color: #fde68a;
-}
-
-.theme-dark .similarity-low {
-    background: #7f1d1d;
-    color: #fca5a5;
-}
-
 /* Compare export buttons */
 .compare-export-buttons {
     display: flex;
@@ -2977,39 +2821,6 @@ textarea::placeholder {
     border: 1px solid var(--border);
 }
 
-/* Side-by-side diagrams (Heatmap, Butterfly) */
-.compare-side-by-side {
-    display: flex;
-    gap: 1rem;
-    margin-bottom: 1.5rem;
-}
-
-.compare-side {
-    flex: 1;
-    min-width: 0;
-}
-
-.compare-side-label {
-    text-align: center;
-    font-weight: 600;
-    font-size: 0.85rem;
-    margin-bottom: 0.5rem;
-    color: var(--text-secondary);
-}
-
-.compare-side-svg svg {
-    width: 100%;
-    height: auto;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-}
-
-@media (max-width: 768px) {
-    .compare-side-by-side {
-        flex-direction: column;
-    }
-}
-
 /* Comparison table */
 .compare-table-wrapper {
     overflow-x: auto;
@@ -3046,7 +2857,6 @@ textarea::placeholder {
     font-variant-numeric: tabular-nums;
 }
 
-.compare-table .metric-delta,
 .compare-table .metric-percent {
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -3062,7 +2872,6 @@ tr.delta-minor td {
     background: rgba(234, 179, 8, 0.08);
 }
 
-tr.delta-minor .metric-delta,
 tr.delta-minor .metric-percent {
     color: #ca8a04;
 }
@@ -3071,7 +2880,6 @@ tr.delta-moderate td {
     background: rgba(249, 115, 22, 0.08);
 }
 
-tr.delta-moderate .metric-delta,
 tr.delta-moderate .metric-percent {
     color: #ea580c;
 }
@@ -3080,7 +2888,6 @@ tr.delta-major td {
     background: rgba(239, 68, 68, 0.08);
 }
 
-tr.delta-major .metric-delta,
 tr.delta-major .metric-percent {
     color: #dc2626;
 }
@@ -3090,7 +2897,6 @@ tr.delta-major .metric-percent {
     background: rgba(234, 179, 8, 0.12);
 }
 
-.theme-dark tr.delta-minor .metric-delta,
 .theme-dark tr.delta-minor .metric-percent {
     color: #fbbf24;
 }
@@ -3099,7 +2905,6 @@ tr.delta-major .metric-percent {
     background: rgba(249, 115, 22, 0.12);
 }
 
-.theme-dark tr.delta-moderate .metric-delta,
 .theme-dark tr.delta-moderate .metric-percent {
     color: #fb923c;
 }
@@ -3108,34 +2913,12 @@ tr.delta-major .metric-percent {
     background: rgba(239, 68, 68, 0.12);
 }
 
-.theme-dark tr.delta-major .metric-delta,
 .theme-dark tr.delta-major .metric-percent {
     color: #f87171;
 }
 
-/* Empty state */
-.compare-empty {
-    text-align: center;
-    padding: 3rem 1rem;
-    color: var(--text-secondary);
-}
-
-.compare-empty p:first-child {
-    font-size: 1.1rem;
-    margin-bottom: 0.5rem;
-}
-
 /* Responsive */
 @media (max-width: 600px) {
-    .compare-inputs {
-        flex-direction: column;
-        align-items: flex-start;
-    }
-
-    .compare-template-select {
-        max-width: 100%;
-        width: 100%;
-    }
 
     .compare-table {
         font-size: 0.75rem;
@@ -6058,4 +5841,34 @@ button.ui-section-head {
 .bim-page .ui-grid-table td:first-child {
     color: var(--text-secondary);
     width: 38%;
+}
+
+/* the Compare tab: two luminaires by the shared screen (shell::compare_tab) */
+.compare-page {
+    font-size: 13px;
+    max-width: 1200px;
+    margin: 0 auto;
+}
+
+.compare-page > .ui-root > .ui-n {
+    margin-bottom: 10px;
+}
+
+.compare-page .ui-graphic {
+    padding: 8px;
+    background: var(--background);
+    border-radius: 8px;
+}
+
+.compare-page [data-node="overlay"] {
+    display: flex;
+    justify-content: center;
+}
+
+.compare-page [data-node="overlay"] > .ui-graphic-stage {
+    flex: 1 1 auto;
+}
+
+.compare-page .ui-table {
+    max-width: 860px;
 }

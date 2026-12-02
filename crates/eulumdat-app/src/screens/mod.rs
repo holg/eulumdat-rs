@@ -9,6 +9,8 @@
 //! - [`diagrams`]: its light distribution in every usual view.
 //! - [`ppfd`]: the photon flux density under it as a grow light, over the
 //!   mounting distance.
+//! - [`compare`]: it and a second luminaire side by side, the numbers that
+//!   differ, a report.
 //! - [`validation`]: what is wrong or missing in its data.
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
@@ -30,6 +32,7 @@ use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
 
 pub mod bim;
 pub mod catalog;
+pub mod compare;
 pub mod data;
 pub mod diagrams;
 pub mod gallery;
@@ -66,6 +69,7 @@ pub const ROUTES: &[&str] = &[
     bim::Bim::ROUTE,
     diagrams::Diagrams::ROUTE,
     ppfd::Ppfd::ROUTE,
+    compare::Compare::ROUTE,
     validation::Validation::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
@@ -86,6 +90,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         bim::Bim::ROUTE => Some(boxed::<bim::Bim>(env, link)),
         diagrams::Diagrams::ROUTE => Some(boxed::<diagrams::Diagrams>(env, link)),
         ppfd::Ppfd::ROUTE => Some(boxed::<ppfd::Ppfd>(env, link)),
+        compare::Compare::ROUTE => Some(boxed::<compare::Compare>(env, link)),
         validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))

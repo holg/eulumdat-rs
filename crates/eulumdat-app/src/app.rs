@@ -46,6 +46,31 @@ impl Luminaire {
         // the document keeps the LDT it was made from, so the way back is exact
         Self::from_doc(name, LuminaireOpticalData::from_eulumdat(&ldt))
     }
+
+    /// A luminaire file's content by its name's ending: EULUMDAT (`.ldt`),
+    /// IES LM-63 (`.ies`), a TM-33 / ATLA document (`.xml`, `.json`). The
+    /// error says why it could not be read.
+    pub fn from_file(name: &str, bytes: &[u8]) -> Result<Self, String> {
+        let text = text_of(bytes);
+        let ending = name
+            .rsplit_once('.')
+            .map_or(String::new(), |(_, e)| e.to_lowercase());
+        match ending.as_str() {
+            "ldt" => {
+                let ldt = Eulumdat::parse(&text).map_err(|e| e.to_string())?;
+                Ok(Self::from_ldt(name, ldt))
+            }
+            "ies" => {
+                let ldt = eulumdat::IesParser::parse(&text).map_err(|e| e.to_string())?;
+                Ok(Self::from_ldt(name, ldt))
+            }
+            "xml" | "json" => {
+                let doc = eulumdat::atla::parse(&text).map_err(|e| e.to_string())?;
+                Ok(Self::from_doc(name, doc))
+            }
+            _ => Err(format!("{name}: not a kind of file the app opens")),
+        }
+    }
 }
 
 /// The state all screens of an app share.
@@ -55,6 +80,9 @@ pub struct AppState {
     pub luminaire: Option<Luminaire>,
     /// Counts the luminaire's changes (another file, an edit).
     pub luminaire_rev: u64,
+    /// The luminaire the one in work is compared with (the Compare tool's
+    /// second file: chosen there, or handed over by another tool).
+    pub other: Option<Luminaire>,
     /// The sensors at hand (opened files, a GLDF's, the demo ones).
     pub sensors: Vec<SensorEntry>,
     pub units: UnitSystem,
@@ -174,6 +202,16 @@ impl AppCtx {
         });
     }
 
+    /// The luminaire the one in work is compared with.
+    pub fn other(&self) -> Option<Luminaire> {
+        self.read(|s| s.other.clone())
+    }
+
+    /// Compare the luminaire in work with this one (`None`: with none).
+    pub fn set_other(&self, other: Option<Luminaire>) {
+        self.update(|s| s.other = other);
+    }
+
     /// Change the luminaire through its LDT (a value of its table, a header
     /// field). Nothing happens without a luminaire or when `change` leaves
     /// it as it was.
@@ -207,25 +245,15 @@ impl AppCtx {
         if sens_xml {
             return self.add_sensor(name, "sensor/sensxml", bytes);
         }
-        match ending.as_str() {
-            "ldt" => {
-                let ldt = Eulumdat::parse(&text).map_err(|e| e.to_string())?;
-                // a detection volume in metres is a sensor, not a luminaire
+        if ending == "ldt" {
+            // a detection volume in metres is a sensor, not a luminaire
+            if let Ok(ldt) = Eulumdat::parse(&text) {
                 if eulumdat::sensor::is_sensor_ldt(&ldt) {
                     return self.add_sensor(name, "sensor/sensldt", bytes);
                 }
-                self.set_luminaire(Luminaire::from_ldt(name, ldt));
             }
-            "ies" => {
-                let ldt = eulumdat::IesParser::parse(&text).map_err(|e| e.to_string())?;
-                self.set_luminaire(Luminaire::from_ldt(name, ldt));
-            }
-            "xml" | "json" => {
-                let doc = eulumdat::atla::parse(&text).map_err(|e| e.to_string())?;
-                self.set_luminaire(Luminaire::from_doc(name, doc));
-            }
-            _ => return Err(format!("{name}: not a kind of file the app opens")),
         }
+        self.set_luminaire(Luminaire::from_file(name, bytes)?);
         Ok(Opened::Luminaire)
     }
 

@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (12)
+## Screens written once (13)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -13,6 +13,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `bim` | TM-32-24 BIM Parameters | 2 | notice, screen | – |
 | `diagrams` | Diagrams | 2 | notice, screen | – |
 | `ppfd` | Greenhouse PPFD | 2 | notice, screen | – |
+| `compare` | Compare | 2 | notice, screen | – |
 | `validation` | Validation | 2 | notice, screen | – |
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
@@ -60,11 +61,11 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-47 files, 41904 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+46 files, 40918 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
 
 | File | Lines |
 |---|---:|
-| `eulumdat-wasm/src/components/app.rs` | 3620 |
+| `eulumdat-wasm/src/components/app.rs` | 3592 |
 | `eulumdat-wasm/src/components/floor_view.rs` | 2880 |
 | `eulumdat-wasm/src/components/area_designer.rs` | 2746 |
 | `eulumdat-wasm/src/components/zonal_designer.rs` | 2717 |
@@ -78,7 +79,6 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `eulumdat-wasm/src/components/projects_ui.rs` | 1442 |
 | `eulumdat-wasm/src/components/weighting_view.rs` | 1203 |
 | `eulumdat-wasm/src/components/zonal_sensors.rs` | 1144 |
-| `eulumdat-wasm/src/components/compare_panel.rs` | 958 |
 | `eulumdat-wasm/src/components/sensor_compare.rs` | 892 |
 | `eulumdat-wasm/src/components/tm25_viewer.rs` | 871 |
 | `eulumdat-wasm/src/components/spectral_diagram.rs` | 853 |
@@ -89,4 +89,5 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `eulumdat-wasm/src/components/spectral_ui.rs` | 524 |
 | `eulumdat-wasm/src/components/daylight_sky.rs` | 495 |
 | `eulumdat-wasm/src/components/skyglow_demo.rs` | 483 |
-| 22 more | 4936 |
+| `eulumdat-wasm/src/components/goniosim_spectral.rs` | 443 |
+| 21 more | 4493 |

@@ -122,6 +122,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            "compare",
+            &t.ui.tabs.compare,
+            "⇄",
+            Group::Analysis,
+            &t.ui.compare.empty_hint,
+            true,
+        ),
+        tool(
             "validation",
             &f.validation_title,
             "✅",

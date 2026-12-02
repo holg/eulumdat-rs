@@ -37,7 +37,6 @@ use eulumdat_i18n::Locale;
 
 use super::area_designer::AreaDesigner;
 use super::bevy_scene::BevySceneViewer;
-use super::compare_panel::ComparePanel;
 use super::dashboard::{Dashboard, Feature};
 use super::daylight_sky::DaylightSky;
 use super::diagram_zoom::DiagramZoom;
@@ -917,10 +916,6 @@ pub fn App() -> impl IntoView {
     // Opened files are kept in projects (`projects_ui`); the old library
     // (`crate::library`) is only read once to move it into a project.
 
-    // Compare panel: File B state lives here so it persists across tab switches
-    let (compare_ldc_b, set_compare_ldc_b) = signal::<Option<Eulumdat>>(None);
-    let (compare_label_b, set_compare_label_b) = signal::<Option<String>>(None);
-
     // Derive the active main tab from the active sub-tab
     let active_main_tab = Memo::new(move |_| active_tab.get().main_tab());
 
@@ -1569,11 +1564,12 @@ pub fn App() -> impl IntoView {
         };
         // `compare=<template id>` puts a second bundled luminaire into the
         // Compare tab next to the loaded one.
+        // (what the luminaire is compared with is the app's: the Compare
+        // tab shows it whenever it is opened)
         if let Some(cmp) = get("compare") {
             if let Some(template) = super::templates::ALL_TEMPLATES.iter().find(|t| t.id == cmp) {
-                if let Some(ldt) = template_to_eulumdat(template) {
-                    set_compare_label_b.set(Some(template.name.to_string()));
-                    set_compare_ldc_b.set(Some(ldt));
+                if let Some(other) = crate::shell::template_luminaire(template) {
+                    crate::shell::app().set_other(Some(other));
                 }
             }
         }
@@ -2709,8 +2705,8 @@ pub fn App() -> impl IntoView {
                                 set_current_file.set(Some(name));
                             })
                             on_compare=Callback::new(move |(cmp_ldt, name): (Eulumdat, String)| {
-                                set_compare_ldc_b.set(Some(cmp_ldt));
-                                set_compare_label_b.set(Some(name));
+                                let other = eulumdat_app::app::Luminaire::from_ldt(name, cmp_ldt);
+                                crate::shell::app().set_other(Some(other));
                             })
                             on_edit=Callback::new(move |_| set_view_mode.set(ViewMode::Editor))
                             on_compare_view=Callback::new(move |_| {
@@ -3058,18 +3054,7 @@ pub fn App() -> impl IntoView {
                                 Tab::FloodlightIsoView => crate::shell::diagram_page(ldc, &[View::IsoView]),
                                 Tab::FloodlightIsocandela => crate::shell::diagram_page(ldc, &[View::Isocandela]),
                                 Tab::ValidationTab => crate::shell::validation(ldc),
-                                Tab::CompareTab => view! {
-                                    <div class="compare-tab">
-                                        <ComparePanel
-                                            ldc=ldc
-                                            current_file=current_file
-                                            ldc_b=compare_ldc_b
-                                            set_ldc_b=set_compare_ldc_b
-                                            label_b=compare_label_b
-                                            set_label_b=set_compare_label_b
-                                        />
-                                    </div>
-                                }.into_any(),
+                                Tab::CompareTab => crate::shell::compare_tab(),
                                 Tab::BimTab => crate::shell::bim_page(),
                                 Tab::SceneRtTab => view! { <div></div> }.into_any(),
                                 Tab::Scene3DTab => view! {
@@ -3557,19 +3542,6 @@ pub struct PpfdFactor(pub RwSignal<Option<f32>>);
 /// Melanopic daylight efficacy ratio of the editor's luminaire spectrum.
 #[derive(Clone, Copy)]
 pub struct MelanopicDer(pub RwSignal<Option<f32>>);
-
-/// Parse a bundled template into the lossless luminaire model.
-fn template_to_eulumdat(template: &super::templates::Template) -> Option<Eulumdat> {
-    use super::templates::TemplateFormat;
-    let content = eulumdat_wasm_templates::get_template_content(template.id)?;
-    match template.format {
-        TemplateFormat::Ldt => Eulumdat::parse(&content).ok(),
-        TemplateFormat::IesLm63 => eulumdat::IesParser::parse(&content).ok(),
-        TemplateFormat::AtlaXml | TemplateFormat::AtlaJson => eulumdat::atla::parse(&content)
-            .ok()
-            .map(|d| d.to_eulumdat()),
-    }
-}
 
 /// Context: spectrum + name of the luminaire in the editor (see `report_spectrum`).
 #[derive(Clone, Copy)]
