@@ -721,6 +721,143 @@ impl LuminaireOpticalData {
     pub fn to_eulumdat(&self) -> Eulumdat {
         self.into()
     }
+
+    /// The document after its EULUMDAT form was edited (a name, a size, a
+    /// lamp set, a value of the table): what was changed is taken from
+    /// `ldt`, everything else stays, also what an LDT cannot hold: the
+    /// emitters' spectra and colour data, application data such as BIM
+    /// blocks, the header's further fields, the schema it was read in.
+    /// [`Self::to_eulumdat`] of the result is `ldt`, exactly.
+    ///
+    /// For the same luminaire only: another luminaire is another document
+    /// ([`Self::from_eulumdat`]).
+    pub fn with_eulumdat(&self, ldt: &Eulumdat) -> Self {
+        let before = self.to_eulumdat();
+        if before == *ldt {
+            return self.clone();
+        }
+        let fresh = doc_from_ldt(ldt);
+        let mut doc = self.clone();
+
+        // ---- the header's lines that were changed
+        if before.identification != ldt.identification {
+            // (an LDT has one line for who made and who measured it)
+            if doc.header.laboratory == doc.header.manufacturer {
+                doc.header.laboratory = fresh.header.laboratory.clone();
+            }
+            doc.header.manufacturer = fresh.header.manufacturer.clone();
+        }
+        if before.luminaire_number != ldt.luminaire_number {
+            doc.header.catalog_number = fresh.header.catalog_number.clone();
+        }
+        if before.luminaire_name != ldt.luminaire_name {
+            doc.header.description = fresh.header.description.clone();
+        }
+        if before.measurement_report_number != ldt.measurement_report_number {
+            doc.header.report_number = fresh.header.report_number.clone();
+        }
+        if before.date_user != ldt.date_user {
+            doc.header.test_date = fresh.header.test_date.clone();
+            doc.header.report_date = fresh.header.report_date.clone();
+        }
+
+        // ---- its size
+        let size = |l: &Eulumdat| {
+            [
+                l.length,
+                l.width,
+                l.height,
+                l.luminous_area_length,
+                l.luminous_area_width,
+            ]
+        };
+        let lamps = |l: &Eulumdat| l.primary_lamp_set().map(|set| set.num_lamps);
+        if size(&before) != size(ldt) {
+            let mounting = doc.luminaire.take().and_then(|l| l.mounting);
+            doc.luminaire = fresh.luminaire.clone();
+            if let Some(luminaire) = &mut doc.luminaire {
+                luminaire.mounting = mounting;
+            }
+        } else if lamps(&before) != lamps(ldt) {
+            if let (Some(luminaire), Some(new)) = (&mut doc.luminaire, &fresh.luminaire) {
+                luminaire.num_emitters = new.num_emitters;
+            }
+        }
+
+        // ---- its light and its lamps. Untouched, the emitters stay as
+        // they are (several coloured ones too); changed, they are the
+        // LDT's, and where one emitter stands for one lamp set it keeps
+        // what the LDT does not say
+        let light_changed = before.lamp_sets != ldt.lamp_sets
+            || before.intensities != ldt.intensities
+            || before.c_angles != ldt.c_angles
+            || before.g_angles != ldt.g_angles
+            || before.symmetry != ldt.symmetry;
+        if light_changed {
+            let one_to_one = self.emitters.len() == fresh.emitters.len();
+            doc.emitters = fresh.emitters;
+            doc.alternative_lamp_sets = fresh.alternative_lamp_sets;
+            if one_to_one {
+                let old = self.emitters.iter().chain(&self.alternative_lamp_sets);
+                let new = doc
+                    .emitters
+                    .iter_mut()
+                    .chain(doc.alternative_lamp_sets.iter_mut());
+                for (i, (new, old)) in new.zip(old).enumerate() {
+                    keep_beyond_ldt(new, old, before.lamp_sets.get(i), ldt.lamp_sets.get(i));
+                }
+            }
+        }
+
+        // the way back is exact: `ldt` itself, while the document stays
+        let key = ldt_from_doc(&doc).to_ldt();
+        doc.source_ldt = Some(Box::new(SourceLdt {
+            ldt: ldt.clone(),
+            key,
+        }));
+        doc
+    }
+}
+
+/// What an emitter holds that its lamp set in an LDT does not say, kept
+/// from `old` for the emitter made anew from the edited LDT. Colour
+/// temperature and rendering index follow the lamp set's texts: kept as
+/// they were (with all their detail) while the text is the same.
+fn keep_beyond_ldt(
+    new: &mut Emitter,
+    old: &Emitter,
+    before: Option<&LampSet>,
+    after: Option<&LampSet>,
+) {
+    macro_rules! keep {
+        ($($field:ident),*) => {
+            $(if new.$field.is_none() {
+                new.$field = old.$field.clone();
+            })*
+        };
+    }
+    keep!(
+        id,
+        catalog_number,
+        power_factor,
+        ballast_factor,
+        duv,
+        sp_ratio,
+        data_generation,
+        spectral_distribution,
+        angular_spectral,
+        angular_color,
+        tilt_angles,
+        regulatory
+    );
+    if let (Some(before), Some(after)) = (before, after) {
+        if before.color_appearance == after.color_appearance {
+            new.cct = old.cct;
+        }
+        if before.color_rendering_group == after.color_rendering_group {
+            new.color_rendering = old.color_rendering.clone();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -748,6 +885,176 @@ mod tests {
             ],
             ..Default::default()
         }
+    }
+
+    /// A document with what an LDT cannot hold: a spectrum, colour detail,
+    /// BIM data, header fields of its own.
+    fn rich_doc() -> LuminaireOpticalData {
+        let mut ldt = two_set_ldt();
+        ldt.lamp_sets.truncate(1);
+        ldt.identification = "ACME".into();
+        ldt.luminaire_name = "Disc".into();
+        ldt.length = 300.0;
+        ldt.height = 40.0;
+        let mut doc = LuminaireOpticalData::from_eulumdat(&ldt);
+        doc.header.gtin = Some("4012345678901".into());
+        doc.header.laboratory = Some("Light Lab".into());
+        doc.header.comments = Some("as measured".into());
+        doc.schema_version = SchemaVersion::Tm3323;
+        doc.custom_data = Some(CustomData {
+            namespace: Some("bim".into()),
+            data: "<BIM/>".into(),
+        });
+        if let Some(luminaire) = &mut doc.luminaire {
+            luminaire.mounting = Some("Recessed".into());
+        }
+        let emitter = &mut doc.emitters[0];
+        emitter.spectral_distribution = Some(SpectralDistribution {
+            wavelengths: vec![400.0, 500.0, 600.0],
+            values: vec![0.2, 1.0, 0.6],
+            ..Default::default()
+        });
+        emitter.color_rendering = Some(ColorRendering {
+            ra: Some(82.0),
+            r9: Some(12.0),
+            rf: Some(83.0),
+            rg: Some(98.0),
+        });
+        emitter.duv = Some(0.001);
+        emitter.cct = Some(4000.0);
+        doc
+    }
+
+    #[test]
+    fn an_edited_ldt_keeps_what_an_ldt_cannot_hold() {
+        let doc = rich_doc();
+        let spectrum = |d: &LuminaireOpticalData| {
+            d.emitters[0]
+                .spectral_distribution
+                .as_ref()
+                .map(|s| s.values.clone())
+        };
+        // nothing changed: the same document
+        let same = doc.with_eulumdat(&doc.to_eulumdat());
+        assert_eq!(spectrum(&same), spectrum(&doc));
+
+        // a name: the header follows, the rest stays
+        let mut ldt = doc.to_eulumdat();
+        ldt.luminaire_name = "Disc 2".into();
+        ldt.light_output_ratio = 77.0;
+        let edited = doc.with_eulumdat(&ldt);
+        assert_eq!(edited.header.description.as_deref(), Some("Disc 2"));
+        assert_eq!(edited.header.manufacturer.as_deref(), Some("ACME"));
+        assert_eq!(edited.header.laboratory.as_deref(), Some("Light Lab"));
+        assert_eq!(edited.header.gtin.as_deref(), Some("4012345678901"));
+        assert_eq!(edited.header.comments.as_deref(), Some("as measured"));
+        assert_eq!(edited.schema_version, SchemaVersion::Tm3323);
+        assert!(edited.custom_data.is_some());
+        assert_eq!(spectrum(&edited), spectrum(&doc));
+        assert_eq!(
+            edited.emitters[0].color_rendering.as_ref().unwrap().rf,
+            Some(83.0)
+        );
+        // the way back is the edited LDT, exactly (also what ATLA has no place for)
+        assert_eq!(edited.to_eulumdat(), ldt);
+
+        // the maker: the laboratory was another, it stays; cleared lines stay cleared
+        let mut ldt = edited.to_eulumdat();
+        ldt.identification = "ACME Lighting".into();
+        ldt.luminaire_name.clear();
+        let edited = edited.with_eulumdat(&ldt);
+        assert_eq!(edited.header.manufacturer.as_deref(), Some("ACME Lighting"));
+        assert_eq!(edited.header.laboratory.as_deref(), Some("Light Lab"));
+        assert_eq!(edited.header.description, None);
+        assert_eq!(edited.to_eulumdat(), ldt);
+
+        // a size: the dimensions follow, the mounting stays
+        let mut ldt = edited.to_eulumdat();
+        ldt.length = 450.0;
+        let edited = edited.with_eulumdat(&ldt);
+        let luminaire = edited.luminaire.as_ref().unwrap();
+        assert_eq!(luminaire.dimensions.as_ref().unwrap().length, 450.0);
+        assert_eq!(luminaire.mounting.as_deref(), Some("Recessed"));
+        assert_eq!(spectrum(&edited), spectrum(&doc));
+    }
+
+    #[test]
+    fn an_edited_lamp_set_or_table_keeps_the_spectrum() {
+        let doc = rich_doc();
+        // the flux and a value of the table: the emitter is the LDT's, with
+        // the spectrum and the colour detail it had
+        let mut ldt = doc.to_eulumdat();
+        ldt.lamp_sets[0].total_luminous_flux = 2500.0;
+        ldt.intensities[0][1] = 140.0;
+        let edited = doc.with_eulumdat(&ldt);
+        let emitter = &edited.emitters[0];
+        assert_eq!(emitter.rated_lumens, Some(2500.0));
+        assert_eq!(
+            emitter.intensity_distribution.as_ref().unwrap().intensities[0][1],
+            140.0
+        );
+        assert!(emitter.spectral_distribution.is_some());
+        assert_eq!(emitter.duv, Some(0.001));
+        assert_eq!(emitter.cct, Some(4000.0));
+        assert_eq!(emitter.color_rendering.as_ref().unwrap().r9, Some(12.0));
+        assert_eq!(edited.to_eulumdat(), ldt);
+
+        // another colour temperature and rendering group: those follow the
+        // LDT, the spectrum stays (it is the user's to replace)
+        let mut ldt = edited.to_eulumdat();
+        ldt.lamp_sets[0].color_appearance = "3000K".into();
+        ldt.lamp_sets[0].color_rendering_group = "1A".into();
+        let edited = edited.with_eulumdat(&ldt);
+        let emitter = &edited.emitters[0];
+        assert_eq!(emitter.cct, Some(3000.0));
+        assert_eq!(emitter.color_rendering.as_ref().unwrap().rf, None);
+        assert!(emitter.spectral_distribution.is_some());
+
+        // a lamp set added: an alternative fitting, the first keeps its spectrum
+        let mut ldt = edited.to_eulumdat();
+        ldt.lamp_sets.push(ldt.lamp_sets[0].clone());
+        let edited = edited.with_eulumdat(&ldt);
+        assert_eq!(edited.emitters.len(), 1);
+        assert_eq!(edited.alternative_lamp_sets.len(), 1);
+        assert!(edited.emitters[0].spectral_distribution.is_some());
+        assert_eq!(edited.to_eulumdat(), ldt);
+    }
+
+    #[test]
+    fn several_emitters_stay_through_an_edit_of_the_header() {
+        let emitter = |lm: f64, d: &str, nm: f64| Emitter {
+            description: Some(d.to_string()),
+            quantity: 1,
+            rated_lumens: Some(lm),
+            input_watts: Some(5.0),
+            spectral_distribution: Some(SpectralDistribution {
+                wavelengths: vec![nm - 10.0, nm, nm + 10.0],
+                values: vec![0.1, 1.0, 0.1],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mut doc = LuminaireOpticalData::new();
+        doc.emitters = vec![emitter(600.0, "Red", 660.0), emitter(400.0, "Blue", 450.0)];
+        let mut ldt = doc.to_eulumdat();
+        ldt.luminaire_name = "Grow light".into();
+        ldt.height = 60.0;
+        let edited = doc.with_eulumdat(&ldt);
+        assert_eq!(edited.emitters.len(), 2);
+        assert!(edited
+            .emitters
+            .iter()
+            .all(|e| e.spectral_distribution.is_some()));
+        assert_eq!(edited.header.description.as_deref(), Some("Grow light"));
+        assert_eq!(edited.to_eulumdat(), ldt);
+        // their summed lamp set changed: one emitter now, as the LDT says
+        // (which colour would its spectrum be?)
+        let mut ldt = edited.to_eulumdat();
+        ldt.lamp_sets[0].total_luminous_flux = 2000.0;
+        let edited = edited.with_eulumdat(&ldt);
+        assert_eq!(edited.emitters.len(), 1);
+        assert!(edited.emitters[0].spectral_distribution.is_none());
+        assert_eq!(edited.to_eulumdat(), ldt);
     }
 
     #[test]
