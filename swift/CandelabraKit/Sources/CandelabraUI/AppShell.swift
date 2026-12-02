@@ -198,6 +198,9 @@ public struct AppShellView: View {
                 .padding(10)
             }
             .navigationTitle("Candelabra")
+            // (wide enough for the tools' names: "Greenhouse PPFD",
+            // "Interior designer", "Compare sensors" were cut)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
         } detail: {
             if let route = shell.route, let store = shell.store(for: route) {
                 ScrollView {

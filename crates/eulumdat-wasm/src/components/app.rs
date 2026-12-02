@@ -1105,8 +1105,8 @@ pub fn App() -> impl IntoView {
         ));
     });
     // Requests to the Compare tab (sensor mode, select an opened sensor).
-    let compare_requests = super::sensor_compare::CompareRequests {
-        sensors_mode: RwSignal::new(super::sensor_compare::link_wants_sensors()),
+    let compare_requests = crate::shell::CompareRequests {
+        sensors_mode: RwSignal::new(crate::shell::link_wants_sensors()),
         pick: RwSignal::new(None),
         pair: RwSignal::new(None),
     };

@@ -42,6 +42,7 @@ pub mod light_scene;
 pub mod luminaire;
 pub mod picture;
 pub mod ppfd;
+pub mod sensor_compare;
 pub mod sensors;
 pub mod validation;
 
@@ -73,6 +74,7 @@ pub const ROUTES: &[&str] = &[
     validation::Validation::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
+    sensor_compare::SensorCompare::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
     intensity::IntensityTable::ROUTE,
     picture::PictureColours::ROUTE,
@@ -96,6 +98,9 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
+        sensor_compare::SensorCompare::ROUTE => {
+            Some(boxed::<sensor_compare::SensorCompare>(env, link))
+        }
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
         intensity::IntensityTable::ROUTE => Some(boxed::<intensity::IntensityTable>(env, link)),
         picture::PictureColours::ROUTE => Some(boxed::<picture::PictureColours>(env, link)),

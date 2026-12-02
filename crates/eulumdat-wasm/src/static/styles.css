@@ -2746,43 +2746,6 @@ textarea::placeholder {
    Compare Panel Styles
    ======================================== */
 
-/* Compare export buttons */
-.compare-export-buttons {
-    display: flex;
-    gap: 0.5rem;
-    margin: 0.75rem 0;
-}
-
-.compare-export-btn {
-    padding: 0.4rem 0.8rem;
-    border-radius: 4px;
-    border: 1px solid var(--primary-color);
-    background: var(--primary-color);
-    color: white;
-    font-size: 0.8rem;
-    cursor: pointer;
-    transition: opacity 0.15s;
-}
-
-.compare-export-btn:hover:not(:disabled) {
-    opacity: 0.85;
-}
-
-.compare-export-btn:disabled {
-    opacity: 0.6;
-    cursor: not-allowed;
-}
-
-.compare-export-btn.secondary {
-    background: transparent;
-    color: var(--primary-color);
-}
-
-.compare-export-btn.secondary:hover {
-    background: var(--primary-color);
-    color: white;
-}
-
 /* Diagram toggle */
 .compare-diagram-toggle {
     display: flex;
@@ -2806,128 +2769,6 @@ textarea::placeholder {
     background: var(--primary);
     color: white;
     border-color: var(--primary);
-}
-
-/* Overlay diagram container */
-.compare-overlay-diagram {
-    margin-bottom: 1.5rem;
-    max-width: 600px;
-}
-
-.compare-overlay-diagram svg {
-    width: 100%;
-    height: auto;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-}
-
-/* Comparison table */
-.compare-table-wrapper {
-    overflow-x: auto;
-}
-
-.compare-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
-.compare-table th {
-    text-align: left;
-    padding: 0.5rem 0.75rem;
-    border-bottom: 2px solid var(--border);
-    font-weight: 600;
-    color: var(--text-secondary);
-    font-size: 0.8rem;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-}
-
-.compare-table td {
-    padding: 0.4rem 0.75rem;
-    border-bottom: 1px solid var(--border);
-}
-
-.compare-table .metric-name {
-    font-weight: 500;
-}
-
-.compare-table .metric-value {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-}
-
-.compare-table .metric-percent {
-    text-align: right;
-    font-variant-numeric: tabular-nums;
-    font-weight: 500;
-}
-
-/* Delta row colors */
-tr.delta-ok td {
-    /* no special styling */
-}
-
-tr.delta-minor td {
-    background: rgba(234, 179, 8, 0.08);
-}
-
-tr.delta-minor .metric-percent {
-    color: #ca8a04;
-}
-
-tr.delta-moderate td {
-    background: rgba(249, 115, 22, 0.08);
-}
-
-tr.delta-moderate .metric-percent {
-    color: #ea580c;
-}
-
-tr.delta-major td {
-    background: rgba(239, 68, 68, 0.08);
-}
-
-tr.delta-major .metric-percent {
-    color: #dc2626;
-}
-
-/* Dark theme delta colors */
-.theme-dark tr.delta-minor td {
-    background: rgba(234, 179, 8, 0.12);
-}
-
-.theme-dark tr.delta-minor .metric-percent {
-    color: #fbbf24;
-}
-
-.theme-dark tr.delta-moderate td {
-    background: rgba(249, 115, 22, 0.12);
-}
-
-.theme-dark tr.delta-moderate .metric-percent {
-    color: #fb923c;
-}
-
-.theme-dark tr.delta-major td {
-    background: rgba(239, 68, 68, 0.12);
-}
-
-.theme-dark tr.delta-major .metric-percent {
-    color: #f87171;
-}
-
-/* Responsive */
-@media (max-width: 600px) {
-
-    .compare-table {
-        font-size: 0.75rem;
-    }
-
-    .compare-table th,
-    .compare-table td {
-        padding: 0.3rem 0.4rem;
-    }
 }
 
 /* ============================================
@@ -3694,25 +3535,6 @@ tr.delta-major .metric-percent {
     color: var(--primary-color);
 }
 
-/* Presence sensors in the interior designer */
-.sensor-compare-drop {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 6px 0 10px;
-    padding: 10px 14px;
-    border: 2px dashed var(--border);
-    border-radius: 8px;
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-}
-
-.sensor-compare-drop.active {
-    border-color: var(--primary-color);
-    background: var(--surface-elevated);
-}
-
 .project-bar {
     display: flex;
     align-items: center;
@@ -3852,47 +3674,6 @@ tr.delta-major .metric-percent {
 
 .compare-kind-toggle {
     margin-bottom: 10px;
-}
-
-.sensor-compare h3 {
-    margin: 4px 0 4px;
-}
-
-.sensor-compare-select {
-    max-width: 320px;
-}
-
-.sensor-compare-tag {
-    display: inline-block;
-    min-width: 18px;
-    padding: 1px 5px;
-    border-radius: 4px;
-    font-weight: 700;
-    font-size: 0.75rem;
-    text-align: center;
-    color: #fff;
-}
-
-.sensor-compare-a {
-    background: #2563eb;
-}
-
-.sensor-compare-b {
-    background: #16a34a;
-}
-
-.sensor-compare-diagram svg {
-    max-width: 100%;
-    height: auto;
-}
-
-.sensor-room-better {
-    font-weight: 700;
-    color: var(--success-color, #16a34a);
-}
-
-.sensor-compare-method {
-    font-size: 0.75rem;
 }
 
 .zonal-sensors-hint,
@@ -5843,21 +5624,38 @@ button.ui-section-head {
     width: 38%;
 }
 
-/* the Compare tab: two luminaires by the shared screen (shell::compare_tab) */
-.compare-page {
+/* the Compare tab: two luminaires, or two sensors, by shared screens
+   (shell::compare_tab) */
+.compare-page,
+.sensor-compare-page {
     font-size: 13px;
     max-width: 1200px;
     margin: 0 auto;
 }
 
-.compare-page > .ui-root > .ui-n {
+.compare-page > .ui-root > .ui-n,
+.sensor-compare-page > .ui-root > .ui-n {
     margin-bottom: 10px;
 }
 
-.compare-page .ui-graphic {
+.compare-page .ui-graphic,
+.sensor-compare-page .ui-graphic {
     padding: 8px;
     background: var(--background);
     border-radius: 8px;
+}
+
+.sensor-compare-page [data-node="diagram"] {
+    display: flex;
+    justify-content: center;
+}
+
+.sensor-compare-page [data-node="diagram"] > .ui-graphic-stage {
+    flex: 1 1 auto;
+}
+
+.sensor-compare-page .ui-table {
+    max-width: 980px;
 }
 
 .compare-page [data-node="overlay"] {

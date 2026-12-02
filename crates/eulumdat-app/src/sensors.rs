@@ -143,6 +143,16 @@ pub fn demo_sensor_sources() -> Vec<(&'static str, &'static [u8])> {
         .collect()
 }
 
+/// The name of the n-th demo sensor (`demo2` in a link).
+pub fn demo_sensor_name(index: usize) -> Option<&'static str> {
+    DEMOS.get(index).map(|(name, _, _)| *name)
+}
+
+/// Which demo sensor a name is, if any.
+pub fn demo_sensor_index(name: &str) -> Option<usize> {
+    DEMOS.iter().position(|(demo, _, _)| *demo == name)
+}
+
 /// The demo sensors, parsed.
 pub fn demo_sensors() -> Vec<SensorEntry> {
     DEMOS

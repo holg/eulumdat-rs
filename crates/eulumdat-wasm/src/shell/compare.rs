@@ -1,18 +1,43 @@
 //! The editor's Compare tab: luminaires are compared by the shared screen
-//! `compare` (eulumdat-app), sensors by the older comparison until it has
-//! moved. What to compare with comes from the project (its luminaires; the
-//! bundled templates in the Demo).
+//! `compare` (eulumdat-app), sensors by `sensor-compare`. What to compare
+//! comes from the project (its luminaires and sensors; the bundled
+//! templates and demo sensors in the Demo).
 
 use eulumdat_app::app::Luminaire;
 use eulumdat_app::screens::compare::{intent, Compare, Mode, Other};
+use eulumdat_app::screens::sensor_compare::{intent as sensor_intent, SensorCompare};
 use eulumdat_app::ui::Effect as ShellEffect;
 use leptos::prelude::*;
 
 use super::fragment;
+use crate::components::app::{OpenFiles, RtLinkParams};
 use crate::components::projects_ui::{self, EntrySource};
-use crate::components::sensor_compare::{link_wants_sensors, CompareRequests, SensorCompare};
+use crate::components::sensor_view::{add_demo, SensorFiles};
 use crate::components::templates::{Template, TemplateFormat, ALL_TEMPLATES};
 use crate::projects::ItemKind;
+
+/// Requests to the Compare tab from the rest of the app (context, provided
+/// by `App`): show the sensor mode, select a sensor that was just opened.
+#[derive(Clone, Copy)]
+pub struct CompareRequests {
+    /// The Compare tab shows sensors instead of luminaires.
+    pub sensors_mode: RwSignal<bool>,
+    /// Name of a sensor to select (taken and cleared by the comparison).
+    pub pick: RwSignal<Option<String>>,
+    /// Both sensors to compare (A, B), e.g. from the dashboard.
+    pub pair: RwSignal<Option<(String, String)>>,
+}
+
+/// A deep link asks for the sensor mode (`cmpkind=sensors`).
+pub fn link_wants_sensors() -> bool {
+    use_context::<RtLinkParams>()
+        .map(|p| {
+            p.0.get_value()
+                .iter()
+                .any(|(k, v)| k == "cmpkind" && v == "sensors")
+        })
+        .unwrap_or(false)
+}
 
 /// A bundled template as a luminaire, named as the template is.
 pub fn template_luminaire(template: &Template) -> Option<Luminaire> {
@@ -66,11 +91,96 @@ fn load(id: &str) -> Option<Luminaire> {
     Luminaire::from_file(&item.name, item.content.as_bytes()).ok()
 }
 
+/// The sensors' comparison: the shared screen on the project's sensors
+/// (its files go through the app's own opening, so a GLDF or a luminaire
+/// among them is taken for what it is and joins the project).
+fn sensor_compare(requests: Option<CompareRequests>) -> AnyView {
+    let files = use_context::<SensorFiles>()
+        .map(|f| f.0)
+        .unwrap_or_else(|| RwSignal::new(Vec::new()));
+    let open_files = use_context::<OpenFiles>();
+    // a link's pair and conditions (`sa=demo0&sb=demo2&smount=3&sview=polar`)
+    let link = use_context::<RtLinkParams>()
+        .map(|p| p.0.get_value())
+        .unwrap_or_default();
+    let mut model = SensorCompare::from_link(&link);
+    model.hosted = true;
+    if model.wants_demo() {
+        add_demo(files);
+    }
+    let screen = fragment(model);
+    // the project's sensors
+    Effect::new({
+        let screen = screen.clone();
+        move |_| {
+            let listed = files.get();
+            screen.update(move |m| {
+                if m.sensors != listed {
+                    m.sensors = listed;
+                }
+            });
+        }
+    });
+    // asked from elsewhere: a pair (the dashboard), a sensor just opened
+    if let Some(requests) = requests {
+        Effect::new({
+            let screen = screen.clone();
+            move |_| {
+                if let Some((a, b)) = requests.pair.get() {
+                    requests.pair.set(None);
+                    screen.update(move |m| m.pair(a, b));
+                }
+            }
+        });
+        Effect::new({
+            let screen = screen.clone();
+            move |_| {
+                if let Some(name) = requests.pick.get() {
+                    requests.pick.set(None);
+                    screen.update(move |m| m.pick(name));
+                }
+            }
+        });
+    }
+    screen.on_effect({
+        let screen = screen.clone();
+        move |effect| {
+            let ShellEffect::Intent { name, arg } = effect else {
+                return;
+            };
+            let text = |key: &str| arg.get(key).and_then(|v| v.as_str()).map(str::to_string);
+            match name.as_str() {
+                sensor_intent::LOAD_DEMO_SENSORS => add_demo(files),
+                sensor_intent::OPEN_FILE => {
+                    let file = text("token").and_then(|token| screen.take_file(&token));
+                    if let (Some(open), Some(file)) = (open_files, file) {
+                        open.open(vec![file]);
+                    }
+                }
+                sensor_intent::COPY_LINK => {
+                    if let (Some(hash), Some(window)) = (text("hash"), web_sys::window()) {
+                        let at = window.location();
+                        let url = format!(
+                            "{}{}{hash}",
+                            at.origin().unwrap_or_default(),
+                            at.pathname().unwrap_or_default()
+                        );
+                        let _ = window.navigator().clipboard().write_text(&url);
+                    }
+                }
+                _ => {}
+            }
+        }
+    });
+    view! { <div class="sensor-compare-page">{screen.view()}</div> }.into_any()
+}
+
 /// The Compare tab: "Luminaires | Sensors", and the comparison chosen.
 pub fn compare_tab() -> AnyView {
     let locale = crate::i18n::use_locale();
     // luminaires or sensors (`cmpkind=sensors` in a link)
-    let sensors_mode = use_context::<CompareRequests>()
+    let requests = use_context::<CompareRequests>();
+    let sensors_mode = requests
         .map(|r| r.sensors_mode)
         .unwrap_or_else(|| RwSignal::new(link_wants_sensors()));
     let sensors_on = Memo::new(move |_| sensors_mode.get());
@@ -120,7 +230,7 @@ pub fn compare_tab() -> AnyView {
         </div>
         // a memo: setting the mode to the value it has must not rebuild
         // the comparison (and lose its choices)
-        {move || sensors_on.get().then(|| view! { <SensorCompare/> })}
+        {move || sensors_on.get().then(|| sensor_compare(requests))}
         // (kept while the sensors are shown: its choices stay)
         <div class="compare-page" style:display=move || if sensors_mode.get() { "none" } else { "" }>
             {screen.view()}

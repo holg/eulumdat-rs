@@ -1,6 +1,7 @@
 """The editor's Compare tab compares two luminaires by the shared screen `compare`
 (eulumdat_app): the second one from the project, from a file or from a link; ten views;
-cuts that go together; the numbers; the report. The sensors' comparison stays beside it.
+cuts that go together; the numbers; the report. The sensors' comparison is beside it
+(`sensor_compare.py`).
 
     python3 crates/eulumdat-wasm/checks/compare.py [--shots]
 """
@@ -117,7 +118,7 @@ def editor():
 
     # the sensors' comparison beside it; the luminaires' choices stay
     p.ev("[...document.querySelectorAll('.compare-kind-toggle button')].find(b => b.innerText.includes('Sensors')).click()")
-    check("the sensors' comparison takes its place", wait(p, "getComputedStyle(document.querySelector('.compare-page')).display === 'none' && !!document.querySelector('.sensor-compare, .sensor-compare-panel, [class*=sensor-compare]')", 6))
+    check("the sensors' comparison takes its place", wait(p, "getComputedStyle(document.querySelector('.compare-page')).display === 'none' && !!document.querySelector('.sensor-compare-page [data-screen=sensor-compare]')", 6))
     p.ev("[...document.querySelectorAll('.compare-kind-toggle button')].find(b => b.innerText.trim() === 'Luminaires').click()")
     check("back: the view chosen is still there", wait(p, f"getComputedStyle(document.querySelector('.compare-page')).display !== 'none' && {N('a')}.dataset.mode === 'isolux'", 4))
 

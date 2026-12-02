@@ -124,7 +124,9 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
         tool(
             "compare",
             &t.ui.tabs.compare,
-            "⇄",
+            // (with the emoji selector: a plain arrow is drawn in the text's
+            // colour and all but vanishes in a dimmed list)
+            "\u{2194}\u{FE0F}",
             Group::Analysis,
             &t.ui.compare.empty_hint,
             true,
@@ -151,6 +153,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             "📡",
             Group::Design,
             &f.sensor_desc,
+            false,
+        ),
+        tool(
+            "sensor-compare",
+            &t.ui.sensor_compare.title,
+            "🆚",
+            Group::Design,
+            &t.ui.sensor_compare.intro,
             false,
         ),
         tool(

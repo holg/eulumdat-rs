@@ -21,7 +21,6 @@ pub mod project_editor;
 pub mod projects_ui;
 pub mod rt_scene;
 pub mod rt_viewer;
-pub mod sensor_compare;
 pub mod sensor_view;
 pub mod site_map;
 mod sky_viz;

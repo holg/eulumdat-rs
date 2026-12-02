@@ -15,6 +15,7 @@ to a native renderer.
 | `intensity.py` | the intensity table: cells edited in place (in the editor through the app's shared state), 1 752 cells |
 | `diagrams.py` | the luminaire's diagrams and its validation: the editor's tabs, the File menu's export, the dashboard's cards and zoom overlay |
 | `compare.py` | the Compare tab: a second luminaire from the project, a file or a link; ten views; linked cuts; the report; the sensors' comparison beside it |
+| `sensor_compare.py` | the Compare tab's sensor mode: a pair and its conditions from a link, five views, the room check, the report, a link to copy; a pair chosen on the dashboard; a file that joins the project |
 | `data.py` | the luminaire's data (the editor's Info tabs): fields typed, lamp sets added and removed, direct ratios; a spectrum stays through an edit; the BIM tab and its files |
 | `interior_plan.py` | the Interior plan: luminaires, sensors and emergency luminaires dragged; drawing tools; zoom |
 | `light_panel.py` | the Light scene's panel inside the Light scene tab |
