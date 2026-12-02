@@ -114,6 +114,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            "ppfd",
+            &t.ui.diagram.title_greenhouse,
+            "🌱",
+            Group::Analysis,
+            &super::ppfd::about(env),
+            true,
+        ),
+        tool(
             "validation",
             &f.validation_title,
             "✅",

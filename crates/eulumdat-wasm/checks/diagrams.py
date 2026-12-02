@@ -228,6 +228,31 @@ def editor():
     p.close()
 
 
+def ppfd():
+    print("== the greenhouse PPFD tab")
+    G = ".ppfd-page [data-screen=\"ppfd\"]"
+    p = browser.Page("wide", "en", viewport=(1400, 1000))
+    p.open("/app/#tab=greenhouse-tab&sample=demo-led-3000k", settle=8)
+    check("the tab is the shared screen", wait(p, f"{SVG(G)}.startsWith('<svg') && !!{N('levels', G)}", 30))
+    check("the older component is gone", not p.ev("!!document.querySelector('.greenhouse-diagram, .greenhouse-tab')"))
+    rows = lambda: json.loads(p.ev(f"JSON.stringify([...{N('levels', G)}.querySelectorAll('tbody tr')].map(r => r.innerText.trim().split(/\\s+/)))"))
+    before, first = p.ev(SVG(G)), rows()
+    check("PPFD falls with the distance", len(first) >= 4 and float(first[0][1]) > float(first[-1][1]) and first[-1][0] == "2.00", str(first))
+    slide(p, "max_height", 4, G)
+    check("a greater height: the picture and the table follow", wait(p, f"{SVG(G)} !== {json.dumps(before)}", 4) and rows()[-1][0] == "4.00", str(rows()[-1]))
+    check("the slider kept its element", p.ev(f"window.__slider === {N('max_height', G)}.querySelector('input[type=range]')"))
+    check("the File menu names it", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (Greenhouse)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.innerText"))
+    catch_downloads(p)
+    p.ev(f"{EXPORT}.click()")
+    check("and saves the picture as it is set", wait(p, "window.__saved.length === 1", 5))
+    saved = p.ev("window.__saved[0]") or {"name": "", "text": ""}
+    check("on white, with the greater height", saved["text"].startswith("<svg") and "#f8fafc" in saved["text"] and "4.0" in saved["text"], saved["name"])
+    shot(p, "ppfd")
+    errors = p.page_errors()
+    check("no errors", not errors, str(errors[:3]))
+    p.close()
+
+
 def validation():
     print("== the validation tab")
     V = ".validation-page [data-screen=\"validation\"]"
@@ -317,6 +342,7 @@ def alone():
 
 
 editor()
+ppfd()
 validation()
 dashboard()
 alone()

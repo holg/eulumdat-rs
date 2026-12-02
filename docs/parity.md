@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (11)
+## Screens written once (12)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -12,6 +12,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `luminaire-data` | Info | 2 | notice, screen | – |
 | `bim` | TM-32-24 BIM Parameters | 2 | notice, screen | – |
 | `diagrams` | Diagrams | 2 | notice, screen | – |
+| `ppfd` | Greenhouse PPFD | 2 | notice, screen | – |
 | `validation` | Validation | 2 | notice, screen | – |
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
@@ -59,11 +60,11 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-48 files, 41983 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+47 files, 41904 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
 
 | File | Lines |
 |---|---:|
-| `eulumdat-wasm/src/components/app.rs` | 3665 |
+| `eulumdat-wasm/src/components/app.rs` | 3620 |
 | `eulumdat-wasm/src/components/floor_view.rs` | 2880 |
 | `eulumdat-wasm/src/components/area_designer.rs` | 2746 |
 | `eulumdat-wasm/src/components/zonal_designer.rs` | 2717 |
@@ -88,4 +89,4 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `eulumdat-wasm/src/components/spectral_ui.rs` | 524 |
 | `eulumdat-wasm/src/components/daylight_sky.rs` | 495 |
 | `eulumdat-wasm/src/components/skyglow_demo.rs` | 483 |
-| 23 more | 4970 |
+| 22 more | 4936 |

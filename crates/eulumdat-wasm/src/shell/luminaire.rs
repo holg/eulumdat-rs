@@ -11,6 +11,7 @@ use eulumdat::Eulumdat;
 use eulumdat_app::screens::bim::Bim;
 use eulumdat_app::screens::data::{LuminaireData, Part};
 use eulumdat_app::screens::diagrams::{Diagrams, View};
+use eulumdat_app::screens::ppfd::Ppfd;
 use eulumdat_app::screens::validation::Validation;
 use eulumdat_app::ui::Resource;
 use leptos::prelude::*;
@@ -19,11 +20,42 @@ use super::fragment;
 use crate::components::app::UnitSystemSignal;
 use crate::screen::ScreenHandle;
 
+/// The page with a picture that the editor shows now (its menus save the
+/// picture as a file).
+#[derive(Clone)]
+enum Shown {
+    Diagrams(ScreenHandle<Diagrams>),
+    Ppfd(ScreenHandle<Ppfd>),
+}
+
 thread_local! {
-    /// The diagram page the editor shows now (its menus save the picture).
-    static SHOWN: RefCell<Option<ScreenHandle<Diagrams>>> = const { RefCell::new(None) };
+    static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };
     /// Counts what the menus must look at again: another page, another view.
     static SHOWN_REV: ArcRwSignal<u64> = ArcRwSignal::new(0);
+}
+
+/// This page's picture is what the menus save, until the page is gone.
+fn show(page: Shown) {
+    let mine = |shown: &Option<Shown>, page: &Shown| match (shown, page) {
+        (Some(Shown::Diagrams(a)), Shown::Diagrams(b)) => a.same(b),
+        (Some(Shown::Ppfd(a)), Shown::Ppfd(b)) => a.same(b),
+        _ => false,
+    };
+    SHOWN.with(|shown| *shown.borrow_mut() = Some(page.clone()));
+    shown_changed();
+    on_cleanup(move || {
+        let gone = SHOWN.with(|shown| {
+            let mut shown = shown.borrow_mut();
+            let gone = mine(&shown, &page);
+            if gone {
+                *shown = None;
+            }
+            gone
+        });
+        if gone {
+            shown_changed();
+        }
+    });
 }
 
 fn shown_changed() {
@@ -52,7 +84,7 @@ fn diagrams(ldc: ReadSignal<Eulumdat>, model: Diagrams) -> ScreenHandle<Diagrams
 
 /// A page of the editor: these views of its luminaire (one alone, or a few
 /// to switch between), the picture to zoom. The editor's menus save the
-/// picture shown ([`shown_diagram`]). A link that names one of the views as
+/// picture shown ([`shown_picture`]). A link that names one of the views as
 /// its tab (`#tab=cartesian`) opens on it.
 pub fn diagram_page(ldc: ReadSignal<Eulumdat>, views: &[View]) -> AnyView {
     let mut model = Diagrams::page(views);
@@ -64,8 +96,7 @@ pub fn diagram_page(ldc: ReadSignal<Eulumdat>, views: &[View]) -> AnyView {
         model.view = view;
     }
     let screen = diagrams(ldc, model);
-    SHOWN.with(|shown| *shown.borrow_mut() = Some(screen.clone()));
-    shown_changed();
+    show(Shown::Diagrams(screen.clone()));
     // the menus name the view: told when it is another
     let last = std::sync::Mutex::new(screen.model(|m| m.view));
     screen.on_change(move |m: &Diagrams| {
@@ -76,22 +107,6 @@ pub fn diagram_page(ldc: ReadSignal<Eulumdat>, views: &[View]) -> AnyView {
     });
     // the 3D view turns once by itself, until the user takes it
     let taken = (views == [View::Butterfly]).then(|| turn_once(&screen));
-    on_cleanup({
-        let screen = screen.clone();
-        move || {
-            let mine = SHOWN.with(|shown| {
-                let mut shown = shown.borrow_mut();
-                let mine = shown.as_ref().is_some_and(|s| s.same(&screen));
-                if mine {
-                    *shown = None;
-                }
-                mine
-            });
-            if mine {
-                shown_changed();
-            }
-        }
-    });
     let take = move || {
         if let Some(taken) = &taken {
             taken.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -171,21 +186,41 @@ pub fn diagram_zoomed(ldc: ReadSignal<Eulumdat>, view: View) -> AnyView {
     view! { <div class="diagram-page">{screen.view()}</div> }.into_any()
 }
 
-/// The view of the diagram page the editor shows (none: no such page, or
-/// nothing to draw). Read in a menu, it is read again when the view changes.
-pub fn shown_diagram() -> Option<View> {
+/// The picture the editor's menus save now: its name for a menu and its
+/// file's name (none: no page with a picture is shown, or it has nothing
+/// to draw). Read in a menu, it is read again when the page or its view
+/// changes.
+pub fn shown_picture(locale: &eulumdat_i18n::Locale) -> Option<(String, &'static str)> {
     SHOWN_REV.with(|rev| rev.track());
-    let screen = SHOWN.with(|shown| shown.borrow().clone())?;
-    screen.model(|m| m.luminaire().is_some().then_some(m.view))
+    match SHOWN.with(|shown| shown.borrow().clone())? {
+        Shown::Diagrams(screen) => {
+            let view = screen.model(|m| m.luminaire().is_some().then_some(m.view))?;
+            Some((view.title(locale), view.file()))
+        }
+        Shown::Ppfd(screen) => screen
+            .model(|m| m.document().is_some())
+            .then(|| (Ppfd::title(locale), Ppfd::FILE)),
+    }
 }
 
-/// The picture of that page as a file: on white, with what the user set.
-pub fn shown_diagram_svg() -> Option<String> {
-    let screen = SHOWN.with(|shown| shown.borrow().clone())?;
-    match screen.resource("file")? {
+/// That picture as a file: on white, with what the user set.
+pub fn shown_picture_svg() -> Option<String> {
+    let file = match SHOWN.with(|shown| shown.borrow().clone())? {
+        Shown::Diagrams(screen) => screen.resource("file"),
+        Shown::Ppfd(screen) => screen.resource("file"),
+    };
+    match file? {
         Resource::Text { text, .. } => Some(text),
         _ => None,
     }
+}
+
+/// The photon flux density under the app's luminaire as a grow light (the
+/// editor's Greenhouse tab); the editor's menus save its picture.
+pub fn ppfd_page() -> AnyView {
+    let screen = fragment(Ppfd::page());
+    show(Shown::Ppfd(screen.clone()));
+    view! { <div class="ppfd-page">{screen.view()}</div> }.into_any()
 }
 
 /// A page of the editor with these parts of the luminaire's data, every

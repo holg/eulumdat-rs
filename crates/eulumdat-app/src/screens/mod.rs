@@ -7,6 +7,8 @@
 //!   light distribution.
 //! - [`bim`]: its BIM parameters (TM-32-24), listed and saved.
 //! - [`diagrams`]: its light distribution in every usual view.
+//! - [`ppfd`]: the photon flux density under it as a grow light, over the
+//!   mounting distance.
 //! - [`validation`]: what is wrong or missing in its data.
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
@@ -36,6 +38,7 @@ pub mod interior_plan;
 pub mod light_scene;
 pub mod luminaire;
 pub mod picture;
+pub mod ppfd;
 pub mod sensors;
 pub mod validation;
 
@@ -62,6 +65,7 @@ pub const ROUTES: &[&str] = &[
     data::LuminaireData::ROUTE,
     bim::Bim::ROUTE,
     diagrams::Diagrams::ROUTE,
+    ppfd::Ppfd::ROUTE,
     validation::Validation::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
@@ -81,6 +85,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         data::LuminaireData::ROUTE => Some(boxed::<data::LuminaireData>(env, link)),
         bim::Bim::ROUTE => Some(boxed::<bim::Bim>(env, link)),
         diagrams::Diagrams::ROUTE => Some(boxed::<diagrams::Diagrams>(env, link)),
+        ppfd::Ppfd::ROUTE => Some(boxed::<ppfd::Ppfd>(env, link)),
         validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))

@@ -43,7 +43,6 @@ use super::daylight_sky::DaylightSky;
 use super::diagram_zoom::DiagramZoom;
 use super::goniosim::GonioSimDemo;
 use super::greenhouse_demo::GreenhouseDemo;
-use super::greenhouse_diagram::GreenhouseDiagramView;
 use super::rt_scene::RtSceneViewer;
 use super::sensor_view::{
     report_typst, RecognisedSensorLdt, SensorFile, SensorFiles, SensorUi, SensorView,
@@ -928,7 +927,6 @@ pub fn App() -> impl IntoView {
     // i18n locale for UI strings
     let locale = use_locale();
     let (drag_active, set_drag_active) = signal(false);
-    let (greenhouse_height, set_greenhouse_height) = signal(2.0_f64); // Default 2m for greenhouse PPFD
     let (theme_mode, set_theme_mode) = signal(detect_system_theme());
     let (unit_system, set_unit_system) = signal(load_unit_system());
     // Save unit system to localStorage on change
@@ -1954,9 +1952,9 @@ pub fn App() -> impl IntoView {
             | Tab::FloodlightVH
             | Tab::FloodlightIsolux
             | Tab::FloodlightIsoView
-            | Tab::FloodlightIsocandela => crate::shell::shown_diagram().and_then(|view| {
-                Some((crate::shell::shown_diagram_svg()?, view.file().to_string()))
-            }),
+            | Tab::FloodlightIsocandela
+            | Tab::Greenhouse => crate::shell::shown_picture(&locale.get())
+                .and_then(|(_, file)| Some((crate::shell::shown_picture_svg()?, file.to_string()))),
             Tab::Spectral => {
                 // Spectral diagram from ATLA doc
                 let doc = atla_doc.get();
@@ -1986,16 +1984,6 @@ pub fn App() -> impl IntoView {
                 } else {
                     None
                 }
-            }
-            Tab::Greenhouse => {
-                let doc = atla_doc.get();
-                let height = greenhouse_height.get();
-                let diagram = eulumdat::atla::greenhouse::GreenhouseDiagram::from_atla_with_height(
-                    &doc, height,
-                );
-                let gh_theme = eulumdat::atla::greenhouse::GreenhouseTheme::light();
-                let svg = diagram.to_svg(600.0, 450.0, &gh_theme);
-                Some((svg, "greenhouse_ppfd.svg".to_string()))
             }
             // Non-diagram tabs - no SVG export available
             Tab::General
@@ -2508,10 +2496,9 @@ pub fn App() -> impl IntoView {
                                         let prefix = loc.ui.header.export_svg_prefix.clone();
                                         match tab {
                                             Tab::Spectral => format!("{} ({})", prefix, loc.ui.tabs.spectral),
-                                            Tab::Greenhouse => format!("{} ({})", prefix, loc.ui.tabs.greenhouse),
-                                            // a diagram page: the view it shows
-                                            _ => match crate::shell::shown_diagram() {
-                                                Some(view) => format!("{} ({})", prefix, view.title(&loc)),
+                                            // a page with a picture: what it shows
+                                            _ => match crate::shell::shown_picture(&loc) {
+                                                Some((name, _)) => format!("{} ({})", prefix, name),
                                                 None => prefix,
                                             },
                                         }
@@ -3063,39 +3050,7 @@ pub fn App() -> impl IntoView {
                                         </div>
                                     }.into_any()
                                 },
-                                Tab::Greenhouse => {
-                                    let is_dark = Memo::new(move |_| theme_mode.get() == ThemeMode::Dark);
-                                    view! {
-                                        <div class="greenhouse-tab">
-                                            <div class="diagram-header">
-                                                <span class="diagram-title">{move || locale.get().ui.diagram.title_greenhouse.clone()}</span>
-                                                <div class="mounting-height-control">
-                                                    <label>{move || locale.get().diagram.greenhouse.max_height.clone()}</label>
-                                                    <input
-                                                        type="range"
-                                                        prop:min=move || match unit_system.get() { UnitSystem::Metric => "0.5", _ => "2" }
-                                                        prop:max=move || match unit_system.get() { UnitSystem::Metric => "6", _ => "20" }
-                                                        prop:step=move || match unit_system.get() { UnitSystem::Metric => "0.5", _ => "1" }
-                                                        prop:value=move || unit_system.get().convert_meters(greenhouse_height.get()).to_string()
-                                                        on:input=move |ev| {
-                                                            if let Ok(value) = event_target_value(&ev).parse::<f64>() {
-                                                                set_greenhouse_height.set(unit_system.get().to_meters(value));
-                                                            }
-                                                        }
-                                                    />
-                                                    <span class="value-display">
-                                                        {move || unit_system.get().format_distance(greenhouse_height.get())}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <DiagramZoom>
-                                                <div class="diagram-fullwidth">
-                                                    <GreenhouseDiagramView atla_doc=atla_doc dark=is_dark max_height=greenhouse_height />
-                                                </div>
-                                            </DiagramZoom>
-                                        </div>
-                                    }.into_any()
-                                },
+                                Tab::Greenhouse => crate::shell::ppfd_page(),
                                 Tab::BugRating => crate::shell::diagram_page(ldc, &[View::Bug]),
                                 Tab::Lcs => crate::shell::diagram_page(ldc, &[View::Lcs]),
                                 Tab::FloodlightVH => crate::shell::diagram_page(ldc, &[View::Vh]),

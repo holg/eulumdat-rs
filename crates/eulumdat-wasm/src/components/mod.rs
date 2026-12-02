@@ -12,7 +12,6 @@ pub mod form;
 pub mod goniosim;
 mod goniosim_spectral;
 pub mod greenhouse_demo;
-mod greenhouse_diagram;
 mod ifc_import;
 pub mod ldc_digitize;
 pub mod location_picker;

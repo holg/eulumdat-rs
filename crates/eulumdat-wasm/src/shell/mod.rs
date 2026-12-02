@@ -15,8 +15,8 @@ mod luminaire;
 
 pub use app_bridge::{app, bridge};
 pub use luminaire::{
-    bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, shown_diagram,
-    shown_diagram_svg, validation,
+    bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
+    shown_picture_svg, validation,
 };
 
 /// The link keys after `#` in the address bar (`#scene=office&mode=points`).

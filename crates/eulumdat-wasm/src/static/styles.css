@@ -1916,15 +1916,13 @@ textarea::placeholder {
     color: var(--text-primary);
 }
 
-.spectral-diagram,
-.greenhouse-diagram {
+.spectral-diagram {
     width: 100%;
     display: flex;
     justify-content: center;
 }
 
-.spectral-diagram svg,
-.greenhouse-diagram svg {
+.spectral-diagram svg {
     max-width: 100%;
     height: auto;
 }
@@ -5911,6 +5909,7 @@ button.ui-section-head {
 /* ---- the luminaire's diagrams and its validation as shared screens
    (shell/luminaire.rs): a page of the editor, a card of the dashboard */
 .diagram-page,
+.ppfd-page,
 .validation-page {
     font-size: 13px;
     max-width: 1100px;
@@ -5919,12 +5918,14 @@ button.ui-section-head {
 }
 
 .diagram-page > .ui-root > .ui-n,
+.ppfd-page > .ui-root > .ui-n,
 .validation-page > .ui-root > .ui-n {
     margin-bottom: 10px;
 }
 
 /* the picture in the middle of its page, on the page's ground */
-.diagram-page .ui-graphic {
+.diagram-page .ui-graphic,
+.ppfd-page .ui-graphic {
     display: flex;
     justify-content: center;
     padding: 12px;
@@ -5932,12 +5933,15 @@ button.ui-section-head {
     border-radius: 8px;
 }
 
-.diagram-page .ui-graphic > .ui-graphic-stage {
+.diagram-page .ui-graphic > .ui-graphic-stage,
+.ppfd-page .ui-graphic > .ui-graphic-stage {
     flex: 1 1 auto;
 }
 
 .diagram-page .ui-table,
-.diagram-page .ui-section {
+.diagram-page .ui-section,
+.ppfd-page .ui-table,
+.ppfd-page .ui-grid {
     max-width: 760px;
     margin-left: auto;
     margin-right: auto;
