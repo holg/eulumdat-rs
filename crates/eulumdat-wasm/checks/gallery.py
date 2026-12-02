@@ -384,6 +384,13 @@ def run(mode):
     print(" the toolbar and the page")
     click(p, "root", "[data-part=action][data-key=reset]")
     check("the screen's action resets it", wait(p, f"!!{N('tabs/numbers/length')} && {N('tabs/numbers/length')}.querySelector('input').value === '2.5'", 4))
+    # (a select the user has changed keeps its own selection unless it is told its value)
+    FRUIT = f"{N('tabs/choices/fruit')}.querySelector('select')"
+    check("a menu the user changed shows the screen's choice again", wait(p, f"{FRUIT}.value === 'apple'", 4), str(p.ev(f"{FRUIT}.value")))
+    p.ev(f"(() => {{ const s = {FRUIT}; s.value = 'pear'; s.dispatchEvent(new Event('change', {{bubbles: true}})); }})()")
+    wait(p, f"{FRUIT}.value === 'pear'", 3)
+    p.ev(f"(() => {{ const s = {FRUIT}; s.value = 'kale'; s.dispatchEvent(new Event('change', {{bubbles: true}})); }})()")
+    check("a choice the screen does not take is not shown", wait(p, f"{FRUIT}.value === 'pear'", 4), str(p.ev(f"{FRUIT}.value")))
     shell(p, q)
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))

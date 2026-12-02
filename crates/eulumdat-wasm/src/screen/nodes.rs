@@ -600,8 +600,33 @@ fn choice(_r: &Renderer, cell: &Cell) -> AnyView {
         let node = node.clone();
         match widget.get() {
             ChoiceWidget::Menu => {
-                // the options are made anew with the chosen one marked: a
-                // select whose options are patched shows stale entries
+                // The options are written with the chosen one marked, and
+                // the element is then told its value: a select the user has
+                // changed keeps its own selection whatever its options'
+                // `selected` attributes say (a choice the screen did not
+                // take, or one the screen made later, would not show).
+                let select = NodeRef::<leptos::html::Select>::new();
+                Effect::new({
+                    let node = node.clone();
+                    move |_| {
+                        let value = props!(node, Choice, |_n, p| {
+                            let known = p.options.iter().any(|o| o.key == p.value);
+                            if known {
+                                p.value.clone()
+                            } else {
+                                String::new()
+                            }
+                        });
+                        // (after the options of this change are there)
+                        queue_microtask(move || {
+                            if let Some(select) = select.get_untracked() {
+                                if select.value() != value {
+                                    select.set_value(&value);
+                                }
+                            }
+                        });
+                    }
+                });
                 let aria = label.clone();
                 let items = move || {
                     let (value, list) =
@@ -633,7 +658,7 @@ fn choice(_r: &Renderer, cell: &Cell) -> AnyView {
                     }
                     out.collect_view()
                 };
-                view! { <select class="ui-select" data-part="select" aria-label=aria disabled=disabled.clone()>{items}</select> }.into_any()
+                view! { <select node_ref=select class="ui-select" data-part="select" aria-label=aria disabled=disabled.clone()>{items}</select> }.into_any()
             }
             ChoiceWidget::Segmented | ChoiceWidget::Chips | ChoiceWidget::Radio => {
                 view! { <div class="ui-options" role="group">{option_buttons(node, options)}</div> }
