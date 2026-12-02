@@ -5,6 +5,8 @@
 //! logic. No browser or OS code here: platform needs come in as parameters
 //! or small traits.
 //!
+//! - [`app`]: what the tools of a running app share (the luminaire in
+//!   work, the sensors at hand, the units).
 //! - [`project`]: projects and the `*.candelabra.json` file format, share
 //!   links.
 //! - [`library`]: the old library of opened files and content ids.
@@ -13,6 +15,7 @@
 //! - [`screens`]: the tools' screens.
 //! - [`sensors`]: sensor files as the app holds them, the demo sensors.
 
+pub mod app;
 pub mod library;
 pub mod project;
 pub mod screens;

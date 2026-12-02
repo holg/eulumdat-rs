@@ -14,10 +14,12 @@ use std::sync::{Arc, Mutex};
 
 use eulumdat_i18n::Locale;
 
+use crate::app::{AppCtx, Watch};
+
 use super::builder::{Build, Ui};
 use super::effect::Effect;
 use super::event::{EventKind, Phase, UiEvent, Value};
-use super::job::{Completion, Job, Runner, Spawn};
+use super::job::{Completion, Job, Runner, Spawn, Wake};
 use super::node::{Kind, Node, NodeId, ScreenProps, Tone};
 use super::patch::{Patch, Table};
 use super::resource::Resource;
@@ -48,6 +50,11 @@ pub struct Env {
     /// web's localStorage, a native app's defaults), as they were when the
     /// screen opened and with what it stored since ([`Effect::Store`]).
     pub stored: BTreeMap<String, String>,
+    /// What the tools of the app share: the luminaire in work, the sensors
+    /// at hand, the units. A screen reads it when it is refreshed and
+    /// changes it from its handlers; every open screen is refreshed when it
+    /// changes. (Its own for a screen opened without an app: tests.)
+    pub app: AppCtx,
 }
 
 impl Env {
@@ -66,7 +73,14 @@ impl Env {
             today: String::new(),
             caps: Vec::new(),
             stored: BTreeMap::new(),
+            app: AppCtx::new(),
         }
+    }
+
+    /// In the app whose state is `app`.
+    pub fn in_app(mut self, app: &AppCtx) -> Self {
+        self.app = app.clone();
+        self
     }
 
     /// A value the app kept ([`Cx::store`]).
@@ -286,8 +300,13 @@ pub struct Session<S: Screen> {
     tickets: u64,
     /// Results that are back: slot, which job, what to do with the model.
     inbox: Inbox<S>,
-    /// A job has something new (a result, progress).
+    /// A job has something new (a result, progress), or the app's shared
+    /// state has changed.
     news: Arc<AtomicBool>,
+    /// How the shell is woken (the runner's way, as it is now).
+    wake: Arc<Mutex<Wake>>,
+    /// Keeps the session told of changes to the app's shared state.
+    app_watch: Watch,
 }
 
 /// Where finished jobs leave their results for the session.
@@ -303,6 +322,10 @@ impl<S: Screen> Session<S> {
     /// A session around a model made elsewhere (a fragment whose host
     /// brings the state).
     pub fn with_model(env: Env, model: S) -> Self {
+        let runner = Runner::inline();
+        let news: Arc<AtomicBool> = Arc::default();
+        let wake = Arc::new(Mutex::new(runner.wake.clone()));
+        let app_watch = Self::watch_app(&env.app, &news, &wake);
         let mut session = Self {
             env,
             model,
@@ -314,20 +337,38 @@ impl<S: Screen> Session<S> {
             ack: 0,
             effects: Vec::new(),
             stored_seen: 0,
-            runner: Runner::inline(),
+            runner,
             jobs: HashMap::new(),
             tickets: 0,
             inbox: Arc::default(),
-            news: Arc::default(),
+            news,
+            wake,
+            app_watch,
         };
         session.cycle();
         session
+    }
+
+    /// When the app's shared state changes, the session has news and its
+    /// shell is woken: the next [`Self::poll`] refreshes the screen.
+    fn watch_app(app: &AppCtx, news: &Arc<AtomicBool>, wake: &Arc<Mutex<Wake>>) -> Watch {
+        let (news, wake) = (news.clone(), wake.clone());
+        app.watch(move || {
+            news.store(true, Ordering::Release);
+            let wake = wake.lock().map(|w| w.clone());
+            if let Ok(wake) = wake {
+                wake();
+            }
+        })
     }
 
     /// How work beside the UI runs on this platform, and how the shell is
     /// told to ask for what changed ([`Self::poll`]). Without it work runs
     /// at once, inside the event that started it.
     pub fn set_runner(&mut self, runner: Runner) {
+        if let Ok(mut wake) = self.wake.lock() {
+            *wake = runner.wake.clone();
+        }
         self.runner = runner;
     }
 
@@ -516,8 +557,12 @@ impl<S: Screen> Session<S> {
         // (what the screen keeps between runs is as it was when it opened
         // and with what it stored since: another language does not change it)
         let stored = std::mem::take(&mut self.env.stored);
+        let another_app = !env.app.same(&self.env.app);
         self.env = env;
         self.env.stored = stored;
+        if another_app {
+            self.app_watch = Self::watch_app(&self.env.app, &self.news, &self.wake);
+        }
         self.cycle()
     }
 

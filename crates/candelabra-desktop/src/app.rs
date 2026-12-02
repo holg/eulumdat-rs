@@ -1,9 +1,12 @@
-//! The desktop app around the screens: the list of tools (from the app
-//! core's registry), the screen shown, and what only the platform can do
-//! for a screen (reports, the clipboard, links, saving files).
+//! The desktop app around the screens: the list of tools (the app core's
+//! catalogue), the screen shown, the state all tools share (the luminaire
+//! in work), and what only the platform can do for a screen (reports, the
+//! clipboard, links, saving files).
 
 use std::sync::mpsc::{channel, Receiver};
 
+use eulumdat_app::app::{AppCtx, Opened};
+use eulumdat_app::screens::catalog::{catalog, Group, Tool};
 use eulumdat_app::ui::{Effect, Env, LinkPairs, Resource};
 
 use crate::screen::ScreenUi;
@@ -17,7 +20,8 @@ struct Report {
 /// The app's state.
 pub struct DesktopApp {
     env: Env,
-    routes: Vec<&'static str>,
+    /// The tools offered (the developer's gallery with them).
+    pub developer: bool,
     screen: Option<ScreenUi>,
     reports: Vec<Report>,
     /// A line about the last thing done for a screen (a report saved).
@@ -69,7 +73,7 @@ impl DesktopApp {
     pub fn new(env: Env) -> Self {
         Self {
             env,
-            routes: eulumdat_app::screens::ROUTES.to_vec(),
+            developer: true,
             screen: None,
             reports: Vec::new(),
             note: String::new(),
@@ -99,6 +103,43 @@ impl DesktopApp {
         self.screen.is_some()
     }
 
+    /// What the tools share: the luminaire in work, the sensors at hand.
+    pub fn app(&self) -> &AppCtx {
+        &self.env.app
+    }
+
+    /// The tools on offer, in the user's language.
+    pub fn tools(&self) -> Vec<Tool> {
+        catalog(&self.env, self.developer)
+    }
+
+    /// Open a file for the app (a document handed to it, a file dropped on
+    /// a screen that takes none): a luminaire becomes the one in work, a
+    /// sensor joins the sensors. Says what happened in the note.
+    pub fn open_file(&mut self, path: &std::path::Path) -> bool {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let opened = std::fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| self.env.app.open_file(&name, &bytes));
+        match opened {
+            Ok(Opened::Luminaire) => {
+                self.note = name;
+                true
+            }
+            Ok(Opened::Sensor) => {
+                self.note = format!("{}: {name}", self.env.locale.ui.sensor.tab);
+                true
+            }
+            Err(why) => {
+                self.note = why;
+                false
+            }
+        }
+    }
+
     pub fn screen(&self) -> Option<&ScreenUi> {
         self.screen.as_ref()
     }
@@ -122,19 +163,58 @@ impl DesktopApp {
                 screen.set_env(self.env.clone());
             }
         }
+        // files dropped on the window that the screen shown does not take
+        // are the app's: a luminaire to work on, a sensor
+        let dropped: Vec<std::path::PathBuf> = ui.ctx().input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        for path in dropped {
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if !self.screen.as_ref().is_some_and(|s| s.takes_file(&name)) {
+                self.open_file(&path);
+            }
+        }
         let mut wanted: Option<&'static str> = None;
+        let tools = self.tools();
+        let luminaire = self.env.app.luminaire().map(|l| l.name);
         egui::Panel::left("tools")
             .resizable(false)
-            .exact_size(150.0)
+            .exact_size(190.0)
             .show(ui, |ui| {
                 ui.add_space(6.0);
                 ui.strong("Candelabra");
-                ui.add_space(6.0);
+                // the luminaire all tools work on
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(luminaire.as_deref().unwrap_or("–"))
+                            .small()
+                            .weak(),
+                    )
+                    .truncate(),
+                );
                 let current = self.screen.as_ref().map(ScreenUi::route);
-                for route in &self.routes {
-                    let button = egui::Button::selectable(current == Some(*route), *route);
-                    if ui.add(button).clicked() {
-                        wanted = Some(*route);
+                for group in Group::ALL {
+                    let of_group: Vec<&Tool> = tools.iter().filter(|t| t.group == group).collect();
+                    if of_group.is_empty() {
+                        continue;
+                    }
+                    ui.add_space(8.0);
+                    ui.add(egui::Label::new(
+                        egui::RichText::new(group.title(&self.env)).small().weak(),
+                    ));
+                    for tool in of_group {
+                        let label = format!("{} {}", tool.icon, tool.title);
+                        let button = egui::Button::selectable(current == Some(tool.route), label);
+                        if ui.add(button).on_hover_text(&tool.about).clicked() {
+                            wanted = Some(tool.route);
+                        }
                     }
                 }
                 if !self.note.is_empty() {

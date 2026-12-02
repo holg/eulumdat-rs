@@ -1,6 +1,10 @@
 //! The tools' screens, written once for every platform. Each module holds
 //! a screen's model, its `view` and its handlers (see [`crate::ui`]).
 //!
+//! - [`luminaire`]: the luminaire in work: a file opened, a sample taken;
+//!   what it is in a few numbers.
+//! - [`diagrams`]: its light distribution in every usual view.
+//! - [`validation`]: what is wrong or missing in its data.
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
 //! - [`sensors`]: presence and motion detectors (plan, diagrams, ranges).
@@ -13,18 +17,45 @@
 //!   slice of the chart digitizer: a file by token, jobs, a box dragged).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
 //!   and tested against.
+//! - [`catalog`]: the tools as a shell lists them (titles, groups).
+
+use eulumdat::diagram::SvgTheme;
 
 use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
 
+pub mod catalog;
+pub mod diagrams;
 pub mod gallery;
 pub mod intensity;
 pub mod interior_plan;
 pub mod light_scene;
+pub mod luminaire;
 pub mod picture;
 pub mod sensors;
+pub mod validation;
+
+/// The platform draws SVG in the page's own colours (CSS variables): the
+/// web. Elsewhere a picture carries the light or dark set.
+pub const CAP_CSS_VARIABLES: &str = "css_variables";
+
+/// The colours and labels of the core's diagrams for where the screen
+/// runs: the web's own theme through CSS variables, else the light or the
+/// dark set; labels in the user's language.
+pub fn svg_theme(env: &Env) -> SvgTheme {
+    if env.has(CAP_CSS_VARIABLES) {
+        SvgTheme::css_variables_with_locale(&env.locale)
+    } else if env.dark {
+        SvgTheme::dark_with_locale(&env.locale)
+    } else {
+        SvgTheme::light_with_locale(&env.locale)
+    }
+}
 
 /// The routes [`open`] knows.
 pub const ROUTES: &[&str] = &[
+    luminaire::LuminaireHub::ROUTE,
+    diagrams::Diagrams::ROUTE,
+    validation::Validation::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
@@ -39,6 +70,9 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         Box::new(Session::<S>::open(env, link))
     }
     match route {
+        luminaire::LuminaireHub::ROUTE => Some(boxed::<luminaire::LuminaireHub>(env, link)),
+        diagrams::Diagrams::ROUTE => Some(boxed::<diagrams::Diagrams>(env, link)),
+        validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }

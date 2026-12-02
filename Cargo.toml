@@ -69,6 +69,24 @@ ratatui = "0.29"
 approx = "0.5"
 wasm-bindgen-test = "0.3"
 
+# The text recognition's network (rten) is optimised in debug builds too:
+# reading a page takes a second then, not minutes (tests, the desktop app
+# while it is developed).
+[profile.dev.package.rten]
+opt-level = 3
+
+[profile.dev.package.rten-gemm]
+opt-level = 3
+
+[profile.dev.package.rten-simd]
+opt-level = 3
+
+[profile.dev.package.rten-tensor]
+opt-level = 3
+
+[profile.dev.package.rten-vecmath]
+opt-level = 3
+
 # Fast builds of the web app while developing (scripts/dev-web.sh): light
 # optimisation, no debug info, incremental. Never deployed.
 [profile.web-dev]

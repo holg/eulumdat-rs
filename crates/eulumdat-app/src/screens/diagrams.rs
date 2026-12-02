@@ -1,0 +1,753 @@
+//! The luminaire's diagrams: its light distribution in every usual view.
+//!
+//! One screen for the editor's diagram tabs (polar, cartesian, beam angle,
+//! 3D butterfly, heatmap, cone with its illuminance table, the floodlight
+//! views V-H, isolux, ISO view and isocandela, BUG rating, LCS). The
+//! pictures are the core's (`eulumdat::diagram`); this screen chooses the
+//! view, offers what each view lets the user set, and saves the picture.
+//!
+//! The luminaire is the app's ([`crate::app::AppCtx`]); a host that has one
+//! of its own (the web's editor until it has moved) brings it with
+//! [`Diagrams::show`].
+
+use std::sync::Arc;
+
+use eulumdat::diagram::{
+    ButterflyDiagram, CartesianDiagram, ConeDiagram, ConeDiagramLabels, ConeIlluminanceTable,
+    FloodlightCartesianDiagram, HeatmapDiagram, IsocandelaDiagram, IsoluxDiagram, IsoluxParams,
+    IsometricConfig, PolarDiagram, SvgTheme, YScale,
+};
+use eulumdat::{
+    BugDiagram, Eulumdat, PhotometricCalculations, PhotometricSummary, SymmetryHandler, UnitSystem,
+};
+
+use super::svg_theme;
+use crate::ui::{key_of, Column, Cx, Effect, Env, LinkPairs, Opt, Resource, Row, Screen, Tone, Ui};
+
+/// A view of the light distribution.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum View {
+    #[default]
+    Polar,
+    Cartesian,
+    Beam,
+    Butterfly,
+    Heatmap,
+    Cone,
+    Vh,
+    Isolux,
+    IsoView,
+    Isocandela,
+    Bug,
+    Lcs,
+}
+
+impl View {
+    pub const ALL: [View; 12] = [
+        View::Polar,
+        View::Cartesian,
+        View::Beam,
+        View::Butterfly,
+        View::Heatmap,
+        View::Cone,
+        View::Vh,
+        View::Isolux,
+        View::IsoView,
+        View::Isocandela,
+        View::Bug,
+        View::Lcs,
+    ];
+
+    /// Its name in links (the editor's tab ids).
+    pub fn id(self) -> &'static str {
+        match self {
+            View::Polar => "polar",
+            View::Cartesian => "cartesian",
+            View::Beam => "beam",
+            View::Butterfly => "3d",
+            View::Heatmap => "heatmap",
+            View::Cone => "cone",
+            View::Vh => "vh",
+            View::Isolux => "isolux",
+            View::IsoView => "iso-view",
+            View::Isocandela => "isocandela",
+            View::Bug => "bug",
+            View::Lcs => "lcs",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<View> {
+        View::ALL.into_iter().find(|v| v.id() == id)
+    }
+
+    fn title(self, env: &Env) -> String {
+        let t = &env.locale.ui.tabs;
+        match self {
+            View::Polar => &t.polar,
+            View::Cartesian => &t.cartesian,
+            View::Beam => &t.beam_angle,
+            View::Butterfly => &t.diagram_3d,
+            View::Heatmap => &t.heatmap,
+            View::Cone => &t.cone,
+            View::Vh => &t.floodlight_vh,
+            View::Isolux => &t.floodlight_isolux,
+            View::IsoView => &t.iso_view,
+            View::Isocandela => &t.floodlight_isocandela,
+            View::Bug => &t.bug_rating,
+            View::Lcs => &t.lcs,
+        }
+        .clone()
+    }
+
+    /// The group it stands in (the editor's tab groups).
+    fn group(self, env: &Env) -> String {
+        let t = &env.locale.ui.tabs;
+        match self {
+            View::Vh | View::Isolux | View::IsoView | View::Isocandela => &t.floodlight,
+            View::Bug | View::Lcs => &t.analysis,
+            _ => &t.diagrams,
+        }
+        .clone()
+    }
+
+    /// The picture's size as it is made (its shape on the screen).
+    fn size(self, bug_details: bool) -> (f64, f64) {
+        match self {
+            View::Polar | View::Beam => (500.0, 500.0),
+            View::Cartesian => (500.0, 380.0),
+            View::Butterfly => (500.0, 450.0),
+            View::Heatmap => (700.0, 500.0),
+            View::Cone => (500.0, 400.0),
+            View::Vh => (600.0, 400.0),
+            View::Isolux | View::IsoView | View::Isocandela => (600.0, 500.0),
+            View::Bug if bug_details => (550.0, 350.0),
+            View::Bug => (400.0, 350.0),
+            View::Lcs => (510.0, 315.0),
+        }
+    }
+
+    /// The saved picture's file name.
+    fn file(self) -> &'static str {
+        match self {
+            View::Polar => "polar_diagram.svg",
+            View::Cartesian => "cartesian_diagram.svg",
+            View::Beam => "beam_angle_diagram.svg",
+            View::Butterfly => "butterfly_diagram.svg",
+            View::Heatmap => "intensity_heatmap.svg",
+            View::Cone => "cone_diagram.svg",
+            View::Vh => "floodlight_vh.svg",
+            View::Isolux => "isolux_footprint.svg",
+            View::IsoView => "isolux_iso_view.svg",
+            View::Isocandela => "isocandela.svg",
+            View::Bug => "bug_rating.svg",
+            View::Lcs => "lcs_classification.svg",
+        }
+    }
+}
+
+/// The screen's state.
+#[derive(Clone)]
+pub struct Diagrams {
+    ldt: Option<Arc<Eulumdat>>,
+    /// Counts the luminaires shown (a picture's key).
+    shown: u64,
+    /// The luminaire is the host's, not the app's.
+    pub hosted: bool,
+    pub units: UnitSystem,
+    pub view: View,
+    /// The C-plane cut shown instead of the usual picture (polar,
+    /// cartesian, cone).
+    pub c_plane: Option<f64>,
+    /// Cone: the mounting height (m).
+    pub height: f64,
+    /// Isolux: mounting height (m), tilt (°), half the area's side (m).
+    pub iso_height: f64,
+    pub tilt: f64,
+    pub area: f64,
+    /// V-H: a logarithmic intensity axis.
+    pub log_scale: bool,
+    /// BUG: with the zones' lumens.
+    pub bug_details: bool,
+}
+
+impl Default for Diagrams {
+    fn default() -> Self {
+        Self {
+            ldt: None,
+            shown: 0,
+            hosted: false,
+            units: UnitSystem::default(),
+            view: View::default(),
+            c_plane: None,
+            height: 3.0,
+            iso_height: 10.0,
+            tilt: 0.0,
+            area: 20.0,
+            log_scale: false,
+            bug_details: false,
+        }
+    }
+}
+
+impl Diagrams {
+    /// A screen whose luminaire the host brings ([`Self::show`]).
+    pub fn hosted() -> Self {
+        Self {
+            hosted: true,
+            ..Self::default()
+        }
+    }
+
+    /// The luminaire to draw (a host's; the app's comes by itself).
+    pub fn show(&mut self, ldt: Option<Arc<Eulumdat>>) {
+        let same = match (&self.ldt, &ldt) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.ldt = ldt;
+            self.shown += 1;
+            // a cut the new luminaire does not have is none
+            if let (Some(c), Some(ldt)) = (self.c_plane, &self.ldt) {
+                if !self.planes(ldt).iter().any(|p| (p - c).abs() < 1e-6) {
+                    self.c_plane = None;
+                }
+            }
+        }
+    }
+
+    pub fn luminaire(&self) -> Option<&Arc<Eulumdat>> {
+        self.ldt.as_ref()
+    }
+
+    /// The C-planes the view's slider steps through (none: no slider).
+    fn planes(&self, ldt: &Eulumdat) -> Vec<f64> {
+        match self.view {
+            View::Polar => PolarDiagram::available_c_planes(ldt),
+            View::Cartesian | View::Cone if ConeDiagram::has_c_plane_variation(ldt) => {
+                SymmetryHandler::expand_c_angles(ldt)
+                    .into_iter()
+                    .filter(|a| *a <= 360.0)
+                    .collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The picture, in `theme`.
+    fn svg(&self, env: &Env, theme: &SvgTheme) -> String {
+        let Some(ldt) = self.ldt.as_deref() else {
+            return String::new();
+        };
+        let (w, h) = self.view.size(self.bug_details);
+        let units = self.units;
+        match self.view {
+            View::Polar => PolarDiagram::render_svg(ldt, self.c_plane, w, h, theme),
+            View::Cartesian => {
+                let summary = PhotometricSummary::from_eulumdat(ldt);
+                match self.c_plane {
+                    Some(c) => CartesianDiagram::from_eulumdat_for_plane(ldt, c, w, h),
+                    None => CartesianDiagram::from_eulumdat(ldt, w, h, 8),
+                }
+                .to_svg_with_summary(w, h, theme, &summary)
+            }
+            View::Beam => {
+                let analysis = PhotometricCalculations::beam_field_analysis(ldt);
+                PolarDiagram::from_eulumdat(ldt).to_svg_with_beam_field_angles(
+                    w,
+                    h,
+                    theme,
+                    &analysis,
+                    analysis.is_batwing,
+                )
+            }
+            View::Butterfly => ButterflyDiagram::from_eulumdat(ldt, w, h, 60.0).to_svg(w, h, theme),
+            View::Heatmap => {
+                let summary = PhotometricSummary::from_eulumdat(ldt);
+                HeatmapDiagram::from_eulumdat(ldt, w, h).to_svg_with_summary(w, h, theme, &summary)
+            }
+            View::Cone => {
+                let cone = match self.c_plane {
+                    Some(c) => ConeDiagram::from_eulumdat_for_plane(ldt, self.height, c),
+                    None => ConeDiagram::from_eulumdat(ldt, self.height),
+                };
+                let t = &env.locale.diagram.cone;
+                let labels = ConeDiagramLabels {
+                    beam_angle: t.beam_angle.clone(),
+                    field_angle: t.field_angle.clone(),
+                    mounting_height: t.mounting_height.clone(),
+                    beam_diameter: t.beam_diameter.clone(),
+                    field_diameter: t.field_diameter.clone(),
+                    intensity_50: t.intensity_50.clone(),
+                    intensity_10: t.intensity_10.clone(),
+                    floor: t.floor.clone(),
+                    meter: t.meter.clone(),
+                    c_plane_label: t.c_plane.clone(),
+                };
+                cone.to_svg_with_units(w, h, theme, &labels, units)
+            }
+            View::Vh => {
+                let scale = if self.log_scale {
+                    YScale::Logarithmic
+                } else {
+                    YScale::Linear
+                };
+                FloodlightCartesianDiagram::from_eulumdat(ldt, w, h, scale).to_svg(w, h, theme)
+            }
+            View::Isolux => {
+                let params = IsoluxParams {
+                    mounting_height: self.iso_height,
+                    tilt_angle: self.tilt,
+                    area_half_width: self.area,
+                    area_half_depth: self.area,
+                    grid_resolution: 60,
+                };
+                IsoluxDiagram::from_eulumdat_with_units(ldt, w, h, params, units)
+                    .to_svg_with_units(w, h, theme, units)
+            }
+            View::IsoView => {
+                let params = IsoluxParams {
+                    mounting_height: 10.0,
+                    tilt_angle: 0.0,
+                    area_half_width: 30.0,
+                    area_half_depth: 15.0,
+                    grid_resolution: 50,
+                };
+                let label = &env.locale.ui.diagram.title_iso_view;
+                let title = if !ldt.luminaire_name.is_empty() {
+                    format!("{label} {}", ldt.luminaire_name)
+                } else if !ldt.identification.is_empty() {
+                    format!("{label} {}", ldt.identification)
+                } else {
+                    label.clone()
+                };
+                IsoluxDiagram::from_eulumdat_with_units(ldt, w, h, params, units).to_svg_isometric(
+                    w,
+                    h,
+                    theme,
+                    &IsometricConfig::default(),
+                    units,
+                    ldt,
+                    &title,
+                )
+            }
+            View::Isocandela => IsocandelaDiagram::from_eulumdat(ldt, w, h).to_svg(w, h, theme),
+            View::Bug => {
+                let diagram = BugDiagram::from_eulumdat(ldt);
+                if self.bug_details {
+                    diagram.to_svg_with_details(w, h, theme)
+                } else {
+                    diagram.to_svg(w, h, theme)
+                }
+            }
+            View::Lcs => BugDiagram::from_eulumdat(ldt).to_lcs_svg(w, h, theme),
+        }
+    }
+
+    /// What the picture depends on.
+    fn key(&self, env: &Env) -> u64 {
+        key_of(&(
+            self.shown,
+            self.view,
+            self.c_plane.map(f64::to_bits),
+            self.height.to_bits(),
+            (
+                self.iso_height.to_bits(),
+                self.tilt.to_bits(),
+                self.area.to_bits(),
+            ),
+            (self.log_scale, self.bug_details),
+            (self.units == UnitSystem::Imperial, env.dark, &env.lang),
+        ))
+    }
+}
+
+/// The range of a height or a size slider in the user's units.
+fn range(units: UnitSystem, metric: (f64, f64, f64), imperial: (f64, f64, f64)) -> (f64, f64, f64) {
+    match units {
+        UnitSystem::Metric => metric,
+        UnitSystem::Imperial => imperial,
+    }
+}
+
+/// An illuminance as the table writes it (more digits for small values).
+fn illuminance(lux: f64, units: UnitSystem, env: &Env) -> String {
+    let v = units.convert_lux(lux);
+    let digits = if v >= 100.0 {
+        0
+    } else if v >= 10.0 {
+        1
+    } else {
+        2
+    };
+    crate::ui::fmt::number(v, digits, env.decimal_comma)
+}
+
+impl Screen for Diagrams {
+    const ROUTE: &'static str = "diagrams";
+
+    fn open(_env: &Env, link: &LinkPairs) -> Self {
+        let mut d = Self::default();
+        let number = |v: &str| v.parse::<f64>().ok().filter(|v| v.is_finite());
+        for (key, value) in link {
+            match key.as_str() {
+                "diagram" => d.view = View::from_id(value).unwrap_or_default(),
+                "cplane" => d.c_plane = number(value).filter(|v| (0.0..=360.0).contains(v)),
+                "height" => d.height = number(value).map_or(d.height, |v| v.clamp(1.0, 15.0)),
+                "isoheight" => {
+                    d.iso_height = number(value).map_or(d.iso_height, |v| v.clamp(3.0, 30.0))
+                }
+                "tilt" => d.tilt = number(value).map_or(d.tilt, |v| v.clamp(0.0, 80.0)),
+                "area" => d.area = number(value).map_or(d.area, |v| v.clamp(10.0, 100.0)),
+                "log" => d.log_scale = value == "1",
+                "details" => d.bug_details = value == "1",
+                _ => {}
+            }
+        }
+        d
+    }
+
+    fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        if !self.hosted {
+            let (ldt, units) = cx
+                .env
+                .app
+                .read(|s| (s.luminaire.as_ref().map(|l| l.ldt.clone()), s.units));
+            self.units = units;
+            self.show(ldt);
+        }
+    }
+
+    fn link(&self) -> LinkPairs {
+        let d = Self::default();
+        let mut link = vec![("diagram".to_string(), self.view.id().to_string())];
+        let mut add = |key: &str, value: String| link.push((key.to_string(), value));
+        if let Some(c) = self.c_plane {
+            add("cplane", format!("{c:.0}"));
+        }
+        match self.view {
+            View::Cone if self.height != d.height => add("height", format!("{}", self.height)),
+            View::Isolux => {
+                if self.iso_height != d.iso_height {
+                    add("isoheight", format!("{}", self.iso_height));
+                }
+                if self.tilt != d.tilt {
+                    add("tilt", format!("{}", self.tilt));
+                }
+                if self.area != d.area {
+                    add("area", format!("{}", self.area));
+                }
+            }
+            View::Vh if self.log_scale => add("log", "1".into()),
+            View::Bug if self.bug_details => add("details", "1".into()),
+            _ => {}
+        }
+        link
+    }
+
+    fn view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = ui.locale();
+        if !self.hosted {
+            ui.screen().title(&t.ui.tabs.diagrams);
+        }
+        let Some(ldt) = self.ldt.clone() else {
+            ui.notice("empty", &t.goniosim.select_luminaire);
+            return;
+        };
+        let options = View::ALL
+            .into_iter()
+            .map(|v| Opt::new(v.id(), v.title(env)).group(v.group(env)))
+            .collect();
+        ui.choice("view", "", self.view.id(), options)
+            .chips()
+            .on_change(|m, key, _| {
+                if let Some(view) = View::from_id(key) {
+                    m.view = view;
+                    // (each view has its own cuts)
+                    m.c_plane = None;
+                }
+            });
+
+        // ---- what the view lets the user set: sliders side by side, then
+        // the switches and buttons in a row
+        let planes = self.planes(&ldt);
+        let units = self.units;
+        let cut = self.c_plane.map(|c| {
+            (
+                c,
+                planes
+                    .iter()
+                    .position(|p| (p - c).abs() < 1e-6)
+                    .unwrap_or(0),
+            )
+        });
+        if matches!(self.view, View::Cone | View::Isolux) || cut.is_some() {
+            ui.grid(230.0, |ui| {
+                if matches!(self.view, View::Cone) {
+                    let (lo, hi, step) = range(units, (1.0, 15.0, 0.5), (3.0, 50.0, 1.0));
+                    ui.slider(
+                        "height",
+                        &t.diagram.cone.mounting_height,
+                        units.convert_meters(self.height),
+                        lo..=hi,
+                    )
+                    .step(step)
+                    .unit(units.distance_label())
+                    .live()
+                    .on_change(move |m, v, _| m.height = units.to_meters(v));
+                }
+                if matches!(self.view, View::Isolux) {
+                    let f = &t.ui.floodlight;
+                    let (lo, hi, step) = range(units, (3.0, 30.0, 0.5), (10.0, 100.0, 1.0));
+                    ui.slider(
+                        "iso_height",
+                        &f.mounting_height,
+                        units.convert_meters(self.iso_height),
+                        lo..=hi,
+                    )
+                    .step(step)
+                    .unit(units.distance_label())
+                    .live()
+                    .on_change(move |m, v, _| m.iso_height = units.to_meters(v));
+                    ui.slider("tilt", &f.tilt_angle, self.tilt, 0.0..=80.0)
+                        .step(1.0)
+                        .unit("°")
+                        .live()
+                        .on_change(|m, v, _| m.tilt = v);
+                    let (lo, hi, step) = range(units, (10.0, 100.0, 5.0), (30.0, 300.0, 10.0));
+                    ui.slider(
+                        "area",
+                        &f.area_size,
+                        units.convert_meters(self.area),
+                        lo..=hi,
+                    )
+                    .step(step)
+                    .unit(units.distance_label())
+                    .live()
+                    .on_change(move |m, v, _| m.area = units.to_meters(v));
+                }
+                // a cut through one C-plane, stepped through
+                if let Some((c, at)) = cut {
+                    let all = planes.clone();
+                    ui.slider(
+                        "cplane",
+                        &t.diagram.axis.c_plane,
+                        at as f64,
+                        0.0..=(planes.len().max(1) - 1) as f64,
+                    )
+                    .step(1.0)
+                    .shown_as(format!("C {c:.0}°"))
+                    .live()
+                    .on_change(move |m, i, _| {
+                        m.c_plane = all.get(i.round() as usize).copied();
+                    });
+                }
+            })
+            .id("set");
+        }
+        ui.row(|ui| {
+            if matches!(self.view, View::Vh) {
+                let f = &t.ui.floodlight;
+                ui.choice(
+                    "scale",
+                    "",
+                    if self.log_scale { "log" } else { "linear" },
+                    vec![
+                        Opt::new("linear", &f.linear_scale),
+                        Opt::new("log", &f.log_scale),
+                    ],
+                )
+                .segmented()
+                .on_change(|m, key, _| m.log_scale = key == "log");
+            }
+            if matches!(self.view, View::Bug) {
+                let b = &t.ui.bug_rating;
+                ui.toggle("details", &b.show_details, self.bug_details)
+                    .on_change(|m, on, _| m.bug_details = on);
+            }
+            if !planes.is_empty() {
+                if cut.is_some() {
+                    ui.button("cplane_off", format!("✕ {}", t.diagram.cone.all_planes))
+                        .on_press(|m, _| m.c_plane = None);
+                } else {
+                    let first = planes[0];
+                    ui.button("cplane_on", &t.ui.butterfly.c_plane_selector)
+                        .on_press(move |m, _| m.c_plane = Some(first));
+                }
+            }
+            let name = self.view.file();
+            ui.button("save", &t.ui.file.export_svg)
+                .on_press(move |_, cx| {
+                    cx.effect(Effect::SaveFile {
+                        name: name.into(),
+                        mime: "image/svg+xml".into(),
+                        resource: "file".into(),
+                    })
+                });
+        })
+        .wrap()
+        .id("bar");
+
+        // ---- the picture
+        let size = self.view.size(self.bug_details);
+        let key = self.key(env);
+        ui.svg("diagram", size, key, |m, env| {
+            Resource::svg(m.svg(env, &svg_theme(env)))
+        })
+        .wheel_zoom()
+        .height(560.0)
+        .alt(self.view.title(env))
+        .fact("view", self.view.id())
+        .fact(
+            "cplane",
+            self.c_plane.map_or(String::new(), |c| format!("{c:.0}")),
+        );
+        // the same picture as a file: in its own colours, not the page's
+        ui.resource("file", key, |m, env| {
+            let theme = if env.dark {
+                SvgTheme::dark_with_locale(&env.locale)
+            } else {
+                SvgTheme::light_with_locale(&env.locale)
+            };
+            Resource::svg(m.svg(env, &theme))
+        });
+
+        // ---- what belongs under the picture
+        match self.view {
+            View::Cone => self.cone_table(ui, &ldt),
+            View::Vh => {
+                let f = &t.ui.floodlight;
+                let nema = PhotometricCalculations::nema_classification(&ldt);
+                ui.value("nema", &f.nema_classification, &nema.designation)
+                    .detail(format!(
+                        "10 % of I_max through the beam axis · I_max {:.0} cd/klm",
+                        nema.i_max
+                    ));
+                ui.table(
+                    "spread",
+                    vec![
+                        Column::new("plane", ""),
+                        Column::new("spread", "").end(),
+                        Column::new("type", ""),
+                    ],
+                    vec![
+                        Row::new(
+                            "h",
+                            vec![
+                                f.h_plane.clone(),
+                                eulumdat::format_angle(nema.horizontal_spread),
+                                format!("Type {}", nema.horizontal_type),
+                            ],
+                        ),
+                        Row::new(
+                            "v",
+                            vec![
+                                f.v_plane.clone(),
+                                eulumdat::format_angle(nema.vertical_spread),
+                                format!("Type {}", nema.vertical_type),
+                            ],
+                        ),
+                    ],
+                );
+            }
+            View::Bug => {
+                let b = &t.ui.bug_rating;
+                let rating = BugDiagram::from_eulumdat(&ldt).rating;
+                let worst = rating.b.max(rating.u).max(rating.g);
+                ui.value(
+                    "rating",
+                    if self.bug_details {
+                        &b.title_detailed
+                    } else {
+                        &b.title
+                    },
+                    format!("B{} U{} G{}", rating.b, rating.u, rating.g),
+                )
+                .tone(match worst {
+                    0 | 1 => Tone::Good,
+                    2 => Tone::Normal,
+                    3 => Tone::Warning,
+                    _ => Tone::Error,
+                });
+                ui.hint(if self.bug_details {
+                    &b.footer_detailed
+                } else {
+                    &b.footer_basic
+                })
+                .id("footer");
+            }
+            View::Lcs => {
+                ui.hint(&t.ui.lcs.footer).id("footer");
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Diagrams {
+    /// Cone: beam and field diameters and illuminances over heights.
+    fn cone_table(&self, ui: &mut Ui<'_, Self>, ldt: &Eulumdat) {
+        let env = ui.env();
+        let t = &ui.locale().diagram.cone.illuminance_table;
+        let units = self.units;
+        let step = if self.height <= 3.0 {
+            0.5
+        } else if self.height <= 8.0 {
+            1.0
+        } else {
+            2.0
+        };
+        let table = match self.c_plane {
+            Some(c) => ConeIlluminanceTable::from_eulumdat_for_plane(ldt, step, self.height, c),
+            None => ConeIlluminanceTable::from_eulumdat(ldt, step, self.height),
+        };
+        if table.total_flux <= 0.0 {
+            ui.notice("no_flux", &t.no_flux);
+            return;
+        }
+        let (m, lx) = (units.distance_label(), units.illuminance_label());
+        let length = |v: f64| crate::ui::fmt::number(units.convert_meters(v), 2, env.decimal_comma);
+        let rows = table
+            .rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let diameter = |v: Option<f64>| v.map_or("—".to_string(), length);
+                let lux =
+                    |v: Option<f64>| v.map_or("—".to_string(), |e| illuminance(e, units, env));
+                Row::new(
+                    format!("h{i}"),
+                    vec![
+                        length(row.height),
+                        format!(
+                            "{} / {}",
+                            diameter(row.beam_diameter),
+                            diameter(row.field_diameter)
+                        ),
+                        illuminance(row.e_nadir, units, env),
+                        lux(row.e_beam_c0),
+                        lux(row.e_beam_c90),
+                    ],
+                )
+            })
+            .collect();
+        ui.section("illuminance", &t.title, |ui| {
+            ui.table(
+                "table",
+                vec![
+                    Column::new("height", format!("{} ({m})", t.height)).end(),
+                    Column::new("diameter", format!("{} ({m})", t.beam_field_diameter)).end(),
+                    Column::new("nadir", format!("{} ({lx})", t.e_nadir)).end(),
+                    Column::new("c0", format!("{} ({lx})", t.e_c0)).end(),
+                    Column::new("c90", format!("{} ({lx})", t.e_c90)).end(),
+                ],
+                rows,
+            );
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests;

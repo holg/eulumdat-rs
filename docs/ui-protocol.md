@@ -276,6 +276,22 @@ wire: a screen that works shows a `progress` node, and what the work brings
 arrives as a patch the next time the shell asks (`take_changes` after
 `changed()`). `working()` says whether anything still runs.
 
+## What the tools of an app share
+
+Screens of one running app work on the same things: the luminaire, the
+sensors at hand, the units. That state is the app's (`eulumdat_app::app::
+AppCtx`), not a screen's and not on the wire: every screen's environment
+carries it, a screen reads it when it is refreshed and changes it from its
+handlers. When one screen changes it, every open session has news and its
+shell is woken like for work beside the UI, so all of them show the same
+luminaire.
+
+A shell that opens files itself (a document the system hands the app, a
+start-up link) puts them into the same state (`AppCtx::open_file`), and
+builds its navigation from the catalogue of tools
+(`eulumdat_app::screens::catalog`): routes with their titles, groups and
+one line on what each does, in the user's language.
+
 ## What a renderer must do
 
 1. Draw every kind (no default branch: a new kind must not compile or must

@@ -34,9 +34,7 @@ pub mod intent {
     pub const OPEN_AS_LUMINAIRE: &str = "open_as_luminaire";
 }
 
-/// The renderer styles SVGs through CSS variables (the web): diagrams
-/// follow its theme without being made again.
-pub const CAP_CSS_VARIABLES: &str = "css_variables";
+pub use super::CAP_CSS_VARIABLES;
 
 /// A luminaire's spectrum for the report's colour chapter, with its name.
 pub type ReportSpectrum = (Arc<eulumdat::atla::SpectralDistribution>, String);
@@ -214,14 +212,7 @@ fn file_stem(name: &str) -> String {
 /// The colours and labels of the diagrams: the web's own theme through CSS
 /// variables, else the light or dark set.
 fn svg_theme(env: &Env) -> SvgTheme {
-    let base = if env.has(CAP_CSS_VARIABLES) {
-        SvgTheme::css_variables_with_locale(&env.locale)
-    } else if env.dark {
-        SvgTheme::dark_with_locale(&env.locale)
-    } else {
-        SvgTheme::light_with_locale(&env.locale)
-    };
-    diagrams::sensor_theme(&base)
+    diagrams::sensor_theme(&super::svg_theme(env))
 }
 
 impl SensorScreen {

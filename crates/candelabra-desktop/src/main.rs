@@ -1,6 +1,7 @@
 //! Candelabra on the desktop.
 //!
 //!   candelabra                                   the app
+//!   candelabra road.ldt                          the app with a luminaire (and its diagrams)
 //!   candelabra --screen sensors --link "sensor=demo"
 //!   candelabra --screen gallery --shot out.png [--size 1000x1400] [--dark] [--lang de]
 //!
@@ -39,6 +40,8 @@ struct Options {
     save_dir: Option<std::path::PathBuf>,
     /// Press these nodes' buttons before the picture (`--press report`).
     press: Vec<String>,
+    /// Files for the app (the luminaire to work on, sensors).
+    files: Vec<std::path::PathBuf>,
     /// A file for the screen, as its file dialog would give it.
     open: Option<std::path::PathBuf>,
     /// Folders with the app's own files (the text recognition's).
@@ -64,6 +67,7 @@ impl Options {
             wire: false,
             save_dir: None,
             press: Vec::new(),
+            files: Vec::new(),
             open: None,
             assets: Vec::new(),
             send: Vec::new(),
@@ -103,6 +107,8 @@ impl Options {
                 "--send" => o.send.extend(args.next()),
                 "--wait" => o.wait = args.next().and_then(|s| s.parse().ok()).unwrap_or(0.0),
                 "--seconds" => o.seconds = args.next().and_then(|s| s.parse().ok()),
+                // a file for the app: the luminaire to work on, a sensor
+                file if !file.starts_with("--") => o.files.push(file.into()),
                 other => eprintln!("unknown argument {other}"),
             }
         }
@@ -356,7 +362,17 @@ fn main() {
             app.keep_in(file);
         }
     }
-    if let Some(route) = &options.screen {
+    for file in &options.files {
+        if !app.open_file(file) {
+            eprintln!("{}: {}", file.display(), app.note);
+        }
+    }
+    // (a file alone: its diagrams)
+    let first = options
+        .screen
+        .clone()
+        .or_else(|| (!options.files.is_empty()).then(|| "diagrams".to_string()));
+    if let Some(route) = &first {
         if !app.open(route, &options.link) {
             eprintln!(
                 "no screen {route}; there are: {:?}",

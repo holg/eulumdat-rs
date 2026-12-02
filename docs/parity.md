@@ -4,10 +4,13 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (6)
+## Screens written once (9)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
+| `luminaire` | Luminaire | 5 | choice, file_pick, label, screen, stack | – |
+| `diagrams` | Diagrams | 2 | notice, screen | – |
+| `validation` | Validation | 2 | notice, screen | – |
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
 | `interior-plan` | Plan View | 16 | graphic, label, number, screen, stack, value | – |
@@ -15,7 +18,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `picture-colours` | Spectrum from a chart | 4 | file_pick, label, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
 
-(As each opens without a link. 17 of the protocol's 24 node kinds are used by them.)
+(As each opens without a link. 18 of the protocol's 24 node kinds are used by them.)
 
 ## Renderers and shells
 

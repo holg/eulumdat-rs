@@ -400,6 +400,15 @@ impl ScreenUi {
             .find_map(|folder| std::fs::read(folder.join(relative)).ok())
     }
 
+    /// True when the screen takes a dropped file of this name itself (what
+    /// it does not take is the app's to open).
+    pub fn takes_file(&self, name: &str) -> bool {
+        matches!(
+            self.nodes.get(&self.root).map(|n| &n.kind),
+            Some(Kind::Screen(screen)) if screen.takes(name, "")
+        )
+    }
+
     /// True while the screen works beside the UI (a picture of it waits).
     pub fn working(&self) -> bool {
         self.session.working()
@@ -901,6 +910,48 @@ impl Walk<'_> {
 
     // ------------------------------------------------------------ controls
 
+    /// A slider: its name and value above the track.
+    fn slider(&mut self, ui: &mut egui::Ui, node: &Node, p: &NumberProps, shown: String) {
+        let name = ui
+            .horizontal(|ui| {
+                let name = ui.weak(&node.label).id;
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(shown).monospace());
+                });
+                name
+            })
+            .inner;
+        let (low, high) = (
+            p.min.unwrap_or(0.0),
+            p.max.unwrap_or(100.0).max(p.min.unwrap_or(0.0)),
+        );
+        let mut value = match self.drafts.get(&node.id) {
+            Some(Draft::Number(v)) => *v,
+            _ => p.value,
+        }
+        .clamp(low, high);
+        let before = value;
+        ui.spacing_mut().slider_width = ui.available_width().min(520.0);
+        let mut slider = egui::Slider::new(&mut value, low..=high).show_value(false);
+        if let Some(step) = p.step.filter(|s| *s > 0.0) {
+            slider = slider.step_by(step);
+        }
+        let response = hover(ui.add(slider).labelled_by(name), &node.help);
+        if response.dragged() || response.has_focus() {
+            // the thumb is the user's while they hold it
+            self.drafts.insert(node.id.clone(), Draft::Number(value));
+        }
+        if value != before && p.live {
+            self.change(&node.id, Value::Num(value), Phase::Live);
+        }
+        if response.drag_stopped() || (value != before && !response.dragged()) {
+            self.change(&node.id, Value::Num(value), Phase::Commit);
+            self.drafts.remove(&node.id);
+        } else if !response.dragged() && !response.has_focus() {
+            self.drafts.remove(&node.id);
+        }
+    }
+
     fn number(&mut self, ui: &mut egui::Ui, node: &Node, p: &NumberProps) {
         let shown = if p.unit.is_empty() {
             p.text.clone()
@@ -908,46 +959,20 @@ impl Walk<'_> {
             format!("{} {}", p.text, p.unit)
         };
         match p.widget {
-            NumberWidget::Slider => {
-                let name = ui
-                    .horizontal(|ui| {
-                        let name = ui.weak(&node.label).id;
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(RichText::new(shown).monospace());
-                        });
-                        name
-                    })
-                    .inner;
-                let (low, high) = (
-                    p.min.unwrap_or(0.0),
-                    p.max.unwrap_or(100.0).max(p.min.unwrap_or(0.0)),
+            // in a row a slider is a block of its own, as wide as one needs
+            // (its name and value above the track)
+            NumberWidget::Slider if ui.layout().is_horizontal() => {
+                let width = ui.available_width().clamp(160.0, 260.0);
+                ui.allocate_ui_with_layout(
+                    egui::vec2(width, 0.0),
+                    egui::Layout::top_down(egui::Align::Min),
+                    |ui| {
+                        ui.set_width(width);
+                        self.slider(ui, node, p, shown);
+                    },
                 );
-                let mut value = match self.drafts.get(&node.id) {
-                    Some(Draft::Number(v)) => *v,
-                    _ => p.value,
-                }
-                .clamp(low, high);
-                let before = value;
-                ui.spacing_mut().slider_width = ui.available_width().min(520.0);
-                let mut slider = egui::Slider::new(&mut value, low..=high).show_value(false);
-                if let Some(step) = p.step.filter(|s| *s > 0.0) {
-                    slider = slider.step_by(step);
-                }
-                let response = hover(ui.add(slider).labelled_by(name), &node.help);
-                if response.dragged() || response.has_focus() {
-                    // the thumb is the user's while they hold it
-                    self.drafts.insert(node.id.clone(), Draft::Number(value));
-                }
-                if value != before && p.live {
-                    self.change(&node.id, Value::Num(value), Phase::Live);
-                }
-                if response.drag_stopped() || (value != before && !response.dragged()) {
-                    self.change(&node.id, Value::Num(value), Phase::Commit);
-                    self.drafts.remove(&node.id);
-                } else if !response.dragged() && !response.has_focus() {
-                    self.drafts.remove(&node.id);
-                }
             }
+            NumberWidget::Slider => self.slider(ui, node, p, shown),
             NumberWidget::Field => {
                 ui.horizontal(|ui| {
                     let name = (!node.label.is_empty()).then(|| ui.weak(&node.label).id);
