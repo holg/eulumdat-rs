@@ -1,0 +1,86 @@
+# Shared screens: where things stand
+
+Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=update` rewrites it; the test fails when it is stale). Do not edit by hand.
+
+A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
+
+## Screens written once (6)
+
+| Route | Title | Nodes | Node kinds it uses | Engines |
+|---|---|---:|---|---|
+| `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
+| `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
+| `interior-plan` | Plan View | 16 | graphic, label, number, screen, stack, value | – |
+| `intensity-table` | Luminous Intensity (cd/klm) | 5 | button, label, screen, stack, table | – |
+| `picture-colours` | Spectrum from a chart | 4 | file_pick, label, screen, stack | – |
+| `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
+
+(As each opens without a link. 17 of the protocol's 24 node kinds are used by them.)
+
+## Renderers and shells
+
+| | Web (Leptos) | SwiftUI | egui (desktop) |
+|---|---|---|---|
+| Code | `crates/eulumdat-wasm/src/screen` (renderer), `…/src/shell` | `swift/CandelabraKit/Sources/CandelabraUI` | `crates/candelabra-desktop` |
+| The 24 node kinds | all: a `match` on the kind without a wildcard | all: a `switch` without default; the golden files are read with no kind unknown | all: a `match` on the kind without a wildcard |
+| Tested by | `crates/eulumdat-wasm/checks` in a browser (real mouse and key input), in process and with `?wire=1` | `swift test` (the store against the real session; the golden files) | `cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree) |
+
+Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
+
+### What each does for a screen's effects
+
+| Effect | Web (Leptos) | SwiftUI | egui (desktop) |
+|---|---|---|---|
+| `open_file` | the browser's file dialog | the system's file importer | the system's file dialog |
+| `read_file` | the picked `File` | the picked URL, inside its security scope | the file at the picked path |
+| `fetch` | beside the app; any URL | the app's resources; any URL | the app's asset folders (nothing from the net) |
+| `save_file` | a download | the system's file exporter | the system's save dialog |
+| `share` | the share sheet; a download where files cannot be shared | the file exporter (a share sheet: not yet) | saved (a desktop shares a file by saving it) |
+| `report` | Typst (wasm) in the browser, then a download | Typst in Rust (`makeReport`); where the PDF goes is the app's | Typst in Rust on a thread, then saved |
+| `copy_text` | the clipboard | the pasteboard | the clipboard |
+| `open_url` | a new tab | the system | the system's browser |
+| `toast` | at the foot of the page | `.toasts(of:)` on what fills the window | at the foot of the window |
+| `store` | localStorage, `eulumdat_<key>` | the app's defaults, `candelabra.kept.<key>` | `store.json` in the system's config folder |
+| `navigate` | the page of one screen: another page. In the editor: not yet | the app (no app shell yet) | opens the screen |
+| `set_link` | the address bar | the app (no app shell yet) | kept (no address bar) |
+| `intent` | the host (the older view a fragment lives in) | the app | shown as a note (no host yet) |
+
+### Engines of `viewport` nodes
+
+| Engine | Web (Leptos) | SwiftUI | egui (desktop) |
+|---|---|---|---|
+| `light_scene` | the Light scene tab draws beside its panel (not yet through a `viewport` node) | a Metal layer drawn by Rust (`LightSceneSession`), hosted by the app's view | not yet |
+| `bevy:*` | lazy bundles of their own pages (not yet through a `viewport` node) | `BevyView` in the app's view (tried with the TM-25 viewer) | not yet |
+
+## Still to move: the web's older components
+
+65 files, 45362 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+
+| File | Lines |
+|---|---:|
+| `eulumdat-wasm/src/components/app.rs` | 4057 |
+| `eulumdat-wasm/src/components/floor_view.rs` | 2880 |
+| `eulumdat-wasm/src/components/area_designer.rs` | 2746 |
+| `eulumdat-wasm/src/components/zonal_designer.rs` | 2717 |
+| `eulumdat-wasm/src/components/spd_digitize.rs` | 2587 |
+| `eulumdat-wasm-street/src/app.rs` | 2204 |
+| `eulumdat-wasm/src/components/weighting_compare.rs` | 2180 |
+| `eulumdat-wasm/src/components/rt_scene.rs` | 1773 |
+| `eulumdat-wasm/src/components/zonal_emergency.rs` | 1710 |
+| `eulumdat-wasm/src/components/dashboard.rs` | 1639 |
+| `eulumdat-wasm/src/components/goniosim.rs` | 1609 |
+| `eulumdat-wasm/src/components/projects_ui.rs` | 1442 |
+| `eulumdat-wasm/src/components/weighting_view.rs` | 1203 |
+| `eulumdat-wasm/src/components/zonal_sensors.rs` | 1144 |
+| `eulumdat-wasm/src/components/compare_panel.rs` | 958 |
+| `eulumdat-wasm/src/components/sensor_compare.rs` | 892 |
+| `eulumdat-wasm/src/components/tm25_viewer.rs` | 871 |
+| `eulumdat-wasm/src/components/spectral_diagram.rs` | 853 |
+| `eulumdat-wasm/src/components/tabs.rs` | 804 |
+| `eulumdat-wasm/src/components/ldc_digitize.rs` | 709 |
+| `eulumdat-wasm/src/components/butterfly_3d.rs` | 671 |
+| `eulumdat-wasm/src/components/bevy_scene.rs` | 640 |
+| `eulumdat-wasm/src/components/observer_ui.rs` | 609 |
+| `eulumdat-wasm/src/components/project_editor.rs` | 526 |
+| `eulumdat-wasm/src/components/spectral_ui.rs` | 524 |
+| 40 more | 7414 |

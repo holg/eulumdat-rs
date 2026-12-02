@@ -1,0 +1,31 @@
+# Browser checks of shared screens
+
+The web renderer (`../src/screen`) and shell driven in a real browser: each
+script opens a screen of `eulumdat-app`, uses it as a user does (mouse and
+key input through the DevTools protocol, files through the page's own
+inputs) and reads what the page shows. Most run twice: in process and with
+`?wire=1`, where every event, patch and effect goes through JSON as it does
+to a native renderer.
+
+| Script | What it drives |
+|---|---|
+| `gallery.py` | every node kind of the protocol and every service of the shell (`?screen=gallery`) |
+| `picture.py` | a picked file, work beside the UI, a box dragged on a picture, the text recognition |
+| `sensors.py` | the Sensors screen, alone and in the editor; its PDF report |
+| `intensity.py` | the intensity table: cells edited in place, 1 752 cells |
+| `interior_plan.py` | the Interior plan: luminaires, sensors and emergency luminaires dragged; drawing tools; zoom |
+| `light_panel.py` | the Light scene's panel inside the Light scene tab |
+
+```bash
+./scripts/build-wasm-split.sh        # once (the site in crates/eulumdat-wasm/dist)
+./scripts/dev-web.sh                 # after a change (seconds)
+python3 crates/eulumdat-wasm/checks/run.py            # all
+python3 crates/eulumdat-wasm/checks/gallery.py --shots
+```
+
+`browser.py` is the helper (standard library only): a headless Chrome on a
+port and a profile of its own with WebGPU on, the local site served when
+nothing serves it. Pictures and logs go to `tmp/checks/` (not in git).
+Needs Chrome (`CHROME=/path/to/chrome` when it is elsewhere); the text
+recognition part of `picture.py` needs its files in `dist/app/ocr`
+(`scripts/fetch-ocr-models.py`), and is left out without them.
