@@ -6,6 +6,11 @@
 //   swift run LightSceneMac [--seconds 8] [--quality quick|balanced|high]
 //                             [--link "scene=office&mode=points"] [--size 1280x800]
 //                             [--lang de] [--no-panel] [--demo] [--panel-shot out.png]
+//   swift run LightSceneMac --screen sensors --link "sensor=demo" [--seconds 6]
+//                             [--demo] [--panel-shot out.png] [--out-dir DIR]
+//
+// --screen <route> shows any shared screen by itself (no Light scene): the
+// gallery, the Sensors screen; reports it asks for are written to --out-dir.
 //
 // Drag = orbit, scroll / pinch = zoom. Left of the picture: the scene's
 // control panel, the shared screen `light-scene-panel` drawn by the SwiftUI
@@ -28,6 +33,8 @@ struct Options {
     var panel = true
     var demo = false
     var panelShot: String? = nil
+    var screen: String? = nil
+    var outDir = NSTemporaryDirectory()
 
     init(_ args: [String]) {
         var i = 1
@@ -44,6 +51,8 @@ struct Options {
             case "--no-panel": panel = false
             case "--demo": demo = true
             case "--panel-shot": panelShot = next()
+            case "--screen": screen = next()
+            case "--out-dir": outDir = next() ?? outDir
             case "--size":
                 if let s = next()?.split(separator: "x"), s.count == 2,
                    let w = Double(s[0]), let h = Double(s[1]) {
@@ -193,6 +202,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let options = Options(CommandLine.arguments)
+        if let route = options.screen {
+            showScreen(route, options: options)
+            return
+        }
         let view = LightSceneView(options: options)
         let content = NSView(frame: NSRect(x: 0, y: 0, width: options.width + (options.panel ? panelWidth : 0), height: options.height))
         view.frame = NSRect(x: options.panel ? panelWidth : 0, y: 0, width: options.width, height: options.height)
@@ -215,6 +228,68 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// One shared screen as the whole window.
+    private func showScreen(_ route: String, options: Options) {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let env = ScreenEnv(lang: options.lang, dark: dark, compact: false)
+        guard let session = try? openScreen(route: route, env: env.json, link: options.link ?? "") else {
+            print("no screen \(route); there are: \(screenRoutes())")
+            exit(1)
+        }
+        let store = ScreenStore(session: session)
+        self.store = store
+        store.onEffect = { [weak store] effect in
+            print("effect: \(effect.fx) \(effect.intent)")
+            guard effect.fx == "report", let store else { return }
+            // the report is made in Rust; here it is only written out
+            Task { @MainActor in
+                guard let (name, pdf) = await store.makeReport(effect) else {
+                    print("report: failed")
+                    return
+                }
+                let url = URL(fileURLWithPath: options.outDir).appendingPathComponent(name)
+                try? pdf.write(to: url)
+                print("report: \(url.path), \(pdf.count) bytes")
+            }
+        }
+        let hosting = NSHostingView(rootView: PanelView(store: store))
+        hosting.frame = NSRect(x: 0, y: 0, width: options.width, height: options.height)
+        let window = NSWindow(
+            contentRect: hosting.frame,
+            styleMask: [.titled, .closable, .resizable, .miniaturizable],
+            backing: .buffered, defer: false)
+        window.title = "Candelabra · \(route)"
+        window.contentView = hosting
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        self.window = window
+        print("screen \(route): \(store.nodeCount) nodes, unknown kinds \(store.unknownKinds)")
+        if options.demo, route == "sensors" {
+            let steps: [(Double, () -> Void)] = [
+                (1.0, { store.change("view", "polar") }),
+                (1.6, { store.change("height", 3.0) }),
+                (2.2, { store.press("report") }),
+            ]
+            for (at, step) in steps {
+                DispatchQueue.main.asyncAfter(deadline: .now() + at, execute: step)
+            }
+        }
+        guard let seconds = options.seconds else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            let t = store.timings
+            print(String(format: "events: %d, mean %.2f ms, worst %.2f ms, reply %d bytes", t.events, t.meanMs, t.worstMs, t.meanBytes))
+            if let path = options.panelShot, let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
+                hosting.cacheDisplay(in: hosting.bounds, to: rep)
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: path))
+                    print("shot: \(path)")
+                }
+            }
+            exit(0)
+        }
+    }
 
     /// The panel left of the picture, and what a scripted run does with it.
     private func addPanel(to content: NSView, scene: LightSceneView, options: Options) {

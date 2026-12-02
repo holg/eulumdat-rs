@@ -136,6 +136,26 @@ public final class ScreenStore {
 
     public func resetTimings() { timings = ScreenTimings() }
 
+    /// Make the PDF a `report` effect asks for (Typst in Rust, on its own
+    /// thread); the screen is told when it is done. Gives the file's name
+    /// and the PDF: where it goes (a save panel, a share sheet) is the
+    /// shell's.
+    public func makeReport(_ effect: ShellEffect) async -> (name: String, pdf: Data)? {
+        guard effect.fx == "report" else { return nil }
+        var pdf: Data?
+        var failure = ""
+        do {
+            let job = try session.startReport(typst: effect.fields.string("typst"))
+            pdf = try await job.wait().bytes
+        } catch {
+            failure = "\(error)"
+        }
+        if let reply = UIReply.decode(session.reportDone(ok: pdf != nil, error: failure)) {
+            apply(reply)
+        }
+        return pdf.map { (effect.fields.string("name"), $0) }
+    }
+
     /// Another language or appearance.
     public func setEnv(_ env: ScreenEnv) {
         if let reply = try? session.setEnv(env: env.json), let decoded = UIReply.decode(reply) {

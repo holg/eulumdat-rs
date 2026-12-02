@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use eulumdat_app::ui::{DynSession, Effect, Env, Patch, Resource, Screen, Session, UiEvent};
 
+use crate::job::{Job, JobOutput};
 use crate::render::{render_svg_inked, RgbaImage};
 use crate::CandelabraError;
 
@@ -343,6 +344,48 @@ impl ScreenSession {
         }
     }
 
+    /// Make the PDF a `report` effect asks for: `typst` names the resource
+    /// with its Typst source. The job's `bytes` are the PDF. Afterwards the
+    /// shell tells the screen ([`ScreenSession::report_done`]).
+    pub fn start_report(&self, typst: String) -> Result<Arc<Job>, CandelabraError> {
+        let resource = self.inner.lock().unwrap().session.resource(&typst);
+        let Some(Resource::Text { text: source, .. }) = resource else {
+            return Err(CandelabraError::InvalidInput {
+                field: "resource".into(),
+                message: format!("no Typst source {typst}"),
+            });
+        };
+        Ok(Job::spawn(move |ctx| {
+            ctx.set_phase("compile");
+            ctx.set_progress(0.1);
+            let pdf =
+                eulumdat_typst::compile_to_pdf(&source).map_err(|e| CandelabraError::Internal {
+                    message: e.to_string(),
+                })?;
+            Ok(JobOutput {
+                text: format!("{} kB", pdf.len() / 1024),
+                bytes: pdf,
+            })
+        }))
+    }
+
+    /// The report was made (or not): the screen stops showing it as under
+    /// way. Gives the reply.
+    pub fn report_done(&self, ok: bool, error: String) -> String {
+        let event = UiEvent::new(
+            eulumdat_app::ui::ROOT,
+            eulumdat_app::ui::EventKind::Data {
+                name: "report".into(),
+                data: serde_json::json!({"ok": ok, "error": error}),
+            },
+        );
+        let mut inner = self.inner.lock().unwrap();
+        let patch = inner.session.dispatch(event);
+        merge(&mut inner.waiting, patch);
+        self.collect_effects(&mut inner);
+        Self::reply(&mut inner)
+    }
+
     /// The screen's state as link keys (`scene=office&height=2.6`).
     pub fn link(&self) -> String {
         self.inner
@@ -487,6 +530,52 @@ mod tests {
             .unwrap();
         assert_eq!(quality["label"], "Quality");
         assert_eq!(s.link(), "");
+    }
+
+    #[test]
+    fn the_sensors_screen_and_its_report() {
+        let env = r#"{"lang":"en","today":"2026-12-02"}"#;
+        let s = open_screen(
+            "sensors".into(),
+            env.into(),
+            "sensor=demo&sensorview=polar".into(),
+        )
+        .unwrap();
+        let first = value(&s.snapshot());
+        let nodes = first["patch"]["changed"].as_array().unwrap();
+        assert!(nodes
+            .iter()
+            .any(|n| n["id"] == "split" && n["k"] == "split"));
+        // the diagram: its SVG drawn with the colours of a native theme
+        let diagram = nodes.iter().find(|n| n["id"] == "diagram").unwrap();
+        assert_eq!(diagram["p"]["base"]["id"], "diagram");
+        let picture = s
+            .rasterize("diagram".into(), 560, 480, "#5b6472".into())
+            .unwrap();
+        assert!(picture.pixels.chunks(4).filter(|p| p[3] > 0).count() > 10_000);
+        // the report: an effect, a job, the screen told when it is done
+        let reply = value(
+            &s.dispatch(r#"{"seq":1,"node":"report","e":"press"}"#.into())
+                .unwrap(),
+        );
+        assert_eq!(reply["effects"][0]["fx"], "report");
+        let typst = reply["effects"][0]["typst"].as_str().unwrap().to_string();
+        let button = |reply: &serde_json::Value| {
+            reply["patch"]["changed"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|n| n["id"] == "report")
+                .map(|n| n["enabled"] != false)
+        };
+        assert_eq!(button(&reply), Some(false));
+        let job = s.start_report(typst).unwrap();
+        let pdf = pollster::block_on(job.wait()).unwrap();
+        assert!(pdf.bytes.starts_with(b"%PDF") && pdf.bytes.len() > 20_000);
+        let reply = value(&s.report_done(true, String::new()));
+        assert_eq!(button(&reply), Some(true));
+        assert!(s.start_report("nothing".into()).is_err());
+        assert_eq!(s.link(), "sensor=demo&sensorview=polar&height=2");
     }
 
     #[test]
