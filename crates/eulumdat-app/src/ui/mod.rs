@@ -14,6 +14,12 @@
 //!   screen and its renderer / shell (all JSON-able).
 //! - [`fmt`]: numbers and texts as they read (renderers never format).
 
+/// The protocol's version: what crosses between a screen and its renderer
+/// (nodes, events, patches, effects, resources). A renderer is written for
+/// one; `tests/golden/` holds this one's wire form. Raised when a change
+/// would break a renderer written for the version before.
+pub const PROTOCOL: u32 = 1;
+
 pub mod builder;
 pub mod effect;
 pub mod event;

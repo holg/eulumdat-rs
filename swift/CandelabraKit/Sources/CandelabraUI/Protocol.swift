@@ -5,7 +5,7 @@ import Foundation
 
 /// A JSON value (a node's own properties stay as sent: a renderer reads
 /// what it knows and ignores the rest).
-public enum JSON: Decodable, Equatable, Sendable {
+public enum JSON: Equatable, Sendable {
     case null
     case bool(Bool)
     case number(Double)
@@ -13,21 +13,33 @@ public enum JSON: Decodable, Equatable, Sendable {
     case array([JSON])
     case object([String: JSON])
 
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.singleValueContainer()
-        if c.decodeNil() {
+    /// JSON text as a value; nil when it is none.
+    public static func parse(_ text: String) -> JSON? {
+        (try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])).map(JSON.init(read:))
+    }
+
+    /// What `JSONSerialization` read, as a value. (Read in one pass: a
+    /// reply is taken in on every event, on slow devices too.)
+    public init(read value: Any) {
+        switch value {
+        case let text as String:
+            self = .string(text)
+        case let number as NSNumber:
+            // (true and false are numbers of a type of their own)
+            self = CFGetTypeID(number) == CFBooleanGetTypeID() ? .bool(number.boolValue) : .number(number.doubleValue)
+        case let list as [Any]:
+            self = .array(list.map(JSON.init(read:)))
+        case let fields as [String: Any]:
+            self = .object(fields.mapValues(JSON.init(read:)))
+        default:
             self = .null
-        } else if let b = try? c.decode(Bool.self) {
-            self = .bool(b)
-        } else if let n = try? c.decode(Double.self) {
-            self = .number(n)
-        } else if let s = try? c.decode(String.self) {
-            self = .string(s)
-        } else if let a = try? c.decode([JSON].self) {
-            self = .array(a)
-        } else {
-            self = .object(try c.decode([String: JSON].self))
         }
+    }
+
+    /// A count or a revision (at most 53 bits: exact as a JSON number).
+    var count: UInt64 {
+        guard let n = double, n >= 0, n < 9_007_199_254_740_992 else { return 0 }
+        return UInt64(n)
     }
 
     public subscript(key: String) -> JSON {
@@ -110,14 +122,12 @@ public struct ResRef: Hashable, Sendable {
     init?(_ j: JSON) {
         guard let id = j["id"].string else { return nil }
         self.id = id
-        // revisions have at most 53 bits (exact as a JSON number)
-        let rev = j["rev"].double ?? 0
-        self.rev = rev >= 0 && rev < 9_007_199_254_740_992 ? UInt64(rev) : 0
+        self.rev = j["rev"].count
     }
 }
 
 /// One node of a screen.
-public struct UINode: Decodable, Identifiable, Equatable, Sendable {
+public struct UINode: Identifiable, Equatable, Sendable {
     public let id: String
     public let kind: NodeKind
     /// The kind's name as sent (for `unknown`).
@@ -132,23 +142,25 @@ public struct UINode: Decodable, Identifiable, Equatable, Sendable {
     public let facts: [String: String]
     public let hook: String
 
-    enum Keys: String, CodingKey {
-        case id, k, p, c, label, help, enabled, tone, facts, hook
-    }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Keys.self)
-        id = try c.decode(String.self, forKey: .id)
-        kindName = try c.decode(String.self, forKey: .k)
+    /// A node as it is sent (`{"id":…,"k":…,"p":{…},"c":[…],…}`); nil
+    /// without an id or a kind.
+    public init?(_ j: JSON) {
+        guard let id = j["id"].string, let kindName = j["k"].string else { return nil }
+        self.id = id
+        self.kindName = kindName
         kind = NodeKind(rawValue: kindName) ?? .unknown
-        p = try c.decodeIfPresent(JSON.self, forKey: .p) ?? .object([:])
-        children = try c.decodeIfPresent([String].self, forKey: .c) ?? []
-        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
-        help = try c.decodeIfPresent(String.self, forKey: .help) ?? ""
-        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
-        tone = (try c.decodeIfPresent(String.self, forKey: .tone)).flatMap(Tone.init(rawValue:)) ?? .normal
-        facts = try c.decodeIfPresent([String: String].self, forKey: .facts) ?? [:]
-        hook = try c.decodeIfPresent(String.self, forKey: .hook) ?? ""
+        if case .object = j["p"] { p = j["p"] } else { p = .object([:]) }
+        children = j.strings("c")
+        label = j.string("label")
+        help = j.string("help")
+        enabled = j.bool("enabled", default: true)
+        tone = Tone(rawValue: j.string("tone")) ?? .normal
+        if case .object(let said) = j["facts"] {
+            facts = said.compactMapValues(\.string)
+        } else {
+            facts = [:]
+        }
+        hook = j.string("hook")
     }
 
     public var options: [UIOption] { p["options"].array.map(UIOption.init) }
@@ -157,33 +169,30 @@ public struct UINode: Decodable, Identifiable, Equatable, Sendable {
 }
 
 /// The nodes that changed from one revision of a screen to the next.
-public struct UIPatch: Decodable, Sendable {
+public struct UIPatch: Sendable {
     public let rev: UInt64
     public let ack: UInt64
     public let root: String
     public let changed: [UINode]
     public let removed: [String]
 
-    enum Keys: String, CodingKey { case rev, ack, root, changed, removed }
-
-    public init(from decoder: Decoder) throws {
-        let c = try decoder.container(keyedBy: Keys.self)
-        rev = try c.decodeIfPresent(UInt64.self, forKey: .rev) ?? 0
-        ack = try c.decodeIfPresent(UInt64.self, forKey: .ack) ?? 0
-        root = try c.decodeIfPresent(String.self, forKey: .root) ?? "root"
-        changed = try c.decodeIfPresent([UINode].self, forKey: .changed) ?? []
-        removed = try c.decodeIfPresent([String].self, forKey: .removed) ?? []
+    public init(_ j: JSON) {
+        rev = j["rev"].count
+        ack = j["ack"].count
+        root = j["root"].string ?? "root"
+        changed = j["changed"].array.compactMap(UINode.init)
+        removed = j.strings("removed")
     }
 }
 
 /// What a screen asks its shell to do (`fx` says what; the rest as sent).
-public struct ShellEffect: Decodable, Equatable, Sendable {
+public struct ShellEffect: Equatable, Sendable {
     public let fx: String
     public let fields: JSON
 
-    public init(from decoder: Decoder) throws {
-        fields = try JSON(from: decoder)
-        fx = fields.string("fx")
+    public init(_ j: JSON) {
+        fields = j
+        fx = j.string("fx")
     }
 
     /// An intent's name (`fx == "intent"`), else "".
@@ -192,12 +201,20 @@ public struct ShellEffect: Decodable, Equatable, Sendable {
 }
 
 /// What the session answers: the changes and the effects.
-public struct UIReply: Decodable, Sendable {
+public struct UIReply: Sendable {
     public let patch: UIPatch
     public let effects: [ShellEffect]
 
+    public init(_ j: JSON) {
+        patch = UIPatch(j["patch"])
+        effects = j["effects"].array.map(ShellEffect.init)
+    }
+
+    /// A reply as the session writes it; nil when it is no JSON object
+    /// with a patch.
     public static func decode(_ json: String) -> UIReply? {
-        try? JSONDecoder().decode(UIReply.self, from: Data(json.utf8))
+        guard let read = JSON.parse(json), case .object = read["patch"] else { return nil }
+        return UIReply(read)
     }
 }
 
