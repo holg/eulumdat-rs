@@ -65,7 +65,7 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-41 files, 37779 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+41 files, 37307 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
 
 | File | Lines |
 |---|---:|
@@ -81,9 +81,9 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `eulumdat-wasm/src/components/goniosim.rs` | 1609 |
 | `eulumdat-wasm/src/components/dashboard.rs` | 1593 |
 | `eulumdat-wasm/src/components/projects_ui.rs` | 1442 |
-| `eulumdat-wasm/src/components/weighting_view.rs` | 1203 |
 | `eulumdat-wasm/src/components/zonal_sensors.rs` | 1144 |
 | `eulumdat-wasm/src/components/tm25_viewer.rs` | 871 |
+| `eulumdat-wasm/src/components/weighting_view.rs` | 731 |
 | `eulumdat-wasm/src/components/ldc_digitize.rs` | 709 |
 | `eulumdat-wasm/src/components/bevy_scene.rs` | 640 |
 | `eulumdat-wasm/src/components/observer_ui.rs` | 569 |

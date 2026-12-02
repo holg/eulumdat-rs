@@ -17,6 +17,8 @@
 //! - [`sky_viz`]: pictures of the sky for a place and a moment (SVG).
 //! - [`spectral`]: the spectral Monte Carlo traces of the sky and of a
 //!   luminaire, and what they give.
+//! - [`weighting`]: spectral weighting as its views and reports word and
+//!   draw it.
 
 pub mod app;
 pub mod library;
@@ -26,6 +28,7 @@ pub mod sensors;
 pub mod sky_viz;
 pub mod spectral;
 pub mod ui;
+pub mod weighting;
 
 /// The strings of the app's languages (a screen's [`ui::Env`] holds one).
 pub use eulumdat_i18n as i18n;

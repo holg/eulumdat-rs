@@ -12,14 +12,21 @@
 //! and are never sent anywhere.
 
 use crate::i18n::use_locale;
+pub(crate) use eulumdat_app::ui::fill;
+pub use eulumdat_app::weighting::SpectrumOrigin;
+use eulumdat_app::weighting::{
+    chart_svg, one_source_report, preset_note, zero_note, COLOUR_LONG, COLOUR_MID, COLOUR_SHORT,
+};
+pub(crate) use eulumdat_app::weighting::{
+    error_text, group_label, headline, info_line, metric_label, metric_value, num, preset_name,
+    ratio_text, SavedCurve,
+};
 use eulumdat_spectrum::spd::Spd;
 use eulumdat_spectrum::weighting::{
-    builtin_curve, builtin_curves, Basis, CurveError, CurveKind, CurveProblem, ExtraMetric,
-    PresetGroup, RatioReference, WeightedDose, WeightingCurve, GRID_END_NM, GRID_START_NM,
+    builtin_curve, builtin_curves, ExtraMetric, PresetGroup, WeightedDose, WeightingCurve,
     MIN_POINTS, MIN_RANGE_NM,
 };
 use leptos::prelude::*;
-use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
 /// localStorage: the saved curves (JSON list of name + text).
@@ -29,22 +36,8 @@ const DRAFT_KEY: &str = "eulumdat_weighting_draft";
 /// How long typing must pause before the curve is read again.
 const DEBOUNCE: Duration = Duration::from_millis(250);
 
-/// Where the spectrum of the view comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpectrumOrigin {
-    Measured,
-    Synthesized,
-    Sample,
-}
-
 /// The spectrum shown: wavelengths (nm), values, origin.
 pub type ViewSpectrum = (Vec<f64>, Vec<f64>, SpectrumOrigin);
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct SavedCurve {
-    pub(crate) name: String,
-    pub(crate) text: String,
-}
 
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok()?
@@ -73,344 +66,6 @@ fn store_draft(text: &str) {
     if let Some(s) = storage() {
         let _ = s.set_item(DRAFT_KEY, text);
     }
-}
-
-pub(crate) fn fill(template: &str, pairs: &[(&str, String)]) -> String {
-    let mut out = template.to_string();
-    for (k, v) in pairs {
-        out = out.replace(k, v);
-    }
-    out
-}
-
-/// A wavelength or value as the user would write it: no trailing ".0".
-pub(crate) fn num(v: f64) -> String {
-    let s = format!("{v:.4}");
-    let s = s.trim_end_matches('0').trim_end_matches('.');
-    s.to_string()
-}
-
-pub(crate) fn error_text(l: &eulumdat_i18n::UiWeighting, e: &CurveError) -> String {
-    let why = match &e.problem {
-        CurveProblem::NotANumber { text } => fill(&l.err_not_number, &[("{text}", text.clone())]),
-        CurveProblem::FieldCount { found } => fill(&l.err_fields, &[("{n}", found.to_string())]),
-        CurveProblem::NotIncreasing {
-            wavelength,
-            previous,
-        } => fill(
-            &l.err_order,
-            &[("{wl}", num(*wavelength)), ("{prev}", num(*previous))],
-        ),
-        CurveProblem::Negative { value } => fill(&l.err_negative, &[("{v}", num(*value))]),
-        CurveProblem::TooFewPoints { found, needed } => fill(
-            &l.err_few,
-            &[("{n}", found.to_string()), ("{min}", needed.to_string())],
-        ),
-        CurveProblem::TooNarrow { first, last } => fill(
-            &l.err_narrow,
-            &[
-                ("{from}", num(*first)),
-                ("{to}", num(*last)),
-                ("{min_from}", num(MIN_RANGE_NM.0)),
-                ("{min_to}", num(MIN_RANGE_NM.1)),
-            ],
-        ),
-        CurveProblem::AllZero => l.err_zero.clone(),
-        CurveProblem::AboveFull { value } => fill(&l.err_above_full, &[("{v}", num(*value))]),
-    };
-    match e.line {
-        Some(n) => fill(&l.line_error, &[("{n}", n.to_string()), ("{why}", why)]),
-        None => why,
-    }
-}
-
-/// The ratio with two significant decimals where it matters.
-pub(crate) fn ratio_text(r: f64) -> String {
-    if r > 0.0 && r < 0.01 {
-        // two significant digits: 0.00010, not 0.000
-        let digits = (1 - r.log10().floor() as i32).clamp(3, 8) as usize;
-        format!("{r:.digits$}")
-    } else if r < 0.1 {
-        format!("{r:.3}")
-    } else if r < 10.0 {
-        format!("{r:.2}")
-    } else {
-        format!("{r:.1}")
-    }
-}
-
-/// "Spectrum has no data below X nm (and / or above Y nm). Treated as zero
-/// emission there.", with only the parts that apply; `None` when the
-/// spectrum covers the whole compared range.
-fn zero_note(l: &eulumdat_i18n::UiWeighting, d: &WeightedDose) -> Option<String> {
-    let from = |nm: f64| ("{from}", num(nm));
-    let to = |nm: f64| ("{to}", num(nm));
-    match (d.no_data_below(), d.no_data_above()) {
-        (None, None) => None,
-        (Some(a), None) => Some(fill(&l.zero_below, &[from(a)])),
-        (None, Some(b)) => Some(fill(&l.zero_above, &[to(b)])),
-        (Some(a), Some(b)) => Some(fill(&l.zero_both, &[from(a), to(b)])),
-    }
-}
-
-/// The preset's name in the UI language (the data file's English name for
-/// curves without a translation).
-pub(crate) fn preset_name(l: &eulumdat_i18n::UiWeighting, c: &WeightingCurve) -> String {
-    let t = match c.id() {
-        Some("ppix") => &l.name_ppix,
-        Some("uro1") => &l.name_uro1,
-        Some("uro3") => &l.name_uro3,
-        Some("melanopic") => &l.name_melanopic,
-        Some("s_cone") => &l.name_s_cone,
-        Some("m_cone") => &l.name_m_cone,
-        Some("l_cone") => &l.name_l_cone,
-        Some("rhodopic") => &l.name_rhodopic,
-        Some("scotopic") => &l.name_scotopic,
-        Some("blue_light_hazard") => &l.name_blue_light_hazard,
-        Some("aphakic_hazard") => &l.name_aphakic_hazard,
-        Some("rayleigh") => &l.name_rayleigh,
-        Some("par") => &l.name_par,
-        Some("mccree") => &l.name_mccree,
-        Some("phytochrome") => &l.name_phytochrome,
-        _ => return c.name.clone(),
-    };
-    t.clone()
-}
-
-pub(crate) fn group_label(l: &eulumdat_i18n::UiWeighting, g: PresetGroup) -> String {
-    match g {
-        PresetGroup::Vision => l.group_vision.clone(),
-        PresetGroup::Health => l.group_health.clone(),
-        PresetGroup::DarkSky => l.group_dark_sky.clone(),
-        PresetGroup::Plants => l.group_plants.clone(),
-    }
-}
-
-fn kind_label(l: &eulumdat_i18n::UiWeighting, k: CurveKind) -> String {
-    match k {
-        CurveKind::ActionSpectrum => l.kind_action.clone(),
-        CurveKind::Absorption => l.kind_absorption.clone(),
-        CurveKind::Sensitivity => l.kind_sensitivity.clone(),
-        CurveKind::Hazard => l.kind_hazard.clone(),
-        CurveKind::Physical => l.kind_physical.clone(),
-    }
-}
-
-/// "melanopic DER" etc. for a D65-referenced curve.
-pub(crate) fn der_label(l: &eulumdat_i18n::UiWeighting, c: &WeightingCurve) -> String {
-    match c.id() {
-        Some("s_cone") => l.der_s_cone.clone(),
-        Some("m_cone") => l.der_m_cone.clone(),
-        Some("l_cone") => l.der_l_cone.clone(),
-        Some("rhodopic") => l.der_rhodopic.clone(),
-        Some("melanopic") => l.der_melanopic.clone(),
-        _ => c.meta("quantity").unwrap_or("DER").to_string(),
-    }
-}
-
-pub(crate) fn metric_label(l: &eulumdat_i18n::UiWeighting, id: &str) -> String {
-    match id {
-        "sp_ratio" => l.m_sp_ratio.clone(),
-        "hazard_mw_per_lm" => l.m_hazard_mw_per_lm.clone(),
-        "ppf_per_lm" => l.m_ppf_per_lm.clone(),
-        "ppf_per_w" => l.m_ppf_per_w.clone(),
-        "ypf_per_lm" => l.m_ypf_per_lm.clone(),
-        "pss" => l.m_pss.clone(),
-        "r_fr" => l.m_r_fr.clone(),
-        other => other.to_string(),
-    }
-}
-
-/// A value with three significant digits and its unit.
-pub(crate) fn metric_value(m: &ExtraMetric) -> String {
-    let v = m.value;
-    let digits = if v == 0.0 {
-        2
-    } else {
-        (2 - v.abs().log10().floor() as i32).clamp(0, 6) as usize
-    };
-    if m.unit.is_empty() {
-        format!("{v:.digits$}")
-    } else {
-        format!("{v:.digits$} {}", m.unit)
-    }
-}
-
-/// The note a preset adds under its result (hazard functions, Rayleigh).
-fn preset_note(l: &eulumdat_i18n::UiWeighting, c: &WeightingCurve) -> Option<String> {
-    if c.kind() == Some(CurveKind::Hazard) {
-        Some(l.hazard_note.clone())
-    } else if c.id() == Some("rayleigh") {
-        Some(l.rayleigh_note.clone())
-    } else {
-        None
-    }
-}
-
-/// "kind · reference · basis" of a curve (custom curves: what their
-/// metadata says, default illuminant A / energy).
-pub(crate) fn info_line(l: &eulumdat_i18n::UiWeighting, c: &WeightingCurve) -> String {
-    let reference = match c.reference() {
-        RatioReference::IlluminantA => &l.ref_a,
-        RatioReference::D65 => &l.ref_d65,
-        RatioReference::None => &l.ref_none,
-    };
-    let basis = match c.basis() {
-        Basis::Energy => &l.basis_energy,
-        Basis::Photon => &l.basis_photon,
-    };
-    let mut parts = Vec::new();
-    if let Some(k) = c.kind() {
-        parts.push(kind_label(l, k));
-    }
-    parts.push(reference.clone());
-    parts.push(basis.clone());
-    parts.join(" · ")
-}
-
-/// The headline of a result: label, value, explanation (× A, × D65 as the
-/// α-opic DER, or the first own value of a curve without a reference), and
-/// the further values listed under it.
-pub(crate) fn headline(
-    t: &eulumdat_i18n::UiWeighting,
-    d: &WeightedDose,
-    curve: &WeightingCurve,
-    extras: &[ExtraMetric],
-) -> (String, String, String, Vec<ExtraMetric>) {
-    let (label, value, note) = match (d.reference, d.ratio_to_reference) {
-        (RatioReference::D65, Some(r)) => (
-            der_label(t, curve),
-            fill(&t.der_value, &[("{ratio}", ratio_text(r))]),
-            t.der_note.clone(),
-        ),
-        (RatioReference::None, _) => match extras.first() {
-            Some(m) => (metric_label(t, m.id), metric_value(m), t.none_note.clone()),
-            None => (t.ratio_label.clone(), "–".into(), t.none_note.clone()),
-        },
-        _ => (
-            t.ratio_label.clone(),
-            fill(&t.ratio_value, &[("{ratio}", ratio_text(d.ratio_to_a))]),
-            t.ratio_note.clone(),
-        ),
-    };
-    let more: Vec<ExtraMetric> = if d.reference == RatioReference::None {
-        extras.iter().skip(1).copied().collect()
-    } else {
-        extras.to_vec()
-    };
-    (label, value, note, more)
-}
-
-/// The "One source" report as Typst source, and its file name.
-#[allow(clippy::too_many_arguments)]
-fn one_source_report(
-    loc: &eulumdat_i18n::Locale,
-    spd: &Spd,
-    origin: SpectrumOrigin,
-    spectrum_name: &str,
-    curve: &WeightingCurve,
-    d: &WeightedDose,
-    extras: &[ExtraMetric],
-    observer: eulumdat_spectrum::observer::Observer,
-) -> (String, String) {
-    use super::weighting_pdf as pdf;
-    use eulumdat_typst::{Block, Field};
-    let t = &loc.ui.weighting;
-    let to = &loc.ui.observer;
-    let v10 = observer != eulumdat_spectrum::observer::Observer::V2;
-    let pct = |x: f64| format!("{:.0} %", x * 100.0);
-    let name = if spectrum_name.trim().is_empty() {
-        "–".to_string()
-    } else {
-        spectrum_name.trim().to_string()
-    };
-    let mut b = vec![
-        Block::Heading(t.report_spectrum.clone()),
-        Block::Fields(vec![
-            Field::new(t.report_spectrum.clone(), name.clone()),
-            Field::new(
-                to.setting.clone(),
-                if v10 { to.v10.clone() } else { to.v2.clone() },
-            ),
-        ]),
-    ];
-    match origin {
-        SpectrumOrigin::Synthesized => b.push(Block::Note(t.source_synth.clone())),
-        SpectrumOrigin::Sample => b.push(Block::Note(t.source_sample.clone())),
-        SpectrumOrigin::Measured => {}
-    }
-    b.extend(pdf::curve_blocks(t, curve));
-
-    b.push(Block::Heading(t.report_result.clone()));
-    let (label, value, note, more) = headline(t, d, curve, extras);
-    b.push(Block::Headline { label, value, note });
-    if !more.is_empty() {
-        b.push(Block::Paragraph(t.extra_title.clone()));
-        b.push(Block::Fields(
-            more.iter()
-                .map(|m| Field::new(metric_label(t, m.id), metric_value(m)))
-                .collect(),
-        ));
-    }
-    b.push(Block::Paragraph(t.bands_title.clone()));
-    b.push(Block::Fields(vec![
-        Field::new(t.band_short.clone(), pct(d.shares[0])),
-        Field::new(t.band_mid.clone(), pct(d.shares[1])),
-        Field::new(t.band_long.clone(), pct(d.shares[2])),
-    ]));
-    b.push(Block::Note(fill(
-        &t.compared_range,
-        &[("{from}", num(d.range_nm.0)), ("{to}", num(d.range_nm.1))],
-    )));
-    if let Some(n) = zero_note(t, d) {
-        b.push(Block::Note(n));
-    }
-    for nm in [d.truncated_below(), d.truncated_above()]
-        .into_iter()
-        .flatten()
-    {
-        b.push(Block::Warning(fill(&t.truncated, &[("{nm}", num(nm))])));
-    }
-    if let Some(n) = preset_note(t, curve) {
-        b.push(Block::Paragraph(n));
-    }
-    if v10 {
-        b.push(Block::Note(format!("{} · {}", to.v10, to.der_note)));
-    }
-    b.push(Block::Chart(chart_svg(
-        spd,
-        curve,
-        false,
-        (&t.legend_spectrum, &t.legend_curve, &t.legend_product),
-    )));
-    b.push(Block::Heading(t.report_notes.clone()));
-    b.push(Block::Paragraph(t.general_note.clone()));
-
-    let curve_name = preset_name(t, curve);
-    let report = eulumdat_typst::WeightingReport {
-        title: t.title.clone(),
-        subtitle: format!("{name} · {curve_name}"),
-        date: pdf::today(),
-        lang: loc.meta.code.clone(),
-        blocks: b,
-        references_title: t.report_references.clone(),
-        references: pdf::references(
-            t,
-            curve,
-            pdf::Needs {
-                illuminant_a: d.reference == RatioReference::IlluminantA,
-                d65: d.reference == RatioReference::D65,
-                blackbody: false,
-                observer_10: v10,
-            },
-        ),
-        footer: pdf::footer(t),
-    };
-    let file = format!(
-        "spectral_weighting_{}.pdf",
-        pdf::file_part(curve.id().unwrap_or(&curve.name))
-    );
-    (eulumdat_typst::generate_weighting_report(&report), file)
 }
 
 /// The selector's built-in curves, one `<optgroup>` per group.
@@ -457,135 +112,6 @@ fn link_preset() -> Option<WeightingCurve> {
         return None;
     }
     builtin_curve(&id)
-}
-
-const COLOUR_SHORT: &str = "#7c3aed";
-const COLOUR_MID: &str = "#16a34a";
-const COLOUR_LONG: &str = "#ea580c";
-const COLOUR_CURVE: &str = "#a855f7";
-const COLOUR_PRODUCT: &str = "#f59e0b";
-
-/// Spectrum (grey), weighting curve (line) and their product (filled),
-/// each scaled to its own peak, over the weighting grid; the band edges
-/// at 450 and 550 nm dashed.
-fn chart_svg(spd: &Spd, curve: &WeightingCurve, dark: bool, labels: (&str, &str, &str)) -> String {
-    let (w, h) = (700.0_f64, 260.0_f64);
-    let (left, right, top, bottom) = (40.0, 12.0, 14.0, 30.0);
-    let (pw, ph) = (w - left - right, h - top - bottom);
-    let x = |nm: f64| left + (nm - GRID_START_NM) / (GRID_END_NM - GRID_START_NM) * pw;
-    let y = |v: f64| top + ph * (1.0 - v.clamp(0.0, 1.05));
-    let (fg, grid, muted) = if dark {
-        ("#e6edf3", "#30363d", "#8b949e")
-    } else {
-        ("#1f2328", "#d0d7de", "#57606a")
-    };
-    let nm: Vec<f64> = (0..=(GRID_END_NM - GRID_START_NM) as usize)
-        .map(|i| GRID_START_NM + i as f64)
-        .collect();
-    let s: Vec<f64> = nm.iter().map(|&l| spd.value_at(l)).collect();
-    let c: Vec<f64> = nm.iter().map(|&l| curve.value_at(l)).collect();
-    let p: Vec<f64> = s.iter().zip(&c).map(|(a, b)| a * b).collect();
-    let peak = |v: &[f64]| v.iter().copied().fold(0.0_f64, f64::max).max(1e-30);
-    let (sp, pp) = (peak(&s), peak(&p));
-
-    let area = |v: &[f64], scale: f64| {
-        let mut d = format!("M{:.1},{:.1}", x(nm[0]), y(0.0));
-        for (l, val) in nm.iter().zip(v) {
-            d.push_str(&format!(" L{:.1},{:.1}", x(*l), y(val / scale)));
-        }
-        d.push_str(&format!(" L{:.1},{:.1} Z", x(*nm.last().unwrap()), y(0.0)));
-        d
-    };
-    let line = |v: &[f64]| {
-        let mut d = String::new();
-        for (i, (l, val)) in nm.iter().zip(v).enumerate() {
-            d.push_str(&format!(
-                "{}{:.1},{:.1}",
-                if i == 0 { "M" } else { " L" },
-                x(*l),
-                y(*val)
-            ));
-        }
-        d
-    };
-
-    let mut svg = format!(
-        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="100%" style="font-family:system-ui,sans-serif;font-size:11px">"#
-    );
-    for tick in (300..=780).step_by(50) {
-        let t = tick as f64;
-        svg.push_str(&format!(
-            r#"<line x1="{0:.1}" y1="{1:.1}" x2="{0:.1}" y2="{2:.1}" stroke="{grid}" stroke-width="0.6"/><text x="{0:.1}" y="{3:.1}" fill="{muted}" text-anchor="middle">{tick}</text>"#,
-            x(t),
-            top,
-            top + ph,
-            h - 12.0
-        ));
-    }
-    svg.push_str(&format!(
-        r#"<text x="{:.1}" y="{:.1}" fill="{muted}" text-anchor="end">nm</text>"#,
-        w - right,
-        h - 12.0
-    ));
-    for edge in [450.0, 550.0] {
-        svg.push_str(&format!(
-            r#"<line x1="{0:.1}" y1="{1:.1}" x2="{0:.1}" y2="{2:.1}" stroke="{fg}" stroke-width="0.8" stroke-dasharray="4 3" opacity="0.6"/>"#,
-            x(edge),
-            top,
-            top + ph
-        ));
-    }
-    svg.push_str(&format!(
-        r#"<path d="{}" fill="{muted}" opacity="0.28"/>"#,
-        area(&s, sp)
-    ));
-    svg.push_str(&format!(
-        r#"<path d="{}" fill="{COLOUR_PRODUCT}" opacity="0.55"/>"#,
-        area(&p, pp)
-    ));
-    svg.push_str(&format!(
-        r#"<path d="{}" fill="none" stroke="{COLOUR_CURVE}" stroke-width="1.8"/>"#,
-        line(&c)
-    ));
-    svg.push_str(&format!(
-        r#"<line x1="{left}" y1="{0:.1}" x2="{1:.1}" y2="{0:.1}" stroke="{fg}" stroke-width="0.8"/>"#,
-        top + ph,
-        left + pw
-    ));
-    // legend
-    let (lx, mut ly) = (w - right - 170.0, top + 6.0);
-    for (colour, text, kind) in [
-        (muted, labels.0, 0),
-        (COLOUR_CURVE, labels.1, 1),
-        (COLOUR_PRODUCT, labels.2, 0),
-    ] {
-        if kind == 1 {
-            svg.push_str(&format!(
-                r#"<line x1="{lx}" y1="{0:.1}" x2="{1:.1}" y2="{0:.1}" stroke="{colour}" stroke-width="2"/>"#,
-                ly + 5.0,
-                lx + 14.0
-            ));
-        } else {
-            svg.push_str(&format!(
-                r#"<rect x="{lx}" y="{ly:.1}" width="14" height="10" fill="{colour}" opacity="0.6"/>"#
-            ));
-        }
-        svg.push_str(&format!(
-            r#"<text x="{:.1}" y="{:.1}" fill="{fg}">{}</text>"#,
-            lx + 20.0,
-            ly + 9.0,
-            html_escape(text)
-        ));
-        ly += 16.0;
-    }
-    svg.push_str("</svg>");
-    svg
-}
-
-fn html_escape(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
 }
 
 /// `wcmp=1` in the start-up link opens "Compare sources" (once per page load).
@@ -833,6 +359,7 @@ pub fn WeightingView(
             &d,
             &extras.get_untracked(),
             observer.get_untracked(),
+            &super::weighting_pdf::today(),
         );
         super::weighting_pdf::make_pdf(
             source,
@@ -1176,6 +703,7 @@ mod report_tests {
                     &d,
                     &extras,
                     obs,
+                    &super::super::weighting_pdf::today(),
                 );
                 assert!(file.ends_with(".pdf"), "{file}");
                 let source = c.meta("source").unwrap();
