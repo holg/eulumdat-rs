@@ -1,0 +1,172 @@
+//! The egui renderer against the gallery (every node kind, wired): driven
+//! through the accessibility tree, as a user's input. Run in process and in
+//! wire mode (every event and patch through JSON).
+
+use candelabra_desktop::screen::ScreenUi;
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use eulumdat_app::screens::gallery::Gallery;
+use eulumdat_app::ui::Env;
+
+fn gallery(link: &[(&str, &str)], wire: bool) -> Harness<'static, ScreenUi> {
+    let link: Vec<(String, String)> = link
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    let mut screen = ScreenUi::open("gallery", Env::new("en"), &link).expect("the gallery");
+    screen.wire = wire;
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1000.0, 1500.0))
+        .with_context_setup(candelabra_desktop::setup)
+        // a machine without the system's symbol fonts draws boxes
+        .allow_missing_glyphs()
+        .build_ui_state(|ui, screen: &mut ScreenUi| screen.show(ui), screen);
+    settle(&mut harness);
+    harness
+}
+
+/// A few frames: what was clicked arrives, and the screen answers. (Not
+/// `run`: a spinner on the screen repaints for ever.)
+fn settle(harness: &mut Harness<'_, ScreenUi>) {
+    harness.run_steps(4);
+}
+
+fn model<R>(harness: &Harness<'_, ScreenUi>, read: impl FnOnce(&Gallery) -> R) -> R {
+    harness.state().model(read).expect("the gallery's model")
+}
+
+fn controls(wire: bool) {
+    let mut h = gallery(&[], wire);
+    // buttons
+    h.get_by_role_and_label(Role::Button, "Primary").click();
+    settle(&mut h);
+    assert_eq!(
+        model(&h, |m| (m.presses, m.last.clone())),
+        (1, "primary".into())
+    );
+    assert_eq!(h.state_mut().take_effects().len(), 1);
+    // a button that asks first: the question, then the press
+    h.get_by_role_and_label(Role::Button, "Delete").click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.presses), 1);
+    h.get_by_role_and_label(Role::Button, "Really delete?")
+        .click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.last.clone()), "deleted");
+    // toggles
+    assert!(!model(&h, |m| m.switch));
+    h.get_by_label("A switch").click();
+    settle(&mut h);
+    assert!(model(&h, |m| m.switch));
+    // choices: segments, radio, several
+    h.get_by_role_and_label(Role::Button, "L").click();
+    h.get_by_label("Seated, small movements").click();
+    h.get_by_role_and_label(Role::Button, "Blue").click();
+    settle(&mut h);
+    assert_eq!(
+        model(&h, |m| (m.size.clone(), m.way.clone(), m.colours.clone())),
+        (
+            "l".into(),
+            "seated".into(),
+            vec!["amber".to_string(), "blue".to_string()]
+        )
+    );
+    // a number typed with a decimal comma, held to its range
+    let length = h.get_by_role_and_label(Role::TextInput, "Length");
+    length.focus();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Length")
+        .set_text_value_accesskit("3,5");
+    settle(&mut h);
+    // told when the field is left
+    h.get_by_role_and_label(Role::TextInput, "Name").focus();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.length), 3.5);
+    // text that is no number stays in its field, the value is the one before
+    h.get_by_role_and_label(Role::TextInput, "Length").focus();
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Length")
+        .set_text_value_accesskit("abc");
+    settle(&mut h);
+    h.get_by_role_and_label(Role::TextInput, "Name").focus();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.length), 3.5);
+    assert_eq!(
+        h.get_by_role_and_label(Role::TextInput, "Length")
+            .value()
+            .as_deref(),
+        Some("abc")
+    );
+    // a stepper
+    h.get_by_role_and_label(Role::Button, "+").click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.count), 4.0);
+    // a slider: set through its value, snapped to its step
+    h.get_by_role_and_label(Role::Slider, "Level")
+        .set_value_accesskit(0.72);
+    settle(&mut h);
+    let level = model(&h, |m| m.level);
+    assert!((level - 0.7).abs() < 1e-9, "{level}");
+    // a dialog comes, takes text, and goes with its action
+    h.get_by_role_and_label(Role::Button, "Open a dialog")
+        .click();
+    settle(&mut h);
+    assert!(h.state().node("ask").is_some());
+    h.get_by_role_and_label(Role::Button, "OK").click();
+    settle(&mut h);
+    assert!(h.state().node("ask").is_none());
+    assert_eq!(model(&h, |m| m.last.clone()), "dialog ok");
+    // the toolbar
+    h.get_by_role_and_label(Role::Button, "Reset").click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.clone()), Gallery::default());
+}
+
+fn output_and_graphics(wire: bool) {
+    let mut h = gallery(&[("tab", "output")], wire);
+    // a header sorts, a row is picked
+    h.get_by_role_and_label(Role::Button, "Em").click();
+    settle(&mut h);
+    assert_eq!(
+        model(&h, |m| (m.sort.clone(), m.descending)),
+        ("em".into(), false)
+    );
+    h.get_by_role_and_label(Role::Button, "Em ▲").click();
+    settle(&mut h);
+    assert!(model(&h, |m| m.descending));
+    h.get_by_role_and_label(Role::Button, "Cycle lane").click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.picked.clone()), ["cycle"]);
+    // a notice's action, a card
+    h.get_by_role_and_label(Role::Button, "More").click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.last.clone()), "notice more");
+    h.get_by_label_contains("A card").click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.last.clone()), "card");
+    // the other tabs draw
+    h.get_by_role_and_label(Role::Button, "Graphics").click();
+    settle(&mut h);
+    assert_eq!(model(&h, |m| m.tab.clone()), "graphics");
+    assert!(h.state().node("tabs/picture/plan").is_some());
+    h.get_by_role_and_label(Role::Button, "Controls").click();
+    settle(&mut h);
+    assert!(h.state().node("tabs/numbers/length").is_some());
+}
+
+#[test]
+fn the_gallerys_controls() {
+    controls(false);
+}
+
+#[test]
+fn the_gallerys_controls_through_json() {
+    controls(true);
+}
+
+#[test]
+fn output_and_graphics_in_process_and_through_json() {
+    output_and_graphics(false);
+    output_and_graphics(true);
+}

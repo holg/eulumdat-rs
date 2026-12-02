@@ -1,0 +1,43 @@
+[package]
+name = "candelabra-desktop"
+description = "Candelabra for Windows, Linux and macOS: the app's shared screens (eulumdat-app) drawn with egui"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "candelabra"
+path = "src/main.rs"
+
+[dependencies]
+# egui without eframe: the window (winit) and the GPU (wgpu, the workspace's
+# version) are the app's own, so the Light scene can draw on the same device
+egui = { version = "0.38", features = ["default_fonts"] }
+egui-wgpu = { version = "0.38", default-features = false }
+egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "links", "wayland", "x11"] }
+# the system's fonts for what egui's own lack (Chinese, emoji, symbols)
+egui_system_font_provider = "0.38"
+eulumdat-app.workspace = true
+eulumdat-i18n.workspace = true
+# reports: Typst in Rust
+eulumdat-typst = { workspace = true, features = ["compile"] }
+fontdb = "0.23"
+image = { version = "0.25", default-features = false, features = ["png"] }
+pollster = "0.4"
+# SVG resources → pixels
+resvg = "0.44"
+# file dialogs
+rfd = "0.15"
+serde = { workspace = true, features = ["std"] }
+serde_json = "1"
+wgpu = "30"
+winit = "0.30"
+
+[dev-dependencies]
+# the screens driven through their accessibility tree (its own image output
+# needs a newer `image` than the web build's pinned wasm-bindgen allows: pictures
+# are drawn by `candelabra_desktop::paint`)
+egui_kittest = "0.38"

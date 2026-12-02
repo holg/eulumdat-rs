@@ -1,0 +1,400 @@
+//! Candelabra on the desktop.
+//!
+//!   candelabra                                   the app
+//!   candelabra --screen sensors --link "sensor=demo"
+//!   candelabra --screen gallery --shot out.png [--size 1000x1400] [--dark] [--lang de]
+//!
+//! `--shot` draws the screen off screen and writes a PNG (no window);
+//! `--wire` sends every event and patch through JSON; `--save-dir DIR`
+//! writes reports there without asking; `--seconds N` closes the window
+//! after N seconds and says how many frames it drew.
+
+use std::sync::Arc;
+
+use candelabra_desktop::app::DesktopApp;
+use candelabra_desktop::paint::{Gpu, OffScreen, Painter};
+use eulumdat_app::ui::{Env, LinkPairs};
+use winit::application::ApplicationHandler;
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+use winit::window::{Window, WindowId};
+
+struct Options {
+    screen: Option<String>,
+    link: LinkPairs,
+    shot: Option<String>,
+    size: (f32, f32),
+    dark: Option<bool>,
+    lang: String,
+    wire: bool,
+    save_dir: Option<std::path::PathBuf>,
+    /// Press these nodes' buttons before the picture (`--press report`).
+    press: Vec<String>,
+    /// Wait until no report is being made, at most this long (s).
+    wait: f64,
+    /// Close the window after this long (s) and say what was drawn.
+    seconds: Option<f64>,
+}
+
+impl Options {
+    fn parse() -> Self {
+        let mut o = Self {
+            screen: None,
+            link: Vec::new(),
+            shot: None,
+            size: (1100.0, 800.0),
+            dark: None,
+            lang: "en".into(),
+            wire: false,
+            save_dir: None,
+            press: Vec::new(),
+            wait: 0.0,
+            seconds: None,
+        };
+        let mut args = std::env::args().skip(1);
+        while let Some(arg) = args.next() {
+            match arg.as_str() {
+                "--screen" => o.screen = args.next(),
+                "--link" => {
+                    o.link = args
+                        .next()
+                        .unwrap_or_default()
+                        .trim_start_matches(['#', '?'])
+                        .split('&')
+                        .filter_map(|kv| kv.split_once('='))
+                        .map(|(k, v)| (k.to_string(), v.to_string()))
+                        .collect();
+                }
+                "--shot" => o.shot = args.next(),
+                "--size" => {
+                    if let Some((w, h)) = args.next().as_deref().and_then(|s| s.split_once('x')) {
+                        if let (Ok(w), Ok(h)) = (w.parse(), h.parse()) {
+                            o.size = (w, h);
+                        }
+                    }
+                }
+                "--dark" => o.dark = Some(true),
+                "--light" => o.dark = Some(false),
+                "--lang" => o.lang = args.next().unwrap_or_else(|| "en".into()),
+                "--wire" => o.wire = true,
+                "--save-dir" => o.save_dir = args.next().map(Into::into),
+                "--press" => o.press.extend(args.next()),
+                "--wait" => o.wait = args.next().and_then(|s| s.parse().ok()).unwrap_or(0.0),
+                "--seconds" => o.seconds = args.next().and_then(|s| s.parse().ok()),
+                other => eprintln!("unknown argument {other}"),
+            }
+        }
+        o
+    }
+
+    fn env(&self) -> Env {
+        let mut env = Env::new(&self.lang);
+        env.dark = self.dark.unwrap_or(false);
+        // the local date, for "tonight" and the reports
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        env.today = date_of(secs.div_euclid(86_400));
+        env
+    }
+}
+
+/// Days since 1970-01-01 as `YYYY-MM-DD` (UTC).
+fn date_of(days: i64) -> String {
+    // civil-from-days (H. Hinnant)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// The window, its surface and what draws into it.
+struct Running {
+    window: Arc<Window>,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    gpu: Gpu,
+    painter: Painter,
+    ctx: egui::Context,
+    input: egui_winit::State,
+    /// When egui wants its next frame.
+    next_frame: Option<std::time::Instant>,
+    started: std::time::Instant,
+    frames: u64,
+}
+
+struct Shell {
+    options: Options,
+    app: DesktopApp,
+    running: Option<Running>,
+}
+
+impl Shell {
+    fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<Running, String> {
+        let attributes = Window::default_attributes()
+            .with_title("Candelabra")
+            .with_inner_size(winit::dpi::LogicalSize::new(
+                f64::from(self.options.size.0),
+                f64::from(self.options.size.1),
+            ));
+        let window = Arc::new(
+            event_loop
+                .create_window(attributes)
+                .map_err(|e| e.to_string())?,
+        );
+        let instance = wgpu::Instance::default();
+        let surface = instance
+            .create_surface(window.clone())
+            .map_err(|e| e.to_string())?;
+        let gpu = Gpu::new(&instance, Some(&surface))?;
+        let size = window.inner_size();
+        let caps = surface.get_capabilities(&gpu.adapter);
+        // egui blends in gamma space: a format that is not sRGB-aware
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| !f.is_srgb())
+            .unwrap_or(caps.formats[0]);
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: size.width.max(1),
+            height: size.height.max(1),
+            present_mode: wgpu::PresentMode::Fifo,
+            alpha_mode: caps.alpha_modes[0],
+            view_formats: vec![],
+            desired_maximum_frame_latency: 2,
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        surface.configure(&gpu.device, &config);
+        let ctx = egui::Context::default();
+        candelabra_desktop::setup(&ctx);
+        if let Some(dark) = self.options.dark {
+            ctx.set_theme(if dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+        }
+        let input = egui_winit::State::new(
+            ctx.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(window.scale_factor() as f32),
+            window.theme(),
+            Some(gpu.device.limits().max_texture_dimension_2d as usize),
+        );
+        let painter = Painter::new(&gpu.device, format);
+        Ok(Running {
+            window,
+            surface,
+            config,
+            gpu,
+            painter,
+            ctx,
+            input,
+            next_frame: None,
+            started: std::time::Instant::now(),
+            frames: 0,
+        })
+    }
+
+    fn frame(&mut self) {
+        let Some(r) = &mut self.running else {
+            return;
+        };
+        let texture = match r.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(t)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
+            wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
+                r.surface.configure(&r.gpu.device, &r.config);
+                r.window.request_redraw();
+                return;
+            }
+            _ => return,
+        };
+        let view = texture.texture.create_view(&Default::default());
+        let raw = r.input.take_egui_input(&r.window);
+        let app = &mut self.app;
+        let mut output = r.ctx.run_ui(raw, |ui| app.ui(ui));
+        r.input
+            .handle_platform_output(&r.window, std::mem::take(&mut output.platform_output));
+        // when egui wants to draw again (an animation, a timer)
+        let delay = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .map(|v| v.repaint_delay);
+        r.next_frame = delay.and_then(|d| std::time::Instant::now().checked_add(d));
+        r.painter.paint(
+            &r.gpu,
+            &r.ctx,
+            output,
+            &view,
+            [r.config.width, r.config.height],
+        );
+        r.gpu.queue.present(texture);
+        r.frames += 1;
+    }
+}
+
+impl ApplicationHandler for Shell {
+    fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        if self.running.is_some() {
+            return;
+        }
+        match self.start(event_loop) {
+            Ok(running) => {
+                running.window.request_redraw();
+                self.running = Some(running);
+            }
+            Err(error) => {
+                eprintln!("Candelabra cannot start: {error}");
+                event_loop.exit();
+            }
+        }
+    }
+
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+        let Some(r) = &mut self.running else {
+            return;
+        };
+        let response = r.input.on_window_event(&r.window, &event);
+        // (a redraw is no reason for the next one: egui says when it wants it)
+        if response.repaint && !matches!(event, WindowEvent::RedrawRequested) {
+            r.window.request_redraw();
+        }
+        match event {
+            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::Resized(size) => {
+                r.config.width = size.width.max(1);
+                r.config.height = size.height.max(1);
+                r.surface.configure(&r.gpu.device, &r.config);
+                r.window.request_redraw();
+            }
+            WindowEvent::RedrawRequested => self.frame(),
+            _ => {}
+        }
+    }
+
+    fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(r) = &mut self.running else {
+            return;
+        };
+        // a timed run (a check that the window draws)
+        let mut until = None;
+        if let Some(seconds) = self.options.seconds {
+            let end = r.started + std::time::Duration::from_secs_f64(seconds);
+            if end <= std::time::Instant::now() {
+                let size = r.window.inner_size();
+                println!(
+                    "{} frames in {:.1} s, {}x{} px, {} nodes",
+                    r.frames,
+                    r.started.elapsed().as_secs_f64(),
+                    size.width,
+                    size.height,
+                    self.app.screen().map_or(0, |s| s.node_count())
+                );
+                event_loop.exit();
+                return;
+            }
+            until = Some(end);
+        }
+        let wake = |at: std::time::Instant| until.map_or(at, |end: std::time::Instant| end.min(at));
+        match r.next_frame {
+            Some(at) if at <= std::time::Instant::now() => {
+                r.next_frame = None;
+                r.window.request_redraw();
+            }
+            Some(at) => event_loop.set_control_flow(ControlFlow::WaitUntil(wake(at))),
+            None => match until {
+                Some(end) => event_loop.set_control_flow(ControlFlow::WaitUntil(end)),
+                None => event_loop.set_control_flow(ControlFlow::Wait),
+            },
+        }
+    }
+}
+
+fn main() {
+    let options = Options::parse();
+    let mut app = DesktopApp::new(options.env());
+    app.wire = options.wire;
+    app.save_dir = options.save_dir.clone();
+    if let Some(route) = &options.screen {
+        if !app.open(route, &options.link) {
+            eprintln!(
+                "no screen {route}; there are: {:?}",
+                eulumdat_app::screens::ROUTES
+            );
+            std::process::exit(2);
+        }
+    }
+    // a picture of the screen, without a window
+    if let Some(path) = &options.shot {
+        for node in &options.press {
+            if let Some(screen) = app.screen_mut() {
+                screen.send(eulumdat_app::ui::UiEvent::press(node.clone()));
+            }
+        }
+        let size = egui::vec2(options.size.0, options.size.1);
+        let dark = options.dark.unwrap_or(false);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs_f64(options.wait);
+        // one context for every frame: the screen's textures live in it
+        let image = OffScreen::new(size, 2.0, dark).and_then(|mut screen| {
+            // the screen alone unless something is made for it meanwhile
+            let whole = !options.press.is_empty();
+            let frame = |screen: &mut OffScreen, app: &mut DesktopApp| {
+                screen.frame(|ui| {
+                    if whole {
+                        app.ui(ui);
+                    } else {
+                        egui::CentralPanel::default().show(ui, |ui| app.content(ui));
+                        app.run_effects(ui.ctx());
+                    }
+                });
+            };
+            for _ in 0..4 {
+                frame(&mut screen, &mut app);
+            }
+            // reports the screen asked for are made first
+            while app.busy() && std::time::Instant::now() < deadline {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                frame(&mut screen, &mut app);
+            }
+            for _ in 0..2 {
+                frame(&mut screen, &mut app);
+            }
+            screen.image()
+        });
+        match image.and_then(|image| image.save(path).map_err(|e| e.to_string())) {
+            Ok(()) => println!(
+                "{path}{}",
+                if app.note.is_empty() {
+                    String::new()
+                } else {
+                    format!("\n{}", app.note)
+                }
+            ),
+            Err(error) => {
+                eprintln!("no picture: {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    let event_loop = EventLoop::new().expect("an event loop");
+    let mut shell = Shell {
+        options,
+        app,
+        running: None,
+    };
+    if let Err(error) = event_loop.run_app(&mut shell) {
+        eprintln!("{error}");
+    }
+}
