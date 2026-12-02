@@ -8,6 +8,7 @@
 //!
 //! - `nodes`: a view per node kind.
 //! - `graphics`: the `graphic` node: its overlay, handles and camera.
+//! - `tables`: the `table` node: cells written in place, cells to edit.
 //! - `events`: the listeners on the screen's root element; they turn DOM
 //!   events into the protocol's events (elements carry `data-node`,
 //!   `data-kind`, `data-part`).
@@ -25,6 +26,7 @@
 mod events;
 mod graphics;
 mod nodes;
+mod tables;
 
 use std::collections::HashMap;
 use std::marker::PhantomData;

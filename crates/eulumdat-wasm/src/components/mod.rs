@@ -10,7 +10,6 @@ mod cartesian_diagram;
 mod compare_panel;
 mod cone_diagram;
 mod dashboard;
-mod data_table;
 pub mod datasheet_view;
 pub mod daylight_sky;
 mod diagram_zoom;

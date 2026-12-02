@@ -1451,100 +1451,58 @@ textarea::placeholder {
     font-weight: 500;
 }
 
-/* Data Table */
-.data-table-wrapper {
-    display: flex;
-    flex-direction: column;
-}
-
-.data-table-toolbar {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 0.5rem;
-}
-
+/* The editor's intensity table (the shared screen intensity-table): a
+   dense grid of numbers in a box of its own */
 .btn-sm {
     padding: 0.25rem 0.5rem;
     font-size: 0.75rem;
 }
 
-.data-table-container {
-    overflow: auto;
+.ui-n.ui-table.intensity-values {
     max-height: 500px;
     border: 1px solid var(--border);
     border-radius: 4px;
 }
 
-.data-table {
-    width: max-content;
-    border-collapse: collapse;
+.intensity-values .ui-grid-table {
+    max-width: none;
     font-size: 0.75rem;
+    font-family: 'SF Mono', Monaco, monospace;
 }
 
-.data-table th,
-.data-table td {
+.intensity-values .ui-grid-table th,
+.intensity-values .ui-grid-table td,
+.intensity-values .ui-grid-table th + th,
+.intensity-values .ui-grid-table td + td {
     padding: 0.2rem 0.3rem;
     border: 1px solid var(--border);
     text-align: right;
 }
 
-.data-table th {
-    background: var(--background);
-    font-weight: 500;
-}
-
-.data-table thead th {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-}
-
-.data-table .angle-header {
-    position: sticky;
-    left: 0;
-    z-index: 3;
-    min-width: 40px;
-}
-
-.data-table .c-angle-header {
-    min-width: 45px;
-    font-family: 'SF Mono', Monaco, monospace;
-}
-
-.data-table .g-angle-header {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background: var(--background);
-    font-family: 'SF Mono', Monaco, monospace;
-    min-width: 40px;
-}
-
-.data-table td {
+.intensity-values .ui-grid-table td.ui-cell-edit {
     padding: 0;
 }
 
-.data-table .intensity-input {
-    width: 45px;
-    text-align: right;
-    border: none;
-    background: transparent;
-    font-family: 'SF Mono', Monaco, monospace;
-    font-size: 0.75rem;
-    padding: 0.2rem 0.3rem;
+.intensity-values .ui-grid-table thead th,
+.intensity-values .ui-grid-table td:first-child {
+    background: var(--background);
     color: var(--text-primary);
 }
 
-.data-table .intensity-input:focus {
+.intensity-values .ui-cell {
+    width: 45px;
+    min-width: 45px;
+    padding: 0.2rem 0.3rem;
+    border: none;
+    border-radius: 0;
+}
+
+.intensity-values .ui-cell:focus {
     background: var(--surface-elevated);
-    outline: none;
 }
 
-.data-table tr:hover td {
-    background: var(--background);
-}
-
-.data-table tr:hover .intensity-input {
+.intensity-values .ui-grid-table tr:hover td,
+.intensity-values .ui-grid-table tr:hover .ui-cell {
     background: var(--background);
 }
 
@@ -6831,6 +6789,61 @@ button.ui-section-head {
 }
 
 .ui-empty,
+/* cells to edit: fields that look like cells until they are entered */
+.ui-cell-edit {
+    padding: 0;
+}
+
+.ui-cell {
+    display: block;
+    width: 100%;
+    min-width: 3.6em;
+    box-sizing: border-box;
+    padding: 3px 6px;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+}
+
+.ui-cell:hover {
+    border-color: var(--border);
+}
+
+.ui-cell:focus {
+    outline: none;
+    border-color: var(--primary-color);
+    background: var(--surface);
+}
+
+/* a large table scrolls in its own box, its head and first column stay */
+.ui-n.ui-table {
+    max-height: 75vh;
+    overflow: auto;
+}
+
+.ui-grid-table.ui-edit thead th {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--surface);
+}
+
+.ui-grid-table.ui-edit td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+    font-weight: 600;
+}
+
+.ui-grid-table.ui-edit thead th:first-child {
+    left: 0;
+    z-index: 3;
+}
+
 .ui-empty-row td {
     color: var(--text-secondary);
 }

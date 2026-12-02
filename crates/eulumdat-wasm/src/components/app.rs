@@ -42,7 +42,6 @@ use super::cartesian_diagram::CartesianDiagram;
 use super::compare_panel::ComparePanel;
 use super::cone_diagram::{ConeDiagramView, ConeIlluminanceTableView};
 use super::dashboard::{Dashboard, Feature};
-use super::data_table::DataTable;
 use super::daylight_sky::DaylightSky;
 use super::diagram_zoom::DiagramZoom;
 use super::floodlight_cartesian::FloodlightCartesian;
@@ -3192,7 +3191,7 @@ pub fn App() -> impl IntoView {
                                                     }}
                                                 </span>
                                             </div>
-                                            <DataTable ldc=ldc set_ldc=set_ldc />
+                                            {crate::shell::intensity_table(ldc, set_ldc)}
                                         </div>
                                     </div>
                                 }.into_any(),

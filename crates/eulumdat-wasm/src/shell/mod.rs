@@ -103,6 +103,56 @@ pub fn run_effect<S: 'static>(handle: &ScreenHandle<S>, effect: &ShellEffect) ->
     true
 }
 
+/// The editor's intensity table: the shared screen `intensity-table` with
+/// the editor's luminaire. A changed value makes the luminaire another one,
+/// which the editor takes.
+pub fn intensity_table(
+    ldc: ReadSignal<eulumdat::Eulumdat>,
+    set_ldc: WriteSignal<eulumdat::Eulumdat>,
+) -> AnyView {
+    use eulumdat_app::screens::intensity::IntensityTable;
+    let (language, _) = crate::i18n::use_language();
+    let locale = crate::i18n::use_locale();
+    let dark =
+        crate::components::theme::use_theme().mode == crate::components::theme::ThemeMode::Dark;
+    let env = move || web_env(language.get().code(), Arc::new(locale.get()), dark);
+    let screen = ScreenHandle::new(untrack(env), IntensityTable::hosted());
+    Effect::new({
+        let screen = screen.clone();
+        move |first: Option<()>| {
+            let env = env();
+            if first.is_some() {
+                screen.set_env(env);
+            }
+        }
+    });
+    Effect::new({
+        let screen = screen.clone();
+        move |_| {
+            let ldt = ldc.get();
+            screen.update(move |m| {
+                if m.ldt.as_deref() != Some(&ldt) {
+                    m.ldt = Some(Arc::new(ldt));
+                }
+            });
+        }
+    });
+    screen.on_change(move |m: &IntensityTable| {
+        if let Some(ldt) = &m.ldt {
+            if ldc.with_untracked(|now| now != &**ldt) {
+                set_ldc.set((**ldt).clone());
+            }
+        }
+    });
+    screen.on_effect({
+        let screen = screen.clone();
+        move |effect| {
+            run_effect(&screen, effect);
+        }
+    });
+    screen.view()
+}
+
 /// Start the page: `?screen=<route>` shows one shared screen by itself (the
 /// gallery, a tool being worked on), anything else the app.
 pub fn mount() {

@@ -596,9 +596,13 @@ pub struct Column {
     pub align: Align,
     #[serde(default, skip_serializing_if = "is_false")]
     pub sortable: bool,
-    /// Cells of the column can be edited (a `change` with `row` comes back).
+    /// Cells of the column can be edited (a `cell` event comes back when
+    /// one was: on leaving it or Enter, not while typing).
     #[serde(default, skip_serializing_if = "is_false")]
     pub editable: bool,
+    /// The cells hold numbers (a number pad on a touch screen).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub numeric: bool,
 }
 
 impl Column {
@@ -617,6 +621,17 @@ impl Column {
         self.sortable = true;
         self
     }
+    /// Its cells can be edited (`on_cell`).
+    pub fn editable(mut self) -> Self {
+        self.editable = true;
+        self
+    }
+    /// Numbers: right-aligned, typed with a number pad.
+    pub fn numeric(mut self) -> Self {
+        self.numeric = true;
+        self.align = Align::End;
+        self
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -625,6 +640,20 @@ pub struct Row {
     pub cells: Vec<String>,
     #[serde(default, skip_serializing_if = "is_default")]
     pub tone: Tone,
+}
+
+impl Row {
+    pub fn new(key: impl Into<String>, cells: Vec<String>) -> Self {
+        Self {
+            key: key.into(),
+            cells,
+            tone: Tone::Normal,
+        }
+    }
+    pub fn tone(mut self, tone: Tone) -> Self {
+        self.tone = tone;
+        self
+    }
 }
 
 /// Rows and columns. Small tables carry their rows; large ones name a

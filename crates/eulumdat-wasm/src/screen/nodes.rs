@@ -9,7 +9,7 @@ use eulumdat_app::ui::{Action, ROOT};
 use leptos::html;
 use leptos::prelude::*;
 
-use super::{events, graphics, Cell, Renderer};
+use super::{events, graphics, tables, Cell, Renderer};
 
 /// Read a node's own properties: `props!(node, Number, |n, p| p.text.clone())`.
 macro_rules! props {
@@ -255,7 +255,7 @@ fn kind_view(r: &Renderer, cell: &Cell) -> AnyView {
         Kind::Value(_) => value,
         Kind::Notice(_) => notice,
         Kind::Progress(_) => progress,
-        Kind::Table(_) => table,
+        Kind::Table(_) => tables::view,
         Kind::Card(_) => card,
         Kind::Document(_) => document,
         Kind::Graphic(_) => graphics::view,
@@ -963,84 +963,6 @@ fn progress(_r: &Renderer, cell: &Cell) -> AnyView {
         {stop}
     }
     .into_any()
-}
-
-fn align_class(a: Align) -> &'static str {
-    match a {
-        Align::Start => "",
-        Align::Center => "ui-center",
-        Align::End => "ui-end",
-    }
-}
-
-fn tone_class(t: Tone) -> &'static str {
-    match t {
-        Tone::Normal => "",
-        Tone::Muted => "ui-tone-muted",
-        Tone::Accent => "ui-tone-accent",
-        Tone::Good => "ui-tone-good",
-        Tone::Warning => "ui-tone-warning",
-        Tone::Error => "ui-tone-error",
-    }
-}
-
-fn table(_r: &Renderer, cell: &Cell) -> AnyView {
-    let node = cell.node.clone();
-    let body = move || {
-        let t: TableProps = props!(node, Table, |_n, p| p.clone());
-        let aligns: Vec<Align> = t.columns.iter().map(|c| c.align).collect();
-        let head = t
-            .columns
-            .iter()
-            .map(|c| {
-                let sorted = t.sort == c.key;
-                let mark = if !sorted {
-                    ""
-                } else if t.descending {
-                    " ▼"
-                } else {
-                    " ▲"
-                };
-                if c.sortable {
-                    view! { <th class=align_class(c.align) data-part="sort" data-key=c.key.clone() aria-sort=sorted.then_some(if t.descending { "descending" } else { "ascending" })>{c.title.clone()}{mark}</th> }.into_any()
-                } else {
-                    view! { <th class=align_class(c.align)>{c.title.clone()}</th> }.into_any()
-                }
-            })
-            .collect_view();
-        let rows = if t.rows.is_empty() {
-            let span = t.columns.len().max(1).to_string();
-            view! { <tr class="ui-empty-row"><td colspan=span>{t.empty.clone()}</td></tr> }
-                .into_any()
-        } else {
-            t.rows
-                .iter()
-                .map(|row| {
-                    let picked = t.selection.contains(&row.key);
-                    let cells = row
-                        .cells
-                        .iter()
-                        .enumerate()
-                        .map(|(i, text)| view! { <td class=align_class(aligns.get(i).copied().unwrap_or_default())>{text.clone()}</td> })
-                        .collect_view();
-                    let class = format!("{}{}", tone_class(row.tone), if picked { " on" } else { "" });
-                    if t.selectable {
-                        view! { <tr class=class data-part="row" data-key=row.key.clone()>{cells}</tr> }.into_any()
-                    } else {
-                        view! { <tr class=class data-key=row.key.clone()>{cells}</tr> }.into_any()
-                    }
-                })
-                .collect_view()
-                .into_any()
-        };
-        view! {
-            <table class="ui-grid-table" class:ui-pick=t.selectable>
-                <thead><tr>{head}</tr></thead>
-                <tbody>{rows}</tbody>
-            </table>
-        }
-    };
-    view! { {body} }.into_any()
 }
 
 fn card(_r: &Renderer, cell: &Cell) -> AnyView {

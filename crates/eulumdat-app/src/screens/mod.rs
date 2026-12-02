@@ -4,6 +4,8 @@
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
 //! - [`sensors`]: presence and motion detectors (plan, diagrams, ranges).
+//! - [`intensity`]: a luminaire's intensity table, every value a cell to
+//!   edit (a fragment in the editor's Data tab).
 //! - [`interior_plan`]: the Interior designer's plan with luminaires to
 //!   drag (a fragment hosted in the designer; by itself with the room's
 //!   size and the results).
@@ -13,6 +15,7 @@
 use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
 
 pub mod gallery;
+pub mod intensity;
 pub mod interior_plan;
 pub mod light_scene;
 pub mod sensors;
@@ -22,6 +25,7 @@ pub const ROUTES: &[&str] = &[
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
+    intensity::IntensityTable::ROUTE,
     gallery::Gallery::ROUTE,
 ];
 
@@ -36,6 +40,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         }
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
+        intensity::IntensityTable::ROUTE => Some(boxed::<intensity::IntensityTable>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
         _ => None,
     }

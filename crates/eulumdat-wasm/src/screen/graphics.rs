@@ -789,8 +789,8 @@ pub(crate) fn camera_button(r: &Renderer, id: &str, key: &str, button: &web_sys:
 
 // ------------------------------------------------------------------ drawing
 
-/// Text between tags.
-fn esc(text: &str) -> String {
+/// Text between tags or inside an attribute's quotes.
+pub(crate) fn esc(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

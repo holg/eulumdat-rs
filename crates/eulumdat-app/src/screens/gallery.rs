@@ -41,6 +41,8 @@ pub struct Gallery {
     pub progress: f32,
     pub working: bool,
     pub folded_open: bool,
+    /// The table to edit: target (lx) and height (m) per room.
+    pub rooms: Vec<[f64; 2]>,
     // graphics
     pub handle: [f64; 2],
     pub taps: Vec<[f64; 2]>,
@@ -76,6 +78,7 @@ impl Default for Gallery {
             progress: 0.35,
             working: true,
             folded_open: false,
+            rooms: vec![[500.0, 0.75], [100.0, 0.0], [150.0, 0.0]],
             handle: [60.0, 40.0],
             taps: Vec::new(),
             dialog: false,
@@ -464,6 +467,51 @@ impl Gallery {
                 self.picked.join(", ")
             ))
             .id("table_read");
+            // a table whose cells are edited in place
+            let rows = ROOMS
+                .iter()
+                .zip(&self.rooms)
+                .map(|(name, v)| {
+                    Row::new(
+                        name.to_lowercase(),
+                        vec![name.to_string(), ui.num(v[0], 0), ui.num(v[1], 2)],
+                    )
+                })
+                .collect();
+            ui.table(
+                "edit",
+                vec![
+                    Column::new("room", "Room"),
+                    Column::new("target", "Target (lx)").numeric().editable(),
+                    Column::new("height", "Height (m)").numeric().editable(),
+                ],
+                rows,
+            )
+            .on_cell(|m, row, column, value, _| {
+                let Some(i) = ROOMS.iter().position(|r| r.to_lowercase() == row) else {
+                    return;
+                };
+                // what is no number (or below zero) is not taken
+                let Some(v) = value.as_f64().filter(|v| *v >= 0.0) else {
+                    return;
+                };
+                match column {
+                    "target" => m.rooms[i][0] = v.round(),
+                    "height" => m.rooms[i][1] = v.min(20.0),
+                    _ => {}
+                }
+            });
+            let total: f64 = self.rooms.iter().map(|v| v[0]).sum();
+            ui.hint(format!(
+                "targets together {} lx · heights {}",
+                ui.num(total, 0),
+                self.rooms
+                    .iter()
+                    .map(|v| ui.num(v[1], 2))
+                    .collect::<Vec<_>>()
+                    .join(" / ")
+            ))
+            .id("edit_read");
             let report = ui.resource("report", key_of(&self.presses), |m, _| {
                 Resource::bytes(
                     "text/plain",
@@ -562,6 +610,9 @@ impl Gallery {
         });
     }
 }
+
+/// The rows of the table to edit.
+const ROOMS: [&str; 3] = ["Office", "Corridor", "Stairs"];
 
 /// The base picture of the graphics tab: a room's plan.
 const PLAN_SVG: &str = concat!(
@@ -666,6 +717,49 @@ mod tests {
             },
         ));
         assert_eq!(*s.model(), Gallery::default());
+    }
+
+    #[test]
+    fn a_table_edited_in_place() {
+        let mut s = open(&[("tab", "output")]);
+        let cells = |s: &Session<Gallery>| match &s.table().get("tabs/table/edit").unwrap().kind {
+            Kind::Table(t) => t.rows.iter().map(|r| r.cells.clone()).collect::<Vec<_>>(),
+            _ => panic!(),
+        };
+        let Kind::Table(t) = &s.table().get("tabs/table/edit").unwrap().kind else {
+            panic!()
+        };
+        assert!(!t.columns[0].editable && t.columns[1].editable && t.columns[1].numeric);
+        assert_eq!(cells(&s)[0], ["Office", "500", "0.75"]);
+        let edit = |s: &mut Session<Gallery>, row: &str, column: &str, text: &str| {
+            s.dispatch(UiEvent::new(
+                "tabs/table/edit",
+                EventKind::Cell {
+                    row: row.into(),
+                    column: column.into(),
+                    value: Value::Text(text.into()),
+                },
+            ))
+        };
+        // typed with a decimal comma; one cell changes, the patch is the table
+        let patch = edit(&mut s, "office", "height", "0,85");
+        assert_eq!(s.model().rooms[0], [500.0, 0.85]);
+        assert_eq!(cells(&s)[0], ["Office", "500", "0.85"]);
+        assert!(patch.changed.iter().any(|n| n.id == "tabs/table/edit"));
+        edit(&mut s, "stairs", "target", "200 lx");
+        assert_eq!(s.model().rooms[2][0], 200.0);
+        // what is no number, a row or a column that is not there: nothing
+        let before = s.model().rooms.clone();
+        edit(&mut s, "office", "target", "bright");
+        edit(&mut s, "office", "target", "-5");
+        edit(&mut s, "cellar", "target", "100");
+        edit(&mut s, "office", "room", "Lab");
+        assert_eq!(s.model().rooms, before);
+        // a renderer for readers of a decimal comma shows one
+        let mut env = Env::new("de");
+        env.decimal_comma = true;
+        let s = Session::<Gallery>::open(env, &vec![("tab".into(), "output".into())]);
+        assert_eq!(cells(&s)[0], ["Office", "500", "0,75"]);
     }
 
     #[test]

@@ -13,7 +13,7 @@ use eulumdat_app::ui::{EventKind, Phase, Value};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use super::{graphics, Renderer};
+use super::{graphics, tables, Renderer};
 
 /// How long a button that asked "sure?" waits for its second click.
 const CONFIRM_SECS: u64 = 4;
@@ -205,6 +205,9 @@ pub(crate) fn on_event(r: &Renderer, ev: &web_sys::Event) {
             }
         }
         ("click", "close") => r.send(&id, EventKind::Dismiss),
+        // ---- a table's cells to edit
+        ("focusin", "cell") => tables::entered(&part_el),
+        ("change", "cell") => tables::committed(r, &id, &part_el),
         ("click", "camera") => graphics::camera_button(r, &id, &key(), &part_el),
         ("change", "file") => {
             if let Some(input) = part_el.dyn_ref::<web_sys::HtmlInputElement>() {
@@ -262,6 +265,22 @@ fn on_key(r: &Renderer, ev: &web_sys::Event, target: &web_sys::Element) {
     let Some(key) = ev.dyn_ref::<web_sys::KeyboardEvent>().map(|k| k.key()) else {
         return;
     };
+    // a table's cell: Enter and the arrows walk the column, Escape undoes
+    if target.get_attribute("data-part").as_deref() == Some("cell") {
+        let id = target
+            .closest("[data-node]")
+            .ok()
+            .flatten()
+            .and_then(|n| n.get_attribute("data-node"));
+        let shift = ev
+            .dyn_ref::<web_sys::KeyboardEvent>()
+            .is_some_and(|k| k.shift_key());
+        if id.is_some_and(|id| tables::key(r, &id, target, &key, shift)) {
+            ev.prevent_default();
+            ev.stop_propagation();
+        }
+        return;
+    }
     match key.as_str() {
         // Escape closes the dialog it is pressed in
         "Escape" => {

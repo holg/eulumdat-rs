@@ -152,6 +152,7 @@ features = [
     "DomRect",
     "console",
     "Navigator",
+    "NodeList",
     "Clipboard",
     "HtmlCanvasElement",
     "HtmlImageElement",
