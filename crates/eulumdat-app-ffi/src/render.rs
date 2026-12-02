@@ -15,14 +15,36 @@ pub struct RgbaImage {
     pub pixels: Vec<u8>,
 }
 
-/// The fonts (loaded once): the system's for now; the app will hand its
-/// bundled fonts in (iOS has no readable system font folder).
-fn fonts() -> Arc<usvg::fontdb::Database> {
-    static DB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+/// Families for a picture's text that names none (resvg's own default is
+/// a serif, the web's is the page's sans-serif): the first the system has.
+const PLAIN_FAMILIES: [&str; 6] = [
+    "Helvetica Neue",
+    "Segoe UI",
+    "Arial",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Liberation Sans",
+];
+
+/// The fonts (loaded once) and the family for text that names none: the
+/// system's for now; the app will hand its bundled fonts in (iOS has no
+/// readable system font folder).
+fn fonts() -> (Arc<usvg::fontdb::Database>, String) {
+    static DB: OnceLock<(Arc<usvg::fontdb::Database>, String)> = OnceLock::new();
     DB.get_or_init(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
-        Arc::new(db)
+        let has = |family: &str| {
+            db.faces()
+                .any(|face| face.families.iter().any(|f| f.0 == family))
+        };
+        let plain = PLAIN_FAMILIES
+            .into_iter()
+            .find(|f| has(f))
+            .unwrap_or("sans-serif")
+            .to_string();
+        db.set_sans_serif_family(plain.clone());
+        (Arc::new(db), plain)
     })
     .clone()
 }
@@ -52,8 +74,10 @@ pub fn render_svg_inked(
     // only a colour goes into the style sheet
     let ink_ok =
         ink.starts_with('#') && ink.len() <= 9 && ink[1..].chars().all(|c| c.is_ascii_hexdigit());
+    let (fontdb, font_family) = fonts();
     let opt = usvg::Options {
-        fontdb: fonts(),
+        fontdb,
+        font_family,
         style_sheet: ink_ok.then(|| format!("svg {{ color: {ink}; }}")),
         ..Default::default()
     };

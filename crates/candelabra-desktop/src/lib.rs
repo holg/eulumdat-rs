@@ -10,22 +10,37 @@ pub mod app;
 pub mod paint;
 pub mod screen;
 
-/// Fonts of the system that carry the symbols the app's texts use (✓ ✕ ▲
-/// ◌ …), tried in this order; the first found is added.
-const SYMBOL_FONTS: [&str; 6] = [
+/// Characters the app's texts use that egui's own fonts lack and that
+/// belong to no script the system's fonts are looked up by: marks, arrows,
+/// subscripts (the m of Eₘ).
+const NEEDED: &str = "ₘₙ₀₁₂✓✕▲▼◌●○↺⤢→≤≥≈";
+
+/// Fonts of the systems we run on that carry such characters; those that
+/// cover the most of [`NEEDED`] are added (at most three).
+const CANDIDATES: [&str; 15] = [
     "Apple Symbols",
+    // macOS's own face (San Francisco): the one there with subscript letters
+    "System Font",
     "Segoe UI Symbol",
     "Noto Sans Symbols2",
     "Noto Sans Symbols",
+    "Noto Sans Math",
     "DejaVu Sans",
     "Arial Unicode MS",
+    "STIX Two Math",
+    "STIXGeneral",
+    "Cambria Math",
+    "Menlo",
+    "Helvetica Neue",
+    "Segoe UI",
+    "Arial",
 ];
 
 /// What an egui context needs before a screen is drawn in it: fonts for the
 /// characters egui's own lack. The system's fonts are found by script when
-/// they are first needed (Chinese, Cyrillic, emoji); a symbol font is added
-/// up front (symbols belong to no script). What nothing can draw shows as a
-/// box, never as an error.
+/// they are first needed (Chinese, Cyrillic, emoji); for marks, arrows and
+/// subscripts the system's fonts that carry them are added up front. What
+/// nothing can draw shows as a box, never as an error.
 pub fn setup(ctx: &egui::Context) {
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily, MissingGlyphPolicy};
     ctx.set_missing_glyph_policy(MissingGlyphPolicy::Tofu);
@@ -34,19 +49,40 @@ pub fn setup(ctx: &egui::Context) {
     ));
     let mut fonts = fontdb::Database::new();
     fonts.load_system_fonts();
-    for family in SYMBOL_FONTS {
-        let query = fontdb::Query {
-            families: &[fontdb::Family::Name(family)],
-            ..Default::default()
+    // each candidate the system has: its bytes and which of the needed
+    // characters it draws
+    let mut found: Vec<(Vec<u8>, Vec<char>)> = CANDIDATES
+        .iter()
+        .filter_map(|family| {
+            let query = fontdb::Query {
+                families: &[fontdb::Family::Name(family)],
+                ..Default::default()
+            };
+            let id = fonts.query(&query)?;
+            fonts.with_face_data(id, |data, index| {
+                let face = ttf_parser::Face::parse(data, index).ok()?;
+                let has: Vec<char> = NEEDED
+                    .chars()
+                    .filter(|c| face.glyph_index(*c).is_some())
+                    .collect();
+                (!has.is_empty()).then(|| (data.to_vec(), has))
+            })?
+        })
+        .collect();
+    let mut missing: Vec<char> = NEEDED.chars().collect();
+    for n in 0..3 {
+        // the one that draws the most of what is still missing
+        let covers = |has: &[char]| has.iter().filter(|c| missing.contains(c)).count();
+        let Some(best) = (0..found.len()).max_by_key(|i| covers(&found[*i].1)) else {
+            break;
         };
-        let Some(bytes) = fonts
-            .query(&query)
-            .and_then(|id| fonts.with_face_data(id, |data, _| data.to_vec()))
-        else {
-            continue;
-        };
+        if covers(&found[best].1) == 0 {
+            break;
+        }
+        let (bytes, has) = found.swap_remove(best);
+        missing.retain(|c| !has.contains(c));
         ctx.add_font(FontInsert::new(
-            "symbols",
+            &format!("marks-{n}"),
             egui::FontData::from_owned(bytes),
             vec![
                 InsertFontFamily {
@@ -59,6 +95,5 @@ pub fn setup(ctx: &egui::Context) {
                 },
             ],
         ));
-        break;
     }
 }

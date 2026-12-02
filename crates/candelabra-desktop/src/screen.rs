@@ -10,13 +10,16 @@
 //! In process the session's own types are used; `wire` sends every event
 //! and patch through JSON, as to a renderer in another language.
 
+mod graphic;
+mod table;
+
 use std::collections::HashMap;
 
 use egui::{Color32, RichText};
 use eulumdat_app::ui::node::*;
 use eulumdat_app::ui::{
-    DynSession, Effect, Env, EventKind, LinkPairs, Patch, Phase, PointerPhase, Resource, Screen,
-    Session, UiEvent, Value, ROOT,
+    DynSession, Effect, Env, EventKind, LinkPairs, Patch, Phase, Resource, Screen, Session,
+    UiEvent, Value, ROOT,
 };
 
 /// What a control shows while the user is at it.
@@ -29,16 +32,38 @@ enum Draft {
 #[derive(Default)]
 struct Pictures {
     made: HashMap<(String, u64, [u32; 2], bool), egui::TextureHandle>,
-    fonts: Option<std::sync::Arc<resvg::usvg::fontdb::Database>>,
+    fonts: Option<(std::sync::Arc<resvg::usvg::fontdb::Database>, String)>,
 }
 
+/// Families for a picture's text that names none (resvg's own default is
+/// a serif, the web's is the page's sans-serif): the first the system has.
+const PLAIN_FAMILIES: [&str; 6] = [
+    "Helvetica Neue",
+    "Segoe UI",
+    "Arial",
+    "Noto Sans",
+    "DejaVu Sans",
+    "Liberation Sans",
+];
+
 impl Pictures {
-    fn fonts(&mut self) -> std::sync::Arc<resvg::usvg::fontdb::Database> {
+    /// The system's fonts and the family for text that names none.
+    fn fonts(&mut self) -> (std::sync::Arc<resvg::usvg::fontdb::Database>, String) {
         self.fonts
             .get_or_insert_with(|| {
                 let mut db = resvg::usvg::fontdb::Database::new();
                 db.load_system_fonts();
-                std::sync::Arc::new(db)
+                let has = |family: &str| {
+                    db.faces()
+                        .any(|face| face.families.iter().any(|f| f.0 == family))
+                };
+                let plain = PLAIN_FAMILIES
+                    .into_iter()
+                    .find(|f| has(f))
+                    .unwrap_or("sans-serif")
+                    .to_string();
+                db.set_sans_serif_family(plain.clone());
+                (std::sync::Arc::new(db), plain)
             })
             .clone()
     }
@@ -64,8 +89,10 @@ impl Pictures {
         }
         use resvg::{tiny_skia, usvg};
         let ink = if dark { "#9aa4b2" } else { "#5b6472" };
+        let (fontdb, font_family) = self.fonts();
         let options = usvg::Options {
-            fontdb: self.fonts(),
+            fontdb,
+            font_family,
             style_sheet: Some(format!("svg {{ color: {ink}; }}")),
             ..Default::default()
         };
@@ -109,6 +136,8 @@ pub struct ScreenUi {
     /// Typed text of a live field waiting for its pause: node, text, due.
     waiting: Option<(NodeId, String, f64)>,
     pictures: Pictures,
+    /// Each graphic's camera and what the pointer holds on it.
+    graphics: HashMap<NodeId, graphic::GraphicState>,
     effects: Vec<Effect>,
 }
 
@@ -125,6 +154,7 @@ impl ScreenUi {
             armed: None,
             waiting: None,
             pictures: Pictures::default(),
+            graphics: HashMap::new(),
             effects: Vec::new(),
         };
         let first = ui.session.snapshot();
@@ -214,6 +244,7 @@ impl ScreenUi {
             self.nodes.remove(&id);
             self.drafts.remove(&id);
             self.folded.remove(&id);
+            self.graphics.remove(&id);
         }
     }
 
@@ -249,6 +280,7 @@ impl ScreenUi {
                 armed: &mut self.armed,
                 waiting: &mut self.waiting,
                 pictures: &mut self.pictures,
+                graphics: &mut self.graphics,
                 events: &mut events,
                 now,
             };
@@ -279,6 +311,7 @@ struct Walk<'a> {
     armed: &'a mut Option<(NodeId, f64)>,
     waiting: &'a mut Option<(NodeId, String, f64)>,
     pictures: &'a mut Pictures,
+    graphics: &'a mut HashMap<NodeId, graphic::GraphicState>,
     events: &'a mut Vec<UiEvent>,
     now: f64,
 }
@@ -321,14 +354,19 @@ fn with_icon(icon: &str, text: &str) -> String {
     }
 }
 
+/// A colour as the protocol writes it (`#rrggbb`, `#rrggbbaa`).
 fn color_of(text: &str, fallback: Color32) -> Color32 {
     let hex = text.trim_start_matches('#');
-    if hex.len() == 6 {
-        if let Ok(v) = u32::from_str_radix(hex, 16) {
-            return Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
-        }
+    match (hex.len(), u32::from_str_radix(hex, 16)) {
+        (6, Ok(v)) => Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8),
+        (8, Ok(v)) => Color32::from_rgba_unmultiplied(
+            (v >> 24) as u8,
+            (v >> 16) as u8,
+            (v >> 8) as u8,
+            v as u8,
+        ),
+        _ => fallback,
     }
-    fallback
 }
 
 impl Walk<'_> {
@@ -593,12 +631,19 @@ impl Walk<'_> {
                 } else {
                     160.0
                 };
-                ui.horizontal_wrapped(|ui| {
+                // cells of one width, their tops in a line, on as many
+                // lines as they need
+                let layout = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
+                ui.with_layout(layout, |ui| {
                     for child in &node.children {
-                        ui.allocate_ui(egui::vec2(column, 0.0), |ui| {
-                            ui.set_min_width(column);
-                            self.node(ui, child);
-                        });
+                        ui.allocate_ui_with_layout(
+                            egui::vec2(column, 0.0),
+                            egui::Layout::top_down(egui::Align::Min),
+                            |ui| {
+                                ui.set_width(column);
+                                self.node(ui, child);
+                            },
+                        );
                     }
                 });
             }
@@ -1117,298 +1162,6 @@ impl Walk<'_> {
                 ui.horizontal(|ui| self.actions(ui, &node.id, p.actions.iter()));
             }
         });
-    }
-
-    fn table(&mut self, ui: &mut egui::Ui, node: &Node, p: &TableProps) {
-        let align = |i: usize| match p.columns.get(i).map(|c| c.align) {
-            Some(Align::End) => egui::Layout::right_to_left(egui::Align::Center),
-            Some(Align::Center) => {
-                egui::Layout::centered_and_justified(egui::Direction::LeftToRight)
-            }
-            _ => egui::Layout::left_to_right(egui::Align::Center),
-        };
-        egui::Grid::new("table")
-            .striped(true)
-            .spacing(egui::vec2(14.0, 3.0))
-            .show(ui, |ui| {
-                for (i, column) in p.columns.iter().enumerate() {
-                    ui.with_layout(align(i), |ui| {
-                        let sorted = p.sort == column.key;
-                        let mark = if !sorted {
-                            ""
-                        } else if p.descending {
-                            " ▼"
-                        } else {
-                            " ▲"
-                        };
-                        let title = RichText::new(format!("{}{mark}", column.title))
-                            .small()
-                            .weak();
-                        if column.sortable {
-                            if ui.add(egui::Button::new(title).frame(false)).clicked() {
-                                self.events.push(UiEvent::new(
-                                    &node.id,
-                                    EventKind::Sort {
-                                        column: column.key.clone(),
-                                        descending: sorted && !p.descending,
-                                    },
-                                ));
-                            }
-                        } else {
-                            ui.label(title);
-                        }
-                    });
-                }
-                ui.end_row();
-                if p.rows.is_empty() && !p.empty.is_empty() {
-                    ui.weak(&p.empty);
-                    ui.end_row();
-                }
-                for row in &p.rows {
-                    let picked = p.selection.contains(&row.key);
-                    let color = tone_color(ui, row.tone);
-                    for (i, cell) in row.cells.iter().enumerate() {
-                        ui.with_layout(align(i), |ui| {
-                            let mut text = RichText::new(cell);
-                            if let Some(color) = color {
-                                text = text.color(color);
-                            }
-                            if p.selectable {
-                                if ui.add(egui::Button::selectable(picked, text)).clicked() {
-                                    self.events.push(UiEvent::new(
-                                        &node.id,
-                                        EventKind::Select {
-                                            keys: vec![row.key.clone()],
-                                        },
-                                    ));
-                                }
-                            } else {
-                                ui.label(text);
-                            }
-                        });
-                    }
-                    ui.end_row();
-                }
-            });
-    }
-
-    // ------------------------------------------------------------ graphics
-
-    fn graphic(&mut self, ui: &mut egui::Ui, node: &Node, p: &GraphicProps) {
-        let [wx, wy, ww, wh] = p.world;
-        if ww <= 0.0 || wh <= 0.0 {
-            return;
-        }
-        let mut width = ui.available_width().min(900.0);
-        if p.height > 0.0 {
-            width = width.min(p.height * (ww / wh) as f32);
-        }
-        let size = egui::vec2(width, width * (wh / ww) as f32);
-        let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
-        let scale = f64::from(rect.width()) / ww;
-        let to_screen = |at: [f64; 2]| {
-            egui::pos2(
-                rect.left() + ((at[0] - wx) * scale) as f32,
-                rect.top() + ((at[1] - wy) * scale) as f32,
-            )
-        };
-        let to_world = |pos: egui::Pos2| {
-            [
-                wx + f64::from(pos.x - rect.left()) / scale,
-                wy + f64::from(pos.y - rect.top()) / scale,
-            ]
-        };
-        if let Some(base) = &p.base {
-            let ppp = ui.ctx().pixels_per_point();
-            let pixels = [
-                (rect.width() * ppp).round() as u32,
-                (rect.height() * ppp).round() as u32,
-            ];
-            let dark = ui.visuals().dark_mode;
-            if let Some(texture) = self
-                .pictures
-                .get(ui.ctx(), self.session, base, pixels, dark)
-            {
-                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
-                ui.painter().image(texture.id(), rect, uv, Color32::WHITE);
-            }
-        }
-        // what is drawn over the base, and the handles to grab
-        let painter = ui.painter_at(rect);
-        let text_color = ui.visuals().text_color();
-        let mut grabbed = false;
-        for (i, op) in p.overlay.iter().enumerate() {
-            match op {
-                DrawOp::Path {
-                    points,
-                    closed,
-                    stroke,
-                    fill,
-                    width,
-                    width_in,
-                    ..
-                } => {
-                    let screen: Vec<egui::Pos2> = points.iter().map(|p| to_screen(*p)).collect();
-                    let line = if *width_in == Space::Px {
-                        *width as f32
-                    } else {
-                        (*width * scale) as f32
-                    }
-                    .max(if stroke.is_empty() { 0.0 } else { 1.0 });
-                    let stroke = egui::Stroke::new(line, color_of(stroke, text_color));
-                    if *closed {
-                        let fill = if fill.is_empty() {
-                            Color32::TRANSPARENT
-                        } else {
-                            color_of(fill, text_color)
-                        };
-                        painter.add(egui::Shape::closed_line(screen.clone(), stroke));
-                        if fill != Color32::TRANSPARENT {
-                            painter.add(egui::Shape::convex_polygon(
-                                screen,
-                                fill,
-                                egui::Stroke::NONE,
-                            ));
-                        }
-                    } else {
-                        painter.add(egui::Shape::line(screen, stroke));
-                    }
-                }
-                DrawOp::Circle {
-                    at,
-                    r,
-                    r_in,
-                    stroke,
-                    fill,
-                } => {
-                    let radius = if *r_in == Space::Px {
-                        *r as f32
-                    } else {
-                        (*r * scale) as f32
-                    };
-                    if !fill.is_empty() {
-                        painter.circle_filled(to_screen(*at), radius, color_of(fill, text_color));
-                    }
-                    if !stroke.is_empty() {
-                        painter.circle_stroke(
-                            to_screen(*at),
-                            radius,
-                            egui::Stroke::new(1.0, color_of(stroke, text_color)),
-                        );
-                    }
-                }
-                DrawOp::Text {
-                    at,
-                    text,
-                    size,
-                    align,
-                    color,
-                } => {
-                    let anchor = match align {
-                        Align::Start => egui::Align2::LEFT_BOTTOM,
-                        Align::Center => egui::Align2::CENTER_BOTTOM,
-                        Align::End => egui::Align2::RIGHT_BOTTOM,
-                    };
-                    let font =
-                        egui::FontId::proportional(if *size > 0.0 { *size as f32 } else { 11.0 });
-                    painter.text(
-                        to_screen(*at),
-                        anchor,
-                        text,
-                        font,
-                        color_of(color, text_color),
-                    );
-                }
-                DrawOp::Image { .. } => {}
-                DrawOp::Handle {
-                    id,
-                    at,
-                    r,
-                    label,
-                    color,
-                    draggable,
-                    active,
-                } => {
-                    let radius = if *r > 0.0 { *r as f32 } else { 8.0 };
-                    let center = to_screen(*at);
-                    // a finger needs more room than is drawn
-                    let hit = egui::Rect::from_center_size(
-                        center,
-                        egui::Vec2::splat((radius * 2.0).max(22.0)),
-                    );
-                    let sense = if *draggable {
-                        egui::Sense::click_and_drag()
-                    } else {
-                        egui::Sense::click()
-                    };
-                    let handle = ui.interact(hit, ui.scope_id().with(("handle", i)), sense);
-                    let fill = color_of(color, ui.visuals().selection.bg_fill);
-                    painter.circle_filled(center, radius, fill);
-                    if *active || handle.hovered() || handle.dragged() {
-                        painter.circle_stroke(
-                            center,
-                            radius + 2.0,
-                            egui::Stroke::new(1.5, text_color),
-                        );
-                    }
-                    if !label.is_empty() {
-                        painter.text(
-                            center,
-                            egui::Align2::CENTER_CENTER,
-                            label,
-                            egui::FontId::proportional(radius),
-                            Color32::WHITE,
-                        );
-                    }
-                    let phase = if handle.drag_started() {
-                        Some(PointerPhase::Down)
-                    } else if handle.dragged() {
-                        Some(PointerPhase::Move)
-                    } else if handle.drag_stopped() {
-                        Some(PointerPhase::Up)
-                    } else if handle.clicked() {
-                        Some(PointerPhase::Tap)
-                    } else {
-                        None
-                    };
-                    if let (Some(phase), Some(pos)) =
-                        (phase, handle.interact_pointer_pos().or(Some(center)))
-                    {
-                        grabbed = true;
-                        let [x, y] = to_world(pos);
-                        self.events.push(UiEvent::new(
-                            &node.id,
-                            EventKind::Handle {
-                                handle: id.clone(),
-                                phase,
-                                x,
-                                y,
-                            },
-                        ));
-                    }
-                }
-            }
-        }
-        // a tap on empty space goes to the screen when it asks for taps
-        if !grabbed && response.clicked() && matches!(p.claims, Claims::Tap | Claims::All) {
-            if let Some(pos) = response.interact_pointer_pos() {
-                let [x, y] = to_world(pos);
-                self.events.push(UiEvent::new(
-                    &node.id,
-                    EventKind::Pointer {
-                        phase: PointerPhase::Tap,
-                        x,
-                        y,
-                        px_per_unit: scale,
-                        button: 0,
-                        mods: 0,
-                    },
-                ));
-            }
-        }
-        if !p.alt.is_empty() {
-            response.on_hover_text(&p.alt);
-        }
     }
 }
 

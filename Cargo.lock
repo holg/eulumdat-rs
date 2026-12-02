@@ -3056,6 +3056,7 @@ dependencies = [
  "rfd",
  "serde",
  "serde_json",
+ "ttf-parser 0.25.1",
  "wgpu 30.0.0",
  "winit",
 ]

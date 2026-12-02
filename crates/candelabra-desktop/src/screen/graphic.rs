@@ -1,0 +1,526 @@
+//! The `graphic` node in egui: a base picture (the screen's SVG as a
+//! texture), what is drawn over it in the graphic's own world, handles to
+//! drag and a camera.
+
+use egui::{Color32, Pos2, Rect, Sense, Vec2};
+use eulumdat_app::ui::node::*;
+use eulumdat_app::ui::{EventKind, PointerPhase, UiEvent};
+
+use super::{color_of, Walk};
+
+/// How far in the camera goes (times the whole world).
+const MAX_ZOOM: f64 = 24.0;
+/// One press of a zoom button.
+const ZOOM_STEP: f64 = 1.5;
+/// The widest or highest a base picture is made (pixels).
+const MAX_PICTURE: f32 = 4096.0;
+
+/// A graphic's own state in this renderer.
+#[derive(Default)]
+pub(super) struct GraphicState {
+    /// The part of the world that is shown (`None`: all of it).
+    view: Option<[f64; 4]>,
+    /// The handle being dragged: from the pointer to its centre (world),
+    /// so it does not jump under the pointer.
+    grip: Option<(String, [f64; 2])>,
+    /// A drag on empty space that the screen takes is running.
+    drawing: bool,
+}
+
+/// `view` kept inside `world` (the world's shape, never larger).
+fn held_in(world: [f64; 4], view: [f64; 4]) -> [f64; 4] {
+    let w = view[2].min(world[2]);
+    let h = w * world[3] / world[2];
+    [
+        view[0].clamp(world[0], world[0] + world[2] - w),
+        view[1].clamp(world[1], world[1] + world[3] - h),
+        w,
+        h,
+    ]
+}
+
+/// The camera as it stands for this world (all of it when the camera's
+/// rectangle shows everything or is another world's).
+fn current_view(world: [f64; 4], view: Option<[f64; 4]>) -> [f64; 4] {
+    match view {
+        Some(v) if v[2] > 0.0 && v[2] < world[2] * 0.999 => held_in(world, v),
+        _ => world,
+    }
+}
+
+/// The view `factor` times as wide (below 1: closer); the world point at
+/// (`u`, `v`) of the picture (0–1) stays where it is. `None`: all of it.
+fn zoomed(world: [f64; 4], view: [f64; 4], u: f64, v: f64, factor: f64) -> Option<[f64; 4]> {
+    let w = (view[2] * factor).clamp(world[2] / MAX_ZOOM, world[2]);
+    if w >= world[2] * 0.999 {
+        return None;
+    }
+    let h = w * world[3] / world[2];
+    let (px, py) = (view[0] + u * view[2], view[1] + v * view[3]);
+    Some(held_in(world, [px - u * w, py - v * h, w, h]))
+}
+
+/// A small button drawn over the picture (it takes no room in the layout).
+fn tool(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    id: egui::Id,
+    sign: &str,
+    name: &str,
+    enabled: bool,
+) -> bool {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(rect, id, sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+    let visuals = ui.style().interact(&response);
+    let (fill, ink) = if enabled {
+        (visuals.weak_bg_fill, visuals.text_color())
+    } else {
+        (
+            ui.visuals().widgets.noninteractive.weak_bg_fill,
+            ui.visuals().weak_text_color(),
+        )
+    };
+    let painter = ui.painter();
+    painter.rect(rect, 4.0, fill, visuals.bg_stroke, egui::StrokeKind::Inside);
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        sign,
+        egui::FontId::proportional(13.0),
+        ink,
+    );
+    response.clicked()
+}
+
+impl Walk<'_> {
+    pub(super) fn graphic(&mut self, ui: &mut egui::Ui, node: &Node, p: &GraphicProps) {
+        let world = p.world;
+        if world[2] <= 0.0 || world[3] <= 0.0 {
+            return;
+        }
+        let mut width = ui.available_width().min(900.0);
+        if p.height > 0.0 {
+            width = width.min(p.height * (world[2] / world[3]) as f32);
+        }
+        let size = egui::vec2(width, width * (world[3] / world[2]) as f32);
+        let has_handles = p
+            .overlay
+            .iter()
+            .any(|op| matches!(op, DrawOp::Handle { .. }));
+        let has_camera = p.camera != Camera::None && node.enabled;
+        let interactive = node.enabled && (has_camera || p.claims != Claims::None || has_handles);
+        let sense = if interactive {
+            Sense::click_and_drag()
+        } else {
+            Sense::hover()
+        };
+        let (rect, response) = ui.allocate_exact_size(size, sense);
+        if !p.alt.is_empty() {
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &p.alt));
+        }
+        let mut state = self.graphics.remove(&node.id).unwrap_or_default();
+        let mut view = current_view(world, state.view);
+        let mut camera_moved = false;
+
+        // the camera: a pinch or ctrl + wheel (the plain wheel too when the
+        // screen says the picture is its page's main thing)
+        if has_camera {
+            if let Some(pos) = response.hover_pos() {
+                let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta.y));
+                let mut factor = 1.0 / f64::from(zoom);
+                if p.wheel && zoom == 1.0 && scroll != 0.0 {
+                    factor = (-f64::from(scroll) * 0.0015).exp();
+                    // the page does not scroll with it
+                    ui.input_mut(|i| i.smooth_scroll_delta = Vec2::ZERO);
+                }
+                if (factor - 1.0).abs() > 1e-6 {
+                    let u = f64::from((pos.x - rect.left()) / rect.width());
+                    let v = f64::from((pos.y - rect.top()) / rect.height());
+                    state.view = zoomed(world, view, u, v, factor);
+                    view = current_view(world, state.view);
+                    camera_moved = true;
+                }
+            }
+        }
+        // a drag on empty space moves the zoomed picture (unless the screen
+        // takes drags itself)
+        let drawing = matches!(p.claims, Claims::Drag | Claims::All);
+        if has_camera && !drawing && response.dragged() && view[2] < world[2] * 0.999 {
+            let delta = response.drag_delta();
+            let per_point = view[2] / f64::from(rect.width());
+            let moved = [
+                view[0] - f64::from(delta.x) * per_point,
+                view[1] - f64::from(delta.y) * per_point,
+                view[2],
+                view[3],
+            ];
+            state.view = Some(held_in(world, moved));
+            view = current_view(world, state.view);
+        }
+        if has_camera && !drawing && response.drag_stopped() {
+            camera_moved = true;
+        }
+
+        let scale = f64::from(rect.width()) / view[2];
+        let to_screen = |at: [f64; 2]| {
+            egui::pos2(
+                rect.left() + ((at[0] - view[0]) * scale) as f32,
+                rect.top() + ((at[1] - view[1]) * scale) as f32,
+            )
+        };
+        let to_world = |pos: Pos2| {
+            [
+                view[0] + f64::from(pos.x - rect.left()) / scale,
+                view[1] + f64::from(pos.y - rect.top()) / scale,
+            ]
+        };
+
+        // the base: made at the pixels it is shown in (finer when the
+        // camera is close), the camera's part of it drawn
+        if let Some(base) = &p.base {
+            let zoom = (world[2] / view[2]) as f32;
+            let ppp = ui.ctx().pixels_per_point();
+            let longest = rect.width().max(rect.height()) * ppp;
+            let fine: f32 = if zoom > 2.5 {
+                4.0
+            } else if zoom > 1.25 {
+                2.0
+            } else {
+                1.0
+            };
+            let fine = fine.min((MAX_PICTURE / longest).max(1.0));
+            let pixels = [
+                (rect.width() * ppp * fine).round() as u32,
+                (rect.height() * ppp * fine).round() as u32,
+            ];
+            let dark = ui.visuals().dark_mode;
+            if let Some(texture) = self
+                .pictures
+                .get(ui.ctx(), self.session, base, pixels, dark)
+            {
+                let part = |x: f64, y: f64| {
+                    egui::pos2(
+                        ((x - world[0]) / world[2]) as f32,
+                        ((y - world[1]) / world[3]) as f32,
+                    )
+                };
+                let uv = Rect::from_min_max(
+                    part(view[0], view[1]),
+                    part(view[0] + view[2], view[1] + view[3]),
+                );
+                ui.painter_at(rect)
+                    .image(texture.id(), rect, uv, Color32::WHITE);
+            }
+        }
+
+        // what is drawn over the base, and the handles to grab
+        let painter = ui.painter_at(rect);
+        let text_color = ui.visuals().text_color();
+        for op in &p.overlay {
+            match op {
+                DrawOp::Path {
+                    points,
+                    closed,
+                    stroke,
+                    fill,
+                    width,
+                    width_in,
+                    dash,
+                } => {
+                    let mut screen: Vec<Pos2> = points.iter().map(|p| to_screen(*p)).collect();
+                    if screen.len() < 2 {
+                        continue;
+                    }
+                    let k = if *width_in == Space::Px { 1.0 } else { scale };
+                    if *closed && !fill.is_empty() {
+                        painter.add(egui::Shape::convex_polygon(
+                            screen.clone(),
+                            color_of(fill, text_color),
+                            egui::Stroke::NONE,
+                        ));
+                    }
+                    if stroke.is_empty() {
+                        continue;
+                    }
+                    let line = egui::Stroke::new(
+                        ((if *width > 0.0 { *width } else { 1.0 }) * k).max(0.5) as f32,
+                        color_of(stroke, text_color),
+                    );
+                    if *closed {
+                        screen.push(screen[0]);
+                    }
+                    match dash[..] {
+                        [on, off, ..] if on > 0.0 && off > 0.0 => {
+                            painter.extend(egui::Shape::dashed_line(
+                                &screen,
+                                line,
+                                (on * k) as f32,
+                                (off * k) as f32,
+                            ));
+                        }
+                        _ => {
+                            painter.add(egui::Shape::line(screen, line));
+                        }
+                    }
+                }
+                DrawOp::Circle {
+                    at,
+                    r,
+                    r_in,
+                    stroke,
+                    fill,
+                } => {
+                    let radius = if *r_in == Space::Px {
+                        *r as f32
+                    } else {
+                        (*r * scale) as f32
+                    };
+                    if !fill.is_empty() {
+                        painter.circle_filled(to_screen(*at), radius, color_of(fill, text_color));
+                    }
+                    if !stroke.is_empty() {
+                        painter.circle_stroke(
+                            to_screen(*at),
+                            radius,
+                            egui::Stroke::new(1.0, color_of(stroke, text_color)),
+                        );
+                    }
+                }
+                DrawOp::Text {
+                    at,
+                    text,
+                    size,
+                    align,
+                    color,
+                } => {
+                    let anchor = match align {
+                        Align::Start => egui::Align2::LEFT_BOTTOM,
+                        Align::Center => egui::Align2::CENTER_BOTTOM,
+                        Align::End => egui::Align2::RIGHT_BOTTOM,
+                    };
+                    let font =
+                        egui::FontId::proportional(if *size > 0.0 { *size as f32 } else { 11.0 });
+                    painter.text(
+                        to_screen(*at),
+                        anchor,
+                        text,
+                        font,
+                        color_of(color, text_color),
+                    );
+                }
+                // pictures over the base (map tiles): not drawn here yet
+                DrawOp::Image { .. } => {}
+                DrawOp::Handle {
+                    id,
+                    at,
+                    r,
+                    label,
+                    color,
+                    draggable,
+                    active,
+                } => {
+                    let radius = if *r > 0.0 { *r as f32 } else { 8.0 };
+                    // a pointer needs more room than is drawn
+                    let hit = Rect::from_center_size(
+                        to_screen(*at),
+                        Vec2::splat((radius * 2.0 + 12.0).max(20.0)),
+                    );
+                    let sense = if !node.enabled {
+                        Sense::hover()
+                    } else if *draggable {
+                        Sense::click_and_drag()
+                    } else {
+                        Sense::click()
+                    };
+                    let handle =
+                        ui.interact(hit, ui.scope_id().with(("handle", id.as_str())), sense);
+                    let name = if label.is_empty() { id } else { label };
+                    handle.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, node.enabled, name)
+                    });
+                    // where the user has it: the pointer and the grip
+                    let grip = state
+                        .grip
+                        .as_ref()
+                        .filter(|g| g.0 == *id)
+                        .map_or([0.0, 0.0], |g| g.1);
+                    let pointer = handle.interact_pointer_pos().map(to_world);
+                    let held = pointer.map(|p| [p[0] + grip[0], p[1] + grip[1]]);
+                    let mut event = None;
+                    if handle.drag_started() {
+                        // from where the press began (a drag is known as one
+                        // only after the pointer has moved a little)
+                        let pressed = ui
+                            .input(|i| i.pointer.press_origin())
+                            .map(to_world)
+                            .or(pointer)
+                            .unwrap_or(*at);
+                        state.grip = Some((id.clone(), [at[0] - pressed[0], at[1] - pressed[1]]));
+                        event = Some((PointerPhase::Down, *at));
+                    } else if handle.drag_stopped() {
+                        state.grip = None;
+                        event = Some((PointerPhase::Up, held.unwrap_or(*at)));
+                    } else if handle.dragged() {
+                        if handle.drag_delta() != Vec2::ZERO {
+                            event = held.map(|at| (PointerPhase::Move, at));
+                        }
+                    } else if handle.clicked() {
+                        event = Some((PointerPhase::Tap, pointer.unwrap_or(*at)));
+                    }
+                    if let Some((phase, [x, y])) = event {
+                        self.events.push(UiEvent::new(
+                            &node.id,
+                            EventKind::Handle {
+                                handle: id.clone(),
+                                phase,
+                                x,
+                                y,
+                            },
+                        ));
+                    }
+                    // drawn where the user has it while they do
+                    let center = match held.filter(|_| handle.dragged() && state.grip.is_some()) {
+                        Some(at) => to_screen(at),
+                        None => to_screen(*at),
+                    };
+                    let fill = if color.is_empty() {
+                        ui.visuals().selection.bg_fill
+                    } else {
+                        color_of(color, ui.visuals().selection.bg_fill)
+                    };
+                    painter.circle_filled(center, radius, fill);
+                    painter.circle_stroke(
+                        center,
+                        radius,
+                        egui::Stroke::new(1.0, Color32::from_rgba_unmultiplied(15, 23, 42, 205)),
+                    );
+                    if *active || handle.hovered() || handle.dragged() {
+                        painter.circle_stroke(
+                            center,
+                            radius + 3.0,
+                            egui::Stroke::new(1.5, Color32::from_rgb(245, 158, 11)),
+                        );
+                    }
+                    if !label.is_empty() {
+                        painter.text(
+                            center,
+                            egui::Align2::CENTER_CENTER,
+                            label,
+                            egui::FontId::proportional(radius * 1.1),
+                            Color32::WHITE,
+                        );
+                    }
+                }
+            }
+        }
+
+        // empty space: the screen's own drag, a tap, a double tap
+        if interactive {
+            let at = response.interact_pointer_pos().map(to_world);
+            let pointer = |phase, [x, y]: [f64; 2]| {
+                UiEvent::new(
+                    &node.id,
+                    EventKind::Pointer {
+                        phase,
+                        x,
+                        y,
+                        px_per_unit: scale,
+                        button: 0,
+                        mods: 0,
+                    },
+                )
+            };
+            if drawing {
+                if response.drag_started() {
+                    state.drawing = true;
+                    self.events
+                        .extend(at.map(|at| pointer(PointerPhase::Down, at)));
+                } else if response.drag_stopped() && state.drawing {
+                    state.drawing = false;
+                    self.events
+                        .extend(at.map(|at| pointer(PointerPhase::Up, at)));
+                } else if response.dragged() && response.drag_delta() != Vec2::ZERO {
+                    self.events
+                        .extend(at.map(|at| pointer(PointerPhase::Move, at)));
+                }
+            }
+            if matches!(p.claims, Claims::Tap | Claims::All) && response.clicked() {
+                self.events
+                    .extend(at.map(|at| pointer(PointerPhase::Tap, at)));
+                if response.double_clicked() {
+                    self.events
+                        .extend(at.map(|at| pointer(PointerPhase::DoubleTap, at)));
+                }
+            }
+        }
+
+        // the zoom buttons, over the picture's corner
+        if has_camera {
+            let close = view[2] < world[2] * 0.999;
+            let tools = [
+                ("in", "+", "Zoom in", true),
+                ("out", "−", "Zoom out", close),
+                ("reset", "⤢", "Show all", close),
+            ];
+            for (i, (key, sign, name, enabled)) in tools.into_iter().enumerate() {
+                let corner =
+                    egui::pos2(rect.right() - 6.0 - (3 - i) as f32 * 24.0, rect.top() + 6.0);
+                let button = Rect::from_min_size(corner, egui::vec2(22.0, 20.0));
+                let id = ui.scope_id().with(("camera", key));
+                if tool(ui, button, id, sign, name, enabled) {
+                    state.view = match key {
+                        "in" => zoomed(world, view, 0.5, 0.5, 1.0 / ZOOM_STEP),
+                        "out" => zoomed(world, view, 0.5, 0.5, ZOOM_STEP),
+                        _ => None,
+                    };
+                    camera_moved = true;
+                }
+            }
+        }
+        // the screen is told where the camera stands when it asked to be
+        if camera_moved && p.camera == Camera::PanZoom {
+            let view = current_view(world, state.view);
+            self.events.push(UiEvent::new(
+                &node.id,
+                EventKind::Camera {
+                    world: view,
+                    px_per_unit: f64::from(rect.width()) / view[2],
+                },
+            ));
+        }
+        if camera_moved {
+            ui.ctx().request_repaint();
+        }
+        self.graphics.insert(node.id.clone(), state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_camera_stays_in_its_world() {
+        let world = [-2.0, -1.0, 20.0, 16.0];
+        assert_eq!(current_view(world, None), world);
+        assert_eq!(current_view(world, Some([0.0, 0.0, 40.0, 32.0])), world);
+        // twice as close about a point: the point stays where it is
+        let (u, v) = (0.25, 0.75);
+        let close = zoomed(world, world, u, v, 0.5).expect("closer");
+        assert!((close[2] - 10.0).abs() < 1e-9 && (close[3] - 8.0).abs() < 1e-9);
+        let before = [world[0] + u * world[2], world[1] + v * world[3]];
+        let after = [close[0] + u * close[2], close[1] + v * close[3]];
+        assert!((before[0] - after[0]).abs() < 1e-9 && (before[1] - after[1]).abs() < 1e-9);
+        // out again: all of it; never closer than the limit, never outside
+        assert_eq!(zoomed(world, close, 0.5, 0.5, 2.0), None);
+        let nearest = zoomed(world, close, 0.5, 0.5, 1e-6).expect("as close as it goes");
+        assert!((nearest[2] - world[2] / MAX_ZOOM).abs() < 1e-9);
+        let far = held_in(world, [100.0, 100.0, 10.0, 8.0]);
+        assert!((far[0] + far[2] - 18.0).abs() < 1e-9 && (far[1] + far[3] - 15.0).abs() < 1e-9);
+    }
+}
