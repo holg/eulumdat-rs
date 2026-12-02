@@ -12,10 +12,13 @@ use crate::screen::{web_env, ScreenHandle};
 
 mod app_bridge;
 mod compare;
+mod daylight;
 mod luminaire;
 
 pub use app_bridge::{app, bridge};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};
+pub use daylight::daylight_page;
+pub(crate) use daylight::place_of;
 pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
@@ -123,6 +126,56 @@ pub fn tool(route: &str, class: &'static str) -> AnyView {
 pub(crate) fn fragment<S: Screen + Clone>(model: S) -> ScreenHandle<S> {
     let env = page_env();
     at_home(ScreenHandle::new(untrack(env), model), env)
+}
+
+/// A fragment in a shell that can do more for it (`caps`: a picker of
+/// places).
+pub(crate) fn fragment_with<S: Screen + Clone>(
+    model: S,
+    caps: &'static [&'static str],
+) -> ScreenHandle<S> {
+    let page = page_env();
+    let env = move || page().with_caps(caps);
+    at_home(ScreenHandle::new(untrack(env), model), env)
+}
+
+/// The page's environment as it is now (to make a screen's first state:
+/// today's date).
+pub(crate) fn env_now() -> eulumdat_app::ui::Env {
+    untrack(page_env())
+}
+
+/// The screen's state goes into the address bar's link (its keys beside the
+/// tab's), and leaves it with the screen. It is written after what the user
+/// does; a host calls what this gives back after a change of its own.
+pub(crate) fn follow_link<S: Screen + Clone>(
+    screen: &ScreenHandle<S>,
+) -> impl Fn() + Clone + Send + Sync + 'static {
+    let written = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let write = {
+        let (screen, written) = (screen.clone(), written.clone());
+        move || {
+            let link = screen.link();
+            let mut written = written.lock().unwrap_or_else(|e| e.into_inner());
+            for key in written.iter() {
+                if !link.iter().any(|(k, _)| k == key) {
+                    crate::link_state::set(key, None);
+                }
+            }
+            *written = link.iter().map(|(k, _)| k.clone()).collect();
+            for (key, value) in link {
+                crate::link_state::set(&key, Some(value));
+            }
+        }
+    };
+    write();
+    screen.on_event(write.clone());
+    on_cleanup(move || {
+        let keys = written.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
+        crate::link_state::remove(&keys);
+    });
+    write
 }
 
 /// Where a screen runs in this page: the app's language, its appearance.

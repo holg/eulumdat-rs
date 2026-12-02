@@ -4740,9 +4740,12 @@ version = "0.8.1"
 dependencies = [
  "base64 0.22.1",
  "eulumdat",
+ "eulumdat-daylight",
  "eulumdat-digitize",
+ "eulumdat-goniosim",
  "eulumdat-i18n",
  "eulumdat-scene",
+ "eulumdat-spectrum",
  "eulumdat-typst",
  "image",
  "miniz_oxide",

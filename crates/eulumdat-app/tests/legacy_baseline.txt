@@ -1,4 +1,4 @@
-# Leptos components still to move into shared screens: 45 files, 40026 lines.
+# Leptos components still to move into shared screens: 44 files, 39212 lines.
 # Kept by tests/legacy_ratchet.rs; numbers only go down.
 eulumdat-wasm-quiz/src/app.rs 270
 eulumdat-wasm-quiz/src/config_screen.rs 248
@@ -13,7 +13,6 @@ eulumdat-wasm/src/components/area_designer.rs 2746
 eulumdat-wasm/src/components/bevy_scene.rs 640
 eulumdat-wasm/src/components/dashboard.rs 1593
 eulumdat-wasm/src/components/datasheet_view.rs 239
-eulumdat-wasm/src/components/daylight_sky.rs 495
 eulumdat-wasm/src/components/diagram_zoom.rs 164
 eulumdat-wasm/src/components/floor_view.rs 2880
 eulumdat-wasm/src/components/goniosim.rs 1609
@@ -26,14 +25,14 @@ eulumdat-wasm/src/components/moon_outdoor.rs 277
 eulumdat-wasm/src/components/observer_ui.rs 609
 eulumdat-wasm/src/components/project_editor.rs 526
 eulumdat-wasm/src/components/projects_ui.rs 1442
-eulumdat-wasm/src/components/rt_scene.rs 1773
+eulumdat-wasm/src/components/rt_scene.rs 1755
 eulumdat-wasm/src/components/rt_viewer.rs 204
 eulumdat-wasm/src/components/sensor_view.rs 351
 eulumdat-wasm/src/components/site_map.rs 264
 eulumdat-wasm/src/components/skyglow_demo.rs 483
 eulumdat-wasm/src/components/spd_digitize.rs 2587
 eulumdat-wasm/src/components/spectral_diagram.rs 853
-eulumdat-wasm/src/components/spectral_ui.rs 524
+eulumdat-wasm/src/components/spectral_ui.rs 223
 eulumdat-wasm/src/components/spectrum_demo.rs 246
 eulumdat-wasm/src/components/street_launcher.rs 123
 eulumdat-wasm/src/components/theme.rs 64

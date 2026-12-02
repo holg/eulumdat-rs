@@ -164,6 +164,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            "daylight-sky",
+            &t.spectrum_lab.sky_tab_title,
+            "🌇",
+            Group::Design,
+            &f.daylight_desc,
+            false,
+        ),
+        tool(
             "picture-colours",
             &f.digitizer_title,
             "🖼",

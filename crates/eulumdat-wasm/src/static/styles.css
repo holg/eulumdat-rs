@@ -5624,6 +5624,22 @@ button.ui-section-head {
     width: 38%;
 }
 
+/* the Daylight & Sky tab: the shared screen (shell::daylight_page) */
+.daylight-page {
+    font-size: 13px;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 12px 20px 24px;
+}
+
+.daylight-page > .ui-root > .ui-n {
+    margin-bottom: 12px;
+}
+
+.daylight-page .ui-graphic-stage {
+    border-radius: 6px;
+}
+
 /* the Compare tab: two luminaires, or two sensors, by shared screens
    (shell::compare_tab) */
 .compare-page,

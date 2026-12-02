@@ -38,7 +38,6 @@ use eulumdat_i18n::Locale;
 use super::area_designer::AreaDesigner;
 use super::bevy_scene::BevySceneViewer;
 use super::dashboard::{Dashboard, Feature};
-use super::daylight_sky::DaylightSky;
 use super::diagram_zoom::DiagramZoom;
 use super::goniosim::GonioSimDemo;
 use super::greenhouse_demo::GreenhouseDemo;
@@ -523,6 +522,9 @@ fn link_key_tab(key: &str) -> Option<Tab> {
             Some(Tab::Spectral)
         }
         "spd" => Some(Tab::SpectrumDemoTab),
+        // the Daylight & Sky screen's place and moment
+        "skyplace" | "skylat" | "skylon" | "skyutc" | "skydst" | "skyname" | "skydate"
+        | "skytime" | "skyscene" => Some(Tab::DaylightSkyTab),
         // the street designer's own keys (`street_link_hooks`)
         "standard" | "obs" => Some(Tab::StreetDesignTab),
         _ => None,
@@ -3098,9 +3100,7 @@ pub fn App() -> impl IntoView {
                                         atla_doc.get().emitters.iter().find_map(|e| e.spectral_distribution.clone())
                                     }) />
                                 }.into_any(),
-                                Tab::DaylightSkyTab => view! {
-                                    <DaylightSky />
-                                }.into_any(),
+                                Tab::DaylightSkyTab => crate::shell::daylight_page(),
                                 Tab::SensorTab => view! {
                                     <SensorView ldc=ldc />
                                 }.into_any(),

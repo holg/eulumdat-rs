@@ -34,6 +34,7 @@ pub mod bim;
 pub mod catalog;
 pub mod compare;
 pub mod data;
+pub mod daylight;
 pub mod diagrams;
 pub mod gallery;
 pub mod intensity;
@@ -72,6 +73,7 @@ pub const ROUTES: &[&str] = &[
     ppfd::Ppfd::ROUTE,
     compare::Compare::ROUTE,
     validation::Validation::ROUTE,
+    daylight::DaylightSky::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
@@ -94,6 +96,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         ppfd::Ppfd::ROUTE => Some(boxed::<ppfd::Ppfd>(env, link)),
         compare::Compare::ROUTE => Some(boxed::<compare::Compare>(env, link)),
         validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
+        daylight::DaylightSky::ROUTE => Some(boxed::<daylight::DaylightSky>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }

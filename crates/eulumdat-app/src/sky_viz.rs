@@ -1,11 +1,13 @@
-//! Sky visualisations for the Spectrum Lab: pure SVG generators that turn a
+//! Sky visualisations for Daylight & Sky: pure SVG generators that turn a
 //! location + date + time into pictures a lighting designer actually reads —
 //! a sky-dome colour preview, a sun-path arc, a 24-hour day/night timeline
 //! strip, and a stylised sky-lit ground scene.
 //!
 //! Everything here is a pure function `(inputs) -> String` (an SVG document),
-//! so it is trivially unit-testable and reactive: the Leptos component just
-//! re-invokes these on any signal change and drops the SVG into the DOM.
+//! so it is trivially unit-testable: the screen
+//! ([`crate::screens::daylight`]) makes the pictures anew when its place or
+//! moment changes. The pictures name a few CSS variables of the web app's
+//! theme; [`plain`] gives a renderer without a style sheet plain colours.
 
 use eulumdat_daylight::availability::daylight_cct;
 use eulumdat_daylight::location::{LocalDateTime, NamedLocation};
@@ -788,6 +790,47 @@ pub fn moon_month_svg(
     format!(
         r##"<svg viewBox="0 0 {w} {h}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto;display:block;color:var(--text-muted,#8b949e);">{o}</svg>"##
     )
+}
+
+/// Which night of a [`moon_month_svg`] strip `w` wide lies at `x`.
+pub fn month_night_at(x: f64, nights: usize, w: f64) -> Option<usize> {
+    (nights > 0 && w > 0.0 && (0.0..w).contains(&x))
+        .then(|| ((x / w * nights as f64) as usize).min(nights - 1))
+}
+
+/// A picture for a renderer without a style sheet: each CSS variable gives
+/// way to a plain colour: its fallback (the dark theme's value) or, for a
+/// light theme, that variable's light value. (Fallbacks here are plain
+/// colours: no brackets inside.)
+pub fn plain(svg: &str, dark: bool) -> String {
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(at) = rest.find("var(--") {
+        out.push_str(&rest[..at]);
+        let inner = &rest[at + 4..];
+        let Some(end) = inner.find(')') else {
+            out.push_str(&rest[at..]);
+            return out;
+        };
+        let (name, fallback) = match inner[..end].split_once(',') {
+            Some((name, fallback)) => (name.trim(), fallback.trim()),
+            None => (inner[..end].trim(), "currentColor"),
+        };
+        let light = match name {
+            "--text-muted" => Some("#57606a"),
+            "--surface-elevated" | "--background" => Some("#ffffff"),
+            "--border" => Some("#d0d7de"),
+            _ => None,
+        };
+        out.push_str(if dark {
+            fallback
+        } else {
+            light.unwrap_or(fallback)
+        });
+        rest = &inner[end + 1..];
+    }
+    out.push_str(rest);
+    out
 }
 
 fn xml_text(s: &str) -> String {

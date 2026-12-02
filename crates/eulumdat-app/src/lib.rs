@@ -14,12 +14,17 @@
 //!   (the nodes, the builder, sessions, patches).
 //! - [`screens`]: the tools' screens.
 //! - [`sensors`]: sensor files as the app holds them, the demo sensors.
+//! - [`sky_viz`]: pictures of the sky for a place and a moment (SVG).
+//! - [`spectral`]: the spectral Monte Carlo traces of the sky and of a
+//!   luminaire, and what they give.
 
 pub mod app;
 pub mod library;
 pub mod project;
 pub mod screens;
 pub mod sensors;
+pub mod sky_viz;
+pub mod spectral;
 pub mod ui;
 
 /// The strings of the app's languages (a screen's [`ui::Env`] holds one).

@@ -1596,11 +1596,8 @@ struct PanelLinks {
 fn control_panel(links: PanelLinks) -> impl IntoView {
     use crate::components::location_picker::{GlobePicker, PickedPlace};
     use crate::screen::{web_env, ScreenHandle};
-    use eulumdat_app::screens::light_scene::{
-        intent, LightScenePanel, Place, PlanInfo, CAP_PLACE_PICKER,
-    };
+    use eulumdat_app::screens::light_scene::{intent, LightScenePanel, PlanInfo, CAP_PLACE_PICKER};
     use eulumdat_app::ui::Effect as ShellEffect;
-    use eulumdat_daylight::DstRule;
 
     let PanelLinks {
         settings,
@@ -1623,22 +1620,7 @@ fn control_panel(links: PanelLinks) -> impl IntoView {
     let env = move || {
         web_env(language.get().code(), Arc::new(locale.get()), dark).with_caps(&[CAP_PLACE_PICKER])
     };
-    let place_of = |p: &PickedPlace| {
-        let (utc, dst) = p.clock();
-        Place {
-            label: p.label(),
-            lat: p.lat,
-            lon: p.lon,
-            utc: utc as f32,
-            dst: match dst {
-                DstRule::Eu => "eu",
-                DstRule::Us => "us",
-                DstRule::SouthernEu => "south",
-                DstRule::None => "none",
-            }
-            .into(),
-        }
-    };
+    let place_of = crate::shell::place_of;
     // contexts are taken now: a handler cannot look them up
     let back = use_context::<super::app::OpenDesigner>().map(|b| b.0);
     let panel = ScreenHandle::new(
