@@ -4740,9 +4740,11 @@ version = "0.8.1"
 dependencies = [
  "base64 0.22.1",
  "eulumdat",
+ "eulumdat-digitize",
  "eulumdat-i18n",
  "eulumdat-scene",
  "eulumdat-typst",
+ "image",
  "miniz_oxide",
  "serde",
  "serde_json",

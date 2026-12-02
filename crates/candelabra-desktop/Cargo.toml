@@ -11,6 +11,8 @@ publish = false
 [[bin]]
 name = "candelabra"
 path = "src/main.rs"
+# (its docs would be written where the bridge crate's `candelabra` library's go)
+doc = false
 
 [dependencies]
 # egui without eframe: the window (winit) and the GPU (wgpu, the workspace's
@@ -25,7 +27,7 @@ eulumdat-i18n.workspace = true
 # reports: Typst in Rust
 eulumdat-typst = { workspace = true, features = ["compile"] }
 fontdb = "0.23"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 pollster = "0.4"
 # SVG resources → pixels
 resvg = "0.44"

@@ -241,3 +241,85 @@ fn cells_typed_into() {
     assert_eq!(value(&h, 1, 2), 123.5);
     assert!(h.get_by_label("15, 7.5").is_focused());
 }
+
+/// A chart of 300 × 200 pixels as a PNG file: white, an orange hump and a
+/// blue slope.
+fn chart_file(name: &str) -> std::path::PathBuf {
+    let mut picture = image::RgbaImage::from_pixel(300, 200, image::Rgba([255, 255, 255, 255]));
+    for x in 20..280u32 {
+        let t = f64::from(x - 20) / 260.0;
+        let orange = 170.0 - 130.0 * (std::f64::consts::PI * t).sin();
+        let blue = 60.0 + 100.0 * t;
+        for (y, rgb) in [(orange, [240, 120, 20]), (blue, [30, 90, 220])] {
+            for dy in 0..3 {
+                picture.put_pixel(x, y as u32 + dy, image::Rgba([rgb[0], rgb[1], rgb[2], 255]));
+            }
+        }
+    }
+    let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    picture.save(&path).expect("the chart is written");
+    path
+}
+
+/// A picture file opened, a box dragged on it, a colour chosen: the file is
+/// read by the shell, the work runs on threads and comes back by itself.
+#[test]
+fn a_chart_picture_opened_and_searched() {
+    use eulumdat_app::screens::picture::PictureColours;
+    use eulumdat_app::ui::{EventKind, UiEvent};
+    let path = chart_file("egui-chart.png");
+    let mut h = screen("picture-colours", &[], false, [900.0, 800.0]);
+    let model =
+        |h: &Harness<'_, ScreenUi>| h.state().model(|m: &PictureColours| m.clone()).unwrap();
+    // frames until the work beside the UI has brought what is waited for
+    let until = |h: &mut Harness<'_, ScreenUi>, done: &dyn Fn(&PictureColours) -> bool| {
+        for _ in 0..400 {
+            if done(&h.state().model(|m: &PictureColours| m.clone()).unwrap()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.run_steps(1);
+        }
+        panic!("the work never came back");
+    };
+    // as the file dialog tells it: the file's path is its token
+    h.state_mut().send(UiEvent::new(
+        "open",
+        EventKind::File {
+            token: path.to_string_lossy().into_owned(),
+            name: "egui-chart.png".into(),
+            size: 0,
+        },
+    ));
+    until(&mut h, &|m| m.picture.is_some());
+    h.run_steps(3);
+    let picture = model(&h).picture.unwrap();
+    assert_eq!((picture.width, picture.height), (300, 200));
+    // the picture on the screen: a box dragged round the plot
+    let shown = h
+        .get_by_role_and_label(Role::Image, "egui-chart.png")
+        .rect();
+    let per_px = shown.width() / 300.0;
+    let at = |x: f32, y: f32| shown.min + egui::vec2(x, y) * per_px;
+    drag(&mut h, at(10.0, 10.0), at(290.0, 190.0));
+    until(&mut h, &|m| !m.curve.is_empty());
+    let m = model(&h);
+    let area = m.area.expect("a box");
+    assert!(
+        (area[0] - 10.0).abs() < 1.5 && (area[3] - 190.0).abs() < 1.5,
+        "{area:?}"
+    );
+    assert_eq!(m.colours.len(), 2);
+    // the other colour, by its chip
+    let first = m.curve.clone();
+    let other = format!("{:.0} %", m.colours[1].coverage * 100.0);
+    h.get_all_by_role_and_label(Role::Button, other.as_str())
+        .last()
+        .expect("the second colour's chip")
+        .click();
+    h.run_steps(3);
+    until(&mut h, &|m| {
+        m.chosen == Some(1) && !m.curve.is_empty() && m.curve != first
+    });
+    let _ = std::fs::remove_file(path);
+}

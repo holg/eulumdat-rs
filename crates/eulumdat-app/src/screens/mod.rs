@@ -9,6 +9,8 @@
 //! - [`interior_plan`]: the Interior designer's plan with luminaires to
 //!   drag (a fragment hosted in the designer; by itself with the room's
 //!   size and the results).
+//! - [`picture`]: a chart picture's curves by their colours (the first
+//!   slice of the chart digitizer: a file by token, jobs, a box dragged).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
 //!   and tested against.
 
@@ -18,6 +20,7 @@ pub mod gallery;
 pub mod intensity;
 pub mod interior_plan;
 pub mod light_scene;
+pub mod picture;
 pub mod sensors;
 
 /// The routes [`open`] knows.
@@ -26,6 +29,7 @@ pub const ROUTES: &[&str] = &[
     sensors::SensorScreen::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
     intensity::IntensityTable::ROUTE,
+    picture::PictureColours::ROUTE,
     gallery::Gallery::ROUTE,
 ];
 
@@ -41,6 +45,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
         intensity::IntensityTable::ROUTE => Some(boxed::<intensity::IntensityTable>(env, link)),
+        picture::PictureColours::ROUTE => Some(boxed::<picture::PictureColours>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
         _ => None,
     }

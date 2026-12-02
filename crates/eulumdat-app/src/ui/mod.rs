@@ -18,6 +18,7 @@ pub mod builder;
 pub mod effect;
 pub mod event;
 pub mod fmt;
+pub mod job;
 pub mod node;
 pub mod patch;
 pub mod resource;
@@ -25,11 +26,14 @@ pub mod session;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_jobs;
 
 pub use builder::{Build, Grab, PickedFile, Pointer, Ui};
 pub use effect::Effect;
 pub use event::{parse_number, EventKind, Phase, PointerPhase, UiEvent, Value};
 pub use fmt::fill;
+pub use job::{Job, JobStatus, Runner};
 pub use node::{
     Action, Align, Axis, ButtonStyle, Column, DrawOp, Kind, Node, NodeId, Opt, Row, Space, Tone,
 };

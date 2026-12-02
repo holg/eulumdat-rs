@@ -48,10 +48,18 @@ pub enum Effect {
         key: String,
         value: Option<String>,
     },
-    /// Fetch a URL; the bytes come back as a `data` event named `id`.
+    /// Fetch a URL (one of the app's own files: a model, a table); the
+    /// shell gives the bytes to the session under the name `id`
+    /// (`Screen::bytes`), empty when it could not.
     Fetch {
         id: String,
         url: String,
+    },
+    /// Read a file the user picked (the `token` of its `file` event); the
+    /// shell gives the bytes to the session under the name `file:<token>`
+    /// (`Screen::bytes`), empty when it could not.
+    ReadFile {
+        token: String,
     },
     /// Make a PDF from Typst source (the resource `typst`) and let the user
     /// save or share it as `name`. When it is made (or has failed) the

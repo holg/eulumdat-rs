@@ -13,11 +13,15 @@ categories = ["science"]
 [dependencies]
 base64.workspace = true
 eulumdat = { workspace = true, features = ["i18n"] }
+# the colours and curves of chart pictures
+eulumdat-digitize = { workspace = true, features = ["pdf"] }
 eulumdat-i18n = { workspace = true }
 eulumdat-scene = { workspace = true }
 # the reports' Typst source (compiled by the shell: Typst in Rust natively,
 # its wasm build on the web)
 eulumdat-typst = { workspace = true }
+# pictures the user opens become pixels here, the same on every platform
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 miniz_oxide = "0.8"
 serde = { workspace = true, features = ["std"] }
 serde_json = "1"

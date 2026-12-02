@@ -34,6 +34,7 @@ use eulumdat_i18n::Locale;
 
 use super::event::{EventKind, PointerPhase, UiEvent};
 use super::fmt;
+use super::job::JobStatus;
 use super::node::*;
 use super::resource::{ResRef, Resource};
 use super::session::{Cx, Env, Handler, ResMaker};
@@ -48,6 +49,8 @@ pub struct Build<M> {
     pub resources: HashMap<String, (u64, ResMaker<M>)>,
     /// Numbering of nameless nodes, per named container.
     autos: HashMap<String, u32>,
+    /// The jobs that are running, by slot, as they stood when `view` began.
+    pub(crate) jobs: Arc<HashMap<String, JobStatus>>,
 }
 
 impl<M> Build<M> {
@@ -58,6 +61,7 @@ impl<M> Build<M> {
             handlers: HashMap::new(),
             resources: HashMap::new(),
             autos: HashMap::new(),
+            jobs: Arc::default(),
         }
     }
 }
@@ -215,6 +219,12 @@ impl<'a, M: 'static> Ui<'a, M> {
     /// A number as it reads in the language shown.
     pub fn num(&self, value: f64, decimals: usize) -> String {
         fmt::number(value, decimals, self.env.decimal_comma)
+    }
+
+    /// The job running in `slot` (`cx.spawn`): how far it is. `None` when
+    /// none runs there.
+    pub fn job(&self, slot: &str) -> Option<JobStatus> {
+        self.build.jobs.get(slot).cloned()
     }
 
     fn named(&self, id: &str) -> NodeId {
@@ -851,6 +861,7 @@ impl<'a, M: 'static> Ui<'a, M> {
             handlers: HashMap::new(),
             resources: HashMap::new(),
             autos: std::mem::take(&mut self.build.autos),
+            jobs: self.build.jobs.clone(),
         };
         {
             let mut inner = Ui {
@@ -871,7 +882,13 @@ impl<'a, M: 'static> Ui<'a, M> {
                 let get_mut = get_mut.clone();
                 wrapped.push(Box::new(
                     move |m: &mut M, node: &Node, event: &UiEvent, cx: &mut Cx<'_, M>| {
-                        handler(get_mut(m), node, event, &mut cx.scoped())
+                        // jobs the part starts become jobs of the whole
+                        let (spawned, cancelled) = {
+                            let mut sub = cx.scoped();
+                            handler(get_mut(m), node, event, &mut sub);
+                            sub.take_jobs()
+                        };
+                        cx.lift(spawned, cancelled, get_mut.clone());
                     },
                 ));
             }

@@ -1,0 +1,363 @@
+//! A chart picture's curves by their colours: the first slice of the chart
+//! digitizer as a shared screen.
+//!
+//! The user opens a picture (the shell reads the file, its bytes come back
+//! by token), it is decoded beside the UI, shown, and a box dragged on it
+//! is searched for curve colours; the chosen colour's curve is traced and
+//! drawn over the picture. Each step that takes time is a job in its own
+//! slot: a newer box or colour replaces what was still running.
+
+use std::sync::Arc;
+
+use eulumdat_digitize::chart::{raster_candidates, PlacedImage, Rect};
+
+use crate::ui::node::{Claims, DrawOp, Space};
+use crate::ui::{
+    fill, key_of, Cx, Effect, Env, LinkPairs, Opt, PointerPhase, Resource, Screen, Tone, Ui,
+};
+
+/// How near a pixel's colour must be to the chosen one (RGB distance).
+const TOLERANCE: f64 = 60.0;
+
+/// A picture as it was opened and as pixels.
+pub struct Picture {
+    pub name: String,
+    /// The file as it is (what a renderer draws).
+    pub mime: String,
+    pub file: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    /// RGBA, row 0 at the top.
+    pub pixels: Vec<u8>,
+}
+
+/// A curve colour found in the box.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Found {
+    pub rgb: [u8; 3],
+    /// Share of the box's width the colour covers (0–1).
+    pub coverage: f64,
+}
+
+impl Found {
+    pub fn hex(&self) -> String {
+        format!("#{:02x}{:02x}{:02x}", self.rgb[0], self.rgb[1], self.rgb[2])
+    }
+}
+
+/// The screen's state.
+#[derive(Clone, Default)]
+pub struct PictureColours {
+    /// The file that was picked: its name and token.
+    pub file: Option<(String, String)>,
+    pub picture: Option<Arc<Picture>>,
+    /// Why the file could not be shown.
+    pub error: String,
+    /// The box on the picture (pixels: x0, y0, x1, y1).
+    pub area: Option<[f64; 4]>,
+    /// Where the drag of a box began.
+    from: Option<[f64; 2]>,
+    pub colours: Vec<Found>,
+    pub chosen: Option<usize>,
+    /// The chosen colour's curve (picture pixels, left to right).
+    pub curve: Vec<[f64; 2]>,
+}
+
+/// A file's bytes as a picture.
+pub fn decode(name: &str, file: Vec<u8>) -> Result<Picture, String> {
+    let format = image::guess_format(&file).map_err(|e| e.to_string())?;
+    let decoded = image::load_from_memory_with_format(&file, format).map_err(|e| e.to_string())?;
+    let rgba = decoded.to_rgba8();
+    Ok(Picture {
+        name: name.to_string(),
+        mime: format.to_mime_type().to_string(),
+        width: rgba.width(),
+        height: rgba.height(),
+        pixels: rgba.into_raw(),
+        file,
+    })
+}
+
+/// The curve colours inside `area`.
+pub fn colours_in(picture: &Picture, area: [f64; 4]) -> Vec<Found> {
+    let placed = PlacedImage {
+        x0: 0.0,
+        y0: 0.0,
+        x1: f64::from(picture.width),
+        y1: f64::from(picture.height),
+        width: picture.width as usize,
+        height: picture.height as usize,
+        rgba: &picture.pixels,
+    };
+    let rect = Rect::new((area[0], area[1]), (area[2], area[3]));
+    raster_candidates(&placed, 0, rect)
+        .into_iter()
+        .map(|c| Found {
+            rgb: c.colour,
+            coverage: c.coverage,
+        })
+        .collect()
+}
+
+/// The curve of `rgb` inside `area`: per pixel column the middle of the
+/// topmost run of pixels of that colour.
+pub fn trace(picture: &Picture, area: [f64; 4], rgb: [u8; 3]) -> Vec<[f64; 2]> {
+    let (w, h) = (picture.width as usize, picture.height as usize);
+    let (x0, x1) = (area[0].max(0.0) as usize, (area[2].ceil() as usize).min(w));
+    let (y0, y1) = (area[1].max(0.0) as usize, (area[3].ceil() as usize).min(h));
+    let near = |x: usize, y: usize| {
+        let p = &picture.pixels[(y * w + x) * 4..(y * w + x) * 4 + 4];
+        let d: f64 = (0..3)
+            .map(|i| (f64::from(p[i]) - f64::from(rgb[i])).powi(2))
+            .sum();
+        p[3] >= 96 && d.sqrt() <= TOLERANCE
+    };
+    let mut curve = Vec::new();
+    for x in x0..x1 {
+        let Some(top) = (y0..y1).find(|y| near(x, *y)) else {
+            continue;
+        };
+        let end = (top..y1).take_while(|y| near(x, *y)).last().unwrap_or(top);
+        curve.push([x as f64 + 0.5, (top + end) as f64 / 2.0 + 0.5]);
+    }
+    curve
+}
+
+impl PictureColours {
+    /// Bytes of a file as the picture to work on (decoded beside the UI).
+    fn open_bytes(name: String, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        cx.spawn(
+            "decode",
+            move |job| {
+                job.progress(0.1, "decode");
+                decode(&name, bytes)
+            },
+            |m, result, _| match result {
+                Ok(picture) => {
+                    m.picture = Some(Arc::new(picture));
+                    m.error.clear();
+                }
+                Err(why) => {
+                    m.picture = None;
+                    m.error = why;
+                }
+            },
+        );
+    }
+
+    /// Look for curve colours in the box (it has just been drawn).
+    fn search(&mut self, cx: &mut Cx<'_, Self>) {
+        self.colours.clear();
+        self.chosen = None;
+        self.curve.clear();
+        let (Some(picture), Some(area)) = (self.picture.clone(), self.area) else {
+            return;
+        };
+        cx.spawn(
+            "colours",
+            move |job| {
+                job.progress(0.2, "colours");
+                colours_in(&picture, area)
+            },
+            |m, found, cx| {
+                m.colours = found;
+                // the strongest one is chosen and traced at once
+                if !m.colours.is_empty() {
+                    m.choose(0, cx);
+                }
+            },
+        );
+    }
+
+    fn choose(&mut self, index: usize, cx: &mut Cx<'_, Self>) {
+        let (Some(picture), Some(area), Some(found)) =
+            (self.picture.clone(), self.area, self.colours.get(index))
+        else {
+            return;
+        };
+        self.chosen = Some(index);
+        let rgb = found.rgb;
+        cx.spawn(
+            "trace",
+            move |job| {
+                job.progress(0.5, "trace");
+                trace(&picture, area, rgb)
+            },
+            |m, curve, _| m.curve = curve,
+        );
+    }
+}
+
+impl Screen for PictureColours {
+    const ROUTE: &'static str = "picture-colours";
+
+    fn open(_env: &Env, _link: &LinkPairs) -> Self {
+        Self::default()
+    }
+
+    fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        // the file that was picked last, and nothing else
+        let Some((file, token)) = &self.file else {
+            return;
+        };
+        if name != format!("file:{token}") {
+            return;
+        }
+        if bytes.is_empty() {
+            self.error = "the file could not be read".into();
+            return;
+        }
+        Self::open_bytes(file.clone(), bytes, cx);
+    }
+
+    fn view(&self, ui: &mut Ui<'_, Self>) {
+        let d = &ui.locale().ui.digitize;
+        ui.screen().title(&d.title);
+        ui.row(|ui| {
+            ui.file_pick("open", &d.open_button)
+                .accept(&[".png", ".jpg", ".jpeg"])
+                .on_file(|m, file, cx| {
+                    m.file = Some((file.name.to_string(), file.token.to_string()));
+                    m.picture = None;
+                    m.area = None;
+                    m.colours.clear();
+                    m.chosen = None;
+                    m.curve.clear();
+                    m.error.clear();
+                    cx.effect(Effect::ReadFile {
+                        token: file.token.to_string(),
+                    });
+                });
+            if let Some(picture) = &self.picture {
+                ui.hint(format!(
+                    "{} · {} × {}",
+                    picture.name, picture.width, picture.height
+                ))
+                .id("name");
+            }
+        })
+        .wrap()
+        .id("bar");
+        // what is being worked on, if anything
+        for (slot, text) in [
+            ("decode", &d.reading),
+            ("colours", &d.trace),
+            ("trace", &d.trace),
+        ] {
+            if let Some(job) = ui.job(slot) {
+                ui.progress("working", text)
+                    .fraction(job.fraction.unwrap_or(0.0));
+                break;
+            }
+        }
+        if !self.error.is_empty() {
+            ui.notice("error", fill(&d.failed, &[("{error}", self.error.clone())]))
+                .tone(Tone::Error);
+        }
+        let Some(picture) = self.picture.clone() else {
+            ui.hint(&d.box_hint).id("hint");
+            return;
+        };
+        let (w, h) = (f64::from(picture.width), f64::from(picture.height));
+        let base = ui.resource(
+            "file",
+            key_of(&(picture.file.len(), &picture.name)),
+            |m, _| match &m.picture {
+                Some(p) => Resource::bytes(p.mime.clone(), p.file.clone()),
+                None => Resource::text(""),
+            },
+        );
+        let mut ops = Vec::new();
+        if let Some([x0, y0, x1, y1]) = self.area {
+            ops.push(DrawOp::Path {
+                points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+                closed: true,
+                stroke: "#2563eb".into(),
+                fill: "#2563eb1f".into(),
+                width: 1.5,
+                width_in: Space::Px,
+                dash: vec![5.0, 3.0],
+            });
+        }
+        if let (Some(found), false) = (
+            self.chosen.and_then(|i| self.colours.get(i)),
+            self.curve.is_empty(),
+        ) {
+            // the curve that was read, in the colour's opposite so it shows
+            // on its own line
+            let [r, g, b] = found.rgb;
+            ops.push(DrawOp::Path {
+                points: self.curve.clone(),
+                closed: false,
+                stroke: format!("#{:02x}{:02x}{:02x}", 255 - r, 255 - g, 255 - b),
+                fill: String::new(),
+                width: 1.5,
+                width_in: Space::Px,
+                dash: Vec::new(),
+            });
+        }
+        ui.graphic("picture", [0.0, 0.0, w, h])
+            .image(base)
+            .overlay(ops)
+            .zoom()
+            .claims(Claims::Drag)
+            .cursor("crosshair")
+            .alt(&picture.name)
+            .height(460.0)
+            .fact("curve", self.curve.len())
+            .on_pointer(move |m, p, cx| {
+                let at = [p.x.clamp(0.0, w), p.y.clamp(0.0, h)];
+                match p.phase {
+                    PointerPhase::Down => {
+                        m.from = Some(at);
+                        m.area = None;
+                    }
+                    PointerPhase::Move | PointerPhase::Up => {
+                        let Some(from) = m.from else {
+                            return;
+                        };
+                        m.area = Some([
+                            from[0].min(at[0]),
+                            from[1].min(at[1]),
+                            from[0].max(at[0]),
+                            from[1].max(at[1]),
+                        ]);
+                        if p.phase == PointerPhase::Up {
+                            m.from = None;
+                            m.search(cx);
+                        }
+                    }
+                    PointerPhase::Cancel => {
+                        m.from = None;
+                        m.area = None;
+                    }
+                    _ => {}
+                }
+            });
+        if self.area.is_none() {
+            ui.hint(&d.box_hint).id("hint");
+        } else if !self.colours.is_empty() {
+            let options = self
+                .colours
+                .iter()
+                .enumerate()
+                .map(|(i, c)| {
+                    Opt::new(i.to_string(), format!("{:.0} %", c.coverage * 100.0)).color(c.hex())
+                })
+                .collect();
+            let chosen = self.chosen.map(|i| i.to_string()).unwrap_or_default();
+            ui.choice("colour", &d.curves, &chosen, options)
+                .chips()
+                .on_change(|m, key, cx| {
+                    if let Ok(i) = key.parse::<usize>() {
+                        m.choose(i, cx);
+                    }
+                });
+        } else if ui.job("colours").is_none() && self.from.is_none() {
+            ui.notice("none", &d.no_curves).tone(Tone::Warning);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

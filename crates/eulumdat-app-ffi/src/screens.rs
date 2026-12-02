@@ -140,16 +140,29 @@ pub struct ScreenSession {
 }
 
 impl ScreenSession {
-    pub(crate) fn new(session: Box<dyn DynSession>) -> Arc<Self> {
-        Arc::new(Self {
-            inner: Mutex::new(Inner {
-                session,
-                waiting: None,
-                effects: Vec::new(),
-            }),
-            observer: Mutex::new(None),
-            after: Mutex::new(None),
-            effect_hook: Mutex::new(None),
+    pub(crate) fn new(mut session: Box<dyn DynSession>) -> Arc<Self> {
+        Arc::new_cyclic(|this: &std::sync::Weak<Self>| {
+            // work beside the UI runs on threads; when it has something new
+            // the renderer is told, and fetches it with `take_changes`
+            let this = this.clone();
+            session.set_runner(eulumdat_app::ui::Runner::threads(move || {
+                let observer = this
+                    .upgrade()
+                    .and_then(|s| s.observer.lock().ok().and_then(|o| o.clone()));
+                if let Some(observer) = observer {
+                    observer.changed();
+                }
+            }));
+            Self {
+                inner: Mutex::new(Inner {
+                    session,
+                    waiting: None,
+                    effects: Vec::new(),
+                }),
+                observer: Mutex::new(None),
+                after: Mutex::new(None),
+                effect_hook: Mutex::new(None),
+            }
         })
     }
 
@@ -269,9 +282,26 @@ impl ScreenSession {
         Ok(Self::reply(&mut inner))
     }
 
-    /// What changed since the last reply (after the observer's `changed`).
+    /// What changed since the last reply (after the observer's `changed`):
+    /// what a host in Rust changed, what work beside the UI brought.
     pub fn take_changes(&self) -> String {
         let mut inner = self.inner.lock().unwrap();
+        let patch = inner.session.poll();
+        if !patch.is_empty() {
+            merge(&mut inner.waiting, patch);
+        }
+        self.collect_effects(&mut inner);
+        Self::reply(&mut inner)
+    }
+
+    /// Bytes for the screen: a file it asked to read (the effect
+    /// `read_file` with a token: `name` is `"file:<token>"`), a fetched
+    /// file (`fetch` with an id: `name` is the id). Empty when the shell
+    /// could not get them. Gives the reply.
+    pub fn give(&self, name: String, bytes: Vec<u8>) -> String {
+        let mut inner = self.inner.lock().unwrap();
+        let patch = inner.session.give(&name, bytes);
+        merge(&mut inner.waiting, patch);
         self.collect_effects(&mut inner);
         Self::reply(&mut inner)
     }
@@ -455,6 +485,63 @@ mod tests {
 
     fn value(json: &str) -> serde_json::Value {
         serde_json::from_str(json).unwrap()
+    }
+
+    /// A PNG of 4 × 4 orange pixels.
+    const PNG: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 4, 0, 0, 0, 4, 8, 6,
+        0, 0, 0, 169, 241, 158, 126, 0, 0, 0, 18, 73, 68, 65, 84, 120, 218, 99, 56, 97, 35, 242,
+        31, 25, 51, 144, 46, 0, 0, 109, 120, 33, 113, 12, 104, 181, 250, 0, 0, 0, 0, 73, 69, 78,
+        68, 174, 66, 96, 130,
+    ];
+
+    #[test]
+    fn a_file_given_and_work_beside_the_ui() {
+        let s = open_screen(
+            "picture-colours".into(),
+            r#"{"lang":"en"}"#.into(),
+            String::new(),
+        )
+        .unwrap();
+        let seen = Arc::new(Count(AtomicU32::new(0)));
+        s.set_observer(Some(seen.clone()));
+        s.snapshot();
+        // a picked file: the shell is asked to read it
+        let reply = value(
+            &s.dispatch(r#"{"seq":1,"node":"open","e":"file","token":"/tmp/x.png","name":"x.png","size":70}"#.into())
+                .unwrap(),
+        );
+        assert_eq!(reply["effects"][0]["fx"], "read_file");
+        assert_eq!(reply["effects"][0]["token"], "/tmp/x.png");
+        // its bytes: decoded on a thread, the renderer is told when it is done
+        s.give("file:/tmp/x.png".into(), PNG.to_vec());
+        let mut shown = false;
+        for _ in 0..300 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            if seen.0.load(Ordering::Relaxed) == 0 {
+                continue;
+            }
+            let changes = value(&s.take_changes());
+            let nodes = changes["patch"]["changed"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default();
+            if let Some(picture) = nodes.iter().find(|n| n["id"] == "picture") {
+                assert_eq!(
+                    picture["p"]["world"],
+                    serde_json::json!([0.0, 0.0, 4.0, 4.0])
+                );
+                assert_eq!(picture["p"]["base_kind"], "image");
+                shown = true;
+                break;
+            }
+        }
+        assert!(shown, "the picture never came");
+        let file = s.resource("file".into()).expect("the picture's file");
+        assert_eq!(
+            (file.mime.as_str(), file.bytes.len()),
+            ("image/png", PNG.len())
+        );
     }
 
     #[test]

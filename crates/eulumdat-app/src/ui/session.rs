@@ -9,14 +9,15 @@
 
 use std::any::Any;
 use std::collections::HashMap;
-use std::marker::PhantomData;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use eulumdat_i18n::Locale;
 
 use super::builder::{Build, Ui};
 use super::effect::Effect;
 use super::event::{EventKind, Phase, UiEvent, Value};
+use super::job::{Completion, Job, Runner, Spawn};
 use super::node::{Kind, Node, NodeId, ScreenProps};
 use super::patch::{Patch, Table};
 use super::resource::Resource;
@@ -80,7 +81,83 @@ pub struct Cx<'a, M: ?Sized> {
     pub phase: Phase,
     pub(crate) effects: &'a mut Vec<Effect>,
     pub(crate) rejected: &'a mut Option<String>,
-    pub(crate) _model: PhantomData<fn(&mut M)>,
+    /// Jobs asked for and slots to stop, taken by the session afterwards.
+    pub(crate) spawned: Vec<Spawn<M>>,
+    pub(crate) cancelled: Vec<String>,
+}
+
+impl<'a, M: ?Sized> Cx<'a, M> {
+    pub(crate) fn new(
+        env: &'a Env,
+        phase: Phase,
+        effects: &'a mut Vec<Effect>,
+        rejected: &'a mut Option<String>,
+    ) -> Self {
+        Self {
+            env,
+            phase,
+            effects,
+            rejected,
+            spawned: Vec::new(),
+            cancelled: Vec::new(),
+        }
+    }
+
+    /// The jobs asked for and the slots to stop, for the session (or the
+    /// context this one is a part of).
+    pub(crate) fn take_jobs(&mut self) -> (Vec<Spawn<M>>, Vec<String>) {
+        (
+            std::mem::take(&mut self.spawned),
+            std::mem::take(&mut self.cancelled),
+        )
+    }
+}
+
+impl<M: ?Sized + 'static> Cx<'_, M> {
+    /// Start work beside the UI in `slot`. `work` runs where the platform
+    /// runs such work and may tell its progress (`job.progress`); `done`
+    /// gets its result and the model when it is back. A job already in the
+    /// slot is told to stop and its result is dropped: the latest wins.
+    ///
+    /// ```ignore
+    /// cx.spawn("trace", move |job| trace(&picture, job), |m, curve, _| m.curve = curve);
+    /// ```
+    pub fn spawn<T: Send + 'static>(
+        &mut self,
+        slot: &str,
+        work: impl FnOnce(&Job) -> T + Send + 'static,
+        done: impl FnOnce(&mut M, T, &mut Cx<'_, M>) + Send + 'static,
+    ) {
+        self.spawned.push(Spawn {
+            slot: slot.to_string(),
+            work: Box::new(move |job: &Job| {
+                let result = work(job);
+                let finish: Completion<M> = Box::new(move |m, cx| done(m, result, cx));
+                finish
+            }),
+        });
+    }
+
+    /// Stop the job in `slot` (its result is dropped).
+    pub fn cancel(&mut self, slot: &str) {
+        self.spawned.retain(|s| s.slot != slot);
+        self.cancelled.push(slot.to_string());
+    }
+
+    /// Take over what a part's handlers asked for (`part`: from this model
+    /// to the part).
+    pub(crate) fn lift<S: ?Sized + 'static, G>(
+        &mut self,
+        spawned: Vec<Spawn<S>>,
+        cancelled: Vec<String>,
+        part: Arc<G>,
+    ) where
+        G: Fn(&mut M) -> &mut S + Send + Sync + 'static,
+    {
+        self.cancelled.extend(cancelled);
+        self.spawned
+            .extend(spawned.into_iter().map(|job| job.lift(part.clone())));
+    }
 }
 
 impl<M: ?Sized> Cx<'_, M> {
@@ -116,7 +193,8 @@ impl<M: ?Sized> Cx<'_, M> {
             phase: self.phase,
             effects: self.effects,
             rejected: self.rejected,
-            _model: PhantomData,
+            spawned: Vec::new(),
+            cancelled: Vec::new(),
         }
     }
 }
@@ -144,6 +222,11 @@ pub trait Screen: Sized + Send + 'static {
     /// Data from the host for the screen itself (a viewport's status, the
     /// answer to an effect).
     fn data(&mut self, _name: &str, _data: &serde_json::Value, _cx: &mut Cx<'_, Self>) {}
+
+    /// Bytes from the shell: a file the screen asked to read
+    /// (`Effect::ReadFile`, named `file:<token>`), a fetched URL
+    /// (`Effect::Fetch`, named by its id). Empty when the shell could not.
+    fn bytes(&mut self, _name: &str, _bytes: Vec<u8>, _cx: &mut Cx<'_, Self>) {}
 }
 
 /// A handler a control registers: the model, the node as it stands (its
@@ -165,7 +248,20 @@ pub struct Session<S: Screen> {
     rev: u64,
     ack: u64,
     effects: Vec<Effect>,
+    /// How work beside the UI runs here.
+    runner: Runner,
+    /// The jobs that run, by slot: which one (results of an older one in
+    /// the slot are dropped) and its handle.
+    jobs: HashMap<String, (u64, Job)>,
+    tickets: u64,
+    /// Results that are back: slot, which job, what to do with the model.
+    inbox: Inbox<S>,
+    /// A job has something new (a result, progress).
+    news: Arc<AtomicBool>,
 }
+
+/// Where finished jobs leave their results for the session.
+type Inbox<S> = Arc<Mutex<Vec<(String, u64, Completion<S>)>>>;
 
 impl<S: Screen> Session<S> {
     /// Open the screen and build its first tree.
@@ -187,9 +283,21 @@ impl<S: Screen> Session<S> {
             rev: 0,
             ack: 0,
             effects: Vec::new(),
+            runner: Runner::inline(),
+            jobs: HashMap::new(),
+            tickets: 0,
+            inbox: Arc::default(),
+            news: Arc::default(),
         };
         session.cycle();
         session
+    }
+
+    /// How work beside the UI runs on this platform, and how the shell is
+    /// told to ask for what changed ([`Self::poll`]). Without it work runs
+    /// at once, inside the event that started it.
+    pub fn set_runner(&mut self, runner: Runner) {
+        self.runner = runner;
     }
 
     pub fn model(&self) -> &S {
@@ -230,18 +338,12 @@ impl<S: Screen> Session<S> {
         self.ack = self.ack.max(event.seq);
         let mut effects = std::mem::take(&mut self.effects);
         let mut rejected = None;
-        {
+        let asked = {
             let phase = match &event.kind {
                 EventKind::Change { phase, .. } => *phase,
                 _ => Phase::Commit,
             };
-            let mut cx = Cx {
-                env: &self.env,
-                phase,
-                effects: &mut effects,
-                rejected: &mut rejected,
-                _model: PhantomData,
-            };
+            let mut cx = Cx::new(&self.env, phase, &mut effects, &mut rejected);
             match (self.handlers.get(&event.node), self.table.get(&event.node)) {
                 (Some(handlers), Some(node)) => {
                     for handler in handlers {
@@ -259,8 +361,10 @@ impl<S: Screen> Session<S> {
                     // dropped
                 }
             }
-        }
+            cx.take_jobs()
+        };
         self.effects = effects;
+        self.begin(asked);
         if let EventKind::Change { value, .. } = &event.kind {
             match rejected {
                 Some(why) => {
@@ -284,18 +388,89 @@ impl<S: Screen> Session<S> {
     pub fn update(&mut self, change: impl FnOnce(&mut S, &mut Cx<'_, S>)) -> Patch {
         let mut effects = std::mem::take(&mut self.effects);
         let mut rejected = None;
-        {
-            let mut cx = Cx {
-                env: &self.env,
-                phase: Phase::Commit,
-                effects: &mut effects,
-                rejected: &mut rejected,
-                _model: PhantomData,
-            };
+        let asked = {
+            let mut cx = Cx::new(&self.env, Phase::Commit, &mut effects, &mut rejected);
             change(&mut self.model, &mut cx);
-        }
+            cx.take_jobs()
+        };
         self.effects = effects;
+        self.begin(asked);
         self.cycle()
+    }
+
+    /// Bytes from the shell for the screen (a file it asked to read, a
+    /// fetched URL); gives what changed.
+    pub fn give(&mut self, name: &str, bytes: Vec<u8>) -> Patch {
+        self.update(|m, cx| m.bytes(name, bytes, cx))
+    }
+
+    /// What changed since the last answer because of work beside the UI
+    /// (a job's result, its progress). The shell calls this when it was
+    /// woken; it costs nothing when there is nothing new.
+    pub fn poll(&mut self) -> Patch {
+        if !self.news.swap(false, Ordering::AcqRel) {
+            return Patch {
+                rev: self.rev,
+                ack: self.ack,
+                root: ROOT.to_string(),
+                changed: Vec::new(),
+                removed: Vec::new(),
+            };
+        }
+        self.cycle()
+    }
+
+    /// Start the jobs handlers asked for, stop the slots they named.
+    fn begin(&mut self, (spawned, cancelled): (Vec<Spawn<S>>, Vec<String>)) {
+        for slot in cancelled {
+            if let Some((_, job)) = self.jobs.remove(&slot) {
+                job.cancel();
+            }
+        }
+        for spawn in spawned {
+            self.tickets += 1;
+            let ticket = self.tickets;
+            let job = Job::new(self.news.clone(), self.runner.wake.clone());
+            // the latest wins: what ran in the slot is told to stop
+            if let Some((_, old)) = self.jobs.insert(spawn.slot.clone(), (ticket, job.clone())) {
+                old.cancel();
+            }
+            let (inbox, slot, work) = (self.inbox.clone(), spawn.slot, spawn.work);
+            (self.runner.spawn)(Box::new(move || {
+                let done = work(&job);
+                if let Ok(mut inbox) = inbox.lock() {
+                    inbox.push((slot, ticket, done));
+                }
+                job.finished();
+            }));
+        }
+    }
+
+    /// Put the results that are back into the model. True when one was.
+    fn take_arrived(&mut self) -> bool {
+        let arrived = match self.inbox.lock() {
+            Ok(mut inbox) => std::mem::take(&mut *inbox),
+            Err(_) => return false,
+        };
+        let mut any = false;
+        for (slot, ticket, done) in arrived {
+            // a job that was replaced or stopped meanwhile: dropped
+            if self.jobs.get(&slot).map(|j| j.0) != Some(ticket) {
+                continue;
+            }
+            self.jobs.remove(&slot);
+            any = true;
+            let mut effects = std::mem::take(&mut self.effects);
+            let mut rejected = None;
+            let asked = {
+                let mut cx = Cx::new(&self.env, Phase::Commit, &mut effects, &mut rejected);
+                done(&mut self.model, &mut cx);
+                cx.take_jobs()
+            };
+            self.effects = effects;
+            self.begin(asked);
+        }
+        any
     }
 
     /// Another language or appearance.
@@ -321,21 +496,34 @@ impl<S: Screen> Session<S> {
     }
 
     fn cycle(&mut self) -> Patch {
-        let mut effects = std::mem::take(&mut self.effects);
-        let mut rejected = None;
-        {
-            let mut cx = Cx {
-                env: &self.env,
-                phase: Phase::Commit,
-                effects: &mut effects,
-                rejected: &mut rejected,
-                _model: PhantomData,
+        // results that are back go into the model, then what is computed
+        // from it is refreshed; again while more come back (work that runs
+        // at once), a few times at most
+        for _ in 0..8 {
+            let arrived = self.take_arrived();
+            let mut effects = std::mem::take(&mut self.effects);
+            let mut rejected = None;
+            let asked = {
+                let mut cx = Cx::new(&self.env, Phase::Commit, &mut effects, &mut rejected);
+                self.model.derive(&mut cx);
+                cx.take_jobs()
             };
-            self.model.derive(&mut cx);
+            self.effects = effects;
+            let started = !asked.0.is_empty();
+            self.begin(asked);
+            if !arrived && !started {
+                break;
+            }
         }
-        self.effects = effects;
+        self.take_arrived();
 
         let mut build = Build::new(Node::new(ROOT, Kind::Screen(ScreenProps::default())));
+        build.jobs = Arc::new(
+            self.jobs
+                .iter()
+                .map(|(slot, (_, job))| (slot.clone(), job.status()))
+                .collect(),
+        );
         {
             let mut ui = Ui::root(&mut build, &self.env);
             self.model.view(&mut ui);
@@ -391,6 +579,12 @@ pub trait DynSession: Send {
     fn link(&self) -> LinkPairs;
     fn rev(&self) -> u64;
     fn ack(&self) -> u64;
+    /// Bytes for the screen: a file it asked to read, a fetched URL.
+    fn give(&mut self, name: &str, bytes: Vec<u8>) -> Patch;
+    /// What changed because of work beside the UI (after a wake).
+    fn poll(&mut self) -> Patch;
+    /// How work beside the UI runs here, and how the shell is woken.
+    fn set_runner(&mut self, runner: Runner);
     /// The typed session (`Session<S>`), for a host that knows the screen.
     fn as_any(&self) -> &dyn Any;
     fn as_any_mut(&mut self) -> &mut dyn Any;
@@ -423,6 +617,15 @@ impl<S: Screen> DynSession for Session<S> {
     }
     fn ack(&self) -> u64 {
         Session::ack(self)
+    }
+    fn give(&mut self, name: &str, bytes: Vec<u8>) -> Patch {
+        Session::give(self, name, bytes)
+    }
+    fn poll(&mut self) -> Patch {
+        Session::poll(self)
+    }
+    fn set_runner(&mut self, runner: Runner) {
+        Session::set_runner(self, runner)
     }
     fn as_any(&self) -> &dyn Any {
         self

@@ -438,8 +438,13 @@ impl Walk<'_> {
             if drawing {
                 if response.drag_started() {
                     state.drawing = true;
+                    // from where the press began (a drag is known as one
+                    // only after the pointer has moved a little)
+                    let pressed = ui.input(|i| i.pointer.press_origin()).map(to_world).or(at);
                     self.events
-                        .extend(at.map(|at| pointer(PointerPhase::Down, at)));
+                        .extend(pressed.map(|at| pointer(PointerPhase::Down, at)));
+                    self.events
+                        .extend(at.map(|at| pointer(PointerPhase::Move, at)));
                 } else if response.drag_stopped() && state.drawing {
                     state.drawing = false;
                     self.events

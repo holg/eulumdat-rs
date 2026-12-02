@@ -81,10 +81,31 @@ impl Pictures {
         if let Some(texture) = self.made.get(&key) {
             return Some(texture.clone());
         }
-        let Some(Resource::Text { mime, text }) = session.resource(&res.id) else {
-            return None;
+        // a picture that is a file (PNG, JPEG): its own pixels, one size
+        let whole = (res.id.clone(), res.rev, [0, 0], false);
+        if let Some(texture) = self.made.get(&whole) {
+            return Some(texture.clone());
+        }
+        let text = match session.resource(&res.id)? {
+            Resource::Text { mime, text } if mime == "image/svg+xml" => text,
+            Resource::Bytes { mime, bytes } if mime.starts_with("image/") => {
+                let decoded = image::load_from_memory(&bytes).ok()?.to_rgba8();
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [decoded.width() as usize, decoded.height() as usize],
+                    decoded.as_raw(),
+                );
+                let texture = ctx.load_texture(
+                    format!("{}@{}", res.id, res.rev),
+                    image,
+                    egui::TextureOptions::LINEAR,
+                );
+                self.made.retain(|k, _| k.0 != res.id);
+                self.made.insert(whole, texture.clone());
+                return Some(texture);
+            }
+            _ => return None,
         };
-        if mime != "image/svg+xml" || size[0] == 0 || size[1] == 0 {
+        if size[0] == 0 || size[1] == 0 {
             return None;
         }
         use resvg::{tiny_skia, usvg};
@@ -139,10 +160,24 @@ pub struct ScreenUi {
     /// Each graphic's camera and what the pointer holds on it.
     graphics: HashMap<NodeId, graphic::GraphicState>,
     effects: Vec<Effect>,
+    /// The context to repaint when work beside the UI has something new
+    /// (known from the first frame on).
+    waker: std::sync::Arc<std::sync::Mutex<Option<egui::Context>>>,
 }
 
 impl ScreenUi {
-    pub fn new(session: Box<dyn DynSession>) -> Self {
+    pub fn new(mut session: Box<dyn DynSession>) -> Self {
+        // work beside the UI runs on threads; a frame is asked for when it
+        // has something new
+        let waker: std::sync::Arc<std::sync::Mutex<Option<egui::Context>>> = Default::default();
+        session.set_runner(eulumdat_app::ui::Runner::threads({
+            let waker = waker.clone();
+            move || {
+                if let Some(ctx) = waker.lock().ok().and_then(|w| w.clone()) {
+                    ctx.request_repaint();
+                }
+            }
+        }));
         let mut ui = Self {
             session,
             nodes: HashMap::new(),
@@ -156,6 +191,7 @@ impl ScreenUi {
             pictures: Pictures::default(),
             graphics: HashMap::new(),
             effects: Vec::new(),
+            waker,
         };
         let first = ui.session.snapshot();
         ui.apply(first);
@@ -201,7 +237,7 @@ impl ScreenUi {
         };
         let patch = typed.update(|m, _| change(m));
         self.apply(patch);
-        self.effects.extend(self.session.take_effects());
+        self.take_in_effects();
         true
     }
 
@@ -264,11 +300,56 @@ impl ScreenUi {
             patch = through_json(&patch);
         }
         self.apply(patch);
-        self.effects.extend(self.session.take_effects());
+        self.take_in_effects();
+    }
+
+    /// What the screen asked for: what any shell does the same way is done
+    /// here (a picked file read: its token is its path), the rest is kept
+    /// for the app.
+    fn take_in_effects(&mut self) {
+        for _ in 0..8 {
+            let fresh = self.session.take_effects();
+            if fresh.is_empty() {
+                break;
+            }
+            for effect in fresh {
+                match effect {
+                    Effect::ReadFile { token } => {
+                        let bytes = std::fs::read(&token).unwrap_or_default();
+                        let patch = self.session.give(&format!("file:{token}"), bytes);
+                        self.apply(patch);
+                    }
+                    other => self.effects.push(other),
+                }
+            }
+        }
+    }
+
+    /// Bytes for the screen from the app (a fetched file).
+    pub fn give(&mut self, name: &str, bytes: Vec<u8>) {
+        let patch = self.session.give(name, bytes);
+        self.apply(patch);
+        self.take_in_effects();
+    }
+
+    /// Take in what work beside the UI brought since the last look. True
+    /// when something changed.
+    pub fn poll(&mut self) -> bool {
+        let patch = self.session.poll();
+        let changed = !patch.changed.is_empty() || !patch.removed.is_empty();
+        self.apply(patch);
+        self.take_in_effects();
+        changed
     }
 
     /// Draw the screen and take what the user did.
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        if let Ok(mut waker) = self.waker.lock() {
+            if waker.is_none() {
+                *waker = Some(ui.ctx().clone());
+            }
+        }
+        self.poll();
         let now = ui.input(|i| i.time);
         let mut events = Vec::new();
         {
