@@ -2,8 +2,8 @@
 //! diagram (rings of equal intensity around the light centre, γ = 0 pointing
 //! down) or a Cartesian one (intensity over the angle). The axes come from the
 //! numbers (ring values, angle ticks); a curve per C-plane pair is sampled
-//! every degree of γ on both sides; [`table`] turns one or two curves into an
-//! intensity table (C × γ, cd/klm) for an LDT.
+//! every degree of γ on both sides; [`table`](crate::ldc::table) turns one or
+//! two curves into an intensity table (C × γ, cd/klm) for an LDT.
 //!
 //! Page coordinates as in [`crate::pdf`]: points, origin top-left, y down.
 

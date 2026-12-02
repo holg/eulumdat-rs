@@ -1,7 +1,7 @@
 //! Comparing light sources with one weighting curve.
 //!
 //! Built on [`crate::weighting`] and its rules, nothing new in the maths:
-//! every source is weighted with [`weighted_dose`] (dose per lux relative
+//! every source is weighted with [`weighted_dose`](crate::weighting::weighted_dose) (dose per lux relative
 //! to CIE illuminant A over [`compared_range`], zero emission outside the
 //! wavelengths a spectrum lists). This module adds what a comparison needs:
 //!
@@ -261,14 +261,14 @@ impl Transmittance {
 #[derive(Debug, Clone, PartialEq)]
 pub struct SourceRow {
     /// Weighted dose per lux relative to illuminant A, shares, ranges,
-    /// notes ([`weighted_dose`]).
+    /// notes ([`weighted_dose`](crate::weighting::weighted_dose)).
     pub dose: WeightedDose,
     /// Luminous efficacy of radiation over the compared range (lm/W):
     /// 683 · ∫S·V / ∫S, both over [`WeightedDose::range_nm`].
     pub ler_lm_per_w: f64,
     /// Wavelength of the highest value inside the compared range (nm).
     pub peak_nm: f64,
-    /// The curve's own outputs ([`extra_metrics`]).
+    /// The curve's own outputs ([`extra_metrics`](crate::weighting::extra_metrics)).
     pub extras: Vec<ExtraMetric>,
     /// δΦv in %: how much lower the source's flux is under V(λ) than under
     /// V10(λ) (eq. 3 of Fryc et al. 2026); the same for every observer.
@@ -301,7 +301,7 @@ fn listed_in(spd: &Spd, range: (f64, f64)) -> Option<Spd> {
 }
 
 /// One row of a comparison: `spd` weighted with `curve`. `None` when the
-/// spectrum has no light in the compared range (as [`weighted_dose`]).
+/// spectrum has no light in the compared range (as [`weighted_dose`](crate::weighting::weighted_dose)).
 pub fn source_row(spd: &Spd, curve: &WeightingCurve) -> Option<SourceRow> {
     source_row_with(spd, curve, Observer::V2)
 }

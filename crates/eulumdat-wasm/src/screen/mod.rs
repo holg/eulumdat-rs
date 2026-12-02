@@ -6,15 +6,15 @@
 //! that changed and every control's element is built once and kept (a
 //! slider survives its own drag, a field its typing).
 //!
-//! - [`nodes`]: a view per node kind.
-//! - [`graphics`]: the `graphic` node: its overlay, handles and camera.
-//! - [`events`]: the listeners on the screen's root element; they turn DOM
+//! - `nodes`: a view per node kind.
+//! - `graphics`: the `graphic` node: its overlay, handles and camera.
+//! - `events`: the listeners on the screen's root element; they turn DOM
 //!   events into the protocol's events (elements carry `data-node`,
 //!   `data-kind`, `data-part`).
 //!
 //! A host that mounts a screen inside an older component (a fragment):
 //!
-//! ```ignore
+//! ```text
 //! let panel = ScreenHandle::new(web_env(), LightScenePanel::default());
 //! Effect::new({ let panel = panel.clone(); move |_| { let s = settings.get(); panel.update(move |m| m.s = s) } });
 //! panel.on_change(move |m| if settings.get_untracked() != m.s { set_settings.set(m.s.clone()) });

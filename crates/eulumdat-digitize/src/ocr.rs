@@ -14,8 +14,9 @@
 //! past the dictionary = space). Lines below 0.5 confidence (pictures read
 //! as text) are dropped. A box much taller than wide is read turned a
 //! quarter both ways, the surer reading kept (dimensions along a vertical
-//! dimension line, written bottom to top). [`fix_ocr`] corrects the slips
-//! that matter for datasheet values ("lm" read as "Im", "|m", "1m").
+//! dimension line, written bottom to top). [`fix_ocr`](crate::ocr::fix_ocr)
+//! corrects the slips that matter for datasheet values ("lm" read as "Im",
+//! "|m", "1m").
 
 use crate::pdf::TextRun;
 use rten::Model;
