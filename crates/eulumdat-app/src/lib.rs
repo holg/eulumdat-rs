@@ -16,3 +16,6 @@ pub mod library;
 pub mod project;
 pub mod screens;
 pub mod ui;
+
+/// The strings of the app's languages (a screen's [`ui::Env`] holds one).
+pub use eulumdat_i18n as i18n;

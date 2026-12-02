@@ -9,14 +9,12 @@
 //! (`eulumdat_scene::cpu`) at preview size into a 2D canvas.
 
 use eulumdat::Eulumdat;
+use eulumdat_app::ui::fill;
 use eulumdat_rt::lightscene::SceneRenderer;
 use eulumdat_scene::cpu::CpuTracer;
 use eulumdat_scene::mesh::LuminaireMesh;
-use eulumdat_scene::scene::{
-    suggest_scene, ObjectId, SceneKind, ScenePlan, GRID_EMPHASIS, GRID_OPEN_AREA, GRID_ROUTE,
-    GRID_ROUTE_BAND, GRID_STAIRS, GRID_STAIRS_BAND, MAX_SENSORS,
-};
-use eulumdat_scene::sync::{scene_id, GridStat, Status, SyncSettings};
+use eulumdat_scene::scene::{suggest_scene, ObjectId, SceneKind, ScenePlan, MAX_SENSORS};
+use eulumdat_scene::sync::{scene_id, Status, SyncSettings};
 use eulumdat_scene::viewer::{ViewMode, Viewer};
 use leptos::prelude::*;
 use std::cell::RefCell;
@@ -1341,9 +1339,21 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
 
     view! {
         <div class="rt-scene" style="width: 100%; height: 100%; display: flex; min-height: 0;">
-            <RtControlPanel settings=settings set_settings=set_settings status=status webgpu=webgpu scene_touched=scene_touched
-                sensor_names=sensor_names sensor_choice=sensor_choice on_load_demo=on_load_demo plan=Signal::from(current_plan)
-                scene_name=scene_name scene_saved=scene_saved on_save_scene=on_save_scene />
+            {control_panel(PanelLinks {
+                settings,
+                set_settings,
+                status,
+                webgpu,
+                scene_touched,
+                sensor_names,
+                sensor_choice,
+                on_load_demo,
+                plan: current_plan,
+                scene_name,
+                scene_saved,
+                on_save_scene,
+                restart: set_restart,
+            })}
 
             <div style="flex: 1; position: relative; min-width: 0; background: #07080a; border-radius: 0 8px 8px 0; overflow: hidden;">
                 <canvas
@@ -1560,36 +1570,8 @@ fn set_intro_seen() {
     }
 }
 
-/// Replace `{key}` placeholders in a translated string.
-fn fill(template: &str, pairs: &[(&str, String)]) -> String {
-    let mut out = template.to_string();
-    for (k, v) in pairs {
-        out = out.replace(k, v);
-    }
-    out
-}
-
-fn height_range(s: &SyncSettings) -> (f32, f32) {
-    match s.scene.as_str() {
-        "parking" => (3.0, 14.0),
-        "facade" => (0.2, 9.0),
-        "office" => (1.2, (s.ceiling_height - 0.12).max(1.2)),
-        "greenhouse" => (s.canopy_height + 0.2, 3.85),
-        _ => (4.0, 14.0),
-    }
-}
-
-fn count_options(s: &SyncSettings) -> &'static [u32] {
-    match s.scene.as_str() {
-        "street" => &[1, 2, 3, 4],
-        "parking" => &[1, 2, 3, 4, 6],
-        "facade" => &[1, 2, 3, 4, 5],
-        _ => &[1, 2, 4, 6],
-    }
-}
-
-#[component]
-fn RtControlPanel(
+/// What the tab shares with its control panel.
+struct PanelLinks {
     settings: ReadSignal<SyncSettings>,
     set_settings: WriteSignal<SyncSettings>,
     status: ReadSignal<Status>,
@@ -1598,1012 +1580,194 @@ fn RtControlPanel(
     sensor_names: Memo<Vec<String>>,
     sensor_choice: RwSignal<Option<String>>,
     on_load_demo: Callback<()>,
-    plan: Signal<Option<Arc<ScenePlan>>>,
+    plan: RwSignal<Option<Arc<ScenePlan>>>,
     scene_name: RwSignal<String>,
     scene_saved: RwSignal<bool>,
     on_save_scene: Callback<()>,
-) -> impl IntoView {
-    let ui_sensor = Memo::new(move |_| use_locale().get().ui.sensor.clone());
-    // the tracer's restart counter (provided by the tab), taken now: a
-    // click handler cannot look contexts up
-    let restart_tracer = use_context::<WriteSignal<u32>>();
-    let t = Memo::new(move |_| use_locale().get().ui.light_scene.clone());
-    let (open, set_open) = signal(true);
-    let upd = move |f: &dyn Fn(&mut SyncSettings)| set_settings.update(|s| f(s));
-    let seg_style = |on: bool| {
-        format!(
-            "flex: 1; padding: 5px 4px; font-size: 11px; cursor: pointer; border: 1px solid var(--border); background: {}; color: {}; border-radius: 4px;",
-            if on { "var(--primary-color)" } else { "var(--surface-elevated)" },
-            if on { "#fff" } else { "var(--text-primary)" }
-        )
+    restart: WriteSignal<u32>,
+}
+
+/// The control panel. Its content is the shared screen
+/// `eulumdat_app::screens::light_scene` (the same on every platform), drawn
+/// by the screen renderer. This tab brings it its inputs (the settings, the
+/// viewer's status, the app's sensors, the plan, the scene's name) and
+/// follows what the user sets in it; what only the tab can do arrives as an
+/// intent.
+fn control_panel(links: PanelLinks) -> impl IntoView {
+    use crate::components::location_picker::{GlobePicker, PickedPlace};
+    use crate::screen::{web_env, ScreenHandle};
+    use eulumdat_app::screens::light_scene::{
+        intent, LightScenePanel, Place, PlanInfo, CAP_PLACE_PICKER,
     };
-    let desc_style = "font-size: 10.5px; color: var(--text-secondary); line-height: 1.4;";
-    // memos: the status changes every few hundred ms
-    let show_emergency = Memo::new(move |_| {
-        let st = status.get();
-        settings.get().scene == "planned" && (st.emergency_lamps > 0 || !st.routes.is_empty())
+    use eulumdat_app::ui::Effect as ShellEffect;
+    use eulumdat_daylight::DstRule;
+
+    let PanelLinks {
+        settings,
+        set_settings,
+        status,
+        webgpu,
+        scene_touched,
+        sensor_names,
+        sensor_choice,
+        on_load_demo,
+        plan,
+        scene_name,
+        scene_saved,
+        on_save_scene,
+        restart,
+    } = links;
+    let (language, _) = crate::i18n::use_language();
+    let locale = use_locale();
+    let dark = super::theme::use_theme().mode == super::theme::ThemeMode::Dark;
+    let env = move || {
+        web_env(language.get().code(), Arc::new(locale.get()), dark).with_caps(&[CAP_PLACE_PICKER])
+    };
+    let place_of = |p: &PickedPlace| {
+        let (utc, dst) = p.clock();
+        Place {
+            label: p.label(),
+            lat: p.lat,
+            lon: p.lon,
+            utc: utc as f32,
+            dst: match dst {
+                DstRule::Eu => "eu",
+                DstRule::Us => "us",
+                DstRule::SouthernEu => "south",
+                DstRule::None => "none",
+            }
+            .into(),
+        }
+    };
+    // contexts are taken now: a handler cannot look them up
+    let back = use_context::<super::app::OpenDesigner>().map(|b| b.0);
+    let panel = ScreenHandle::new(
+        untrack(env),
+        LightScenePanel {
+            s: settings.get_untracked(),
+            gpu: webgpu.get_untracked(),
+            can_go_back: back.is_some(),
+            place: PickedPlace::load_last().as_ref().map(place_of),
+            ..Default::default()
+        },
+    );
+
+    // ---- the tab's state → the panel
+    Effect::new({
+        let panel = panel.clone();
+        move |first: Option<()>| {
+            let env = env();
+            if first.is_some() {
+                panel.set_env(env);
+            }
+        }
+    });
+    Effect::new({
+        let panel = panel.clone();
+        move |_| {
+            let s = settings.get();
+            panel.update(move |m| {
+                if m.s != s {
+                    m.s = s;
+                }
+            });
+        }
+    });
+    Effect::new({
+        let panel = panel.clone();
+        move |_| {
+            let st = status.get();
+            panel.update(move |m| m.status = st);
+        }
+    });
+    Effect::new({
+        let panel = panel.clone();
+        move |_| {
+            let (gpu, names, choice) = (webgpu.get(), sensor_names.get(), sensor_choice.get());
+            panel.update(move |m| {
+                m.gpu = gpu;
+                m.sensor_names = names;
+                m.sensor_choice = choice;
+            });
+        }
+    });
+    Effect::new({
+        let panel = panel.clone();
+        move |_| {
+            let info = plan.get().map(|p| PlanInfo::of(&p));
+            let (name, saved) = (scene_name.get(), scene_saved.get());
+            let project = super::projects_ui::ctx()
+                .and_then(|p| p.current_name())
+                .unwrap_or_default();
+            panel.update(move |m| {
+                m.plan = info;
+                m.scene_name = name;
+                m.scene_saved = saved;
+                m.project_name = project;
+            });
+        }
     });
 
+    // ---- what the user set in the panel → the tab
+    panel.on_change(move |m: &LightScenePanel| {
+        if m.scene_touched {
+            scene_touched.set_value(true);
+        }
+        if settings.with_untracked(|s| *s != m.s) {
+            set_settings.set(m.s.clone());
+        }
+        if scene_name.with_untracked(|n| *n != m.scene_name) {
+            scene_name.set(m.scene_name.clone());
+        }
+        if sensor_choice.with_untracked(|c| *c != m.sensor_choice) {
+            sensor_choice.set(m.sensor_choice.clone());
+        }
+    });
+    let globe = RwSignal::new(false);
+    panel.on_effect(move |effect| {
+        let ShellEffect::Intent { name, arg } = effect else {
+            return;
+        };
+        match name.as_str() {
+            intent::SAVE_SCENE => on_save_scene.run(()),
+            intent::LOAD_DEMO_SENSORS => on_load_demo.run(()),
+            intent::RESTART_TRACER => restart.update(|v| *v += 1),
+            intent::PICK_PLACE => globe.set(true),
+            intent::BACK_TO_DESIGNER => {
+                let designer = match arg.as_str() {
+                    Some("street") => super::app::Designer::Street,
+                    Some("interior") => super::app::Designer::Interior,
+                    _ => super::app::Designer::Outdoor,
+                };
+                if let Some(back) = back {
+                    back.run(designer);
+                }
+            }
+            _ => {}
+        }
+    });
+    let on_pick = {
+        let panel = panel.clone();
+        Callback::new(move |picked: PickedPlace| {
+            let place = place_of(&picked);
+            panel.update(|m| m.set_place(place));
+            let s = panel.model(|m| m.s.clone());
+            if settings.with_untracked(|now| *now != s) {
+                set_settings.set(s);
+            }
+        })
+    };
+
+    let (open, set_open) = signal(true);
     view! {
-        <div
-            class="viewer-control-panel"
-            style=move || format!(
-                "width: {}; background: var(--surface); border-right: 1px solid var(--border); padding: {}; overflow-y: auto; font-size: 12px; transition: width 0.2s;",
-                if open.get() { "260px" } else { "36px" },
-                if open.get() { "10px 12px" } else { "8px 4px" }
-            )
-        >
-            <button
-                style="width: 100%; padding: 5px; margin-bottom: 10px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer; font-size: 13px;"
-                on:click=move |_| set_open.update(|v| *v = !*v)
-            >
+        <div class="viewer-control-panel rt-panel" class:rt-panel-folded=move || !open.get()>
+            <button type="button" class="rt-panel-fold" on:click=move |_| set_open.update(|v| *v = !*v)>
                 {move || if open.get() { "◀" } else { "▶" }}
             </button>
-
-            {move || open.get().then(|| view! {
-                <div style="display: flex; flex-direction: column; gap: 10px;">
-                    <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.4;">
-                        {move || {
-                            let s = status.get();
-                            let tt = t.get();
-                            if s.name.is_empty() { tt.waiting } else {
-                                let body = if s.body_tris > 0 { format!(" · L3D body, {} triangles", s.body_tris) } else { String::new() };
-                                fill(&tt.summary, &[
-                                    ("{name}", s.name.clone()),
-                                    ("{lm}", (s.lumens as i64).to_string()),
-                                    ("{cd}", format!("{:.0}", s.peak_cd)),
-                                    ("{c}", format!("{:.0}", s.throw_c)),
-                                    ("{pct}", format!("{:.0}", s.asymmetry * 100.0)),
-                                ]) + &body
-                            }
-                        }}
-                    </div>
-
-                    <div style="display: flex; flex-direction: column; gap: 4px;">
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().quality}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {["quick", "balanced", "high"].into_iter().map(|id| view! {
-                                    <button style=move || seg_style(settings.get().quality == id)
-                                        on:click=move |_| upd(&|s| s.apply_quality(id))>
-                                        {move || { let tt = t.get(); match id { "quick" => tt.quality_quick, "high" => tt.quality_high, _ => tt.quality_balanced } }}
-                                    </button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                        <div style=desc_style>
-                            {move || { let tt = t.get(); match settings.get().quality.as_str() { "quick" => tt.quality_desc_quick, "high" => tt.quality_desc_high, _ => tt.quality_desc_balanced } }}
-                        </div>
-                        {move || (settings.get().quality != "quick").then(|| view! {
-                            <Check label=Signal::derive(move || t.get().auto_quick) checked=Signal::derive(move || settings.get().auto_quick)
-                                on_change=move |v| upd(&|s| s.auto_quick = v) />
-                        })}
-                    </div>
-
-                    <Section title=Signal::derive(move || t.get().step_scene)>
-                        <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                            {[SceneKind::Street, SceneKind::Parking, SceneKind::Facade, SceneKind::Office, SceneKind::Greenhouse].into_iter().map(|kind| {
-                                let id = scene_id(kind);
-                                let label = move || {
-                                    let tt = t.get();
-                                    match kind { SceneKind::Street => tt.scene_street, SceneKind::Parking => tt.scene_parking, SceneKind::Facade => tt.scene_facade, SceneKind::Office => tt.scene_office, SceneKind::Greenhouse => tt.scene_greenhouse, SceneKind::Planned => tt.scene_planned }
-                                };
-                                view! {
-                                    <button style=move || seg_style(settings.get().scene == id)
-                                        on:click=move |_| { scene_touched.set_value(true); upd(&|s| { if s.scene != id { *s = s.switched_to(kind); } }) }>
-                                        {label}
-                                    </button>
-                                }
-                            }).collect_view()}
-                            {move || plan.get().map(|pl| {
-                                let n = pl.sensors.len().min(MAX_SENSORS) as u32;
-                                let h = pl.sensor_height;
-                                view! {
-                                    <button style=move || seg_style(settings.get().scene == "planned")
-                                        on:click=move |_| { scene_touched.set_value(true); upd(&|s| { if s.scene != "planned" { *s = s.switched_to(SceneKind::Planned); s.sensors = n; s.sensor_height = h; } }) }>
-                                        {move || t.get().scene_planned}
-                                    </button>
-                                }
-                            })}
-                        </div>
-                        <div style=desc_style>
-                            {move || {
-                                let tt = t.get();
-                                match settings.get().scene.as_str() {
-                                    "parking" => tt.desc_parking,
-                                    "facade" => tt.desc_facade,
-                                    "office" => tt.desc_office,
-                                    "greenhouse" => tt.desc_greenhouse,
-                                    "planned" => plan.get().map(|pl| {
-                                        let from = if pl.street { tt.from_street.clone() } else if pl.indoor { tt.from_interior.clone() } else { tt.from_outdoor.clone() };
-                                        let mut d = fill(&tt.desc_planned, &[("{from}", from), ("{name}", pl.name.clone())]);
-                                        if let Some(note) = pl.note.as_ref() {
-                                            d.push(' ');
-                                            d.push_str(note);
-                                        }
-                                        d
-                                    }).unwrap_or_default(),
-                                    _ => tt.desc_street,
-                                }
-                            }}
-                        </div>
-                        // back to the designer the plan came from
-                        {move || {
-                            let pl = plan.get().filter(|_| settings.get().scene == "planned")?;
-                            let back = use_context::<super::app::OpenDesigner>()?;
-                            let designer = if pl.street {
-                                super::app::Designer::Street
-                            } else if pl.indoor {
-                                super::app::Designer::Interior
-                            } else {
-                                super::app::Designer::Outdoor
-                            };
-                            Some(view! {
-                                <button style="padding: 5px 8px; font-size: 11px; cursor: pointer; border: 1px solid var(--border); background: var(--surface-elevated); color: var(--text-primary); border-radius: 4px; text-align: left;"
-                                    on:click=move |_| back.0.run(designer)>
-                                    {move || {
-                                        let tt = t.get();
-                                        let from = match designer {
-                                            super::app::Designer::Interior => tt.from_interior.clone(),
-                                            super::app::Designer::Outdoor => tt.from_outdoor.clone(),
-                                            super::app::Designer::Street => tt.from_street.clone(),
-                                        };
-                                        fill(&tt.back_to_designer, &[("{from}", from)])
-                                    }}
-                                </button>
-                            })
-                        }}
-                                            // The scene: name, save in the project (then autosaved)
-                        <div style="display: flex; gap: 4px; align-items: center;">
-                            <input type="text" style="flex: 1; min-width: 0; font-size: 11px; padding: 4px 6px;"
-                                placeholder=move || t.get().scene_name
-                                prop:value=move || scene_name.get()
-                                on:change=move |ev| scene_name.set(event_target_value(&ev)) />
-                            {move || (!scene_saved.get()).then(|| view! {
-                                <button style="padding: 5px 8px; background: var(--primary-color); border: none; border-radius: 4px; color: #fff; cursor: pointer; font-size: 11px; white-space: nowrap;"
-                                    on:click=move |_| on_save_scene.run(())>{move || t.get().save_scene}</button>
-                            })}
-                        </div>
-                        <div style=desc_style>
-                            {move || {
-                                let tt = t.get();
-                                if scene_saved.get() {
-                                    let project = super::projects_ui::ctx().and_then(|p| p.current_name()).unwrap_or_default();
-                                    fill(&tt.scene_saved, &[("{project}", project)])
-                                } else {
-                                    tt.scene_unsaved
-                                }
-                            }}
-                        </div>
-                    </Section>
-
-                    {move || show_emergency.get().then(|| view! { <EmergencyPanel settings set_settings status plan /> })}
-
-                    <Section title=Signal::derive(move || t.get().step_view)>
-                        <div style="display: flex; gap: 4px;">
-                            {["render", "isolux", "points"].into_iter().map(|id| view! {
-                                <button style=move || seg_style(settings.get().mode == id)
-                                    on:click=move |_| upd(&|s| { s.mode = id.into(); })>
-                                    {move || { let tt = t.get(); match id { "isolux" => tt.mode_isolux, "points" => tt.mode_points, _ => tt.mode_render } }}
-                                </button>
-                            }).collect_view()}
-                        </div>
-                        <div style=desc_style>
-                            {move || {
-                                let tt = t.get();
-                                match settings.get().mode.as_str() { "isolux" => tt.mode_isolux_desc, "points" => tt.mode_points_desc, _ => tt.mode_render_desc }
-                            }}
-                        </div>
-                        <Check label=Signal::derive(move || t.get().isolines_on_photo) checked=Signal::derive(move || settings.get().isolines) on_change=move |v| upd(&|s| s.isolines = v) />
-                        {move || (settings.get().mode == "isolux").then(|| {
-                            let s = status.get();
-                            view! {
-                                <div style="display: flex; gap: 8px; align-items: stretch; margin-top: 4px;">
-                                    <div style="width: 10px; height: 110px; border-radius: 3px; background: linear-gradient(to top, #440154, #3b528b 25%, #21918c 50%, #5ec962 75%, #fde725);"></div>
-                                    <div style="display: flex; flex-direction: column; justify-content: space-between; font-size: 10px; color: var(--text-secondary); font-variant-numeric: tabular-nums;">
-                                        <span>{if s.ppfd_factor > 0.0 { format!("{:.0} {}", s.lux_max * s.ppfd_factor, t.get().unit_ppfd) } else { format!("{:.0} lx", s.lux_max) }}</span>
-                                        <span>{format!("{:.0}", s.lux_max * 0.5 * if s.ppfd_factor > 0.0 { s.ppfd_factor } else { 1.0 })}</span>
-                                        <span>"0"</span>
-                                    </div>
-                                    <div style="font-size: 10px; color: var(--text-secondary); align-self: flex-end;">{fill(&t.get().legend_lines, &[("{step}", format!("{:.0}", s.iso_step * if s.ppfd_factor > 0.0 { s.ppfd_factor } else { 1.0 }))])}</div>
-                                </div>
-                            }
-                        })}
-                        {move || (settings.get().mode == "points").then(|| {
-                            let s = status.get();
-                            let tt = t.get();
-                            view! {
-                                <table style="width: 100%; font-size: 10.5px; border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums;">
-                                    <thead><tr style="color: var(--text-secondary);"><th style="text-align: left;">{tt.col_grid.clone()}</th><th style="text-align: right;">{tt.col_em.clone()}</th><th style="text-align: right;">{tt.col_emin.clone()}</th><th style="text-align: right;">{tt.col_uo.clone()}</th>{(s.ppfd_factor > 0.0).then(|| view! { <th style="text-align: right;">{tt.dli.clone()}</th> })}</tr></thead>
-                                    <tbody>
-                                        {if s.grids.is_empty() {
-                                            view! { <tr><td colspan="5" style="color: var(--text-secondary);">{tt.measuring.clone()}</td></tr> }.into_any()
-                                        } else {
-                                            let k = if s.ppfd_factor > 0.0 { s.ppfd_factor } else { 1.0 };
-                                            let hours = s.photoperiod;
-                                            let f = s.ppfd_factor;
-                                            s.grids.iter().map(|g| view! {
-                                                <tr><td>{g.name.clone()}</td><td style="text-align: right;">{fmt_lux(g.em * k)}</td><td style="text-align: right;">{fmt_lux(g.emin * k)}</td><td style="text-align: right;">{format!("{:.2}", g.uo)}</td>{(f > 0.0).then(|| view! { <td style="text-align: right;">{format!("{:.1}", g.em * f * hours * 3600.0 / 1.0e6)}</td> })}</tr>
-                                            }).collect_view().into_any()
-                                        }}
-                                    </tbody>
-                                </table>
-                                <div style=desc_style>
-                                    {if s.ppfd_factor > 0.0 {
-                                        let note = if s.ppfd_from_spectrum { fill(&tt.ppfd_from_spd, &[("{f}", format!("{:.4}", s.ppfd_factor))]) } else { fill(&tt.ppfd_assumed, &[("{f}", format!("{:.4}", s.ppfd_factor))]) };
-                                        format!("{} {} {}", tt.unit_ppfd, note, tt.dli_explain)
-                                    } else { tt.stats_explain.clone() }}
-                                </div>
-                                // melanopic EDI = vertical illuminance at eye height × melanopic DER
-                                {s.grids.iter().find(|g| g.name == eulumdat_scene::scene::GRID_EYE).filter(|_| s.ppfd_factor <= 0.0).map(|g| {
-                                    let (mean, min, der) = (g.em, g.emin, s.mel_der);
-                                    let lines = if der > 0.0 {
-                                        let verdict = if min * der >= 250.0 { tt.mel_day_ok.clone() } else { fill(&tt.mel_day_low, &[("{min}", fmt_lux(min * der))]) };
-                                        vec![
-                                            fill(&tt.mel_values, &[("{mean}", fmt_lux(mean * der)), ("{min}", fmt_lux(min * der)), ("{der}", format!("{der:.2}"))]),
-                                            verdict,
-                                            tt.mel_note.clone(),
-                                        ]
-                                    } else {
-                                        vec![fill(&tt.mel_no_spd, &[("{mean}", fmt_lux(mean)), ("{min}", fmt_lux(min))]), tt.mel_note.clone()]
-                                    };
-                                    let ok = der > 0.0 && min * der >= 250.0;
-                                    view! {
-                                        <div class="melanopic-edi" data-mean=format!("{:.1}", mean * der.max(0.0)) data-min=format!("{:.1}", min * der.max(0.0)) data-der=format!("{der:.3}")
-                                             style="margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border-color); font-size: 11px; line-height: 1.45;">
-                                            <div style="font-weight: 600; margin-bottom: 3px;">{format!("{} {}", if der <= 0.0 { "◌" } else if ok { "✓" } else { "✗" }, tt.mel_title)}</div>
-                                            {lines.into_iter().map(|l| view! { <div style="color: var(--text-secondary);">{l}</div> }).collect_view()}
-                                        </div>
-                                    }
-                                })}
-                            }
-                        })}
-                    </Section>
-
-                    <Section title=Signal::derive(move || t.get().step_placement)>
-                        // A plan brings its own placement.
-                        {move || (settings.get().scene != "planned").then(|| view! {
-                        {move || {
-                            let s = settings.get();
-                            let tt = t.get();
-                            let (lo, hi) = height_range(&s);
-                            view! {
-                                <Range label=if s.scene == "office" || s.scene == "greenhouse" { tt.height_above_floor } else { tt.mounting_height } unit="m" value=s.height min=lo max=hi step=0.05
-                                    on_change=move |v| upd(&|s| s.height = v) />
-                            }
-                        }}
-                        {move || {
-                            let s = settings.get();
-                            let tt = t.get();
-                            match s.scene.as_str() {
-                                "office" => view! { <Range label=tt.ceiling_height unit="m" value=s.ceiling_height min=2.4 max=4.5 step=0.05 on_change=move |v| upd(&|s| { s.ceiling_height = v; s.height = s.height.min(v - 0.12); }) /> }.into_any(),
-                                "facade" => view! { <Range label=tt.distance_to_facade unit="m" value=s.wall_distance min=0.2 max=6.0 step=0.05 on_change=move |v| upd(&|s| s.wall_distance = v) /> }.into_any(),
-                                "greenhouse" => view! {
-                                    <Range label=tt.canopy_height unit="m" value=s.canopy_height min=0.5 max=2.2 step=0.05 on_change=move |v| upd(&|s| { s.canopy_height = v; s.height = s.height.max(v + 0.2); }) />
-                                    <Range label=tt.photoperiod unit="h" value=s.photoperiod min=6.0 max=24.0 step=0.5 on_change=move |v| upd(&|s| s.photoperiod = v) />
-                                }.into_any(),
-                                _ => view! { <div></div> }.into_any(),
-                            }
-                        }}
-                        <Range label=t.get_untracked().tilt unit="°" value=settings.get_untracked().tilt min=-90.0 max=90.0 step=1.0 on_change=move |v| upd(&|s| s.tilt = v) />
-                        <Check label=Signal::derive(move || t.get().aim_auto) checked=Signal::derive(move || settings.get().rotation.is_none())
-                            on_change=move |v| upd(&|s| { s.rotation = if v { None } else { Some(status.get_untracked().rotation) }; }) />
-                        {move || settings.get().rotation.map(|r| view! {
-                            <Range label=t.get().rotation unit="°" value=r min=-180.0 max=180.0 step=1.0 on_change=move |v| upd(&|s| s.rotation = Some(v)) />
-                        })}
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().luminaires}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {move || count_options(&settings.get()).iter().map(|&n| view! {
-                                    <button style=move || seg_style(settings.get().count == n) on:click=move |_| upd(&|s| s.count = n)>{n.to_string()}</button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                        {move || {
-                            let s = settings.get();
-                            let (lo, hi, step) = match s.scene.as_str() { "street" => (12.0, 60.0, 1.0), "parking" => (8.0, 40.0, 1.0), _ => (0.5, 12.0, 0.1) };
-                            (s.count > 1 && s.scene != "office").then(|| view! {
-                                <Range label=t.get().spacing unit="m" value=s.spacing min=lo max=hi step=step on_change=move |v| upd(&|s| s.spacing = v) />
-                            })
-                        }}
-                        {move || (settings.get().scene == "street").then(|| view! {
-                            <div style="display: flex; gap: 4px;">
-                                {["single", "opposite", "staggered"].into_iter().map(|id| view! {
-                                    <button style=move || seg_style(settings.get().street_layout == id) on:click=move |_| upd(&|s| s.street_layout = id.into())>
-                                        {move || { let tt = t.get(); match id { "opposite" => tt.layout_opposite, "staggered" => tt.layout_staggered, _ => tt.layout_single } }}
-                                    </button>
-                                }).collect_view()}
-                            </div>
-                        })}
-                        {move || matches!(settings.get().scene.as_str(), "street" | "facade").then(|| view! {
-                            <div style="display: flex; gap: 4px;">
-                                {["render", "brick"].into_iter().map(|id| view! {
-                                    <button style=move || seg_style(settings.get().wall_finish == id) on:click=move |_| upd(&|s| s.wall_finish = id.into())>
-                                        {move || { let tt = t.get(); if id == "brick" { tt.facade_brick } else { tt.facade_render } }}
-                                    </button>
-                                }).collect_view()}
-                            </div>
-                        })}
-                        })}
-                        <Check label=Signal::derive(move || t.get().person_for_scale) checked=Signal::derive(move || settings.get().show_figure) on_change=move |v| upd(&|s| s.show_figure = v) />
-                    </Section>
-
-                    <Section title=Signal::derive(move || t.get().step_sensors)>
-                        <div style=desc_style>{move || t.get().sensors_desc}</div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().sensor_count}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {move || {
-                                    let cur = settings.get().sensors;
-                                    let mut opts = vec![0u32, 1, 2, 3, 4, 6];
-                                    if !opts.contains(&cur) {
-                                        opts.push(cur.min(MAX_SENSORS as u32));
-                                    }
-                                    opts.into_iter().map(|n| view! {
-                                        <button style=move || seg_style(settings.get().sensors == n) on:click=move |_| upd(&|s| s.sensors = n)>{n.to_string()}</button>
-                                    }).collect_view()
-                                }}
-                            </div>
-                        </div>
-                        {move || (settings.get().sensors > 0).then(|| {
-                            let names = sensor_names.get();
-                            let tt = t.get();
-                            if names.is_empty() {
-                                return view! {
-                                    <div style=desc_style>{tt.sensor_none.clone()}</div>
-                                    <button style="padding: 6px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer;"
-                                        on:click=move |_| on_load_demo.run(())>{tt.sensor_load_demo.clone()}</button>
-                                }.into_any();
-                            }
-                            let current = sensor_choice.get().filter(|c| names.contains(c)).or_else(|| names.first().cloned());
-                            view! {
-                                <div style="display: flex; align-items: center; gap: 8px;">
-                                    <span style="color: var(--text-secondary); width: 70px;">{tt.sensor_file.clone()}</span>
-                                    <select style="flex: 1; min-width: 0; font-size: 11px;"
-                                        on:change=move |ev| sensor_choice.set(Some(event_target_value(&ev)))>
-                                        {names.into_iter().map(|n| {
-                                            let sel = current.as_deref() == Some(n.as_str());
-                                            let value = n.clone();
-                                            view! { <option value=value selected=sel>{n}</option> }
-                                        }).collect_view()}
-                                    </select>
-                                </div>
-                            }.into_any()
-                        })}
-                        {move || {
-                            let s = settings.get();
-                            (s.sensors > 0 && s.scene != "office").then(|| {
-                                let h = if s.sensor_height > 0.0 { s.sensor_height } else { status.get_untracked().sensor_height.max(1.0) };
-                                view! {
-                                    <Range label=t.get().sensor_height unit="m" value=h min=1.0 max=12.0 step=0.1
-                                        on_change=move |v| upd(&|s| s.sensor_height = v) />
-                                }
-                            })
-                        }}
-                        {move || (settings.get().sensors > 0).then(|| view! {
-                            <div style="display: flex; align-items: center; gap: 8px;">
-                                <span style="color: var(--text-secondary); width: 70px;">{move || t.get().sensor_motion}</span>
-                                <div style="display: flex; gap: 3px; flex: 1;">
-                                    {["tangential", "radial", "presence"].into_iter().map(|id| view! {
-                                        <button style=move || seg_style(settings.get().sensor_motion == id) on:click=move |_| upd(&|s| s.sensor_motion = id.into())>
-                                            {move || { let u = ui_sensor.get(); match id { "radial" => u.radial, "presence" => u.presence, _ => u.tangential } }}
-                                        </button>
-                                    }).collect_view()}
-                                </div>
-                            </div>
-                            <Check label=Signal::derive(move || t.get().sensor_dim)
-                                checked=Signal::derive(move || settings.get().sensor_dim)
-                                on_change=move |v| upd(&|s| s.sensor_dim = v) />
-                            {move || (!settings.get().sensor_dim).then(|| view! {
-                                <div style=desc_style>{move || t.get().sensor_dim_off_note}</div>
-                            })}
-                            <div style=move || format!("display: {}; flex-direction: column; gap: 3px;", if settings.get().sensor_dim { "flex" } else { "none" })>
-                                {["together", "nearest"].into_iter().map(|id| view! {
-                                    <button style=move || seg_style(settings.get().sensor_control == id) on:click=move |_| upd(&|s| s.sensor_control = id.into())>
-                                        {move || { let tt = t.get(); if id == "nearest" { tt.control_nearest } else { tt.control_together } }}
-                                    </button>
-                                }).collect_view()}
-                            </div>
-                            <div style=move || format!("display: {}; align-items: center; gap: 8px;", if settings.get().sensor_dim { "flex" } else { "none" })>
-                                <span style="color: var(--text-secondary); width: 70px;">{move || t.get().idle_level}</span>
-                                <div style="display: flex; gap: 3px; flex: 1;">
-                                    {[0.0f32, 0.1, 0.3, 0.5].into_iter().map(|lv| view! {
-                                        <button style=move || seg_style((settings.get().sensor_idle - lv).abs() < 1e-3) on:click=move |_| upd(&|s| s.sensor_idle = lv)>
-                                            {move || if lv == 0.0 { t.get().idle_off } else { format!("{:.0} %", lv * 100.0) }}
-                                        </button>
-                                    }).collect_view()}
-                                </div>
-                            </div>
-                            <Check label=Signal::derive(move || t.get().sensor_volume_3d)
-                                checked=Signal::derive(move || settings.get().sensor_volume)
-                                on_change=move |v| upd(&|s| s.sensor_volume = v) />
-                            <div style=desc_style>
-                                {move || {
-                                    let st = status.get();
-                                    let tt = t.get();
-                                    match st.sensor_diameter {
-                                        Some(d) => fill(&tt.sensor_area, &[("{d}", format!("{d:.1}")), ("{h}", format!("{:.1}", st.sensor_height))]),
-                                        None => fill(&tt.status_no_area, &[("{h}", format!("{:.1}", st.sensor_height))]),
-                                    }
-                                }}
-                            </div>
-                        })}
-                    </Section>
-
-                    <MoonPanel settings set_settings status />
-
-                    <Section title=Signal::derive(move || t.get().light_camera) collapsed=true>
-                        <Check label=Signal::derive(move || format!("{}{}", t.get().cct_from_file, status.get().cct_file.map(|c| format!(" ({c:.0} K)")).unwrap_or_default()))
-                            checked=Signal::derive(move || settings.get().cct.is_none())
-                            on_change=move |v| upd(&|s| { s.cct = if v { None } else { Some(status.get_untracked().cct.max(2000.0)) }; }) />
-                        {move || settings.get().cct.map(|c| view! {
-                            <Range label=t.get().cct unit="K" value=c min=2000.0 max=6500.0 step=50.0 on_change=move |v| upd(&|s| s.cct = Some(v)) />
-                        })}
-                        <Range label=t.get_untracked().haze unit="%" value=settings.get_untracked().haze * 100.0 min=0.0 max=100.0 step=1.0 on_change=move |v| upd(&|s| s.haze = v / 100.0) />
-                        <Range label=t.get_untracked().exposure unit="EV" value=settings.get_untracked().exposure_ev min=-4.0 max=4.0 step=0.1 on_change=move |v| upd(&|s| s.exposure_ev = v) />
-                        <Check label=Signal::derive(move || t.get().glare) checked=Signal::derive(move || settings.get().glare) on_change=move |v| upd(&|s| s.glare = v) />
-                        <Check label=Signal::derive(move || t.get().denoise) checked=Signal::derive(move || settings.get().denoise) on_change=move |v| upd(&|s| s.denoise = v) />
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().bounces}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {[1u32, 2, 3, 4, 6].into_iter().map(|n| view! {
-                                    <button style=move || seg_style(settings.get().bounces == n) on:click=move |_| upd(&|s| s.bounces = n)>{n.to_string()}</button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                        <div style="display: flex; gap: 4px;">
-                            <button style="flex: 1; padding: 6px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer;"
-                                on:click=move |_| upd(&|s| s.reset_view += 1)>
-                                {move || t.get().reset_view}
-                            </button>
-                            <button style="flex: 1; padding: 6px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer;"
-                                title=move || t.get().restart_tip
-                                on:click=move |_| { if let Some(r) = restart_tracer { r.update(|v| *v += 1); } }>
-                                {move || t.get().restart}
-                            </button>
-                        </div>
-                        <div style=desc_style>{move || t.get().nav_hint}</div>
-                    </Section>
-
-                    <Section title=Signal::derive(move || t.get().advanced) collapsed=true>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().compute}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {[("gpu", "GPU"), ("cpu", "CPU")].into_iter().map(|(id, label)| view! {
-                                    <button style=move || {
-                                        let on = settings.get().compute == id || (id == "cpu" && !webgpu.get());
-                                        format!("{} opacity: {};", seg_style(on), if id == "gpu" && !webgpu.get() { 0.4 } else { 1.0 })
-                                    } disabled=move || id == "gpu" && !webgpu.get()
-                                        on:click=move |_| upd(&|s| s.compute = id.into())>{label}</button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().per_pixel}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {[64u32, 256, 768, 2048].into_iter().map(|n| view! {
-                                    <button style=move || seg_style(settings.get().samples == n) on:click=move |_| upd(&|s| s.samples = n)>{n.to_string()}</button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().per_point}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {[256u32, 1024, 4096].into_iter().map(|n| view! {
-                                    <button style=move || seg_style(settings.get().point_samples == n) on:click=move |_| upd(&|s| s.point_samples = n)>{n.to_string()}</button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 8px;">
-                            <span style="color: var(--text-secondary); width: 70px;">{move || t.get().per_frame}</span>
-                            <div style="display: flex; gap: 3px; flex: 1;">
-                                {[1u32, 2, 4].into_iter().map(|n| view! {
-                                    <button style=move || seg_style(settings.get().passes == n) on:click=move |_| upd(&|s| s.passes = n)>{n.to_string()}</button>
-                                }).collect_view()}
-                            </div>
-                        </div>
-                        <div style=desc_style>
-                            {move || {
-                                let s = status.get();
-                                fill(&t.get().samples_line, &[
-                                    ("{s}", s.samples.to_string()), ("{smax}", s.max_samples.to_string()),
-                                    ("{p}", s.probe_samples.to_string()), ("{pmax}", s.probe_max_samples.to_string()),
-                                    ("{key}", format!("{:.0}", s.key_lux)),
-                                ])
-                            }}
-                            <br/>
-                            {move || t.get().cpu_note}
-                        </div>
-                    </Section>
-                </div>
-            })}
+            <div class="rt-panel-body" hidden=move || !open.get()>{panel.view()}</div>
+            <GlobePicker open=globe
+                at=Signal::derive(move || settings.with(|s| (s.moon_lat, s.moon_lon)))
+                on_pick=on_pick />
         </div>
-    }
-}
-
-/// The moon over an outdoor scene: on / off, the night, the place (globe),
-/// north in the scene, luminaires off, and what the moon gives.
-#[component]
-fn MoonPanel(
-    settings: ReadSignal<SyncSettings>,
-    set_settings: WriteSignal<SyncSettings>,
-    status: ReadSignal<Status>,
-) -> impl IntoView {
-    use crate::components::location_picker::{GlobePicker, PickedPlace};
-    let t = Memo::new(move |_| crate::i18n::use_locale().get().ui.light_scene.clone());
-    let upd = move |f: &dyn Fn(&mut SyncSettings)| set_settings.update(|s| f(s));
-    let desc_style = "font-size: 10.5px; color: var(--text-secondary); line-height: 1.4;";
-    let place = RwSignal::new(PickedPlace::load_last());
-    let globe = RwSignal::new(false);
-    let dst_key = |d: eulumdat_daylight::DstRule| match d {
-        eulumdat_daylight::DstRule::Eu => "eu",
-        eulumdat_daylight::DstRule::Us => "us",
-        eulumdat_daylight::DstRule::SouthernEu => "south",
-        eulumdat_daylight::DstRule::None => "none",
-    };
-    let set_place = move |p: &PickedPlace| {
-        let (utc, dst) = p.clock();
-        let (lat, lon) = (p.lat, p.lon);
-        upd(&|s| {
-            s.moon_lat = lat;
-            s.moon_lon = lon;
-            s.moon_utc = utc as f32;
-            s.moon_dst = dst_key(dst).into();
-        });
-    };
-    // switched on: tonight at the last place picked on the globe
-    let switch_on = move |on: bool| {
-        if on {
-            let d = js_sys::Date::new_0();
-            let today = format!(
-                "{:04}-{:02}-{:02}",
-                d.get_full_year(),
-                d.get_month() + 1,
-                d.get_date()
-            );
-            upd(&|s| {
-                s.moon = true;
-                s.moon_date = today.clone();
-            });
-            if let Some(p) = place.get_untracked() {
-                set_place(&p);
-            }
-        } else {
-            upd(&|s| s.moon = false);
-        }
-    };
-    let phase_icon = |f: f32, waxing: bool| match (f, waxing) {
-        (f, _) if f < 0.04 => "🌑",
-        (f, _) if f > 0.96 => "🌕",
-        (f, true) if f < 0.4 => "🌒",
-        (f, true) if f < 0.6 => "🌓",
-        (_, true) => "🌔",
-        (f, false) if f < 0.4 => "🌘",
-        (f, false) if f < 0.6 => "🌗",
-        _ => "🌖",
-    };
-    let lx = |v: f32| crate::components::moon_outdoor::lx(f64::from(v));
-    view! {
-        <Section title=Signal::derive(move || t.get().moon_title) collapsed=true>
-            <Check label=Signal::derive(move || t.get().moon_on) checked=Signal::derive(move || settings.get().moon)
-                on_change=move |v| switch_on(v) />
-            <div style=desc_style>{move || t.get().moon_desc}</div>
-            {move || (!status.get().outdoor).then(|| view! { <div style=desc_style>{move || t.get().moon_indoor}</div> })}
-            {move || settings.get().moon.then(|| view! {
-                <div style="display: flex; align-items: center; gap: 6px; font-size: 11px;">
-                    <span style="color: var(--text-secondary); width: 70px;">{move || t.get().moon_date}</span>
-                    <input type="date" style="flex: 1; padding: 3px 5px; background: var(--surface-elevated); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px;"
-                        prop:value=move || settings.get().moon_date
-                        on:change=move |ev| {
-                            let v = event_target_value(&ev);
-                            if eulumdat_scene::moon::parse_date(&v).is_some() {
-                                upd(&|s| s.moon_date = v.clone());
-                            }
-                        } />
-                    <button style="padding: 3px 6px; font-size: 10.5px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer;"
-                        on:click=move |_| {
-                            if let Some(d) = settings.get_untracked().moon_time().and_then(|mt| eulumdat_scene::moon::next_full_moon(&mt)) {
-                                upd(&|s| s.moon_date = d.clone());
-                            }
-                        }>{move || t.get().moon_full}</button>
-                </div>
-                <Range label=t.get_untracked().moon_time unit="h" value=settings.get_untracked().moon_hour min=0.0 max=23.75 step=0.25
-                    on_change=move |v| upd(&|s| s.moon_hour = v) />
-                <div style="display: flex; align-items: center; gap: 6px; font-size: 11px;">
-                    <span style="flex: 1;">{move || fill(&t.get().moon_place, &[("{place}", place.get().map(|p| p.label()).unwrap_or_else(|| format!("{:.2}°, {:.2}°", settings.get().moon_lat, settings.get().moon_lon)))])}</span>
-                    <button style="padding: 3px 6px; font-size: 10.5px; background: var(--surface-elevated); border: 1px solid var(--border); border-radius: 4px; color: var(--text-primary); cursor: pointer;"
-                        on:click=move |_| globe.set(true)>{move || t.get().moon_pick}</button>
-                </div>
-                <GlobePicker open=globe
-                    at=Signal::derive(move || (settings.get().moon_lat, settings.get().moon_lon))
-                    on_pick=Callback::new(move |p: PickedPlace| { set_place(&p); place.set(Some(p)); }) />
-                <Range label=t.get_untracked().moon_north unit="°" value=settings.get_untracked().north_deg min=0.0 max=355.0 step=5.0
-                    on_change=move |v| upd(&|s| s.north_deg = v) />
-                <Check label=Signal::derive(move || t.get().moon_lamps_off) checked=Signal::derive(move || settings.get().lamps_off)
-                    on_change=move |v| upd(&|s| s.lamps_off = v) />
-                <div style="font-size: 11px; color: #79c0ff; font-variant-numeric: tabular-nums;">
-                    {move || {
-                        use eulumdat_scene::moon::SkyKind;
-                        let tt = t.get();
-                        match status.get().sky {
-                            Some(sk) if sk.kind == SkyKind::Sun => fill(&tt.sun_readout, &[
-                                ("{alt}", format!("{:.0}", sk.sun_altitude_deg)),
-                                ("{lx}", lx(sk.horizontal_lux)),
-                                ("{beam}", lx(sk.beam_lux)),
-                                ("{sky}", lx(sk.sky_lux)),
-                            ]),
-                            Some(sk) if sk.kind == SkyKind::Twilight => fill(&tt.twilight_readout, &[
-                                ("{alt}", format!("{:.0}", sk.sun_altitude_deg)),
-                                ("{lx}", lx(sk.horizontal_lux)),
-                            ]),
-                            Some(sk) if sk.moon.altitude_deg > 0.0 => {
-                                let m = sk.moon;
-                                fill(&tt.moon_readout, &[
-                                    ("{phase}", phase_icon(m.illuminated, m.waxing).to_string()),
-                                    ("{pct}", format!("{:.0}", m.illuminated * 100.0)),
-                                    ("{alt}", format!("{:.0}", m.altitude_deg)),
-                                    ("{lx}", lx(m.horizontal_lux)),
-                                    ("{beam}", lx(m.normal_lux)),
-                                    ("{sky}", lx(m.sky_lux)),
-                                ])
-                            }
-                            Some(sk) => format!("{} {}", tt.moon_below, fill(&tt.night_readout, &[("{lx}", lx(sk.horizontal_lux))])),
-                            None => String::new(),
-                        }
-                    }}
-                </div>
-            })}
-        </Section>
-    }
-}
-
-/// Emergency lighting of a planned scene: emergency mode, the plan's
-/// markings on / off (off = as a person escaping sees it), walking a route
-/// at eye height, and the EN 1838 check of the measured points.
-#[component]
-fn EmergencyPanel(
-    settings: ReadSignal<SyncSettings>,
-    set_settings: WriteSignal<SyncSettings>,
-    status: ReadSignal<Status>,
-    plan: Signal<Option<Arc<ScenePlan>>>,
-) -> impl IntoView {
-    let t = Memo::new(move |_| use_locale().get().ui.light_scene.clone());
-    let upd = move |f: &dyn Fn(&mut SyncSettings)| set_settings.update(|s| f(s));
-    let desc_style = "font-size: 10.5px; color: var(--text-secondary); line-height: 1.4;";
-    let btn = "padding: 4px 8px; font-size: 11px; cursor: pointer; border: 1px solid var(--border); background: var(--surface-elevated); color: var(--text-primary); border-radius: 4px;";
-    let seg_style = |on: bool| {
-        format!(
-            "flex: 1; padding: 4px; font-size: 11px; cursor: pointer; border: 1px solid var(--border); background: {}; color: {}; border-radius: 4px;",
-            if on { "var(--primary-color)" } else { "var(--surface-elevated)" },
-            if on { "#fff" } else { "var(--text-primary)" }
-        )
-    };
-    // position along the walked route: the viewer's while it walks on
-    let walk_pos = move || status.get().walk.or(settings.get().walk).unwrap_or(0.0);
-    let routes = Memo::new(move |_| status.get().routes);
-    let playing = Memo::new(move |_| status.get().walk_playing);
-    let walking = Memo::new(move |_| status.get().walk.is_some());
-    // in steps of 1 %: the text changes, the panel does not rebuild per tick
-    let adaptation = Memo::new(move |_| (status.get().adaptation * 100.0).round() / 100.0);
-    // what the plan's standard requires (EN 1838 when the plan says nothing)
-    let standard = Memo::new(move |_| {
-        plan.get()
-            .and_then(|p| p.emergency.as_ref().map(|e| e.standard.clone()))
-            .unwrap_or_default()
-    });
-    let checks = move || {
-        let tt = t.get();
-        let st = status.get();
-        let s = settings.get();
-        if !s.emergency_mode {
-            return view! { <div style=desc_style>{tt.em_off_hint.clone()}</div> }.into_any();
-        }
-        if s.mode != "points" {
-            return view! {
-                <button style=btn on:click=move |_| upd(&|s| s.mode = "points".into())>{tt.em_measure.clone()}</button>
-            }
-            .into_any();
-        }
-        let req = standard.get();
-        let find = |name: &str| st.grids.iter().find(|g| g.name == name).cloned();
-        // a grid's minimum together with its band edges (the central band)
-        let with_band = |centre: &str, band: &str| match (find(centre), find(band)) {
-            (Some(c), Some(b)) => Some((c.emin.min(b.emin), c.emax.max(b.emax))),
-            (Some(c), None) => Some((c.emin, c.emax)),
-            _ => None,
-        };
-        // (label, min, max, average, required min, max ratio, required
-        // average; 0 = no such rule)
-        let mut checks: Vec<(String, f32, f32, f32, f32, f32, f32)> = Vec::new();
-        let route_avg = |c: &GridStat, b: Option<&GridStat>| match b {
-            // the band grid holds both edges: weigh it twice
-            Some(b) => (c.em + 2.0 * b.em) / 3.0,
-            None => c.em,
-        };
-        let band_ratio = if req.ratio_over_band {
-            req.route_ratio
-        } else {
-            0.0
-        };
-        if let Some(g) = find(GRID_ROUTE).filter(|_| req.route_centre_lx > 0.0) {
-            // EN 1838: the centre line (+ its ratio)
-            let ratio = if req.ratio_over_band {
-                0.0
-            } else {
-                req.route_ratio
-            };
-            checks.push((
-                tt.em_check_route.clone(),
-                g.emin,
-                g.emax,
-                0.0,
-                req.route_centre_lx,
-                ratio,
-                0.0,
-            ));
-        }
-        if let Some((mn, mx)) =
-            with_band(GRID_ROUTE, GRID_ROUTE_BAND).filter(|_| req.route_band_lx > 0.0)
-        {
-            let avg =
-                find(GRID_ROUTE).map_or(0.0, |c| route_avg(&c, find(GRID_ROUTE_BAND).as_ref()));
-            checks.push((
-                tt.em_check_band.clone(),
-                mn,
-                mx,
-                avg,
-                req.route_band_lx,
-                band_ratio,
-                req.route_avg_lx,
-            ));
-        }
-        if let Some((mn, mx)) = with_band(GRID_STAIRS, GRID_STAIRS_BAND) {
-            checks.push((
-                tt.em_check_stairs.clone(),
-                mn,
-                mx,
-                0.0,
-                req.stairs_lx,
-                0.0,
-                0.0,
-            ));
-        }
-        if let Some(g) = find(GRID_OPEN_AREA) {
-            checks.push((
-                if req.area_border_m > 0.0 {
-                    tt.em_check_open.clone()
-                } else {
-                    tt.em_check_room.clone()
-                },
-                g.emin,
-                g.emax,
-                g.em,
-                req.area_lx,
-                req.area_ratio,
-                req.area_avg_lx,
-            ));
-        }
-        if let Some(g) = find(GRID_EMPHASIS).filter(|_| req.vertical_lx > 0.0) {
-            checks.push((
-                tt.em_check_points.clone(),
-                g.emin,
-                g.emax,
-                0.0,
-                req.vertical_lx,
-                0.0,
-                0.0,
-            ));
-        }
-        let rows: Vec<(String, bool, String)> = checks
-            .into_iter()
-            .map(|(label, emin, emax, avg, min, ratio, avg_req)| {
-                let mut ok = emin >= min;
-                let mut text = fill(
-                    &tt.em_check_min,
-                    &[("{v}", fmt_lux(emin)), ("{req}", format!("{min}"))],
-                );
-                if avg_req > 0.0 {
-                    ok &= avg >= avg_req;
-                    text.push_str(" · ");
-                    text.push_str(&fill(
-                        &tt.em_check_avg,
-                        &[("{v}", fmt_lux(avg)), ("{req}", format!("{avg_req}"))],
-                    ));
-                }
-                if ratio > 0.0 {
-                    let v = if emin > 0.0 {
-                        emax / emin
-                    } else {
-                        f32::INFINITY
-                    };
-                    ok &= v <= ratio;
-                    let shown = if v.is_finite() {
-                        format!("{v:.1}")
-                    } else {
-                        "∞".into()
-                    };
-                    text.push_str(" · ");
-                    text.push_str(&fill(
-                        &tt.em_check_ratio,
-                        &[("{v}", shown), ("{req}", format!("{ratio}"))],
-                    ));
-                }
-                (label, ok, text)
-            })
-            .collect();
-        if rows.is_empty() {
-            return view! { <div style=desc_style>{tt.measuring.clone()}</div> }.into_any();
-        }
-        view! {
-            <div style="display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-variant-numeric: tabular-nums;">
-                {rows.into_iter().map(|(label, ok, text)| view! {
-                    <div>
-                        <span style=if ok { "color: #16a34a; font-weight: 600;" } else { "color: #dc2626; font-weight: 600;" }>{if ok { "✓ " } else { "✗ " }}</span>
-                        <span>{label}</span>
-                        <div style="color: var(--text-secondary); padding-left: 14px;">{text}</div>
-                    </div>
-                }).collect_view()}
-                <div style=desc_style>{tt.em_check_note.clone()}</div>
-            </div>
-        }
-        .into_any()
-    };
-    view! {
-        <Section title=Signal::derive(move || format!("{} · {}", t.get().em_title, standard.get().name))>
-            <Check label=Signal::derive(move || t.get().em_mode) checked=Signal::derive(move || settings.get().emergency_mode)
-                on_change=move |v| upd(&|s| s.emergency_mode = v) />
-            <div style=desc_style>{move || t.get().em_mode_desc}</div>
-            {move || settings.get().emergency_mode.then(|| view! {
-                <div style="display: flex; flex-direction: column; gap: 3px;">
-                    <div style="font-size: 11px;">
-                        {move || {
-                            let a = adaptation.get();
-                            let tt = t.get();
-                            if a < 0.98 {
-                                fill(&tt.em_adapting, &[("{pct}", format!("{:.0}", a * 100.0))])
-                            } else {
-                                fill(&tt.em_adapted, &[("{stops}", format!("{:.0}", a * eulumdat_scene::viewer::EMERGENCY_ADAPT_STOPS))])
-                            }
-                        }}
-                    </div>
-                    <button style=btn on:click=move |_| upd(&|s| s.emergency_replay = s.emergency_replay.wrapping_add(1))>
-                        {move || t.get().em_replay}
-                    </button>
-                </div>
-            })}
-            <Check label=Signal::derive(move || t.get().em_marks) checked=Signal::derive(move || settings.get().emergency_marks)
-                on_change=move |v| upd(&|s| s.emergency_marks = v) />
-            {move || (!settings.get().emergency_marks).then(|| view! { <div style=desc_style>{move || t.get().em_marks_off}</div> })}
-            {move || {
-                let n = routes.with(|r| r.len());
-                (n > 0).then(|| {
-                    view! {
-                        <div style="display: flex; flex-direction: column; gap: 4px; margin-top: 4px;">
-                            <span style="font-size: 11.5px;">{move || t.get().em_walk}</span>
-                            {(n > 1).then(|| view! {
-                                <div style="display: flex; gap: 3px; flex-wrap: wrap;">
-                                    {(0..n).map(|i| view! {
-                                        <button style=move || seg_style(settings.get().walk_route as usize == i)
-                                            on:click=move |_| upd(&|s| { s.walk_route = i as u32; s.walk = Some(0.0); s.walk_play = false; })>
-                                            {move || fill(&t.get().em_route, &[("{n}", (i + 1).to_string())])}
-                                        </button>
-                                    }).collect_view()}
-                                </div>
-                            })}
-                            <input type="range" min="0" max="1" step="0.005" style="width: 100%;"
-                                aria-label=move || t.get().em_walk
-                                prop:value=move || walk_pos().to_string()
-                                on:input=move |ev| {
-                                    if let Ok(v) = event_target_value(&ev).parse::<f32>() {
-                                        upd(&|s| { s.walk = Some(v); s.walk_play = false; });
-                                    }
-                                } />
-                            <div style=desc_style>
-                                {move || {
-                                    let len = routes.with(|r| r.get(settings.get().walk_route as usize).copied().unwrap_or(0.0));
-                                    fill(&t.get().em_walk_at, &[("{m}", format!("{:.1}", walk_pos() * len)), ("{len}", format!("{len:.1}"))])
-                                }}
-                            </div>
-                            <div style="display: flex; gap: 4px;">
-                                {move || {
-                                    let playing = playing.get();
-                                    view! {
-                                        <button style=btn on:click=move |_| {
-                                            let pos = status.get_untracked().walk.or(settings.get_untracked().walk).unwrap_or(0.0);
-                                            if playing {
-                                                upd(&|s| { s.walk = Some(pos); s.walk_play = false; });
-                                            } else {
-                                                let from = if pos >= 0.999 { 0.0 } else { pos };
-                                                upd(&|s| { s.walk = Some(from); s.walk_play = true; });
-                                            }
-                                        }>
-                                            {move || if playing { t.get().em_walk_pause } else { t.get().em_walk_play }}
-                                        </button>
-                                    }
-                                }}
-                                {move || walking.get().then(|| view! {
-                                    <button style=btn on:click=move |_| upd(&|s| { s.walk = None; s.walk_play = false; })>
-                                        {move || t.get().em_walk_exit}
-                                    </button>
-                                })}
-                            </div>
-                        </div>
-                    }
-                })
-            }}
-            {checks}
-        </Section>
-    }
-}
-
-#[component]
-fn Section(
-    title: Signal<String>,
-    #[prop(default = false)] collapsed: bool,
-    children: ChildrenFn,
-) -> impl IntoView {
-    let (open, set_open) = signal(!collapsed);
-    view! {
-        <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 6px; border-top: 1px solid var(--border);">
-            <button
-                style="display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 0; background: none; border: none; cursor: pointer; font-size: 10px; letter-spacing: 2px; text-transform: uppercase; color: var(--text-secondary); text-align: left;"
-                on:click=move |_| set_open.update(|v| *v = !*v)
-            >
-                <span>{move || title.get()}</span>
-                <span style="letter-spacing: 0;">{move || if open.get() { "−" } else { "+" }}</span>
-            </button>
-            {move || open.get().then(|| children())}
-        </div>
-    }
-}
-
-#[component]
-fn Range(
-    label: String,
-    unit: &'static str,
-    value: f32,
-    min: f32,
-    max: f32,
-    step: f32,
-    on_change: impl Fn(f32) + 'static,
-) -> impl IntoView {
-    let (shown, set_shown) = signal(value);
-    let digits = if step >= 1.0 {
-        0
-    } else if step >= 0.1 {
-        1
-    } else {
-        2
-    };
-    let aria = label.clone();
-    view! {
-        <div class="control-group" style="display: flex; flex-direction: column; gap: 2px;">
-            <div style="display: flex; justify-content: space-between; font-size: 11px;">
-                <span style="color: var(--text-secondary);">{label}</span>
-                <span style="font-variant-numeric: tabular-nums;">{move || format!("{:.*} {}", digits, shown.get(), unit)}</span>
-            </div>
-            <input type="range" min=min max=max step=step value=value aria-label=aria style="width: 100%;"
-                on:input=move |ev| {
-                    if let Ok(v) = event_target_value(&ev).parse::<f32>() {
-                        set_shown.set(v);
-                        on_change(v);
-                    }
-                } />
-        </div>
-    }
-}
-
-#[component]
-fn Check(
-    label: Signal<String>,
-    checked: Signal<bool>,
-    on_change: impl Fn(bool) + 'static,
-) -> impl IntoView {
-    view! {
-        <label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 11.5px;">
-            <input type="checkbox" prop:checked=move || checked.get() style="width: 14px; height: 14px;"
-                on:change=move |ev| on_change(event_target::<web_sys::HtmlInputElement>(&ev).checked()) />
-            <span>{move || label.get()}</span>
-        </label>
     }
 }

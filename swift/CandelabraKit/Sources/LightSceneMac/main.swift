@@ -5,11 +5,18 @@
 //
 //   swift run LightSceneMac [--seconds 8] [--quality quick|balanced|high]
 //                             [--link "scene=office&mode=points"] [--size 1280x800]
+//                             [--lang de] [--no-panel] [--demo] [--panel-shot out.png]
 //
-// Drag = orbit, scroll / pinch = zoom.
+// Drag = orbit, scroll / pinch = zoom. Left of the picture: the scene's
+// control panel, the shared screen `light-scene-panel` drawn by the SwiftUI
+// renderer (CandelabraUI). --demo drives the panel (scene, view, a slider
+// drag of 60 steps) and prints what the events cost; --panel-shot saves the
+// panel's picture before quitting.
 import AppKit
 import CandelabraKit
+import CandelabraUI
 import QuartzCore
+import SwiftUI
 
 struct Options {
     var seconds: Double? = nil
@@ -17,6 +24,10 @@ struct Options {
     var link: String? = nil
     var width: CGFloat = 1280
     var height: CGFloat = 800
+    var lang = ScreenEnv.systemLanguage
+    var panel = true
+    var demo = false
+    var panelShot: String? = nil
 
     init(_ args: [String]) {
         var i = 1
@@ -29,6 +40,10 @@ struct Options {
             case "--seconds": seconds = next().flatMap(Double.init)
             case "--quality": quality = next()
             case "--link": link = next()
+            case "--lang": lang = next() ?? lang
+            case "--no-panel": panel = false
+            case "--demo": demo = true
+            case "--panel-shot": panelShot = next()
             case "--size":
                 if let s = next()?.split(separator: "x"), s.count == 2,
                    let w = Double(s[0]), let h = Double(s[1]) {
@@ -45,6 +60,8 @@ struct Options {
 final class LightSceneView: NSView {
     let session = LightSceneSession()
     let options: Options
+    /// Before the scripted run quits.
+    var onDone: (() -> Void)?
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private var start: CFTimeInterval = 0
@@ -135,6 +152,7 @@ final class LightSceneView: NSView {
         if let limit = options.seconds, now - start >= limit {
             print(String(format: "done: %d frames in %.1f s (%.1f fps)", presentedTotal, now - start,
                          Double(presentedTotal) / (now - start)))
+            onDone?()
             session.detach()
             exit(0)
         }
@@ -154,18 +172,41 @@ final class LightSceneView: NSView {
     }
 }
 
+/// The scene's control panel: the shared screen, scrolled.
+struct PanelView: View {
+    let store: ScreenStore
+    var body: some View {
+        ScrollView {
+            ScreenView(store: store).padding(12)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .windowBackgroundColor))
+    }
+}
+
+let panelWidth: CGFloat = 320
+
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow?
+    var store: ScreenStore?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let options = Options(CommandLine.arguments)
         let view = LightSceneView(options: options)
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: options.width + (options.panel ? panelWidth : 0), height: options.height))
+        view.frame = NSRect(x: options.panel ? panelWidth : 0, y: 0, width: options.width, height: options.height)
+        view.autoresizingMask = [.width, .height]
+        content.addSubview(view)
+        if options.panel {
+            addPanel(to: content, scene: view, options: options)
+        }
         let window = NSWindow(
-            contentRect: view.frame,
+            contentRect: content.frame,
             styleMask: [.titled, .closable, .resizable, .miniaturizable],
             backing: .buffered, defer: false)
         window.title = "Candelabra · Light scene (spike)"
-        window.contentView = view
+        window.contentView = content
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
@@ -174,11 +215,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// The panel left of the picture, and what a scripted run does with it.
+    private func addPanel(to content: NSView, scene: LightSceneView, options: Options) {
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let env = ScreenEnv(lang: options.lang, dark: dark, compact: false)
+        guard let session = try? scene.session.panel(env: env.json) else {
+            print("panel: could not be opened")
+            return
+        }
+        let store = ScreenStore(session: session)
+        store.onEffect = { print("panel effect: \($0.fx) \($0.intent)") }
+        self.store = store
+        let hosting = NSHostingView(rootView: PanelView(store: store))
+        hosting.frame = NSRect(x: 0, y: 0, width: panelWidth, height: content.bounds.height)
+        hosting.autoresizingMask = [.height]
+        content.addSubview(hosting)
+        print("panel: \(store.nodeCount) nodes, unknown kinds \(store.unknownKinds)")
+
+        if options.demo {
+            // a user's session, scripted: scene, view, then a slider drag
+            let steps: [(Double, () -> Void)] = [
+                (1.5, { store.change("scene/kind", "office") }),
+                (2.5, { store.change("view/mode", "points") }),
+                (3.5, { store.resetTimings() }),
+            ]
+            for (at, step) in steps {
+                DispatchQueue.main.asyncAfter(deadline: .now() + at, execute: step)
+            }
+            for i in 0..<60 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3.6 + Double(i) * 0.016) {
+                    store.change("placement/height", 1.6 + Double(i) * 0.01, live: i < 59)
+                }
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5.2) {
+                let t = store.timings
+                print(String(format: "panel drag: %d events, mean %.2f ms, worst %.2f ms, reply %d bytes",
+                             t.events, t.meanMs, t.worstMs, t.meanBytes))
+                print("panel height: \(store.node("placement/height")?.p.string("text") ?? "?")")
+            }
+        }
+        scene.onDone = {
+            guard let path = options.panelShot else { return }
+            guard let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return }
+            hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            if let png = rep.representation(using: .png, properties: [:]) {
+                try? png.write(to: URL(fileURLWithPath: path))
+                print("panel shot: \(path)")
+            }
+        }
+    }
 }
 
 setvbuf(stdout, nil, _IOLBF, 0)  // lines show at once when piped to a file
-let app = NSApplication.shared
-app.setActivationPolicy(.regular)
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.regular)
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.run()
+}

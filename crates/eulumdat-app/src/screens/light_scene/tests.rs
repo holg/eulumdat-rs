@@ -621,3 +621,46 @@ fn a_link_opens_the_panel_in_its_state() {
     );
     assert!((m.s.height - 2.6).abs() < 1e-6);
 }
+
+/// What one event costs: the handler, `view`, the comparison with the tree
+/// before, the patch as JSON. Printed (`cargo test -p eulumdat-app budget --
+/// --nocapture`); the bound is generous, it catches a blow-up, not jitter.
+#[test]
+fn budget_of_one_event() {
+    let mut s = open("en");
+    s.update(|m, _| {
+        m.plan = Some(plan());
+        m.sensor_names = vec!["Ceiling 360".into()];
+        m.status.emergency_lamps = 4;
+        m.status.routes = vec![12.0, 30.0];
+        m.status.grids = (0..12)
+            .map(|i| grid(&format!("grid {i}"), 20.0 + i as f32, 5.0, 60.0))
+            .collect();
+        m.s.sensors = 2;
+        m.s.moon = true;
+        m.s.mode = "points".into();
+    });
+    change(&mut s, "scene/kind", text("planned"));
+    change(&mut s, "scene/kind", text("street"));
+    let nodes = s.table().len();
+    let whole = serde_json::to_string(&s.snapshot()).unwrap().len();
+    let runs = 400;
+    let start = std::time::Instant::now();
+    let mut bytes = 0;
+    for i in 0..runs {
+        let value = 4.0 + (i % 200) as f64 * 0.05;
+        let patch = s.dispatch(UiEvent::change("placement/height", Value::Num(value)));
+        bytes += serde_json::to_string(&patch).unwrap().len();
+    }
+    let per_event = start.elapsed().as_secs_f64() * 1e6 / runs as f64;
+    println!(
+        "light scene panel: {nodes} nodes, snapshot {whole} bytes; a slider step: {per_event:.0} µs, patch {} bytes",
+        bytes / runs
+    );
+    assert!(per_event < 20_000.0, "{per_event:.0} µs per event");
+    assert!(
+        bytes / runs < 1_000,
+        "a slider step sends {} bytes",
+        bytes / runs
+    );
+}

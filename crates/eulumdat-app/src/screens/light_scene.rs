@@ -421,7 +421,6 @@ impl LightScenePanel {
                         st.lux_max.to_bits(),
                         st.ppfd_factor.to_bits(),
                         st.iso_step.to_bits(),
-                        ui.env().dark,
                         ui.env().lang.as_str(),
                     ));
                     ui.svg("legend", LEGEND_SIZE, key, |m, env| {
@@ -1388,7 +1387,8 @@ pub fn emergency_checks(
 /// The false-colour legend's size (points).
 const LEGEND_SIZE: (f64, f64) = (236.0, 118.0);
 
-/// The false-colour ramp with its values and the isoline step.
+/// The false-colour ramp with its values and the isoline step. The text is
+/// drawn in `currentColor`: the renderer gives it the ink of its theme.
 pub fn legend_svg(st: &Status, env: &Env) -> String {
     let t = &env.locale.ui.light_scene;
     let k = shown_factor(st);
@@ -1402,7 +1402,6 @@ pub fn legend_svg(st: &Status, env: &Env) -> String {
         &t.legend_lines,
         &[("{step}", format!("{:.0}", st.iso_step * k))],
     );
-    let ink = if env.dark { "#9aa4b2" } else { "#5b6472" };
     let (w, h) = LEGEND_SIZE;
     let esc = |s: &str| {
         s.replace('&', "&amp;")
@@ -1417,13 +1416,12 @@ pub fn legend_svg(st: &Status, env: &Env) -> String {
             r##"<stop offset="0.5" stop-color="#21918c"/><stop offset="0.75" stop-color="#5ec962"/>"##,
             r##"<stop offset="1" stop-color="#fde725"/></linearGradient></defs>"##,
             r##"<rect x="0" y="4" width="10" height="110" rx="3" fill="url(#ramp)"/>"##,
-            r##"<g font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" fill="{ink}">"##,
+            r##"<g font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="10" fill="currentColor">"##,
             r##"<text x="18" y="13">{top}</text><text x="18" y="62">{mid}</text><text x="18" y="113">0</text>"##,
             r##"<text x="{w}" y="113" text-anchor="end">{lines}</text></g></svg>"##
         ),
         w = w,
         h = h,
-        ink = ink,
         top = esc(&top),
         mid = esc(&mid),
         lines = esc(&lines),

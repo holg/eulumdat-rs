@@ -107,6 +107,8 @@ wasm-bindgen-futures.workspace = true
 base64.workspace = true
 # deflate for project share links (already in the bundle through zip)
 miniz_oxide = "0.8"
+# files picked in a shared screen wait in the renderer (not Send by type)
+send_wrapper = "0.6"
 serde.workspace = true
 serde_json = "1"
 
@@ -138,6 +140,12 @@ features = [
     "Document",
     "Element",
     "HtmlElement",
+    "Event",
+    "EventTarget",
+    "InputEvent",
+    "KeyboardEvent",
+    "FocusEvent",
+    "CompositionEvent",
     "MouseEvent",
     "PointerEvent",
     "WheelEvent",

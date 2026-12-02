@@ -4,7 +4,9 @@
 //! The app links one static library holding this namespace and the older
 //! `eulumdat_ffi` one (whose records are reused here). Long work runs as a
 //! [`job::Job`] on Rust threads (progress, cancel, async `wait`); diagrams
-//! come as SVG and are rasterised by [`render::render_svg`].
+//! come as SVG and are rasterised by [`render::render_svg`]. The tools'
+//! screens come from shared Rust as [`screens::ScreenSession`]s: the app's
+//! renderer draws their nodes.
 
 uniffi::setup_scaffolding!("candelabra");
 
@@ -20,6 +22,7 @@ pub mod ocr;
 pub mod project;
 pub mod render;
 pub mod report;
+pub mod screens;
 
 pub use error::CandelabraError;
 

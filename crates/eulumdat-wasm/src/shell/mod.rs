@@ -1,0 +1,147 @@
+//! The web shell around shared screens: what only this platform can do for
+//! a screen (the address bar, the clipboard, downloads), and a page that
+//! shows one screen by itself.
+
+use std::sync::Arc;
+
+use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs, Resource};
+use leptos::prelude::*;
+
+use crate::components::file_handler;
+use crate::screen::{web_env, ScreenHandle};
+
+/// The link keys after `#` in the address bar (`#scene=office&mode=points`).
+pub fn hash_pairs() -> LinkPairs {
+    let hash = web_sys::window()
+        .and_then(|w| w.location().hash().ok())
+        .unwrap_or_default();
+    hash.trim_start_matches('#')
+        .split('&')
+        .filter_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            let v = js_sys::decode_uri_component(v)
+                .ok()
+                .and_then(|s| s.as_string())
+                .unwrap_or_else(|| v.to_string());
+            Some((k.to_string(), v))
+        })
+        .collect()
+}
+
+fn hash_of(pairs: &LinkPairs) -> String {
+    pairs
+        .iter()
+        .map(|(k, v)| {
+            let v = js_sys::encode_uri_component(v)
+                .as_string()
+                .unwrap_or_else(|| v.clone());
+            format!("{k}={v}")
+        })
+        .collect::<Vec<_>>()
+        .join("&")
+}
+
+/// What the shell does for any screen: its link in the address bar, the
+/// clipboard, a URL to open, a file to save. False for what it does not
+/// know (a fragment's intents are its host's).
+pub fn run_effect<S>(handle: &ScreenHandle<S>, effect: &ShellEffect) -> bool {
+    match effect {
+        ShellEffect::SetLink { pairs } => crate::link_state::write_hash(&hash_of(pairs)),
+        ShellEffect::CopyText { text } => {
+            if let Some(window) = web_sys::window() {
+                let _ = window.navigator().clipboard().write_text(text);
+            }
+        }
+        ShellEffect::OpenUrl { url } => {
+            if let Some(window) = web_sys::window() {
+                let _ = window.open_with_url_and_target(url, "_blank");
+            }
+        }
+        ShellEffect::SaveFile {
+            name,
+            mime,
+            resource,
+        } => match handle.resource(resource) {
+            Some(Resource::Text { text, .. }) => file_handler::download_file(name, &text, mime),
+            Some(Resource::Bytes { bytes, .. }) => file_handler::download_bytes(name, &bytes, mime),
+            _ => return false,
+        },
+        _ => return false,
+    }
+    true
+}
+
+/// Start the page: `?screen=<route>` shows one shared screen by itself (the
+/// gallery, a tool being worked on), anything else the app.
+pub fn mount() {
+    let screen = crate::i18n::get_url_param("screen");
+    leptos::mount::mount_to_body(move || match screen.clone() {
+        Some(route) => view! {
+            <crate::I18nProvider>
+                {screen_page(route)}
+            </crate::I18nProvider>
+        }
+        .into_any(),
+        None => view! {
+            <crate::I18nProvider>
+                <crate::App />
+            </crate::I18nProvider>
+        }
+        .into_any(),
+    });
+}
+
+/// One screen by itself, as the whole page: `/app/?screen=<route>#key=value&…`
+/// (add `&wire=1` to send its events and patches through JSON). For working
+/// on a shared screen and for checking a renderer against the gallery.
+pub fn screen_page(route: String) -> AnyView {
+    let (language, _) = crate::i18n::use_language();
+    let locale = crate::i18n::use_locale();
+    let dark = crate::components::theme::detect_system_theme()
+        == crate::components::theme::ThemeMode::Dark;
+    let env = move || web_env(language.get().code(), Arc::new(locale.get()), dark);
+    let Some(handle) = ScreenHandle::open(&route, untrack(env), &hash_pairs()) else {
+        return view! { <p class="shell-missing">"There is no screen “"{route}"”."</p> }.into_any();
+    };
+    Effect::new({
+        let handle = handle.clone();
+        move |first: Option<()>| {
+            let env = env();
+            if first.is_some() {
+                handle.set_env(env);
+            }
+        }
+    });
+    // what the shell cannot do itself is listed under the screen (a
+    // fragment's intents; checks read them there)
+    let asked = RwSignal::new(Vec::<String>::new());
+    handle.on_effect({
+        let handle = handle.clone();
+        move |effect| {
+            if !run_effect(&handle, effect) {
+                let text = serde_json::to_string(effect).unwrap_or_default();
+                asked.update(|list| list.push(text));
+            }
+        }
+    });
+    // the screen's link follows what the user does
+    handle.on_event({
+        let handle = handle.clone();
+        move || {
+            let link = handle.link();
+            if !link.is_empty() {
+                crate::link_state::write_hash(&hash_of(&link));
+            }
+        }
+    });
+    let theme = if dark { "theme-dark" } else { "theme-light" };
+    view! {
+        <div class=format!("{theme} shell-page")>
+            <main class="shell-screen">{handle.view()}</main>
+            <pre class="shell-asked" data-count=move || asked.with(Vec::len).to_string()>
+                {move || asked.get().join("\n")}
+            </pre>
+        </div>
+    }
+    .into_any()
+}

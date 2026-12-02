@@ -12,16 +12,29 @@
 //! whole time). So a touch that turns the camera never waits for the GPU,
 //! and `frame` may run on a render thread of its own. Lock order: GPU
 //! before viewer.
+//!
+//! The scene's controls are the shared screen `light-scene-panel`
+//! ([`LightSceneSession::panel`]): the app's renderer draws it, what the
+//! user sets there reaches the viewer, and the viewer's status shows in
+//! it. Lock order with the panel: the panel's session before the viewer,
+//! and never a frame's locks while the panel is told.
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
+use std::time::{Duration, Instant};
 
+use eulumdat_app::screens::light_scene::{intent, LightScenePanel};
+use eulumdat_app::ui::{Effect, Session};
 use eulumdat_rt::lightscene::SceneRenderer;
 use eulumdat_scene::scene::SceneKind;
-use eulumdat_scene::sync::SyncSettings;
+use eulumdat_scene::sync::{Status, SyncSettings};
 use eulumdat_scene::viewer::{Settings, Viewer};
 
+use crate::screens::ScreenSession;
 use crate::CandelabraError;
+
+/// How often the panel hears of the viewer's status.
+const STATUS_EVERY: Duration = Duration::from_millis(300);
 
 struct Gpu {
     surface: wgpu::Surface<'static>,
@@ -73,18 +86,64 @@ pub struct LightSceneSession {
     view: Mutex<ViewState>,
     gpu: Mutex<Option<Gpu>>,
     lost: Arc<AtomicBool>,
+    /// The control panel bound to this viewer, and when it last heard of
+    /// the status.
+    panel: Mutex<Option<Weak<ScreenSession>>>,
+    status_sent: Mutex<Option<Instant>>,
 }
 
 impl LightSceneSession {
-    fn apply(&self, change: impl FnOnce(&mut SyncSettings) -> bool) -> bool {
+    /// Change the settings and hand them to the viewer; gives them when
+    /// they changed.
+    fn apply_quietly(
+        &self,
+        change: impl FnOnce(&mut SyncSettings) -> bool,
+    ) -> Option<SyncSettings> {
         let mut v = self.view.lock().unwrap();
         let mut sync = v.sync.clone();
         if !change(&mut sync) {
-            return false;
+            return None;
         }
         v.viewer.apply_sync(&sync);
-        v.sync = sync;
+        v.sync = sync.clone();
+        Some(sync)
+    }
+
+    /// As `apply_quietly`, and the panel shows the new settings.
+    fn apply(&self, change: impl FnOnce(&mut SyncSettings) -> bool) -> bool {
+        let Some(sync) = self.apply_quietly(change) else {
+            return false;
+        };
+        if let Some(panel) = self.bound_panel() {
+            panel.update::<LightScenePanel>(|m| m.s = sync);
+        }
         true
+    }
+
+    fn bound_panel(&self) -> Option<Arc<ScreenSession>> {
+        self.panel.lock().unwrap().as_ref().and_then(Weak::upgrade)
+    }
+
+    /// The viewer's status for the panel, a few times a second.
+    fn tell_panel(&self, status: Status) {
+        let Some(panel) = self.bound_panel() else {
+            return;
+        };
+        {
+            let mut sent = self.status_sent.lock().unwrap();
+            if sent.is_some_and(|t| t.elapsed() < STATUS_EVERY) {
+                return;
+            }
+            *sent = Some(Instant::now());
+        }
+        panel.update::<LightScenePanel>(|m| m.status = status);
+    }
+
+    /// Start the picture and the measurement anew.
+    fn restart(&self) {
+        let mut v = self.view.lock().unwrap();
+        v.viewer.reset_token += 1;
+        v.viewer.probe_reset_token += 1;
     }
 }
 
@@ -108,7 +167,62 @@ impl LightSceneSession {
             }),
             gpu: Mutex::new(None),
             lost: Arc::new(AtomicBool::new(false)),
+            panel: Mutex::new(None),
+            status_sent: Mutex::new(None),
         })
+    }
+
+    /// The scene's control panel: the shared screen `light-scene-panel`
+    /// bound to this viewer. What the user sets in it reaches the viewer,
+    /// the viewer's status shows in it, and "restart" is answered here.
+    /// `env` as for [`ScreenSession::set_env`].
+    pub fn panel(self: Arc<Self>, env: String) -> Result<Arc<ScreenSession>, CandelabraError> {
+        let env = crate::screens::env_from_json(&env)?;
+        let (sync, status) = {
+            let v = self.view.lock().unwrap();
+            (v.sync.clone(), v.viewer.status())
+        };
+        let session = ScreenSession::with_model(
+            env,
+            LightScenePanel {
+                s: sync,
+                status,
+                gpu: true,
+                ..Default::default()
+            },
+        );
+        // the panel's settings → the viewer (the panel's session is locked
+        // here: only the viewer is touched)
+        let scene = Arc::downgrade(&self);
+        session.set_after(Box::new(move |s| {
+            let (Some(scene), Some(typed)) = (
+                scene.upgrade(),
+                s.as_any().downcast_ref::<Session<LightScenePanel>>(),
+            ) else {
+                return;
+            };
+            let wanted = &typed.model().s;
+            scene.apply_quietly(|s| {
+                if s == wanted {
+                    false
+                } else {
+                    *s = wanted.clone();
+                    true
+                }
+            });
+        }));
+        let scene = Arc::downgrade(&self);
+        session.set_effect_hook(Box::new(move |effect| match effect {
+            Effect::Intent { name, .. } if name == intent::RESTART_TRACER => {
+                if let Some(scene) = scene.upgrade() {
+                    scene.restart();
+                }
+                true
+            }
+            _ => false,
+        }));
+        *self.panel.lock().unwrap() = Some(Arc::downgrade(&session));
+        Ok(session)
     }
 
     /// Light the scene with an LDT / IES text.
@@ -325,12 +439,16 @@ impl LightSceneSession {
             v.viewer.status()
         };
         g.queue.present(texture);
-        FrameStatus {
+        let done = FrameStatus {
             presented: true,
             samples: status.samples,
             converged: status.samples >= status.max_samples,
             lost: false,
-        }
+        };
+        // the panel is told after the frame's locks are let go
+        drop(gpu);
+        self.tell_panel(status);
+        done
     }
 
     /// Drag: turn the camera round its target (points).

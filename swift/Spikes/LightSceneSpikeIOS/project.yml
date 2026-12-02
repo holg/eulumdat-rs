@@ -40,6 +40,8 @@ targets:
     dependencies:
       - package: CandelabraKit
         product: CandelabraKit
+      - package: CandelabraKit
+        product: CandelabraUI
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: eu.trahe.candelabra.spike.lightscene

@@ -3,5 +3,42 @@
 //!
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
+//! - [`gallery`]: every node kind on one screen, what a renderer is built
+//!   and tested against.
 
+use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
+
+pub mod gallery;
 pub mod light_scene;
+
+/// The routes [`open`] knows.
+pub const ROUTES: &[&str] = &[light_scene::LightScenePanel::ROUTE, gallery::Gallery::ROUTE];
+
+/// Open a screen by its route, in the state of a link.
+pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSession>> {
+    fn boxed<S: Screen>(env: Env, link: &LinkPairs) -> Box<dyn DynSession> {
+        Box::new(Session::<S>::open(env, link))
+    }
+    match route {
+        light_scene::LightScenePanel::ROUTE => {
+            Some(boxed::<light_scene::LightScenePanel>(env, link))
+        }
+        gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_route_opens() {
+        for route in ROUTES {
+            let session = open(route, Env::new("en"), &Vec::new()).expect(route);
+            assert_eq!(session.route(), *route);
+            assert!(!session.snapshot().changed.is_empty());
+        }
+        assert!(open("nothing", Env::new("en"), &Vec::new()).is_none());
+    }
+}

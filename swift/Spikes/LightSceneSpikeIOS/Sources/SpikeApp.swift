@@ -8,6 +8,7 @@
 // --auto) it runs every spike by itself and prints the numbers ("S2 …",
 // "S3 …", "S4 …") to the console.
 import CandelabraKit
+import CandelabraUI
 import Metal
 import QuartzCore
 import SwiftUI
@@ -43,7 +44,27 @@ enum DeviceTier {
 final class SpikeModel: ObservableObject {
     let session = LightSceneSession()
     @Published var line = "starting…"
-    init() { session.setQuality(id: DeviceTier.quality) }
+    /// The scene's control panel: the shared screen `light-scene-panel`,
+    /// bound to the viewer in Rust and drawn by CandelabraUI.
+    private(set) var store: ScreenStore?
+
+    init() {
+        session.setQuality(id: DeviceTier.quality)
+        // made with the screen (on the main thread)
+        MainActor.assumeIsolated {
+            let dark = UITraitCollection.current.userInterfaceStyle == .dark
+            let compact = UIDevice.current.userInterfaceIdiom == .phone
+            let env = ScreenEnv(lang: ScreenEnv.systemLanguage, dark: dark, compact: compact)
+            guard let panel = try? session.panel(env: env.json) else { return }
+            let store = ScreenStore(session: panel)
+            // the render loop rests when the picture is done: a change wakes it
+            store.onReply = { [weak self] in self?.loop.wake() }
+            store.onEffect = { print("U0 effect: \($0.fx) \($0.intent)") }
+            self.store = store
+        }
+    }
+
+    // the scripted runs set these; the panel follows (told by Rust)
     @Published var quality = DeviceTier.quality {
         didSet { session.setQuality(id: quality); loop.wake() }
     }
@@ -56,33 +77,22 @@ final class SpikeModel: ObservableObject {
 struct SpikeScreen: View {
     @StateObject private var model = SpikeModel()
     @Environment(\.scenePhase) private var phase
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
-        ZStack(alignment: .top) {
-            LightSceneHost(model: model).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 8) {
-                Text(model.line)
-                    .font(.system(.footnote, design: .monospaced))
-                    .foregroundStyle(.white)
-                Picker("Quality", selection: $model.quality) {
-                    Text("Quick").tag("quick")
-                    Text("Balanced").tag("balanced")
-                    Text("High").tag("high")
+        Group {
+            // the panel beside the picture, below it on a narrow screen
+            if width == .regular {
+                HStack(spacing: 0) {
+                    panel.frame(width: 340)
+                    picture
                 }
-                .pickerStyle(.segmented)
-                Picker("Scene", selection: $model.scene) {
-                    Text("Street").tag("street")
-                    Text("Parking").tag("parking")
-                    Text("Facade").tag("facade")
-                    Text("Office").tag("office")
-                    Text("Greenhouse").tag("greenhouse")
+            } else {
+                VStack(spacing: 0) {
+                    picture
+                    panel.frame(height: 330)
                 }
-                .pickerStyle(.segmented)
             }
-            .padding(10)
-            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-            .padding()
-            .frame(maxWidth: 640)
         }
         .onChange(of: phase) { _, p in
             // no GPU work in the background (iOS refuses it)
@@ -93,7 +103,72 @@ struct SpikeScreen: View {
         .onDisappear { model.loop.active = false }
         .task {
             if ProcessInfo.processInfo.arguments.contains("--auto") { await autoRun() }
+            if ProcessInfo.processInfo.arguments.contains("--u0") { await panelRun() }
         }
+    }
+
+    private var picture: some View {
+        ZStack(alignment: .top) {
+            LightSceneHost(model: model).ignoresSafeArea(edges: .top)
+            Text(model.line)
+                .font(.system(.caption2, design: .monospaced))
+                .foregroundStyle(.white)
+                .padding(8)
+                .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 8))
+                .padding(8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .allowsHitTesting(false)
+        }
+    }
+
+    @ViewBuilder
+    private var panel: some View {
+        if let store = model.store {
+            ScrollView {
+                ScreenView(store: store).padding(12)
+            }
+            .background(Color(uiColor: .systemBackground))
+        } else {
+            Text("The panel could not be opened").padding()
+        }
+    }
+
+    /// U0: what the panel's events cost on this device, while the tracer
+    /// runs. A slider drag of 120 steps at the display's rate, in Quick and
+    /// in the device's own quality; then a scene switch and the points view.
+    func panelRun() async {
+        guard let store = model.store else {
+            print("U0 no panel")
+            return
+        }
+        let sleep = { (s: Double) in try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+        print("U0 device \(UIDevice.current.model) \(UIDevice.current.systemVersion), tier \(DeviceTier.quality), panel \(store.nodeCount) nodes, unknown kinds \(store.unknownKinds)")
+        await sleep(3)
+        for quality in ["quick", DeviceTier.quality] {
+            store.change("quality", quality)
+            await sleep(2)
+            store.resetTimings()
+            for i in 0..<120 {
+                store.change("placement/height", 6.0 + Double(i) * 0.05, live: i < 119)
+                await sleep(1.0 / 60.0)
+            }
+            await sleep(1.5)
+            let t = store.timings
+            print(String(format: "U0 slider drag (%@): %d events, mean %.2f ms, worst %.2f ms, reply %d bytes, shows %@",
+                         quality, t.events, t.meanMs, t.worstMs, t.meanBytes,
+                         store.node("placement/height")?.p.string("text") ?? "?"))
+        }
+        store.resetTimings()
+        for (node, value) in [("scene/kind", "office"), ("view/mode", "points"), ("scene/kind", "street"),
+                              ("view/mode", "isolux"), ("placement/count", "3"), ("view/mode", "render")] {
+            store.change(node, value)
+            await sleep(1.2)
+        }
+        let t = store.timings
+        print(String(format: "U0 scene and view changes: %d events, mean %.2f ms, worst %.2f ms, reply %d bytes, %d nodes",
+                     t.events, t.meanMs, t.worstMs, t.meanBytes, store.nodeCount))
+        print(String(format: "U0 memory %.0f MB", footprintMB()))
+        print("U0 done")
     }
 
     /// Every spike in turn, numbers to the console.

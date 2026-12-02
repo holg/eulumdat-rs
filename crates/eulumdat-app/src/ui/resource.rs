@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResRef {
     pub id: String,
-    /// Changes when the content does.
+    /// Changes when the content does (at most 53 bits, see [`key_of`]).
     pub rev: u64,
 }
 
@@ -68,6 +68,8 @@ pub fn fnv1a(bytes: &[u8]) -> u64 {
 }
 
 /// A resource key from the values it depends on (`key_of(&(w, h, dark))`).
+/// 53 bits: exact in renderers whose JSON numbers are doubles (Swift,
+/// JavaScript).
 pub fn key_of<T: std::hash::Hash>(value: &T) -> u64 {
     struct Fnv(u64);
     impl std::hash::Hasher for Fnv {
@@ -83,5 +85,5 @@ pub fn key_of<T: std::hash::Hash>(value: &T) -> u64 {
     }
     let mut h = Fnv(0xcbf2_9ce4_8422_2325);
     value.hash(&mut h);
-    std::hash::Hasher::finish(&h)
+    std::hash::Hasher::finish(&h) >> 11
 }

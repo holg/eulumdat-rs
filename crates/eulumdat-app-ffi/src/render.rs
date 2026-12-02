@@ -31,17 +31,33 @@ fn fonts() -> Arc<usvg::fontdb::Database> {
 /// fit, aspect kept, centred).
 #[uniffi::export]
 pub fn render_svg(svg: String, width: u32, height: u32) -> Result<RgbaImage, CandelabraError> {
+    render_svg_inked(&svg, width, height, "")
+}
+
+/// As [`render_svg`]; what the SVG draws in `currentColor` gets `ink`
+/// (`"#9aa4b2"`; empty = black): pictures made for any theme take the text
+/// colour of the one they are shown in.
+pub fn render_svg_inked(
+    svg: &str,
+    width: u32,
+    height: u32,
+    ink: &str,
+) -> Result<RgbaImage, CandelabraError> {
     if width == 0 || height == 0 || width > 16384 || height > 16384 {
         return Err(CandelabraError::InvalidInput {
             field: "size".into(),
             message: format!("{width} × {height}"),
         });
     }
+    // only a colour goes into the style sheet
+    let ink_ok =
+        ink.starts_with('#') && ink.len() <= 9 && ink[1..].chars().all(|c| c.is_ascii_hexdigit());
     let opt = usvg::Options {
         fontdb: fonts(),
+        style_sheet: ink_ok.then(|| format!("svg {{ color: {ink}; }}")),
         ..Default::default()
     };
-    let tree = usvg::Tree::from_str(&svg, &opt).map_err(|e| CandelabraError::Parse {
+    let tree = usvg::Tree::from_str(svg, &opt).map_err(|e| CandelabraError::Parse {
         message: e.to_string(),
     })?;
     let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or(CandelabraError::Internal {

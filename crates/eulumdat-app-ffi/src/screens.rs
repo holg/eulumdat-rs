@@ -1,0 +1,544 @@
+//! Screens of shared Rust (`eulumdat_app::ui`) for the native renderers
+//! (SwiftUI; later Compose and ArkUI).
+//!
+//! A [`ScreenSession`] is one running screen. The renderer starts from
+//! [`ScreenSession::snapshot`], sends what the user does with
+//! [`ScreenSession::dispatch`] and applies the reply; a change the screen
+//! makes by itself (its host brought new data) is announced through the
+//! [`SessionObserver`], and fetched with [`ScreenSession::take_changes`].
+//!
+//! Everything crosses as JSON text, the protocol of `eulumdat_app::ui`:
+//! an event `{"seq":7,"node":"placement/height","e":"change","value":2.5,
+//! "phase":"live"}`, a reply `{"patch":{"rev":12,"ack":7,"root":"root",
+//! "changed":[…],"removed":[…]},"effects":[…]}`. The session is thread
+//! safe: a renderer may send from a queue of its own and never block its
+//! UI thread.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use eulumdat_app::ui::{DynSession, Effect, Env, Patch, Resource, Screen, Session, UiEvent};
+
+use crate::render::{render_svg_inked, RgbaImage};
+use crate::CandelabraError;
+
+/// Told when a screen changed without the renderer having asked: fetch
+/// with [`ScreenSession::take_changes`]. Called on a Rust thread; hop to
+/// your own.
+#[uniffi::export(with_foreign)]
+pub trait SessionObserver: Send + Sync {
+    fn changed(&self);
+}
+
+/// A resource a node names (an SVG's text, a file's bytes).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ResourceData {
+    /// `image/svg+xml`, `application/pdf`, `image/x-rgba` (then `width` ×
+    /// `height` straight RGBA in `bytes`) …
+    pub mime: String,
+    pub text: String,
+    pub bytes: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Where a screen runs, as the shell says it.
+#[derive(Debug, Default, serde::Deserialize)]
+#[serde(default)]
+struct EnvSpec {
+    lang: String,
+    dark: bool,
+    compact: bool,
+    decimal_comma: bool,
+    /// `"YYYY-MM-DD"`, the device's local date.
+    today: String,
+    caps: Vec<String>,
+}
+
+/// `{"lang":"de","dark":true,"compact":false,"today":"2026-12-02","caps":[]}`.
+pub(crate) fn env_from_json(json: &str) -> Result<Env, CandelabraError> {
+    let spec: EnvSpec = serde_json::from_str(json).map_err(|e| CandelabraError::InvalidInput {
+        field: "env".into(),
+        message: e.to_string(),
+    })?;
+    // a language's strings are read once
+    static LOCALES: OnceLock<Mutex<HashMap<String, Arc<eulumdat_app::i18n::Locale>>>> =
+        OnceLock::new();
+    let lang = if spec.lang.is_empty() {
+        "en"
+    } else {
+        spec.lang.as_str()
+    };
+    let locale = LOCALES
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap()
+        .entry(lang.to_string())
+        .or_insert_with(|| Arc::new(eulumdat_app::i18n::Locale::for_code(lang)))
+        .clone();
+    let mut env = Env::with_locale(lang, locale);
+    env.dark = spec.dark;
+    env.compact = spec.compact;
+    env.decimal_comma = spec.decimal_comma;
+    env.today = spec.today;
+    env.caps = spec.caps;
+    Ok(env)
+}
+
+/// Add `next` to the changes waiting in `waiting`.
+fn merge(waiting: &mut Option<Patch>, next: Patch) {
+    let Some(all) = waiting.as_mut() else {
+        *waiting = Some(next);
+        return;
+    };
+    all.rev = next.rev;
+    all.ack = next.ack;
+    for node in next.changed {
+        all.removed.retain(|id| *id != node.id);
+        match all.changed.iter_mut().find(|n| n.id == node.id) {
+            Some(slot) => *slot = node,
+            None => all.changed.push(node),
+        }
+    }
+    for id in next.removed {
+        all.changed.retain(|n| n.id != id);
+        if !all.removed.contains(&id) {
+            all.removed.push(id);
+        }
+    }
+}
+
+#[derive(serde::Serialize)]
+struct Reply {
+    patch: Patch,
+    effects: Vec<Effect>,
+}
+
+struct Inner {
+    session: Box<dyn DynSession>,
+    /// Changes the renderer has not fetched yet.
+    waiting: Option<Patch>,
+    /// Effects for the shell that have not been fetched yet.
+    effects: Vec<Effect>,
+}
+
+type AfterHook = Box<dyn Fn(&mut dyn DynSession) + Send>;
+type EffectHook = Box<dyn Fn(&Effect) -> bool + Send>;
+
+/// One running screen.
+#[derive(uniffi::Object)]
+pub struct ScreenSession {
+    inner: Mutex<Inner>,
+    observer: Mutex<Option<Arc<dyn SessionObserver>>>,
+    /// Runs after every event: a host in Rust that follows the model (the
+    /// Light scene's viewer follows its panel).
+    after: Mutex<Option<AfterHook>>,
+    /// An effect a host in Rust answers itself (true = done, the shell
+    /// does not get it).
+    effect_hook: Mutex<Option<EffectHook>>,
+}
+
+impl ScreenSession {
+    pub(crate) fn new(session: Box<dyn DynSession>) -> Arc<Self> {
+        Arc::new(Self {
+            inner: Mutex::new(Inner {
+                session,
+                waiting: None,
+                effects: Vec::new(),
+            }),
+            observer: Mutex::new(None),
+            after: Mutex::new(None),
+            effect_hook: Mutex::new(None),
+        })
+    }
+
+    /// A screen with its model (a fragment whose host brings the state).
+    pub(crate) fn with_model<S: Screen>(env: Env, model: S) -> Arc<Self> {
+        Self::new(Box::new(Session::with_model(env, model)))
+    }
+
+    pub(crate) fn set_after(&self, hook: AfterHook) {
+        *self.after.lock().unwrap() = Some(hook);
+    }
+
+    pub(crate) fn set_effect_hook(&self, hook: EffectHook) {
+        *self.effect_hook.lock().unwrap() = Some(hook);
+    }
+
+    /// What the screen asked for since the last look, minus what the Rust
+    /// host answered itself.
+    fn collect_effects(&self, inner: &mut Inner) {
+        let fresh = inner.session.take_effects();
+        if fresh.is_empty() {
+            return;
+        }
+        let hook = self.effect_hook.lock().unwrap();
+        for effect in fresh {
+            if !hook.as_ref().is_some_and(|h| h(&effect)) {
+                inner.effects.push(effect);
+            }
+        }
+    }
+
+    fn reply(inner: &mut Inner) -> String {
+        let (rev, ack) = (inner.session.rev(), inner.session.ack());
+        let patch = inner.waiting.take().unwrap_or_else(|| Patch {
+            rev,
+            ack,
+            root: eulumdat_app::ui::ROOT.to_string(),
+            changed: Vec::new(),
+            removed: Vec::new(),
+        });
+        let reply = Reply {
+            patch,
+            effects: std::mem::take(&mut inner.effects),
+        };
+        serde_json::to_string(&reply).unwrap_or_else(|_| "{}".into())
+    }
+
+    /// Change the model from a host in Rust (new data for the screen); the
+    /// renderer is told when something shows.
+    pub(crate) fn update<S: Screen>(&self, change: impl FnOnce(&mut S)) {
+        let tell = {
+            let mut inner = self.inner.lock().unwrap();
+            let Some(session) = inner.session.as_any_mut().downcast_mut::<Session<S>>() else {
+                return;
+            };
+            let patch = session.update(|m, _| change(m));
+            let shows = !patch.is_empty();
+            if shows {
+                merge(&mut inner.waiting, patch);
+            }
+            self.collect_effects(&mut inner);
+            shows || !inner.effects.is_empty()
+        };
+        if tell {
+            // outside the lock: the observer may fetch at once
+            let observer = self.observer.lock().unwrap().clone();
+            if let Some(observer) = observer {
+                observer.changed();
+            }
+        }
+    }
+
+    /// Read the model from a host in Rust.
+    pub(crate) fn model<S: Screen, R>(&self, read: impl FnOnce(&S) -> R) -> Option<R> {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .session
+            .as_any()
+            .downcast_ref::<Session<S>>()
+            .map(|s| read(s.model()))
+    }
+}
+
+#[uniffi::export]
+impl ScreenSession {
+    /// The screen's route id (`"light-scene-panel"` …).
+    pub fn route(&self) -> String {
+        self.inner.lock().unwrap().session.route().to_string()
+    }
+
+    /// The whole tree, as a reply whose patch holds every node. A renderer
+    /// starts from it.
+    pub fn snapshot(&self) -> String {
+        let mut inner = self.inner.lock().unwrap();
+        inner.waiting = Some(inner.session.snapshot());
+        self.collect_effects(&mut inner);
+        Self::reply(&mut inner)
+    }
+
+    /// An event from the renderer (JSON); gives the reply: what changed and
+    /// what the screen asks its shell to do.
+    pub fn dispatch(&self, event: String) -> Result<String, CandelabraError> {
+        let event: UiEvent =
+            serde_json::from_str(&event).map_err(|e| CandelabraError::InvalidInput {
+                field: "event".into(),
+                message: e.to_string(),
+            })?;
+        let mut inner = self.inner.lock().unwrap();
+        let patch = inner.session.dispatch(event);
+        if let Some(after) = self.after.lock().unwrap().as_ref() {
+            after(inner.session.as_mut());
+        }
+        // an empty patch still carries the event's ack
+        merge(&mut inner.waiting, patch);
+        self.collect_effects(&mut inner);
+        Ok(Self::reply(&mut inner))
+    }
+
+    /// What changed since the last reply (after the observer's `changed`).
+    pub fn take_changes(&self) -> String {
+        let mut inner = self.inner.lock().unwrap();
+        self.collect_effects(&mut inner);
+        Self::reply(&mut inner)
+    }
+
+    /// Another language or appearance
+    /// (`{"lang":"de","dark":true,"compact":false,"today":"2026-12-02","caps":[]}`);
+    /// gives the reply.
+    pub fn set_env(&self, env: String) -> Result<String, CandelabraError> {
+        let env = env_from_json(&env)?;
+        let mut inner = self.inner.lock().unwrap();
+        let patch = inner.session.set_env(env);
+        merge(&mut inner.waiting, patch);
+        Ok(Self::reply(&mut inner))
+    }
+
+    /// A resource a node names (`base`, `thumbnail`, `resource`).
+    pub fn resource(&self, id: String) -> Option<ResourceData> {
+        let resource = self.inner.lock().unwrap().session.resource(&id)?;
+        Some(match resource {
+            Resource::Text { mime, text } => ResourceData {
+                mime,
+                text,
+                bytes: Vec::new(),
+                width: 0,
+                height: 0,
+            },
+            Resource::Bytes { mime, bytes } => ResourceData {
+                mime,
+                text: String::new(),
+                bytes,
+                width: 0,
+                height: 0,
+            },
+            Resource::Rgba {
+                width,
+                height,
+                pixels,
+            } => ResourceData {
+                mime: "image/x-rgba".into(),
+                text: String::new(),
+                bytes: pixels,
+                width,
+                height,
+            },
+        })
+    }
+
+    /// An SVG resource as pixels, `width` × `height`; what the SVG draws in
+    /// `currentColor` gets `ink` (`"#9aa4b2"`: the text colour of the
+    /// renderer's theme).
+    pub fn rasterize(
+        &self,
+        id: String,
+        width: u32,
+        height: u32,
+        ink: String,
+    ) -> Result<RgbaImage, CandelabraError> {
+        let resource = self.inner.lock().unwrap().session.resource(&id);
+        match resource {
+            Some(Resource::Text { mime, text }) if mime == "image/svg+xml" => {
+                render_svg_inked(&text, width, height, &ink)
+            }
+            Some(other) => Err(CandelabraError::InvalidInput {
+                field: "resource".into(),
+                message: format!("{id} is {}, not an SVG", other.mime()),
+            }),
+            None => Err(CandelabraError::InvalidInput {
+                field: "resource".into(),
+                message: format!("no resource {id}"),
+            }),
+        }
+    }
+
+    /// The screen's state as link keys (`scene=office&height=2.6`).
+    pub fn link(&self) -> String {
+        self.inner
+            .lock()
+            .unwrap()
+            .session
+            .link()
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join("&")
+    }
+
+    /// Who is told about changes the screen makes by itself (`None` stops
+    /// it; do so when the renderer goes away).
+    pub fn set_observer(&self, observer: Option<Arc<dyn SessionObserver>>) {
+        *self.observer.lock().unwrap() = observer;
+    }
+}
+
+/// The routes [`open_screen`] knows.
+#[uniffi::export]
+pub fn screen_routes() -> Vec<String> {
+    eulumdat_app::screens::ROUTES
+        .iter()
+        .map(|r| r.to_string())
+        .collect()
+}
+
+/// Open a screen by its route, in the state of a link
+/// (`scene=office&mode=points`); `env` as for [`ScreenSession::set_env`].
+#[uniffi::export]
+pub fn open_screen(
+    route: String,
+    env: String,
+    link: String,
+) -> Result<Arc<ScreenSession>, CandelabraError> {
+    let env = env_from_json(&env)?;
+    let pairs: Vec<(String, String)> = link
+        .trim_start_matches(['#', '?'])
+        .split('&')
+        .filter_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            Some((k.to_string(), v.to_string()))
+        })
+        .collect();
+    eulumdat_app::screens::open(&route, env, &pairs)
+        .map(ScreenSession::new)
+        .ok_or(CandelabraError::InvalidInput {
+            field: "route".into(),
+            message: route,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    struct Count(AtomicU32);
+    impl SessionObserver for Count {
+        fn changed(&self) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    fn value(json: &str) -> serde_json::Value {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_screen_over_the_bridge() {
+        let env = r#"{"lang":"de","dark":true,"today":"2026-12-02"}"#;
+        let s = open_screen(
+            "light-scene-panel".into(),
+            env.into(),
+            "scene=office&quality=quick".into(),
+        )
+        .unwrap();
+        assert_eq!(s.route(), "light-scene-panel");
+        assert!(open_screen("nothing".into(), env.into(), String::new()).is_err());
+
+        let first = value(&s.snapshot());
+        let nodes = first["patch"]["changed"].as_array().unwrap();
+        assert!(nodes.len() > 30);
+        assert_eq!(nodes[0]["id"], "root");
+        // German strings
+        let quality = nodes.iter().find(|n| n["id"] == "quality").unwrap();
+        assert_eq!(quality["label"], "Qualität");
+        assert_eq!(quality["p"]["value"], "quick");
+
+        // an event: only what changed comes back, with its ack
+        let reply = value(
+            &s.dispatch(
+                r#"{"seq":3,"node":"placement/height","e":"change","value":2.2,"phase":"live"}"#
+                    .into(),
+            )
+            .unwrap(),
+        );
+        assert_eq!(reply["patch"]["ack"], 3);
+        let changed: Vec<&str> = reply["patch"]["changed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(changed, ["placement/height"]);
+        assert_eq!(reply["patch"]["changed"][0]["p"]["text"], "2.20");
+        assert!(reply["effects"].as_array().unwrap().is_empty());
+        assert!(s.dispatch("not json".into()).is_err());
+
+        // an intent for the shell
+        let reply = value(
+            &s.dispatch(r#"{"seq":4,"node":"scene/save","e":"press"}"#.into())
+                .unwrap(),
+        );
+        assert_eq!(reply["effects"][0]["fx"], "intent");
+        assert_eq!(reply["effects"][0]["name"], "save_scene");
+
+        // the legend as pixels
+        s.dispatch(r#"{"seq":5,"node":"view/mode","e":"change","value":"isolux"}"#.into())
+            .unwrap();
+        let svg = s.resource("view/legend".into()).unwrap();
+        assert_eq!(svg.mime, "image/svg+xml");
+        assert!(svg.text.contains("currentColor"));
+        let picture = s
+            .rasterize("view/legend".into(), 472, 236, "#ff0000".into())
+            .unwrap();
+        assert_eq!((picture.width, picture.height), (472, 236));
+        assert!(picture.pixels.chunks(4).any(|p| p[3] > 0));
+        assert!(s
+            .rasterize("nothing".into(), 10, 10, String::new())
+            .is_err());
+
+        // another language
+        let reply = value(&s.set_env(r#"{"lang":"en"}"#.into()).unwrap());
+        let quality = reply["patch"]["changed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == "quality")
+            .unwrap();
+        assert_eq!(quality["label"], "Quality");
+        assert_eq!(s.link(), "");
+    }
+
+    #[test]
+    fn a_host_in_rust_and_the_observer() {
+        use eulumdat_app::screens::light_scene::LightScenePanel;
+        let s = ScreenSession::with_model(env_from_json("{}").unwrap(), LightScenePanel::default());
+        let seen = Arc::new(Count(AtomicU32::new(0)));
+        s.set_observer(Some(seen.clone()));
+        s.snapshot();
+        // new data from the host: the renderer is told, and fetches
+        s.update::<LightScenePanel>(|m| m.status.name = "Road luminaire".into());
+        assert_eq!(seen.0.load(Ordering::Relaxed), 1);
+        let reply = value(&s.take_changes());
+        assert_eq!(reply["patch"]["changed"][0]["id"], "summary");
+        // nothing new: nothing waiting, nobody told
+        s.update::<LightScenePanel>(|m| m.status.name = "Road luminaire".into());
+        assert_eq!(seen.0.load(Ordering::Relaxed), 1);
+        assert!(value(&s.take_changes())["patch"]["changed"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+        // changes add up until they are fetched
+        s.update::<LightScenePanel>(|m| m.s.sensors = 2);
+        s.update::<LightScenePanel>(|m| m.s.sensors = 0);
+        let reply = value(&s.take_changes());
+        let removed = reply["patch"]["removed"].as_array().map_or(0, Vec::len);
+        let changed: Vec<String> = reply["patch"]["changed"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["id"].as_str().unwrap().to_string())
+            .collect();
+        // what came and went in between is neither sent nor left behind
+        assert!(
+            !changed.iter().any(|id| id == "sensors/motion"),
+            "{changed:?}"
+        );
+        assert!(removed <= 12);
+        assert_eq!(s.model::<LightScenePanel, _>(|m| m.s.sensors), Some(0));
+        // a host that answers an effect itself
+        s.set_effect_hook(Box::new(
+            |e| matches!(e, Effect::Intent { name, .. } if name == "restart_tracer"),
+        ));
+        let reply = value(
+            &s.dispatch(r#"{"seq":1,"node":"light/restart","e":"press"}"#.into())
+                .unwrap(),
+        );
+        assert!(reply["effects"].as_array().unwrap().is_empty());
+        let reply = value(
+            &s.dispatch(r#"{"seq":2,"node":"scene/save","e":"press"}"#.into())
+                .unwrap(),
+        );
+        assert_eq!(reply["effects"].as_array().unwrap().len(), 1);
+    }
+}

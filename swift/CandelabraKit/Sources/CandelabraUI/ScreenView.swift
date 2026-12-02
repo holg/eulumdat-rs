@@ -1,0 +1,314 @@
+// A screen of shared Rust drawn with SwiftUI. One view per node kind; a
+// node's view reads only its own box, so a reply redraws what it names.
+import CandelabraKit
+import SwiftUI
+
+// the Rust library has a `Color` of its own (a luminaire's colour data);
+// in this module the name is SwiftUI's
+typealias Color = SwiftUI.Color
+
+/// The whole screen. Put it in a ScrollView or a split view as the shell
+/// likes; `viewport` hosts the engines a `viewport` node names.
+public struct ScreenView: View {
+    let store: ScreenStore
+    let viewport: ((String) -> AnyView)?
+
+    public init(store: ScreenStore, viewport: ((String) -> AnyView)? = nil) {
+        self.store = store
+        self.viewport = viewport
+    }
+
+    public var body: some View {
+        NodeView(id: store.rootId)
+            .environment(store)
+            .environment(\.viewportHost, viewport)
+    }
+}
+
+private struct ViewportHostKey: EnvironmentKey {
+    static let defaultValue: ((String) -> AnyView)? = nil
+}
+
+extension EnvironmentValues {
+    var viewportHost: ((String) -> AnyView)? {
+        get { self[ViewportHostKey.self] }
+        set { self[ViewportHostKey.self] = newValue }
+    }
+}
+
+/// A node by its id.
+struct NodeView: View {
+    let id: String
+    @Environment(ScreenStore.self) private var store
+
+    var body: some View {
+        // a node that is not there yet draws when it comes
+        let _ = store.generation
+        if let box = store.box(id) {
+            NodeBody(box: box)
+        }
+    }
+}
+
+/// A node's children, each kept as long as its id is in the list.
+struct Children: View {
+    let ids: [String]
+    var body: some View {
+        ForEach(ids, id: \.self) { NodeView(id: $0) }
+    }
+}
+
+extension Tone {
+    var color: Color? {
+        switch self {
+        case .normal: return nil
+        case .muted: return .secondary
+        case .accent: return .accentColor
+        case .good: return .green
+        case .warning: return .orange
+        case .error: return .red
+        }
+    }
+}
+
+struct NodeBody: View {
+    let box: NodeBox
+
+    var body: some View {
+        let node = box.node
+        content(node)
+            .disabled(!node.enabled)
+            .opacity(node.enabled ? 1 : 0.5)
+            .accessibilityIdentifier(node.id)
+    }
+
+    // every kind of the protocol, no default: a new kind does not compile
+    // until it is drawn here
+    @ViewBuilder
+    private func content(_ node: UINode) -> some View {
+        switch node.kind {
+        case .screen: ScreenNode(node: node)
+        case .split: SplitNode(node: node)
+        case .section: SectionNode(node: node)
+        case .stack: StackNode(node: node)
+        case .tabs: TabsNode(node: node)
+        case .list: ListNode(node: node)
+        case .divider: Divider()
+        case .number: NumberNode(node: node)
+        case .choice: ChoiceNode(node: node)
+        case .toggle: ToggleNode(node: node)
+        case .text: TextNode(node: node)
+        case .textArea: TextAreaNode(node: node)
+        case .button: ButtonNode(node: node)
+        case .filePick: FilePickNode(node: node)
+        case .label: LabelNode(node: node)
+        case .value: ValueNode(node: node)
+        case .notice: NoticeNode(node: node)
+        case .progress: ProgressNode(node: node)
+        case .table: TableNode(node: node)
+        case .card: CardNode(node: node)
+        case .document: DocumentNode(node: node)
+        case .graphic: GraphicNode(node: node)
+        case .viewport: ViewportNode(node: node)
+        case .dialog: DialogNode(node: node)
+        case .unknown: EmptyView()
+        }
+    }
+}
+
+// MARK: layout
+
+struct ScreenNode: View {
+    let node: UINode
+    @Environment(ScreenStore.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let title = node.p.string("title")
+            let actions = node.actions
+            if !title.isEmpty || !actions.isEmpty {
+                HStack {
+                    Text(title).font(.title2.weight(.semibold))
+                    Spacer()
+                    ActionButtons(node: node.id, actions: actions)
+                }
+            }
+            Children(ids: node.children)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ActionButtons: View {
+    let node: String
+    let actions: [UIAction]
+    @Environment(ScreenStore.self) private var store
+
+    var body: some View {
+        ForEach(actions) { action in
+            Button {
+                store.press(node, item: action.id)
+            } label: {
+                if action.icon.isEmpty { Text(action.title) } else { Text("\(action.icon) \(action.title)") }
+            }
+            .buttonStyle(.bordered)
+            .tint(action.style == "danger" ? .red : nil)
+            .disabled(!action.enabled)
+        }
+    }
+}
+
+struct SplitNode: View {
+    let node: UINode
+    @Environment(\.horizontalSizeClass) private var width
+
+    var body: some View {
+        // side panel and main area; one above the other on a narrow screen
+        if width == .compact {
+            VStack(alignment: .leading, spacing: 12) { Children(ids: node.children) }
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                if let side = node.children.first {
+                    ScrollView { NodeView(id: side).padding(.trailing, 4) }.frame(width: 320)
+                }
+                ForEach(node.children.dropFirst(), id: \.self) { NodeView(id: $0) }
+            }
+        }
+    }
+}
+
+struct SectionNode: View {
+    let node: UINode
+    @Environment(ScreenStore.self) private var store
+    @State private var localOpen: Bool?
+
+    private var isOpen: Bool {
+        if !node.p.bool("collapsible") { return true }
+        // the screen's when it keeps it, else kept here
+        if let owned = node.p["open"].bool { return owned }
+        return localOpen ?? node.p.bool("start_open", default: true)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            if node.p.bool("collapsible") {
+                Button {
+                    if let owned = node.p["open"].bool {
+                        store.send { UIEvent.open(seq: $0, node: node.id, open: !owned) }
+                    } else {
+                        localOpen = !isOpen
+                    }
+                } label: {
+                    HStack {
+                        title
+                        Spacer()
+                        Image(systemName: isOpen ? "minus" : "plus").font(.caption2)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+            } else {
+                title.accessibilityAddTraits(.isHeader)
+            }
+            if isOpen {
+                Children(ids: node.children)
+            }
+        }
+    }
+
+    private var title: some View {
+        Text(node.label.uppercased())
+            .font(.caption2)
+            .kerning(1.6)
+            .foregroundStyle(.secondary)
+    }
+}
+
+struct StackNode: View {
+    let node: UINode
+
+    var body: some View {
+        let tight = node.p.bool("tight")
+        switch node.p.string("axis") {
+        case "row":
+            if node.p.bool("wrap") {
+                FlowLayout(spacing: tight ? 4 : 8) { Children(ids: node.children) }
+            } else {
+                HStack(alignment: .center, spacing: tight ? 4 : 8) { Children(ids: node.children) }
+            }
+        case "grid":
+            let column = CGFloat(node.p.double("min_column") ?? 160)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: max(column, 60)), spacing: 8)], alignment: .leading, spacing: 8) {
+                Children(ids: node.children)
+            }
+        default:
+            VStack(alignment: .leading, spacing: tight ? 2 : 8) { Children(ids: node.children) }
+        }
+    }
+}
+
+struct TabsNode: View {
+    let node: UINode
+    @Environment(ScreenStore.self) private var store
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker(node.label, selection: Binding(
+                get: { node.p.string("value") },
+                set: { store.change(node.id, $0) }
+            )) {
+                ForEach(node.options) { Text($0.label).tag($0.key) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            Children(ids: node.children)
+        }
+    }
+}
+
+struct ListNode: View {
+    let node: UINode
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 8) {
+            Children(ids: node.children)
+            if node.children.isEmpty, !node.p.string("empty").isEmpty {
+                Text(node.p.string("empty")).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+// MARK: overlay
+
+struct DialogNode: View {
+    let node: UINode
+    @Environment(ScreenStore.self) private var store
+    @State private var shown = true
+
+    var body: some View {
+        // the dialog is in the tree: it is shown; closed by the user it
+        // tells the screen, which takes it out
+        Color.clear.frame(width: 0, height: 0)
+            .sheet(isPresented: $shown, onDismiss: {
+                store.send { UIEvent.dismiss(seq: $0, node: node.id) }
+            }) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(node.label).font(.headline)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) { Children(ids: node.children) }
+                    }
+                    HStack {
+                        Spacer()
+                        ActionButtons(node: node.id, actions: node.actions)
+                    }
+                }
+                .padding()
+                .environment(store)
+                .interactiveDismissDisabled(!node.p.bool("dismissable", default: true))
+                .presentationDetents(node.p.string("presentation") == "modal" ? [.large] : [.medium, .large])
+            }
+    }
+}

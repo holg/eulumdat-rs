@@ -9,6 +9,7 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "CandelabraKit", targets: ["CandelabraKit"]),
+        .library(name: "CandelabraUI", targets: ["CandelabraUI"]),
     ],
     targets: [
         .binaryTarget(name: "CandelabraFFI", path: "CandelabraFFI.xcframework"),
@@ -21,11 +22,20 @@ let package = Package(
             // libc++: Bevy's image support carries C++ (Basis Universal)
             linkerSettings: [.linkedFramework("SystemConfiguration"), .linkedLibrary("c++")]
         ),
-        // spike S2: the Light scene drawn by Rust into a CAMetalLayer (macOS)
+        // the renderer of shared screens (Rust: eulumdat_app::ui) in SwiftUI
+        .target(
+            name: "CandelabraUI",
+            dependencies: ["CandelabraKit"],
+            path: "Sources/CandelabraUI",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
+        // spike S2: the Light scene drawn by Rust into a CAMetalLayer, with
+        // its control panel (a shared screen) beside it (macOS)
         .executableTarget(
             name: "LightSceneMac",
-            dependencies: ["CandelabraKit"],
-            path: "Sources/LightSceneMac"
+            dependencies: ["CandelabraKit", "CandelabraUI"],
+            path: "Sources/LightSceneMac",
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         // spike S1: a Bevy app (TM-25 ray viewer) drawn into our own view (macOS)
         .executableTarget(
@@ -37,6 +47,12 @@ let package = Package(
             name: "CandelabraKitTests",
             dependencies: ["CandelabraKit"],
             path: "Tests/CandelabraKitTests"
+        ),
+        .testTarget(
+            name: "CandelabraUITests",
+            dependencies: ["CandelabraUI"],
+            path: "Tests/CandelabraUITests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
         ),
     ]
 )

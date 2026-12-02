@@ -47,8 +47,13 @@ pub struct Env {
 
 impl Env {
     pub fn new(lang: &str) -> Self {
+        Self::with_locale(lang, Arc::new(Locale::for_code(lang)))
+    }
+
+    /// With strings that are already loaded.
+    pub fn with_locale(lang: &str, locale: Arc<Locale>) -> Self {
         Self {
-            locale: Arc::new(Locale::for_code(lang)),
+            locale,
             lang: lang.to_string(),
             dark: false,
             compact: false,
@@ -197,6 +202,11 @@ impl<S: Screen> Session<S> {
 
     pub fn rev(&self) -> u64 {
         self.rev
+    }
+
+    /// The highest event `seq` seen.
+    pub fn ack(&self) -> u64 {
+        self.ack
     }
 
     /// The nodes as they stand.
@@ -380,6 +390,7 @@ pub trait DynSession: Send {
     fn resource(&self, id: &str) -> Option<Resource>;
     fn link(&self) -> LinkPairs;
     fn rev(&self) -> u64;
+    fn ack(&self) -> u64;
     /// The typed session (`Session<S>`), for a host that knows the screen.
     fn as_any(&self) -> &dyn Any;
     fn as_any_mut(&mut self) -> &mut dyn Any;
@@ -409,6 +420,9 @@ impl<S: Screen> DynSession for Session<S> {
     }
     fn rev(&self) -> u64 {
         Session::rev(self)
+    }
+    fn ack(&self) -> u64 {
+        Session::ack(self)
     }
     fn as_any(&self) -> &dyn Any {
         self
