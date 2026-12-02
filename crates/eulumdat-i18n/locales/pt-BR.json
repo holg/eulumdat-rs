@@ -2303,6 +2303,12 @@
       "sensor_title": "Sensores",
       "sensor_desc": "Sensores de presença e movimento de GLDF, LDT de sensor ou SensXML: áreas de detecção por tipo de movimento e altura, diagramas de alcance"
     },
+    "groups": {
+      "luminaire": "Luminária",
+      "analysis": "Análise",
+      "design": "Projeto",
+      "tools": "Ferramentas"
+    },
     "projects": {
       "project": "Projeto",
       "demo": "Projeto de demonstração",

@@ -2331,6 +2331,8 @@ pub struct DashboardLocale {
     pub project_editor: DashboardProjectEditor,
     #[serde(default)]
     pub features: DashboardFeatures,
+    #[serde(default)]
+    pub groups: DashboardGroups,
     pub templates: DashboardTemplates,
     pub modes: DashboardModes,
     pub columns: DashboardColumns,
@@ -5780,6 +5782,28 @@ impl Default for DashboardProjectEditor {
             doc_note: "Documents stay in this browser and travel in the project file, not in share links.".into(),
             added: "Added: {names}".into(),
             digitize_ldc: "📐 Digitize a light distribution…".into(),
+        }
+    }
+}
+
+/// The headings the app's tools stand under in a shell's navigation
+/// (`dashboard.groups`); a missing one falls back to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DashboardGroups {
+    pub luminaire: String,
+    pub analysis: String,
+    pub design: String,
+    pub tools: String,
+}
+
+impl Default for DashboardGroups {
+    fn default() -> Self {
+        Self {
+            luminaire: "Luminaire".into(),
+            analysis: "Analysis".into(),
+            design: "Planning".into(),
+            tools: "Tools".into(),
         }
     }
 }

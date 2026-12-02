@@ -67,6 +67,9 @@ struct Computed {
 /// The Sensors screen's state.
 #[derive(Clone)]
 pub struct SensorScreen {
+    /// A host brings the sensors and the luminaire (the web's editor until
+    /// it has moved); else they are the app's ([`crate::app::AppCtx`]).
+    pub hosted: bool,
     // ---- from the app
     /// The app's sensors.
     pub sensors: Vec<SensorEntry>,
@@ -108,6 +111,7 @@ pub struct SensorScreen {
 impl Default for SensorScreen {
     fn default() -> Self {
         Self {
+            hosted: false,
             sensors: Vec::new(),
             loaded_file: None,
             luminaire: None,
@@ -215,7 +219,28 @@ fn svg_theme(env: &Env) -> SvgTheme {
     diagrams::sensor_theme(&super::svg_theme(env))
 }
 
+/// The demo sensors join the app's sensors (those it has not yet).
+pub fn add_demo_sensors(app: &crate::app::AppCtx) {
+    let missing: Vec<SensorEntry> = app.read(|a| {
+        demo_sensors()
+            .into_iter()
+            .filter(|demo| !a.sensors.iter().any(|e| e.name == demo.name))
+            .collect()
+    });
+    if !missing.is_empty() {
+        app.update(|a| a.sensors.extend(missing));
+    }
+}
+
 impl SensorScreen {
+    /// The screen inside a host that brings the sensors and the luminaire.
+    pub fn hosted() -> Self {
+        Self {
+            hosted: true,
+            ..Self::default()
+        }
+    }
+
     /// The sensors on offer: the app's, then the loaded file when wanted.
     pub fn entries(&self) -> Vec<&SensorEntry> {
         let mut all: Vec<&SensorEntry> = self.sensors.iter().collect();
@@ -414,12 +439,13 @@ impl Screen for SensorScreen {
     /// `sensor=demo` shows the demo sensors, `sensor=ldt` the loaded file
     /// as a sensor; `sensorview=plan|polar|cartesian|heatmap|3d`,
     /// `height=2.5`, `cplane=90`.
-    fn open(_env: &Env, link: &LinkPairs) -> Self {
+    fn open(env: &Env, link: &LinkPairs) -> Self {
         let mut s = Self::default();
         for (key, value) in link {
             match (key.as_str(), value.as_str()) {
                 ("sensor", "ldt" | "loaded") => s.use_loaded = true,
-                ("sensor", "demo") => s.sensors = demo_sensors(),
+                // (the demo sensors join the app's: every tool has them)
+                ("sensor", "demo") => add_demo_sensors(&env.app),
                 ("sensorview", view) => s.kind = view_from_key(view).unwrap_or(s.kind),
                 ("height", h) => {
                     if let Ok(h) = h.parse::<f64>() {
@@ -438,6 +464,24 @@ impl Screen for SensorScreen {
     }
 
     fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        if !self.hosted {
+            // the app's sensors and its luminaire (as a report's second
+            // part, and to look at as a sensor)
+            let (sensors, luminaire) = cx
+                .env
+                .app
+                .read(|a| (a.sensors.clone(), a.luminaire.clone()));
+            self.sensors = sensors;
+            let same = match (&self.luminaire, &luminaire) {
+                (Some(mine), Some(l)) => Arc::ptr_eq(mine, &l.ldt),
+                (None, None) => true,
+                _ => false,
+            };
+            if !same {
+                self.loaded_file = luminaire.as_ref().map(|l| (l.name.clone(), l.ldt.clone()));
+                self.luminaire = luminaire.map(|l| l.ldt);
+            }
+        }
         self.compute(cx.env);
     }
 
@@ -519,6 +563,10 @@ impl SensorScreen {
         .on_change(|m, name, _| m.selected = Some(name.to_string()));
         ui.row(|ui| {
             ui.button("demo", &l.demo).on_press(|m, cx| {
+                if !m.hosted {
+                    add_demo_sensors(&cx.env.app);
+                    return;
+                }
                 for demo in demo_sensors() {
                     if !m.sensors.iter().any(|e| e.name == demo.name) {
                         m.sensors.push(demo);

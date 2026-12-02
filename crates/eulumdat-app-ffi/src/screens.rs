@@ -87,6 +87,8 @@ pub(crate) fn env_from_json(json: &str) -> Result<Env, CandelabraError> {
     env.today = spec.today;
     env.caps = spec.caps;
     env.stored = spec.stored;
+    // every screen of this process is a tool of the one app
+    env.app = app();
     Ok(env)
 }
 
@@ -456,6 +458,49 @@ pub fn screen_protocol() -> u32 {
     eulumdat_app::ui::PROTOCOL
 }
 
+/// What the tools of the app share (the luminaire in work, the sensors at
+/// hand): one per process, carried by every screen's environment.
+pub(crate) fn app() -> eulumdat_app::app::AppCtx {
+    static APP: OnceLock<eulumdat_app::app::AppCtx> = OnceLock::new();
+    APP.get_or_init(eulumdat_app::app::AppCtx::new).clone()
+}
+
+/// Open a file for the app (a document the system hands it, a file the
+/// shell picked): a luminaire (EULUMDAT, IES, ATLA / TM-33) becomes the one
+/// every tool works on, a sensor file joins the sensors. Gives
+/// `"luminaire"` or `"sensor"`; every open screen is refreshed.
+#[uniffi::export]
+pub fn app_open_file(name: String, bytes: Vec<u8>) -> Result<String, CandelabraError> {
+    use eulumdat_app::app::Opened;
+    match app().open_file(&name, &bytes) {
+        Ok(Opened::Luminaire) => Ok("luminaire".into()),
+        Ok(Opened::Sensor) => Ok("sensor".into()),
+        Err(message) => Err(CandelabraError::Parse { message }),
+    }
+}
+
+/// The name of the luminaire in work (a file's, a sample's), if any.
+#[uniffi::export]
+pub fn app_luminaire_name() -> Option<String> {
+    app().luminaire().map(|l| l.name)
+}
+
+/// The tools a shell offers, in the order of its navigation, as JSON:
+/// `[{"route":"diagrams","title":"Diagrams","icon":"📈","group":"analysis",
+/// "about":"…","needs_luminaire":true}, …]` and the groups' headings
+/// (`{"tools":[…],"groups":[{"id":"analysis","title":"Analysis"}, …]}`), in
+/// the language of `env`. `developer`: with the renderer's gallery.
+#[uniffi::export]
+pub fn screen_catalog(env: String, developer: bool) -> Result<String, CandelabraError> {
+    use eulumdat_app::screens::catalog::{catalog, Group};
+    let env = env_from_json(&env)?;
+    let groups: Vec<serde_json::Value> = Group::ALL
+        .iter()
+        .map(|g| serde_json::json!({"id": g, "title": g.title(&env)}))
+        .collect();
+    Ok(serde_json::json!({"tools": catalog(&env, developer), "groups": groups}).to_string())
+}
+
 #[uniffi::export]
 pub fn screen_routes() -> Vec<String> {
     eulumdat_app::screens::ROUTES
@@ -493,6 +538,36 @@ pub fn open_screen(
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicU32, Ordering};
+
+    #[test]
+    fn a_file_opened_for_the_app_reaches_every_screen() {
+        let env = r#"{"lang":"en"}"#.to_string();
+        let catalog: serde_json::Value =
+            serde_json::from_str(&screen_catalog(env.clone(), false).unwrap()).unwrap();
+        assert_eq!(catalog["tools"][0]["route"], "luminaire");
+        assert!(catalog["groups"].as_array().unwrap().len() >= 4);
+        let diagrams = open_screen("diagrams".into(), env.clone(), String::new()).unwrap();
+        let ids = |reply: &str| -> Vec<String> {
+            let reply: serde_json::Value = serde_json::from_str(reply).unwrap();
+            reply["patch"]["changed"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| n["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        // (other tests of this process may have opened a luminaire already)
+        let road = include_bytes!("../../eulumdat-scene/samples/road_luminaire.ldt");
+        assert_eq!(
+            app_open_file("road.ldt".into(), road.to_vec()).unwrap(),
+            "luminaire"
+        );
+        assert_eq!(app_luminaire_name().as_deref(), Some("road.ldt"));
+        // the screen that was open has news: its picture is there now
+        let changed = ids(&diagrams.take_changes());
+        assert!(changed.iter().any(|id| id == "diagram"), "{changed:?}");
+        assert!(app_open_file("notes.txt".into(), b"hello".to_vec()).is_err());
+    }
 
     struct Count(AtomicU32);
     impl SessionObserver for Count {

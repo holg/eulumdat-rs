@@ -610,6 +610,18 @@ impl Screen for InteriorPlan {
     }
 
     fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        // by itself: the app's luminaire once it has one (a sample till then)
+        if !self.hosted {
+            if let Some(ldt) = cx.env.app.ldt().0 {
+                if !self
+                    .ldt
+                    .as_ref()
+                    .is_some_and(|mine| Arc::ptr_eq(mine, &ldt))
+                {
+                    self.ldt = Some(ldt);
+                }
+            }
+        }
         self.compute(cx.env);
     }
 

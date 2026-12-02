@@ -1,8 +1,10 @@
 //! The luminous intensity table of a luminaire: a row per γ angle, a column
 //! per C-plane the file stores, every value a cell to edit (cd/klm).
 //!
-//! A fragment in the editor's Data tab (the editor brings the luminaire and
-//! takes it back when a value was changed); by itself it shows a sample.
+//! By itself it shows the app's luminaire ([`crate::app::AppCtx`]) and a
+//! changed value changes that; without one (and when a link names it) a
+//! sample. As a fragment in the web editor's Data tab the editor brings the
+//! luminaire and takes it back when a value was changed.
 
 use std::sync::Arc;
 
@@ -17,6 +19,10 @@ pub struct IntensityTable {
     pub ldt: Option<Arc<Eulumdat>>,
     /// Inside the editor's tab, which has the title.
     pub hosted: bool,
+    /// The luminaire shown is the app's: a changed value changes that.
+    from_app: bool,
+    /// A link asked for a sample: the app's luminaire is not looked at.
+    sample: bool,
 }
 
 /// A whole number without decimals, else one decimal (angles such as 47.5,
@@ -57,8 +63,8 @@ impl IntensityTable {
     /// The table as the editor hosts it.
     pub fn hosted() -> Self {
         Self {
-            ldt: None,
             hosted: true,
+            ..Self::default()
         }
     }
 
@@ -116,14 +122,12 @@ impl IntensityTable {
 impl Screen for IntensityTable {
     const ROUTE: &'static str = "intensity-table";
 
-    /// By itself: a sample luminaire (`sample=road` for one with many
-    /// planes, `sample=full` for a table as large as they come: 24 planes
-    /// of 73 angles).
+    /// By itself: the app's luminaire; without one, or when the link names
+    /// it, a sample (`sample=road` for one with many planes, `sample=full`
+    /// for a table as large as they come: 24 planes of 73 angles).
     fn open(_env: &Env, link: &LinkPairs) -> Self {
-        let sample = link
-            .iter()
-            .find(|(k, _)| k == "sample")
-            .map_or("", |(_, v)| v.as_str());
+        let named = link.iter().find(|(k, _)| k == "sample");
+        let sample = named.map_or("", |(_, v)| v.as_str());
         let wanted = match sample {
             "road" => "Road luminaire",
             "batwing" => "Batwing",
@@ -141,7 +145,29 @@ impl Screen for IntensityTable {
                 }
             })
             .map(Arc::new);
-        Self { ldt, hosted: false }
+        Self {
+            ldt,
+            hosted: false,
+            from_app: false,
+            sample: named.is_some(),
+        }
+    }
+
+    fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        if self.hosted || self.sample {
+            return;
+        }
+        // the app's luminaire, once it has one
+        if let Some(ldt) = cx.env.app.ldt().0 {
+            if !self
+                .ldt
+                .as_ref()
+                .is_some_and(|mine| Arc::ptr_eq(mine, &ldt))
+            {
+                self.ldt = Some(ldt);
+            }
+            self.from_app = true;
+        }
     }
 
     fn link(&self) -> LinkPairs {
@@ -205,7 +231,7 @@ impl Screen for IntensityTable {
             .hook("intensity-values")
             .fact("planes", planes.len())
             .fact("angles", ldt.g_angles.len())
-            .on_cell(|m, row, column, value, _| {
+            .on_cell(|m, row, column, value, cx| {
                 let index = |key: &str, letter: char| {
                     key.strip_prefix(letter)
                         .and_then(|i| i.parse::<usize>().ok())
@@ -214,7 +240,17 @@ impl Screen for IntensityTable {
                     return;
                 };
                 // an intensity is a number, and not below zero
-                if let Some(v) = value.as_f64().filter(|v| *v >= 0.0) {
+                let Some(v) = value.as_f64().filter(|v| *v >= 0.0) else {
+                    return;
+                };
+                if m.from_app {
+                    // the app's luminaire: every tool sees the new value
+                    cx.env.app.edit_ldt(|ldt| {
+                        if let Some(cell) = ldt.intensities.get_mut(c).and_then(|p| p.get_mut(g)) {
+                            *cell = v;
+                        }
+                    });
+                } else {
                     m.set(c, g, v);
                 }
             });

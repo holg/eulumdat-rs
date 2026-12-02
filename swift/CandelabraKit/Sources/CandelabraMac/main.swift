@@ -1,0 +1,109 @@
+// Candelabra on the Mac, as far as it is: the app shell of CandelabraUI in
+// a window. Every tool that is written as a shared screen is in its
+// navigation; nothing here knows a tool.
+//
+//   swift run CandelabraMac [road.ldt …] [--route diagrams] [--link "diagram=cone"]
+//                           [--lang de] [--developer] [--assets DIR]
+//                           [--size 1200x800] [--seconds 4] [--shot out.png]
+//
+// Files are opened for the app (the luminaire to work on, sensors). With
+// --seconds the window closes by itself (and --shot saves a picture of it
+// first): scripted runs.
+import AppKit
+import CandelabraKit
+import CandelabraUI
+import SwiftUI
+
+struct Options {
+    var files: [String] = []
+    var route: String?
+    var link = ""
+    var lang = ScreenEnv.systemLanguage
+    var developer = false
+    var assets: String?
+    var width: CGFloat = 1200
+    var height: CGFloat = 800
+    var seconds: Double?
+    var shot: String?
+
+    init(_ arguments: [String]) {
+        var args = arguments.dropFirst().makeIterator()
+        while let arg = args.next() {
+            switch arg {
+            case "--route": route = args.next()
+            case "--link": link = args.next() ?? ""
+            case "--lang": lang = args.next() ?? lang
+            case "--developer": developer = true
+            case "--assets": assets = args.next()
+            case "--seconds": seconds = args.next().flatMap(Double.init)
+            case "--shot": shot = args.next()
+            case "--size":
+                let parts = (args.next() ?? "").split(separator: "x").compactMap { Double($0) }
+                if parts.count == 2 { (width, height) = (parts[0], parts[1]) }
+            default:
+                if arg.hasPrefix("--") { print("unknown argument \(arg)") } else { files.append(arg) }
+            }
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var window: NSWindow?
+    var shell: AppShell?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let options = Options(CommandLine.arguments)
+        let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        // (a scripted run starts as the app does the first time)
+        let kept = options.seconds == nil ? KeptValues() : KeptValues(UserDefaults(suiteName: "candelabra-scripted-\(UUID().uuidString)") ?? .standard)
+        let shell = AppShell(lang: options.lang, dark: dark, developer: options.developer, kept: kept)
+        if let assets = options.assets { shell.assetFolders = [URL(fileURLWithPath: assets)] }
+        for file in options.files where !shell.open(file: URL(fileURLWithPath: file)) {
+            print("\(file): \(shell.note)")
+        }
+        // a file alone: its diagrams
+        if let route = options.route ?? (options.files.isEmpty ? nil : "diagrams") {
+            shell.go(route, link: options.link)
+        }
+        self.shell = shell
+        let hosting = NSHostingView(rootView: AppShellView(shell: shell))
+        hosting.frame = NSRect(x: 0, y: 0, width: options.width, height: options.height)
+        let window = NSWindow(
+            contentRect: hosting.frame, styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        window.title = "Candelabra"
+        window.contentView = hosting
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        self.window = window
+        print("tools: \(shell.tools.map(\.route).joined(separator: ", "))")
+        print("luminaire: \(shell.luminaire ?? "none"), showing \(shell.route ?? "nothing")")
+        guard let seconds = options.seconds else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
+            if let route = shell.route, let store = shell.store(for: route) {
+                print("screen \(route): \(store.nodeCount) nodes, unknown kinds \(store.unknownKinds)")
+            }
+            if let path = options.shot, let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
+                hosting.cacheDisplay(in: hosting.bounds, to: rep)
+                if let png = rep.representation(using: .png, properties: [:]) {
+                    try? png.write(to: URL(fileURLWithPath: path))
+                    print("shot: \(path)")
+                }
+            }
+            exit(0)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+}
+
+setvbuf(stdout, nil, _IOLBF, 0)
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.regular)
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    app.run()
+}

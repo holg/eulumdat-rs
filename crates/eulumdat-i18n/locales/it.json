@@ -2303,6 +2303,12 @@
       "sensor_title": "Sensori",
       "sensor_desc": "Rilevatori di presenza e movimento da GLDF, LDT di sensore o SensXML: aree di rilevamento per tipo di movimento e altezza, diagrammi di portata"
     },
+    "groups": {
+      "luminaire": "Apparecchio",
+      "analysis": "Analisi",
+      "design": "Progettazione",
+      "tools": "Strumenti"
+    },
     "projects": {
       "project": "Progetto",
       "demo": "Progetto demo",

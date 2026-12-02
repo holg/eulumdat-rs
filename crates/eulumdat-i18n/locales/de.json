@@ -2303,6 +2303,12 @@
       "sensor_title": "Sensoren",
       "sensor_desc": "Präsenz- und Bewegungsmelder aus GLDF, Sensor-LDT oder SensXML: Erfassungsbereiche je Bewegungsart und Montagehöhe, Reichweitendiagramme"
     },
+    "groups": {
+      "luminaire": "Leuchte",
+      "analysis": "Analyse",
+      "design": "Planung",
+      "tools": "Werkzeuge"
+    },
     "projects": {
       "project": "Projekt",
       "demo": "Demo-Projekt",

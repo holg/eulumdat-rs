@@ -160,3 +160,41 @@ fn budget_of_an_edit() {
         assert!(per_edit < 5000.0, "{per_edit} µs per edit");
     }
 }
+
+#[test]
+fn the_apps_luminaire_is_shown_and_an_edit_is_the_apps() {
+    use crate::app::AppCtx;
+    use crate::screens::luminaire::sample;
+    let app = AppCtx::new();
+    let mut s: Session<IntensityTable> = Session::open(Env::new("en").in_app(&app), &Vec::new());
+    // no luminaire yet: a sample, an edit stays with the screen
+    let before = s.model().ldt.clone().expect("a sample");
+    app.set_luminaire(sample("projector").unwrap());
+    s.poll();
+    let shown = s.model().ldt.clone().unwrap();
+    assert!(Arc::ptr_eq(&shown, &app.luminaire().unwrap().ldt));
+    assert!(!Arc::ptr_eq(&shown, &before));
+    // a cell edited: the app's luminaire has the value, and so has every tool
+    let was = shown.intensities[0][2];
+    s.dispatch(UiEvent::new(
+        "values",
+        EventKind::Cell {
+            row: "g2".into(),
+            column: "c0".into(),
+            value: Value::Text(format!("{}", was + 7.0)),
+        },
+    ));
+    let (ldt, rev) = app.ldt();
+    assert_eq!(ldt.unwrap().intensities[0][2], was + 7.0);
+    assert_eq!(rev, 2);
+    assert_eq!(s.model().ldt.as_ref().unwrap().intensities[0][2], was + 7.0);
+    // a link that names a sample shows that, whatever the app has
+    let alone: Session<IntensityTable> = Session::open(
+        Env::new("en").in_app(&app),
+        &vec![("sample".to_string(), "road".to_string())],
+    );
+    assert!(!Arc::ptr_eq(
+        alone.model().ldt.as_ref().unwrap(),
+        &app.luminaire().unwrap().ldt
+    ));
+}

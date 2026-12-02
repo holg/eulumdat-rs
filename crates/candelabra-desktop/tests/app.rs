@@ -1,0 +1,129 @@
+//! The desktop app as a whole: a luminaire file opened for the app, the
+//! tools reached through the navigation (the app core's catalogue), and
+//! all of them working on the same luminaire.
+
+use candelabra_desktop::app::DesktopApp;
+use egui::accesskit::Role;
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use eulumdat_app::screens::luminaire::SAMPLES;
+use eulumdat_app::ui::Env;
+
+fn folder(name: &str) -> std::path::PathBuf {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the folder");
+    dir
+}
+
+fn harness(app: DesktopApp) -> Harness<'static, DesktopApp> {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(1300.0, 1000.0))
+        .with_context_setup(candelabra_desktop::setup)
+        .allow_missing_glyphs()
+        .build_ui_state(|ui, app: &mut DesktopApp| app.ui(ui), app);
+    harness.run_steps(4);
+    harness
+}
+
+fn route(h: &Harness<'_, DesktopApp>) -> &'static str {
+    h.state().screen().map_or("", |s| s.route())
+}
+
+fn go(h: &mut Harness<'_, DesktopApp>, tool: &str) {
+    h.get_by_role_and_label(Role::Button, tool).click();
+    h.run_steps(5);
+}
+
+#[test]
+fn the_navigation_is_the_catalogue() {
+    let app = DesktopApp::new(Env::new("de"));
+    let tools = app.tools();
+    assert!(tools.len() >= 7);
+    let h = harness(app);
+    // every tool has its button, named in the user's language
+    for tool in &tools {
+        h.get_by_role_and_label(Role::Button, &format!("{} {}", tool.icon, tool.title));
+    }
+    // nothing is opened yet
+    assert_eq!(route(&h), "");
+    h.get_by_label("Choose a tool on the left.");
+}
+
+#[test]
+fn the_tools_work_on_the_same_luminaire() {
+    let dir = folder("app-luminaire");
+    let file = dir.join("road.ldt");
+    std::fs::write(&file, SAMPLES[0].3).unwrap();
+    let mut app = DesktopApp::new(Env::new("en"));
+    // a file for the app: the luminaire to work on
+    assert!(app.open_file(&file), "{}", app.note);
+    assert_eq!(
+        app.app().luminaire().map(|l| l.name),
+        Some("road.ldt".into())
+    );
+    let mut h = harness(app);
+
+    // the hub says what it is
+    go(&mut h, "💡 Luminaire");
+    assert_eq!(route(&h), "luminaire");
+    h.get_by_label("Road Runner");
+    // its diagrams: the polar view first, then another
+    go(&mut h, "📈 Diagrams");
+    assert_eq!(route(&h), "diagrams");
+    h.get_by_role_and_label(Role::Image, "Polar");
+    h.get_by_role_and_label(Role::Button, "Cone").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(Role::Image, "Cone");
+    h.get_by_label_contains("E nadir");
+    // its values: one changed in the table is the app's luminaire changed
+    go(&mut h, "🔢 Intensity");
+    assert_eq!(route(&h), "intensity-table");
+    let before = h.state().app().ldt();
+    let was = before.0.as_ref().unwrap().intensities[0][0];
+    // (a cell is called by its column and its row: the first C-plane the
+    // file stores, the first γ angle)
+    let cell = match &h.state().screen().unwrap().node("values").unwrap().kind {
+        eulumdat_app::ui::Kind::Table(t) => {
+            format!("{}, {}", t.columns[1].title, t.rows[0].cells[0])
+        }
+        _ => panic!("a table"),
+    };
+    h.get_by_label(&cell).focus();
+    h.run_steps(2);
+    h.get_by_label(&cell)
+        .set_text_value_accesskit(&format!("{}", was + 5.0));
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(5);
+    let after = h.state().app().ldt();
+    assert_eq!(after.1, before.1 + 1, "the luminaire changed once");
+    assert_eq!(after.0.unwrap().intensities[0][0], was + 5.0);
+    // and what is wrong with it: the validation tool checks that very one
+    go(&mut h, "✅ Validation");
+    assert_eq!(route(&h), "validation");
+    h.get_by_label("ATLA S001");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_file_that_is_no_luminaire_is_said_so() {
+    let dir = folder("app-broken");
+    let file = dir.join("broken.ldt");
+    std::fs::write(&file, "not an ldt").unwrap();
+    let mut app = DesktopApp::new(Env::new("en"));
+    assert!(!app.open_file(&file));
+    assert!(!app.note.is_empty());
+    assert!(app.app().luminaire().is_none());
+    // a sensor file joins the sensors, and is said so
+    let sensor = dir.join("ceiling.ldt");
+    std::fs::write(
+        &sensor,
+        include_bytes!("../../eulumdat-app/demo/demo_ceiling_360.ldt"),
+    )
+    .unwrap();
+    assert!(app.open_file(&sensor));
+    assert!(app.note.contains("ceiling.ldt"));
+    assert_eq!(app.app().read(|a| a.sensors.len()), 1);
+    let _ = std::fs::remove_dir_all(dir);
+}

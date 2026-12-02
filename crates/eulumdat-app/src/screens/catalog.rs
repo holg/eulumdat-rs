@@ -32,12 +32,12 @@ impl Group {
 
     /// Its heading in the user's language.
     pub fn title(self, env: &Env) -> String {
-        let t = &env.locale;
+        let t = &env.locale.dashboard.groups;
         match self {
-            Group::Luminaire => t.ui.header.file_menu.section_luminaire.clone(),
-            Group::Analysis => t.ui.tabs.analysis.clone(),
-            Group::Design => t.dashboard.guide.area_designer.clone(),
-            Group::Tools => t.ui.tabs.export.clone(),
+            Group::Luminaire => t.luminaire.clone(),
+            Group::Analysis => t.analysis.clone(),
+            Group::Design => t.design.clone(),
+            Group::Tools => t.tools.clone(),
             Group::Developer => "Developer".into(),
         }
     }

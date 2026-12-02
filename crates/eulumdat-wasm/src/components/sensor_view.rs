@@ -144,7 +144,7 @@ impl SensorUi {
         // the as-loaded file, not the ATLA round trip (that recomputes the
         // direct ratios = the sensor parameters)
         let lossless = super::app::lossless_ldc(ldc).unwrap_or_else(|| ldc.clone());
-        let mut m = SensorScreen::default();
+        let mut m = SensorScreen::hosted();
         m.selected = Self::name_at(
             &files,
             use_loaded,

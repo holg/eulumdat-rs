@@ -2303,6 +2303,12 @@
       "sensor_title": "Sensors",
       "sensor_desc": "Presence and motion detectors from GLDF, sensor LDT or SensXML: detection areas per motion type and mounting height, range diagrams"
     },
+    "groups": {
+      "luminaire": "Luminaire",
+      "analysis": "Analysis",
+      "design": "Planning",
+      "tools": "Tools"
+    },
     "projects": {
       "project": "Project",
       "demo": "Demo project",

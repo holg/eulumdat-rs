@@ -2303,6 +2303,12 @@
       "sensor_title": "Capteurs",
       "sensor_desc": "Détecteurs de présence et de mouvement depuis GLDF, LDT de capteur ou SensXML : zones de détection par type de mouvement et hauteur, diagrammes de portée"
     },
+    "groups": {
+      "luminaire": "Luminaire",
+      "analysis": "Analyse",
+      "design": "Conception",
+      "tools": "Outils"
+    },
     "projects": {
       "project": "Projet",
       "demo": "Projet de démo",

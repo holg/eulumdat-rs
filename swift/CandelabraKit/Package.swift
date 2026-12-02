@@ -37,6 +37,14 @@ let package = Package(
             path: "Sources/LightSceneMac",
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
+        // the app shell of CandelabraUI in a Mac window: every shared screen
+        // that is a tool, reached through the catalogue
+        .executableTarget(
+            name: "CandelabraMac",
+            dependencies: ["CandelabraKit", "CandelabraUI"],
+            path: "Sources/CandelabraMac",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
         // spike S1: a Bevy app (TM-25 ray viewer) drawn into our own view (macOS)
         .executableTarget(
             name: "BevyMac",

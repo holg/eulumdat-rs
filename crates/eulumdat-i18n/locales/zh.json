@@ -2303,6 +2303,12 @@
       "sensor_title": "传感器",
       "sensor_desc": "来自 GLDF、传感器 LDT 或 SensXML 的人体存在与移动传感器：按移动类型和安装高度的探测区域与距离图"
     },
+    "groups": {
+      "luminaire": "灯具",
+      "analysis": "分析",
+      "design": "规划",
+      "tools": "工具"
+    },
     "projects": {
       "project": "项目",
       "demo": "演示项目",

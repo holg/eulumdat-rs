@@ -42,16 +42,56 @@ fn without_a_sensor_it_says_so() {
     assert_eq!(s.table().problems(), Vec::<String>::new());
     assert!(s.table().get("none").is_some() && s.table().get("ranges").is_none());
     assert!(!s.table().get("report").is_none_or(|n| n.enabled));
-    // the demo sensors: shown at once, and the host is told
+    // the demo sensors: they join the app's sensors and are shown at once
     s.dispatch(UiEvent::press("demo"));
     assert_eq!(s.model().sensors.len(), 6);
-    assert!(
-        matches!(&s.take_effects()[..], [Effect::Intent { name, .. }] if name == intent::LOAD_DEMO_SENSORS)
-    );
+    assert_eq!(s.env().app.read(|a| a.sensors.len()), 6);
+    assert_eq!(s.take_effects(), []);
     assert!(s.table().get("ranges").is_some());
     // again: none twice
     s.dispatch(UiEvent::press("demo"));
     assert_eq!(s.model().sensors.len(), 6);
+    assert_eq!(s.env().app.read(|a| a.sensors.len()), 6);
+}
+
+#[test]
+fn a_host_brings_the_sensors_and_is_told_of_the_demo_ones() {
+    let mut s = Session::with_model(Env::new("en"), SensorScreen::hosted());
+    assert!(s.table().get("none").is_some());
+    s.dispatch(UiEvent::press("demo"));
+    // shown at once; the host is asked to keep them (the app's state is
+    // not this screen's then)
+    assert_eq!(s.model().sensors.len(), 6);
+    assert!(
+        matches!(&s.take_effects()[..], [Effect::Intent { name, .. }] if name == intent::LOAD_DEMO_SENSORS)
+    );
+    assert_eq!(s.env().app.read(|a| a.sensors.len()), 0);
+    // what the host brings stays through a refresh
+    s.update(|m, _| m.height = 3.0);
+    assert_eq!(s.model().sensors.len(), 6);
+}
+
+#[test]
+fn the_apps_luminaire_can_be_looked_at_as_a_sensor() {
+    let app = crate::app::AppCtx::new();
+    let mut s: Session<SensorScreen> = Session::open(Env::new("en").in_app(&app), &Vec::new());
+    assert!(s.model().loaded_file.is_none());
+    // a sensor file opened by another tool joins the list
+    app.open_file(
+        "ceiling.ldt",
+        include_bytes!("../../../demo/demo_ceiling_360.ldt"),
+    )
+    .unwrap();
+    s.poll();
+    assert_eq!(s.model().sensors.len(), 1);
+    // and the luminaire in work is at hand
+    app.set_luminaire(crate::screens::luminaire::sample("projector").unwrap());
+    s.poll();
+    assert_eq!(
+        s.model().loaded_file.as_ref().map(|f| f.0.as_str()),
+        Some("projector.ldt")
+    );
+    assert!(s.model().luminaire.is_some());
 }
 
 #[test]
@@ -229,7 +269,10 @@ fn the_report_and_the_note() {
         SensorData::Ldt(v) => v.ldt().clone(),
         _ => panic!(),
     };
-    s.update(|m, _| m.luminaire = Some(Arc::new(ldt)));
+    s.env()
+        .app
+        .set_luminaire(crate::app::Luminaire::from_ldt("hall.ldt", ldt));
+    s.poll();
     assert_eq!(
         s.model().report(s.env()).unwrap().1,
         "photometric_report.pdf"
