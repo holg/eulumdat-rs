@@ -23,6 +23,9 @@ use rten::Model;
 use rten_tensor::prelude::*;
 use rten_tensor::NdTensor;
 
+/// The error of a reading that was told to stop ([`Ocr::read_with`]).
+pub const STOPPED: &str = "stopped";
+
 /// One recognised line: its text, mean confidence and box (pixels of the
 /// picture passed in).
 #[derive(Debug, Clone, PartialEq)]
@@ -446,11 +449,23 @@ impl Ocr {
 
     /// Every line of text in a picture.
     pub fn read(&self, p: Picture<'_>) -> Result<Vec<Line>, String> {
+        self.read_with(p, |_, _| true)
+    }
+
+    /// As [`Ocr::read`], telling how far it is: `step` gets (boxes read,
+    /// boxes found), first with (0, n) when the text boxes are found (about
+    /// a tenth of the work), then after each box. When it answers false the
+    /// reading stops with the error [`STOPPED`].
+    pub fn read_with(
+        &self,
+        p: Picture<'_>,
+        mut step: impl FnMut(usize, usize) -> bool,
+    ) -> Result<Vec<Line>, String> {
         if p.width < 8 || p.height < 8 || p.data.len() < p.width * p.height * p.channels {
             return Err("picture too small".into());
         }
         let boxes = self.detect(&p)?;
-        self.recognise_all(&p, boxes)
+        self.recognise_each(&p, boxes, &mut step)
     }
 
     /// The text of each box (turned ones read turned), unsure ones left out.
@@ -459,9 +474,25 @@ impl Ocr {
         p: &Picture<'_>,
         boxes: Vec<(f32, f32, f32, f32)>,
     ) -> Result<Vec<Line>, String> {
+        self.recognise_each(p, boxes, &mut |_, _| true)
+    }
+
+    fn recognise_each(
+        &self,
+        p: &Picture<'_>,
+        boxes: Vec<(f32, f32, f32, f32)>,
+        step: &mut dyn FnMut(usize, usize) -> bool,
+    ) -> Result<Vec<Line>, String> {
         let p = *p;
         let mut out = Vec::new();
-        for b in boxes {
+        let n = boxes.len();
+        if !step(0, n) {
+            return Err(STOPPED.into());
+        }
+        for (i, b) in boxes.into_iter().enumerate() {
+            if i > 0 && !step(i, n) {
+                return Err(STOPPED.into());
+            }
             let (bw, bh) = (b.2 - b.0, b.3 - b.1);
             let (mut text, mut confidence) = self.recognise(&p, b)?;
             let mut turn = 0;

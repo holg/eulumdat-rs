@@ -109,6 +109,9 @@ public final class ScreenStore {
     @ObservationIgnored private var picturesWanted: Set<ResRef> = []
     /// Files the user picked, by the token the screen knows them by.
     @ObservationIgnored private var files: [String: URL] = [:]
+    /// Where the app's own files lie (what a screen fetches without a
+    /// scheme: `ocr/det.onnx`), in the order they are looked in.
+    @ObservationIgnored public var assetFolders: [URL] = ScreenStore.defaultAssetFolders
     /// Counts pictures made (views waiting for one read it).
     public private(set) var imageGeneration = 0
 
@@ -274,6 +277,30 @@ public final class ScreenStore {
         }
     }
 
+    /// The folders the app's own files are looked for in: those named by
+    /// `CANDELABRA_ASSETS` (divided by ":"), then the app's resources.
+    public nonisolated static var defaultAssetFolders: [URL] {
+        var folders: [URL] = []
+        if let named = ProcessInfo.processInfo.environment["CANDELABRA_ASSETS"] {
+            folders += named.split(separator: ":").map { URL(fileURLWithPath: String($0)) }
+        }
+        if let resources = Bundle.main.resourceURL {
+            folders += [resources, resources.appendingPathComponent("assets")]
+        }
+        return folders
+    }
+
+    /// One of the app's own files from the first folder that has it. A
+    /// path that leaves the folders is none.
+    nonisolated static func asset(_ path: String, in folders: [URL]) -> Data? {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false)
+        guard !path.hasPrefix("/"), !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else { return nil }
+        for folder in folders {
+            if let data = try? Data(contentsOf: folder.appendingPathComponent(path), options: .mappedIfSafe) { return data }
+        }
+        return nil
+    }
+
     /// What every shell does the same way: a picked file read, a file
     /// fetched. False when the effect is the shell's own.
     private func answer(_ effect: ShellEffect) -> Bool {
@@ -291,7 +318,17 @@ public final class ScreenStore {
             return true
         case "fetch":
             let id = effect.fields.string("id")
-            guard let url = URL(string: effect.fields.string("url")) else {
+            let address = effect.fields.string("url")
+            if !address.contains("://") {
+                // one of the app's own files
+                let folders = assetFolders
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    let bytes = Self.asset(address, in: folders) ?? Data()
+                    DispatchQueue.main.async { self?.give(id, bytes) }
+                }
+                return true
+            }
+            guard let url = URL(string: address) else {
                 give(id, Data())
                 return true
             }

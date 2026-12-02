@@ -163,6 +163,26 @@ pub struct ScreenUi {
     /// The context to repaint when work beside the UI has something new
     /// (known from the first frame on).
     waker: std::sync::Arc<std::sync::Mutex<Option<egui::Context>>>,
+    /// Where the app's own files lie (what a screen fetches without a
+    /// scheme: `ocr/det.onnx`), in the order they are looked in.
+    pub assets: Vec<std::path::PathBuf>,
+}
+
+/// The folders the app's own files are looked for in: `CANDELABRA_ASSETS`
+/// (several divided as in `PATH`), then `assets` beside the program and,
+/// in a macOS bundle, its `Resources`.
+pub fn asset_folders() -> Vec<std::path::PathBuf> {
+    let mut folders: Vec<std::path::PathBuf> = std::env::var_os("CANDELABRA_ASSETS")
+        .map(|v| std::env::split_paths(&v).collect())
+        .unwrap_or_default();
+    if let Some(beside) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+    {
+        folders.push(beside.join("assets"));
+        folders.push(beside.join("../Resources/assets"));
+    }
+    folders
 }
 
 impl ScreenUi {
@@ -192,6 +212,7 @@ impl ScreenUi {
             graphics: HashMap::new(),
             effects: Vec::new(),
             waker,
+            assets: asset_folders(),
         };
         let first = ui.session.snapshot();
         ui.apply(first);
@@ -319,10 +340,31 @@ impl ScreenUi {
                         let patch = self.session.give(&format!("file:{token}"), bytes);
                         self.apply(patch);
                     }
+                    // one of the app's own files (elsewhere: not fetched here)
+                    Effect::Fetch { id, url } => {
+                        let bytes = self.asset(&url).unwrap_or_default();
+                        let patch = self.session.give(&id, bytes);
+                        self.apply(patch);
+                    }
                     other => self.effects.push(other),
                 }
             }
         }
+    }
+
+    /// One of the app's own files (`ocr/det.onnx`), from the first of the
+    /// asset folders that has it. A path that leaves the folders is none.
+    fn asset(&self, path: &str) -> Option<Vec<u8>> {
+        let relative = std::path::Path::new(path);
+        let inside = relative
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !inside || path.contains("://") {
+            return None;
+        }
+        self.assets
+            .iter()
+            .find_map(|folder| std::fs::read(folder.join(relative)).ok())
     }
 
     /// True while the screen works beside the UI (a picture of it waits).

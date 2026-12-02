@@ -6,10 +6,16 @@
 //! is searched for curve colours; the chosen colour's curve is traced and
 //! drawn over the picture. Each step that takes time is a job in its own
 //! slot: a newer box or colour replaces what was still running.
+//!
+//! "Read the text" reads the picture's text with the text recognition of
+//! `eulumdat_digitize::ocr`: its files ([`OCR_FILES`], 21 MB) are assets of
+//! the app, fetched by the shell when they are first needed; the reading
+//! is a job that says how far it is and can be stopped.
 
 use std::sync::Arc;
 
 use eulumdat_digitize::chart::{raster_candidates, PlacedImage, Rect};
+use eulumdat_digitize::ocr::{self, Ocr};
 
 use crate::ui::node::{Claims, DrawOp, Space};
 use crate::ui::{
@@ -22,6 +28,31 @@ const TOLERANCE: f64 = 60.0;
 /// A run of this many pixels down a column is a fill, not a line: the
 /// curve is its upper edge.
 const FILL_FROM: usize = 12;
+
+/// The text recognition's files: the detection and the recognition network
+/// and the dictionary. Assets of the app: a screen asks its shell for them
+/// by these paths ([`Effect::Fetch`]).
+pub const OCR_FILES: [&str; 3] = ["ocr/det.onnx", "ocr/rec.onnx", "ocr/dict.txt"];
+
+/// A line of text read from the picture.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReadLine {
+    pub text: String,
+    /// How sure the recognition is (0–1).
+    pub confidence: f32,
+    /// Its box on the picture (pixels: x0, y0, x1, y1).
+    pub rect: [f64; 4],
+}
+
+/// The text recognition: its files as the shell brings them, then the
+/// reader made of them (kept for the next picture).
+#[derive(Clone, Default)]
+struct Reader {
+    files: [Option<Arc<Vec<u8>>>; 3],
+    made: Option<Arc<Ocr>>,
+    /// The files were asked for.
+    asked: bool,
+}
 
 /// A picture as it was opened and as pixels.
 pub struct Picture {
@@ -65,6 +96,15 @@ pub struct PictureColours {
     pub chosen: Option<usize>,
     /// The chosen colour's curve (picture pixels, left to right).
     pub curve: Vec<[f64; 2]>,
+    reader: Reader,
+    /// The text is wanted: it is read when the recognition's files are there.
+    wants_text: bool,
+    /// The lines read from the picture (`None`: not read).
+    pub lines: Option<Vec<ReadLine>>,
+    /// How long the reading took (s).
+    pub read_secs: f64,
+    /// Why the text could not be read.
+    pub text_error: String,
 }
 
 /// A file's bytes as a picture.
@@ -179,6 +219,95 @@ impl PictureColours {
         );
     }
 
+    /// Read the picture's text: with the reader when it is made, else its
+    /// files are asked for first and the reading starts when they are there.
+    fn read_text(&mut self, cx: &mut Cx<'_, Self>) {
+        let Some(picture) = self.picture.clone() else {
+            return;
+        };
+        self.text_error.clear();
+        self.lines = None;
+        let made = self.reader.made.clone();
+        if made.is_none() && self.reader.files.iter().any(Option::is_none) {
+            self.wants_text = true;
+            if !self.reader.asked {
+                self.reader.asked = true;
+                for file in OCR_FILES {
+                    cx.effect(Effect::Fetch {
+                        id: file.into(),
+                        url: file.into(),
+                    });
+                }
+            }
+            return;
+        }
+        self.wants_text = false;
+        let files = self.reader.files.clone();
+        cx.spawn(
+            "text",
+            move |job| -> Result<(Arc<Ocr>, Vec<ReadLine>, f64), String> {
+                let reader = match made {
+                    Some(reader) => reader,
+                    None => {
+                        job.progress(0.02, "load");
+                        let [Some(det), Some(rec), Some(dict)] = files else {
+                            return Err("files missing".into());
+                        };
+                        let dict = String::from_utf8_lossy(&dict).into_owned();
+                        Arc::new(Ocr::new(det.to_vec(), rec.to_vec(), &dict)?)
+                    }
+                };
+                job.progress(0.1, "read");
+                let lines = reader.read_with(
+                    ocr::Picture {
+                        data: &picture.pixels,
+                        width: picture.width as usize,
+                        height: picture.height as usize,
+                        channels: 4,
+                    },
+                    |done, of| {
+                        job.progress(0.2 + 0.8 * done as f32 / of.max(1) as f32, "read");
+                        !job.cancelled()
+                    },
+                )?;
+                let lines = lines
+                    .into_iter()
+                    .map(|l| ReadLine {
+                        text: l.text,
+                        confidence: l.confidence,
+                        rect: [
+                            f64::from(l.x0),
+                            f64::from(l.y0),
+                            f64::from(l.x1),
+                            f64::from(l.y1),
+                        ],
+                    })
+                    .collect();
+                Ok((reader, lines, job.seconds()))
+            },
+            |m, result, _| match result {
+                Ok((reader, lines, secs)) => {
+                    // the reader stays for the next picture; its files go
+                    m.reader.made = Some(reader);
+                    m.reader.files = Default::default();
+                    m.lines = Some(lines);
+                    m.read_secs = secs;
+                }
+                Err(why) => m.text_error = why,
+            },
+        );
+    }
+
+    /// The lines that were read, one per line.
+    pub fn text(&self) -> String {
+        self.lines
+            .iter()
+            .flatten()
+            .map(|l| l.text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
     fn choose(&mut self, index: usize, cx: &mut Cx<'_, Self>) {
         let (Some(picture), Some(area), Some(found)) =
             (self.picture.clone(), self.area, self.colours.get(index))
@@ -206,6 +335,24 @@ impl Screen for PictureColours {
     }
 
     fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        // a file of the text recognition
+        if let Some(i) = OCR_FILES.iter().position(|f| *f == name) {
+            if bytes.is_empty() {
+                // the shell has none: nothing to read with
+                self.reader.asked = false;
+                self.reader.files = Default::default();
+                if self.wants_text {
+                    self.wants_text = false;
+                    self.text_error = format!("{name} is missing");
+                }
+                return;
+            }
+            self.reader.files[i] = Some(Arc::new(bytes));
+            if self.wants_text && self.reader.files.iter().all(Option::is_some) {
+                self.read_text(cx);
+            }
+            return;
+        }
         // the file that was picked last, and nothing else
         let Some((file, token)) = &self.file else {
             return;
@@ -234,6 +381,10 @@ impl Screen for PictureColours {
                     m.chosen = None;
                     m.curve.clear();
                     m.error.clear();
+                    m.lines = None;
+                    m.text_error.clear();
+                    m.wants_text = false;
+                    cx.cancel("text");
                     cx.effect(Effect::ReadFile {
                         token: file.token.to_string(),
                     });
@@ -244,10 +395,42 @@ impl Screen for PictureColours {
                     picture.name, picture.width, picture.height
                 ))
                 .id("name");
+                let reading = self.wants_text || ui.job("text").is_some();
+                ui.button("read", &d.data_ocr_button)
+                    .enabled(!reading)
+                    .on_press(|m, cx| m.read_text(cx));
             }
         })
         .wrap()
         .id("bar");
+        // the text being read: its files first, then line by line
+        let text_job = ui.job("text");
+        if self.wants_text || text_job.is_some() {
+            let loading = text_job.as_ref().is_none_or(|j| j.phase == "load");
+            let line = ui
+                .progress(
+                    "reading",
+                    if loading {
+                        &d.data_ocr_loading
+                    } else {
+                        &d.data_ocr_reading
+                    },
+                )
+                .on_cancel(|m, cx| {
+                    m.wants_text = false;
+                    cx.cancel("text");
+                });
+            if let Some(fraction) = text_job.and_then(|j| j.fraction) {
+                line.fraction(fraction);
+            }
+        }
+        if !self.text_error.is_empty() {
+            ui.notice(
+                "text_error",
+                fill(&d.data_ocr_failed, &[("{error}", self.text_error.clone())]),
+            )
+            .tone(Tone::Error);
+        }
         // what is being worked on, if anything
         for (slot, text) in [
             ("decode", &d.reading),
@@ -306,6 +489,19 @@ impl Screen for PictureColours {
                 dash: Vec::new(),
             });
         }
+        // the lines that were read, where they stand
+        for line in self.lines.iter().flatten() {
+            let [x0, y0, x1, y1] = line.rect;
+            ops.push(DrawOp::Path {
+                points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+                closed: true,
+                stroke: "#16a34a".into(),
+                fill: "#16a34a14".into(),
+                width: 1.0,
+                width_in: Space::Px,
+                dash: Vec::new(),
+            });
+        }
         ui.graphic("picture", [0.0, 0.0, w, h])
             .image(base)
             .overlay(ops)
@@ -315,6 +511,7 @@ impl Screen for PictureColours {
             .alt(&picture.name)
             .height(460.0)
             .fact("curve", self.curve.len())
+            .fact("lines", self.lines.as_ref().map_or(0, Vec::len))
             .on_pointer(move |m, p, cx| {
                 let at = [p.x.clamp(0.0, w), p.y.clamp(0.0, h)];
                 match p.phase {
@@ -365,6 +562,35 @@ impl Screen for PictureColours {
                 });
         } else if ui.job("colours").is_none() && self.from.is_none() {
             ui.notice("none", &d.no_curves).tone(Tone::Warning);
+        }
+        if let Some(lines) = &self.lines {
+            ui.column(|ui| {
+                ui.row(|ui| {
+                    ui.label(fill(
+                        &d.data_ocr_done,
+                        &[
+                            ("{n}", lines.len().to_string()),
+                            (
+                                "{s}",
+                                crate::ui::fmt::number(self.read_secs, 1, ui.env().decimal_comma),
+                            ),
+                        ],
+                    ))
+                    .id("read_done");
+                    if !lines.is_empty() {
+                        let copy = &ui.locale().ui.data_table.copy_to_clipboard;
+                        ui.button("copy_text", copy)
+                            .on_press(|m, cx| cx.effect(Effect::CopyText { text: m.text() }));
+                    }
+                })
+                .wrap()
+                .id("read_bar");
+                if !lines.is_empty() {
+                    ui.mono(self.text()).id("lines");
+                    ui.hint(&d.data_ocr_note).id("read_note");
+                }
+            })
+            .id("text");
         }
     }
 }

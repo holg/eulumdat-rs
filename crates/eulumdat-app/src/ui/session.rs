@@ -437,7 +437,7 @@ impl<S: Screen> Session<S> {
         for spawn in spawned {
             self.tickets += 1;
             let ticket = self.tickets;
-            let job = Job::new(self.news.clone(), self.runner.wake.clone());
+            let job = Job::new(self.news.clone(), &self.runner);
             // the latest wins: what ran in the slot is told to stop
             if let Some((_, old)) = self.jobs.insert(spawn.slot.clone(), (ticket, job.clone())) {
                 old.cancel();

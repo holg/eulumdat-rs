@@ -48,9 +48,12 @@ pub enum Effect {
         key: String,
         value: Option<String>,
     },
-    /// Fetch a URL (one of the app's own files: a model, a table); the
-    /// shell gives the bytes to the session under the name `id`
-    /// (`Screen::bytes`), empty when it could not.
+    /// Fetch a file; the shell gives the bytes to the session under the
+    /// name `id` (`Screen::bytes`), empty when it could not. A `url`
+    /// without a scheme (`ocr/det.onnx`) is one of the app's own files (a
+    /// model, a table): on the web it lies beside the app, a native shell
+    /// has it among its assets (its bundle, a folder beside the program).
+    /// One with a scheme (`https://…`) is fetched from there.
     Fetch {
         id: String,
         url: String,

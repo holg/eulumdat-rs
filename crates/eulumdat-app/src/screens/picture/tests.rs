@@ -190,3 +190,153 @@ fn on_threads_the_steps_show_as_work_and_arrive() {
     assert_eq!(s.model().colours.len(), 2);
     assert!(s.table().get("working").is_none(), "nothing runs any more");
 }
+
+fn fetches(effects: Vec<Effect>) -> Vec<String> {
+    effects
+        .into_iter()
+        .filter_map(|e| match e {
+            Effect::Fetch { id, url } => {
+                assert_eq!(id, url, "an asset is known by its path");
+                Some(id)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn reading_the_text_asks_the_shell_for_the_recognitions_files() {
+    let mut s = open();
+    pick(&mut s, "t1");
+    s.give("file:t1", chart_png());
+    s.take_effects();
+    assert!(s.table().get("read").is_some_and(|n| n.enabled));
+    s.dispatch(UiEvent::press("read"));
+    // the three files, once
+    assert_eq!(fetches(s.take_effects()), OCR_FILES);
+    let Kind::Progress(p) = &s.table().get("reading").expect("it says so").kind else {
+        panic!()
+    };
+    assert!(p.cancellable && p.fraction.is_none());
+    assert!(
+        !s.table().get("read").unwrap().enabled,
+        "one reading at a time"
+    );
+    // a shell that has none of them: said so, and asked again next time
+    s.give(OCR_FILES[0], Vec::new());
+    assert!(s.table().get("reading").is_none());
+    assert!(s.model().text_error.contains("ocr/det.onnx"));
+    assert!(s.table().get("text_error").is_some());
+    s.give(OCR_FILES[1], b"late".to_vec());
+    assert!(!s.working(), "nothing starts by itself any more");
+    s.dispatch(UiEvent::press("read"));
+    assert_eq!(fetches(s.take_effects()), OCR_FILES);
+    assert!(s.model().text_error.is_empty());
+    // files that are not what they should be: the reading fails, and says why
+    for file in OCR_FILES {
+        s.give(file, b"no model".to_vec());
+    }
+    assert!(s.table().get("reading").is_none());
+    assert!(
+        s.model().text_error.contains("detection model"),
+        "{}",
+        s.model().text_error
+    );
+    assert!(s.model().lines.is_none());
+    assert_eq!(s.table().problems(), Vec::<String>::new());
+}
+
+#[test]
+fn a_reading_stopped_while_its_files_are_fetched_does_not_start() {
+    let mut s = open();
+    pick(&mut s, "t1");
+    s.give("file:t1", chart_png());
+    s.dispatch(UiEvent::press("read"));
+    assert!(s.table().get("reading").is_some());
+    // the ✕ of the progress line
+    s.dispatch(UiEvent::press("reading"));
+    assert!(s.table().get("reading").is_none());
+    assert!(s.table().get("read").unwrap().enabled);
+    for file in OCR_FILES {
+        s.give(file, b"no model".to_vec());
+    }
+    assert!(!s.working() && s.model().text_error.is_empty());
+}
+
+/// The text recognition's files on this machine (not in git: 21 MB,
+/// `scripts/fetch-ocr-models.py`), or nothing.
+fn recognition_files() -> Option<[Vec<u8>; 3]> {
+    let folder = std::env::var("CANDELABRA_ASSETS")
+        .unwrap_or_else(|_| format!("{}/../eulumdat-wasm/src/static", env!("CARGO_MANIFEST_DIR")));
+    let read = |file: &str| std::fs::read(format!("{folder}/{file}")).ok();
+    Some([
+        read(OCR_FILES[0])?,
+        read(OCR_FILES[1])?,
+        read(OCR_FILES[2])?,
+    ])
+}
+
+#[test]
+fn the_axis_labels_of_a_chart_are_read() {
+    let Some(files) = recognition_files() else {
+        eprintln!("skipped: the text recognition's files are not here");
+        return;
+    };
+    // the strip with the wavelength labels of the grow lamp chart
+    let chart = image::open(format!(
+        "{}/../eulumdat-digitize/tests/fixtures/grow_lamp_chart_half.png",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+    .crop_imm(0, 640, 1372, 102);
+    let mut png = Vec::new();
+    chart
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let mut s = open();
+    pick(&mut s, "t1");
+    s.give("file:t1", png);
+    s.dispatch(UiEvent::press("read"));
+    assert_eq!(fetches(s.take_effects()).len(), 3);
+    let [det, rec, dict] = files;
+    s.give(OCR_FILES[0], det);
+    s.give(OCR_FILES[2], dict);
+    assert!(
+        s.model().lines.is_none() && !s.working(),
+        "one file is missing still"
+    );
+    s.give(OCR_FILES[1], rec);
+    let lines = s.model().lines.clone().expect("the text is read");
+    let texts: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
+    for label in ["200", "300", "400", "500", "600", "700", "800"] {
+        assert!(texts.contains(&label), "{label} in {texts:?}");
+    }
+    assert!(lines.iter().all(|l| l.confidence > 0.5));
+    // where each line stands: left to right as the labels are
+    let at = |label: &str| lines.iter().find(|l| l.text == label).unwrap().rect;
+    assert!(at("200")[0] < at("400")[0] && at("400")[0] < at("800")[0]);
+    assert_eq!(s.table().problems(), Vec::<String>::new());
+    assert!(s.table().get("reading").is_none());
+    assert!(
+        matches!(&s.table().get("read_done").unwrap().kind, Kind::Label(l) if l.text.contains(&lines.len().to_string()))
+    );
+    let boxes = picture(&s)
+        .overlay
+        .iter()
+        .filter(|op| matches!(op, DrawOp::Path { stroke, .. } if stroke == "#16a34a"))
+        .count();
+    assert_eq!(boxes, lines.len());
+    // copied as text
+    s.dispatch(UiEvent::press("copy_text"));
+    assert!(
+        matches!(&s.take_effects()[..], [Effect::CopyText { text }] if text.lines().count() == lines.len())
+    );
+    // again: the reader is kept, nothing is fetched
+    s.dispatch(UiEvent::press("read"));
+    assert_eq!(fetches(s.take_effects()), Vec::<String>::new());
+    assert_eq!(s.model().lines.as_ref().map(Vec::len), Some(lines.len()));
+    // another picture: its text is not the old one's
+    pick(&mut s, "t2");
+    s.give("file:t2", chart_png());
+    assert!(s.model().lines.is_none() && s.table().get("text").is_none());
+}

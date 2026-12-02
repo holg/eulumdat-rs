@@ -9,6 +9,7 @@
 //   swift run LightSceneMac --screen sensors --link "sensor=demo" [--seconds 6]
 //                             [--demo] [--panel-shot out.png] [--out-dir DIR]
 //   swift run LightSceneMac --screen picture-colours --file chart.png [--demo]
+//                             [--assets DIR]   (DIR/ocr: the text recognition)
 //
 // --screen <route> shows any shared screen by itself (no Light scene): the
 // gallery, the Sensors screen; reports it asks for are written to --out-dir.
@@ -35,6 +36,8 @@ struct Options {
     var demo = false
     /// A file for the screen (`picture-colours`: the chart picture to open).
     var file: String?
+    /// A folder with the app's own files (`ocr/` with the text recognition).
+    var assets: String?
     var panelShot: String? = nil
     var screen: String? = nil
     var outDir = NSTemporaryDirectory()
@@ -57,6 +60,7 @@ struct Options {
             case "--screen": screen = next()
             case "--out-dir": outDir = next() ?? outDir
             case "--file": file = next()
+            case "--assets": assets = next()
             case "--size":
                 if let s = next()?.split(separator: "x"), s.count == 2,
                    let w = Double(s[0]), let h = Double(s[1]) {
@@ -243,6 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let store = ScreenStore(session: session)
         self.store = store
+        if let assets = options.assets { store.assetFolders.insert(URL(fileURLWithPath: assets), at: 0) }
         store.onEffect = { [weak store] effect in
             print("effect: \(effect.fx) \(effect.intent)")
             guard effect.fx == "report", let store else { return }
@@ -327,6 +332,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let found = store.node("colour")?.options ?? []
                 print("picture: \(found.count) colours \(found.map(\.label)), curve of \(store.node("picture")?.facts["curve"] ?? "0") points")
                 if options.demo, let other = found.last?.key { store.change("colour", other) }
+                // the picture's text, when the recognition's files are at hand
+                if options.assets != nil { store.press("read") }
+            }
+            after((options.seconds ?? 6) - 0.3) {
+                let lines = store.node("picture")?.facts["lines"] ?? "0"
+                print("picture: \(lines) lines of text. \(store.node("read_done")?.p.string("text") ?? store.node("text_error")?.p.string("text") ?? "")")
             }
         }
         guard let seconds = options.seconds else { return }

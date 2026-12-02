@@ -323,3 +323,68 @@ fn a_chart_picture_opened_and_searched() {
     });
     let _ = std::fs::remove_file(path);
 }
+
+/// The picture's text: the recognition's files are the app's own, found in
+/// its asset folders; the reading runs on a thread. Without the files the
+/// screen says which one is missing.
+#[test]
+fn the_text_of_a_picture_is_read_with_the_apps_own_files() {
+    use eulumdat_app::screens::picture::PictureColours;
+    let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    // the wavelength labels of the grow lamp chart
+    let strip = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("egui-labels.png");
+    image::open(manifest.join("../eulumdat-digitize/tests/fixtures/grow_lamp_chart_half.png"))
+        .expect("the chart")
+        .crop_imm(0, 640, 1372, 102)
+        .save(&strip)
+        .expect("the strip is written");
+    let mut h = screen("picture-colours", &[], false, [900.0, 700.0]);
+    let until = |h: &mut Harness<'_, ScreenUi>, done: &dyn Fn(&PictureColours) -> bool| {
+        for _ in 0..3000 {
+            if done(&h.state().model(|m: &PictureColours| m.clone()).unwrap()) {
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            h.run_steps(1);
+        }
+        panic!("the work never came back");
+    };
+    // an app without the files
+    h.state_mut().assets.clear();
+    assert!(h.state_mut().open_file(&strip));
+    until(&mut h, &|m| m.picture.is_some());
+    h.run_steps(3);
+    h.get_by_label_contains("Read the text of the picture")
+        .click();
+    h.run_steps(3);
+    until(&mut h, &|m| !m.text_error.is_empty());
+    let said = h.state().model(|m: &PictureColours| m.text_error.clone());
+    assert!(said.unwrap().contains("ocr/det.onnx"));
+    // with them (not in git: 21 MB)
+    let assets = manifest.join("../eulumdat-wasm/src/static");
+    if !assets.join("ocr/det.onnx").exists() {
+        eprintln!("skipped: the text recognition's files are not here");
+        return;
+    }
+    h.state_mut().assets = vec![assets];
+    h.get_by_label_contains("Read the text of the picture")
+        .click();
+    h.run_steps(3);
+    until(&mut h, &|m| m.lines.is_some());
+    h.run_steps(3);
+    let lines = h
+        .state()
+        .model(|m: &PictureColours| m.lines.clone())
+        .flatten()
+        .unwrap();
+    let texts: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
+    assert!(
+        texts.contains(&"400") && texts.contains(&"800"),
+        "{texts:?}"
+    );
+    assert!(!h.state().working());
+    // said on the screen, with the lines to copy
+    h.get_by_label_contains("lines read in");
+    h.get_by_label("Copy to Clipboard");
+    let _ = std::fs::remove_file(strip);
+}

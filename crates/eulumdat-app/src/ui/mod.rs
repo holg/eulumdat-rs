@@ -33,7 +33,7 @@ pub use builder::{Build, Grab, PickedFile, Pointer, Ui};
 pub use effect::Effect;
 pub use event::{parse_number, EventKind, Phase, PointerPhase, UiEvent, Value};
 pub use fmt::fill;
-pub use job::{Job, JobStatus, Runner};
+pub use job::{Clock, Job, JobStatus, Runner};
 pub use node::{
     Action, Align, Axis, ButtonStyle, Column, DrawOp, Kind, Node, NodeId, Opt, Row, Space, Tone,
 };

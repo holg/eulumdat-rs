@@ -21,11 +21,30 @@ pub type Wake = Arc<dyn Fn() + Send + Sync>;
 /// A piece of work as the runner gets it.
 pub type Work = Box<dyn FnOnce() + Send>;
 
+/// The platform's clock: milliseconds since a moment of its choosing.
+pub type Clock = Arc<dyn Fn() -> f64 + Send + Sync>;
+
+/// The clock where the platform has one for Rust (not in a browser: there
+/// the shell brings its own, [`Runner::with_clock`]; without one a job's
+/// time stays 0).
+fn clock() -> Clock {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let start = std::time::Instant::now();
+        Arc::new(move || start.elapsed().as_secs_f64() * 1000.0)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        Arc::new(|| 0.0)
+    }
+}
+
 /// How the platform runs work beside the UI.
 #[derive(Clone)]
 pub struct Runner {
     pub(crate) spawn: Arc<dyn Fn(Work) + Send + Sync>,
     pub(crate) wake: Wake,
+    pub(crate) clock: Clock,
 }
 
 impl Runner {
@@ -35,6 +54,7 @@ impl Runner {
         Self {
             spawn: Arc::new(|work| work()),
             wake: Arc::new(|| {}),
+            clock: clock(),
         }
     }
 
@@ -47,7 +67,15 @@ impl Runner {
         Self {
             spawn: Arc::new(spawn),
             wake: Arc::new(wake),
+            clock: clock(),
         }
+    }
+
+    /// The shell's clock (milliseconds since a moment of its choosing): a
+    /// job's time is read from it ([`Job::seconds`]).
+    pub fn with_clock(mut self, now: impl Fn() -> f64 + Send + Sync + 'static) -> Self {
+        self.clock = Arc::new(now);
+        self
     }
 
     /// Each job on a thread of its own.
@@ -95,6 +123,9 @@ struct Shared {
     /// The session has something to look at.
     news: Arc<AtomicBool>,
     wake: Wake,
+    clock: Clock,
+    /// The clock when the job was made.
+    started: f64,
 }
 
 /// A running job, as its work sees it.
@@ -104,7 +135,7 @@ pub struct Job {
 }
 
 impl Job {
-    pub(crate) fn new(news: Arc<AtomicBool>, wake: Wake) -> Self {
+    pub(crate) fn new(news: Arc<AtomicBool>, runner: &Runner) -> Self {
         Self {
             shared: Arc::new(Shared {
                 fraction: AtomicU32::new(f32::NAN.to_bits()),
@@ -112,9 +143,17 @@ impl Job {
                 phase: Mutex::new(String::new()),
                 cancelled: AtomicBool::new(false),
                 news,
-                wake,
+                wake: runner.wake.clone(),
+                started: (runner.clock)(),
+                clock: runner.clock.clone(),
             }),
         }
+    }
+
+    /// How long the job has been running, in seconds (0 where the shell
+    /// has no clock).
+    pub fn seconds(&self) -> f64 {
+        (((self.shared.clock)() - self.shared.started) / 1000.0).max(0.0)
     }
 
     /// Say how far the work is (0–1) and what it is doing. The shell is

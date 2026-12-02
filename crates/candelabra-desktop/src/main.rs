@@ -14,7 +14,9 @@
 //! `--press NODE` presses a button, `--open FILE` gives the screen a file as
 //! its file dialog would, `--send JSON` sends an event as the protocol
 //! writes it; each waits for what the screen makes of it (`--wait S`: at
-//! most that long, 5 s when not given).
+//! most that long, 5 s when not given). `--assets DIR` (or the variable
+//! `CANDELABRA_ASSETS`) names a folder with the app's own files (`ocr/` with
+//! the text recognition: `scripts/fetch-ocr-models.py` fetches it).
 
 use std::sync::Arc;
 
@@ -39,6 +41,8 @@ struct Options {
     press: Vec<String>,
     /// A file for the screen, as its file dialog would give it.
     open: Option<std::path::PathBuf>,
+    /// Folders with the app's own files (the text recognition's).
+    assets: Vec<std::path::PathBuf>,
     /// Events for the screen as the protocol writes them, in order, after
     /// the file (`--send '{"node":"view","e":"change","value":"polar"}'`).
     send: Vec<String>,
@@ -61,6 +65,7 @@ impl Options {
             save_dir: None,
             press: Vec::new(),
             open: None,
+            assets: Vec::new(),
             send: Vec::new(),
             wait: 0.0,
             seconds: None,
@@ -94,6 +99,7 @@ impl Options {
                 "--save-dir" => o.save_dir = args.next().map(Into::into),
                 "--press" => o.press.extend(args.next()),
                 "--open" => o.open = args.next().map(Into::into),
+                "--assets" => o.assets.extend(args.next().map(std::path::PathBuf::from)),
                 "--send" => o.send.extend(args.next()),
                 "--wait" => o.wait = args.next().and_then(|s| s.parse().ok()).unwrap_or(0.0),
                 "--seconds" => o.seconds = args.next().and_then(|s| s.parse().ok()),
@@ -342,6 +348,7 @@ fn main() {
     let mut app = DesktopApp::new(options.env());
     app.wire = options.wire;
     app.save_dir = options.save_dir.clone();
+    app.assets = options.assets.clone();
     if let Some(route) = &options.screen {
         if !app.open(route, &options.link) {
             eprintln!(

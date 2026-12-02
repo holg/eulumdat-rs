@@ -14,7 +14,7 @@ categories = ["science"]
 base64.workspace = true
 eulumdat = { workspace = true, features = ["i18n"] }
 # the colours and curves of chart pictures
-eulumdat-digitize = { workspace = true, features = ["pdf"] }
+eulumdat-digitize = { workspace = true, features = ["ocr", "pdf"] }
 eulumdat-i18n = { workspace = true }
 eulumdat-scene = { workspace = true }
 # the reports' Typst source (compiled by the shell: Typst in Rust natively,

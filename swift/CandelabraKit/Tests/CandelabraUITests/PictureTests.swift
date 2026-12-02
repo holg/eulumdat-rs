@@ -99,6 +99,62 @@ final class PictureTests: XCTestCase {
         store.close()
     }
 
+    /// The folder with the text recognition's files on this machine (not in
+    /// git: 21 MB), or nil.
+    private var recognitionAssets: URL? {
+        if let named = ProcessInfo.processInfo.environment["CANDELABRA_ASSETS"] { return URL(fileURLWithPath: named) }
+        // swift/CandelabraKit/Tests/CandelabraUITests/PictureTests.swift → the repository
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let folder = root.appendingPathComponent("crates/eulumdat-wasm/src/static")
+        return FileManager.default.fileExists(atPath: folder.appendingPathComponent("ocr/det.onnx").path) ? folder : nil
+    }
+
+    func testAnAssetIsFoundInItsFolderOnly() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("swift-assets-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("ocr"), withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("words".utf8).write(to: folder.appendingPathComponent("ocr/dict.txt"))
+        XCTAssertEqual(ScreenStore.asset("ocr/dict.txt", in: [folder]), Data("words".utf8))
+        XCTAssertNil(ScreenStore.asset("ocr/none.txt", in: [folder]))
+        XCTAssertNil(ScreenStore.asset("../ocr/dict.txt", in: [folder.appendingPathComponent("ocr")]))
+        XCTAssertNil(ScreenStore.asset(folder.appendingPathComponent("ocr/dict.txt").path, in: [folder]))
+    }
+
+    func testTheTextOfAPictureIsRead() async throws {
+        guard let assets = recognitionAssets else { throw XCTSkip("the text recognition's files are not here") }
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        let chart = root.appendingPathComponent("crates/eulumdat-digitize/tests/fixtures/grow_lamp_chart_half.png")
+        let store = try open()
+        store.assetFolders = [assets]
+        store.picked("open", url: chart)
+        await wait("the picture is shown") { store.node("picture") != nil }
+        XCTAssertEqual(store.node("read")?.enabled, true)
+        // the recognition's files are fetched by the store, the reading runs
+        // on a Rust thread and says how far it is
+        var fractions: Set<String> = []
+        store.press("read")
+        await wait("the text is read") {
+            if let line = store.node("reading") { fractions.insert(String(format: "%.1f", line.p.double("fraction") ?? -1)) }
+            return store.node("lines") != nil
+        }
+        XCTAssertGreaterThan(fractions.count, 1, "its progress was seen: \(fractions)")
+        XCTAssertNil(store.node("reading"))
+        let text = store.node("lines")?.p.string("text") ?? ""
+        for label in ["200", "400", "800", "nm"] { XCTAssertTrue(text.contains(label), "\(label) in \(text)") }
+        XCTAssertGreaterThan(Int(store.node("picture")?.facts["lines"] ?? "") ?? 0, 10)
+        // without its files the screen says so
+        let bare = try open()
+        bare.assetFolders = []
+        bare.picked("open", url: chart)
+        await wait("the picture is shown") { bare.node("picture") != nil }
+        bare.press("read")
+        await wait("it says what is missing") { bare.node("text_error") != nil }
+        store.close()
+        bare.close()
+    }
+
     func testAFileThatIsNoPictureIsSaidSo() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("swift-no-picture.png")
         try Data("not a picture".utf8).write(to: url)

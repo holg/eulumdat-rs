@@ -27,6 +27,9 @@ pub struct DesktopApp {
     pub save_dir: Option<std::path::PathBuf>,
     /// Events and patches go through JSON.
     pub wire: bool,
+    /// Folders with the app's own files, looked in before the usual ones
+    /// (`--assets DIR`).
+    pub assets: Vec<std::path::PathBuf>,
 }
 
 impl DesktopApp {
@@ -39,6 +42,7 @@ impl DesktopApp {
             note: String::new(),
             save_dir: None,
             wire: false,
+            assets: Vec::new(),
         }
     }
 
@@ -47,6 +51,7 @@ impl DesktopApp {
         self.screen = ScreenUi::open(route, self.env.clone(), link);
         if let Some(screen) = &mut self.screen {
             screen.wire = self.wire;
+            screen.assets.splice(0..0, self.assets.iter().cloned());
         }
         self.screen.is_some()
     }

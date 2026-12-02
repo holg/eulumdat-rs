@@ -404,10 +404,14 @@ fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S
                 Duration::ZERO,
             );
         };
-        lock(&session).set_runner(eulumdat_app::ui::Runner::new(
-            |work| set_timeout(work, Duration::from_millis(30)),
-            wake,
-        ));
+        lock(&session).set_runner(
+            eulumdat_app::ui::Runner::new(
+                |work| set_timeout(work, Duration::from_millis(30)),
+                wake,
+            )
+            // (Rust's own clock does not run in a browser)
+            .with_clock(js_sys::Date::now),
+        );
     }
     let wire = wire_mode();
     let dispatch = {
