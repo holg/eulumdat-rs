@@ -2,6 +2,7 @@
 // node's view reads only its own box, so a reply redraws what it names.
 import CandelabraKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // the Rust library has a `Color` of its own (a luminaire's colour data);
 // in this module the name is SwiftUI's
@@ -140,6 +141,31 @@ struct ScreenNode: View {
             Children(ids: node.children)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(FileDrop(node: node.id, accept: node.p.strings("accept")))
+    }
+}
+
+/// Files dropped on a screen that takes files: those it takes come to it
+/// like picked ones.
+struct FileDrop: ViewModifier {
+    let node: String
+    let accept: [String]
+    @Environment(ScreenStore.self) private var store
+
+    func body(content: Content) -> some View {
+        if accept.isEmpty {
+            content
+        } else {
+            content.onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                for provider in providers {
+                    _ = provider.loadObject(ofClass: URL.self) { url, _ in
+                        guard let url, ScreenStore.takes(accept, name: url.lastPathComponent) else { return }
+                        DispatchQueue.main.async { store.picked(node, url: url) }
+                    }
+                }
+                return true
+            }
+        }
     }
 }
 

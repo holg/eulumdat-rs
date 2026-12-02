@@ -97,9 +97,7 @@
           ],
           "id": "split",
           "k": "split",
-          "p": {
-            "side_open": true
-          }
+          "p": {}
         },
         {
           "c": [
@@ -654,9 +652,7 @@
           ],
           "id": "split",
           "k": "split",
-          "p": {
-            "side_open": true
-          }
+          "p": {}
         },
         {
           "c": [
@@ -775,6 +771,20 @@
             "camera": "zoom",
             "claims": "tap",
             "overlay": [
+              {
+                "op": "image",
+                "opacity": 0.85,
+                "rect": [
+                  92.0,
+                  14.0,
+                  14.0,
+                  14.0
+                ],
+                "resource": {
+                  "id": "tabs/picture/north",
+                  "rev": 6170974274764855
+                }
+              },
               {
                 "closed": true,
                 "dash": [
@@ -943,9 +953,7 @@
           ],
           "id": "split",
           "k": "split",
-          "p": {
-            "side_open": true
-          }
+          "p": {}
         },
         {
           "c": [
@@ -1323,7 +1331,6 @@
                 "title": "Uo"
               }
             ],
-            "row_count": 4,
             "rows": [
               {
                 "cells": [
@@ -1396,7 +1403,6 @@
                 "title": "Height (m)"
               }
             ],
-            "row_count": 3,
             "rows": [
               {
                 "cells": [
@@ -1522,9 +1528,7 @@
           ],
           "id": "split",
           "k": "split",
-          "p": {
-            "side_open": true
-          }
+          "p": {}
         },
         {
           "c": [

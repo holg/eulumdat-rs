@@ -767,7 +767,6 @@
                   "title": "Uo"
                 }
               ],
-              "row_count": 4,
               "rows": [
                 {
                   "cells": [
@@ -840,7 +839,6 @@
                   "title": "Height (m)"
                 }
               ],
-              "row_count": 3,
               "rows": [
                 {
                   "cells": [
@@ -1010,7 +1008,6 @@
                 }
               ],
               "descending": true,
-              "row_count": 4,
               "rows": [
                 {
                   "cells": [
@@ -1102,7 +1099,6 @@
                 }
               ],
               "descending": true,
-              "row_count": 4,
               "rows": [
                 {
                   "cells": [
@@ -1197,7 +1193,6 @@
                   "title": "Height (m)"
                 }
               ],
-              "row_count": 3,
               "rows": [
                 {
                   "cells": [
@@ -1333,6 +1328,20 @@
               "camera": "zoom",
               "claims": "tap",
               "overlay": [
+                {
+                  "op": "image",
+                  "opacity": 0.85,
+                  "rect": [
+                    92.0,
+                    14.0,
+                    14.0,
+                    14.0
+                  ],
+                  "resource": {
+                    "id": "tabs/picture/north",
+                    "rev": 6170974274764855
+                  }
+                },
                 {
                   "closed": true,
                   "dash": [
@@ -1538,6 +1547,20 @@
               "claims": "tap",
               "overlay": [
                 {
+                  "op": "image",
+                  "opacity": 0.85,
+                  "rect": [
+                    92.0,
+                    14.0,
+                    14.0,
+                    14.0
+                  ],
+                  "resource": {
+                    "id": "tabs/picture/north",
+                    "rev": 6170974274764855
+                  }
+                },
+                {
                   "closed": true,
                   "dash": [
                     6.0,
@@ -1629,6 +1652,20 @@
               "camera": "zoom",
               "claims": "tap",
               "overlay": [
+                {
+                  "op": "image",
+                  "opacity": 0.85,
+                  "rect": [
+                    92.0,
+                    14.0,
+                    14.0,
+                    14.0
+                  ],
+                  "resource": {
+                    "id": "tabs/picture/north",
+                    "rev": 6170974274764855
+                  }
+                },
                 {
                   "closed": true,
                   "dash": [

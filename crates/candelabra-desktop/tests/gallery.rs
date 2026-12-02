@@ -170,3 +170,81 @@ fn output_and_graphics_in_process_and_through_json() {
     output_and_graphics(false);
     output_and_graphics(true);
 }
+
+/// A file as the window system drops it.
+#[derive(Debug)]
+struct Dropped(std::path::PathBuf);
+
+impl egui::DroppedFile for Dropped {
+    fn path(&self) -> &std::path::Path {
+        &self.0
+    }
+
+    fn bytes(&self) -> Result<Vec<u8>, String> {
+        std::fs::read(&self.0).map_err(|e| e.to_string())
+    }
+}
+
+/// Files dropped on the window come to a screen that takes files: those of
+/// the kinds it takes, like picked ones.
+#[test]
+fn files_dropped_on_the_window() {
+    let mut h = gallery(&[], false);
+    for name in ["/somewhere/road.LDT", "/somewhere/notes.txt", "lamp.ies"] {
+        h.input_mut()
+            .dropped_files
+            .push(std::sync::Arc::new(Dropped(name.into())));
+    }
+    settle(&mut h);
+    assert_eq!(
+        model(&h, |m| m.files.clone()),
+        ["dropped road.LDT", "dropped lamp.ies"]
+    );
+}
+
+/// A picture of the overlay (the plan's north arrow, a resource of its own)
+/// is drawn where the screen puts it.
+#[test]
+fn a_picture_in_a_graphics_overlay() {
+    if std::env::var_os("CI").is_some() {
+        eprintln!("skipped: no GPU to rely on");
+        return;
+    }
+    let mut off =
+        match candelabra_desktop::paint::OffScreen::new(egui::vec2(900.0, 900.0), 1.0, false) {
+            Ok(off) => off,
+            Err(why) => {
+                eprintln!("skipped: {why}");
+                return;
+            }
+        };
+    let link = vec![("tab".to_string(), "graphics".to_string())];
+    let mut screen = ScreenUi::open("gallery", Env::new("en"), &link).expect("the gallery");
+    for _ in 0..5 {
+        off.frame(|ui| {
+            egui::CentralPanel::default().show(ui, |ui| screen.show(ui));
+        });
+    }
+    let image = off.image().expect("the picture");
+    // the arrow is the only pure red on the screen: a ring and an arrow of
+    // #dc2626, in the plan's upper right part
+    let mut red = Vec::new();
+    for (x, y, pixel) in image.enumerate_pixels() {
+        let [r, g, b, _] = pixel.0;
+        if r > 190 && g < 70 && b < 70 {
+            red.push((x, y));
+        }
+    }
+    assert!(red.len() > 60, "{} red pixels", red.len());
+    let (x0, x1) = (
+        red.iter().map(|p| p.0).min().unwrap(),
+        red.iter().map(|p| p.0).max().unwrap(),
+    );
+    let (y0, y1) = (
+        red.iter().map(|p| p.1).min().unwrap(),
+        red.iter().map(|p| p.1).max().unwrap(),
+    );
+    // as wide as it is high (14 of the plan's 120 units), and small
+    let (w, h) = (x1 - x0 + 1, y1 - y0 + 1);
+    assert!(w.abs_diff(h) <= 3 && (30..140).contains(&w), "{w} x {h}");
+}

@@ -737,7 +737,6 @@ impl<'a, M: 'static> Ui<'a, M> {
             slot: self.push(
                 full,
                 Kind::Table(TableProps {
-                    row_count: rows.len() as u32,
                     columns,
                     rows,
                     ..Default::default()
@@ -1066,14 +1065,6 @@ node_ref!(
     Split,
     SplitProps
 );
-
-impl<M> SplitRef<'_, M> {
-    /// The screen says whether the side panel shows.
-    pub fn side_open(mut self, open: bool) -> Self {
-        self.props().side_open = Some(open);
-        self
-    }
-}
 
 /// A dividing line.
 pub struct DividerRef<'u, M> {
@@ -1629,14 +1620,6 @@ impl<M: 'static> TableRef<'_, M> {
         self
     }
 
-    /// The rows come from a resource the renderer pages through.
-    pub fn paged(mut self, rows: ResRef, row_count: u32) -> Self {
-        let p = self.props();
-        p.paged = Some(rows);
-        p.row_count = row_count;
-        self
-    }
-
     /// Sorted by this column (the screen sorts; `on_sort` asks for it).
     pub fn sorted(mut self, column: &str, descending: bool) -> Self {
         let p = self.props();
@@ -1714,11 +1697,6 @@ impl<M: 'static> CardRef<'_, M> {
 
     pub fn badge(mut self, badge: impl Into<String>) -> Self {
         self.props().badge = badge.into();
-        self
-    }
-
-    pub fn thumbnail(mut self, picture: ResRef) -> Self {
-        self.props().thumbnail = Some(picture);
         self
     }
 
@@ -1939,12 +1917,6 @@ impl<M> ViewportRef<'_, M> {
     /// Drawn over the engine's picture, in its pixel space.
     pub fn overlay(mut self, ops: Vec<DrawOp>) -> Self {
         self.props().overlay = ops;
-        self
-    }
-
-    /// Keep the engine alive while the screen is hidden.
-    pub fn keep_alive(mut self) -> Self {
-        self.props().keep_alive = true;
         self
     }
 }

@@ -43,6 +43,10 @@ pub(crate) fn on_event(r: &Renderer, ev: &web_sys::Event) {
         on_key(r, ev, &target);
         return;
     }
+    if kind == "dragover" || kind == "drop" {
+        on_drop(r, ev);
+        return;
+    }
     // pointers on a graphic: its handles, its camera, taps for the screen
     let pointer = matches!(
         kind.as_str(),
@@ -225,6 +229,43 @@ pub(crate) fn on_event(r: &Renderer, ev: &web_sys::Event) {
             }
         }
         _ => {}
+    }
+}
+
+/// Files dragged over the screen or dropped on it: a screen that takes
+/// files (`accept` of its root) gets those it takes as `file` events, like
+/// picked ones.
+fn on_drop(r: &Renderer, ev: &web_sys::Event) {
+    let Some(root) = r.node(eulumdat_app::ui::ROOT) else {
+        return;
+    };
+    let Kind::Screen(screen) = &root.kind else {
+        return;
+    };
+    if screen.accept.is_empty() {
+        return;
+    }
+    let Some(drag) = ev.dyn_ref::<web_sys::DragEvent>() else {
+        return;
+    };
+    // (without this the browser opens the file instead)
+    ev.prevent_default();
+    if ev.type_() != "drop" {
+        return;
+    }
+    let Some(files) = drag.data_transfer().and_then(|d| d.files()) else {
+        return;
+    };
+    for i in 0..files.length() {
+        let Some(file) = files.get(i) else {
+            continue;
+        };
+        if !screen.takes(&file.name(), &file.type_()) {
+            continue;
+        }
+        let (name, size) = (file.name(), file.size() as u64);
+        let token = r.keep_file(file);
+        r.send(&root.id, EventKind::File { token, name, size });
     }
 }
 

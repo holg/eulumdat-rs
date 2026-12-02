@@ -5,6 +5,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Observation
+import UniformTypeIdentifiers
 
 /// One node. Its view observes this box, nothing else.
 @Observable
@@ -107,6 +108,11 @@ public final class ScreenStore {
     /// Picture files (PNG, JPEG) decoded, by resource.
     @ObservationIgnored private var pictures: [ResRef: CGImage] = [:]
     @ObservationIgnored private var picturesWanted: Set<ResRef> = []
+    /// Resources known to be SVG (made into pixels at the size shown).
+    @ObservationIgnored private var drawings: Set<ResRef> = []
+    /// Pictures fetched from the net, by their address (nil: it failed).
+    @ObservationIgnored private var fetched: [URL: CGImage?] = [:]
+    @ObservationIgnored private var fetching: Set<URL> = []
     /// Files the user picked, by the token the screen knows them by.
     @ObservationIgnored private var files: [String: URL] = [:]
     /// Where the app's own files lie (what a screen fetches without a
@@ -316,6 +322,23 @@ public final class ScreenStore {
         return nil
     }
 
+    /// True when a screen with this `accept` takes a file of this name
+    /// (extensions with their dot, media types, families such as `image/*`;
+    /// nothing = no files). The rule of `ScreenProps::takes` in Rust.
+    public nonisolated static func takes(_ accept: [String], name: String) -> Bool {
+        let name = name.lowercased()
+        let type = UTType(filenameExtension: (name as NSString).pathExtension)
+        return accept.contains { wanted in
+            let a = wanted.lowercased()
+            if a.hasSuffix("/*") {
+                let family = String(a.dropLast(2))
+                return type?.preferredMIMEType?.hasPrefix(family + "/") == true
+            }
+            if a.hasPrefix(".") { return name.hasSuffix(a) }
+            return type?.preferredMIMEType == a
+        }
+    }
+
     /// What every shell does the same way: a picked file read, a file
     /// fetched. False when the effect is the shell's own.
     private func answer(_ effect: ShellEffect) -> Bool {
@@ -450,6 +473,55 @@ public final class ScreenStore {
                 self.imageGeneration += 1
             }
         }
+        return nil
+    }
+
+    /// A picture of a graphic's overlay, whatever its resource is: a picture
+    /// file as it is, an SVG at `width` × `height` pixels in `ink`. Nil
+    /// until it is made.
+    public func overlayPicture(_ res: ResRef, width: Int, height: Int, ink: String) -> CGImage? {
+        if let made = pictures[res] { return made }
+        if drawings.contains(res) { return image(res, width: width, height: height, ink: ink) }
+        guard !picturesWanted.contains(res) else { return nil }
+        picturesWanted.insert(res)
+        let session = self.session
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let data = session.resource(id: res.id)
+            let drawing = data?.mime == "image/svg+xml"
+            let made = drawing ? nil : data.flatMap(Self.decoded)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.picturesWanted.remove(res)
+                if drawing {
+                    self.drawings = self.drawings.filter { $0.id != res.id }
+                    self.drawings.insert(res)
+                } else if let made {
+                    self.pictures = self.pictures.filter { $0.key.id != res.id }
+                    self.pictures[res] = made
+                } else {
+                    return
+                }
+                self.imageGeneration += 1
+            }
+        }
+        return nil
+    }
+
+    /// A picture from the net (a map tile). Nil until it is there, and when
+    /// it could not be had.
+    public func fetchedPicture(_ url: URL) -> CGImage? {
+        if let known = fetched[url] { return known }
+        guard !fetching.contains(url) else { return nil }
+        fetching.insert(url)
+        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+            let made = data.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }.flatMap { CGImageSourceCreateImageAtIndex($0, 0, nil) }
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.fetching.remove(url)
+                self.fetched[url] = .some(made)
+                if made != nil { self.imageGeneration += 1 }
+            }
+        }.resume()
         return nil
     }
 

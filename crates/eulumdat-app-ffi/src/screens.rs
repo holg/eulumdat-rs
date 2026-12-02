@@ -327,7 +327,8 @@ impl ScreenSession {
         Ok(Self::reply(&mut inner))
     }
 
-    /// A resource a node names (`base`, `thumbnail`, `resource`).
+    /// A resource a node names (a graphic's `base`, a document's `resource`,
+    /// an image of an overlay).
     pub fn resource(&self, id: String) -> Option<ResourceData> {
         let resource = self.inner.lock().unwrap().session.resource(&id)?;
         Some(match resource {

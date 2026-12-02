@@ -222,14 +222,51 @@ pub struct ScreenProps {
     pub accept: Vec<String>,
 }
 
-/// Side panel + main area (children: side, main). On a narrow screen the
-/// main area fills the screen and the side panel becomes a sheet.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct SplitProps {
-    /// The side panel can be folded away; `None` = the renderer keeps it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub side_open: Option<bool>,
+impl ScreenProps {
+    /// True when the screen takes a dropped file of this name (its
+    /// `accept`: extensions with their dot, media types, families such as
+    /// `image/*`; nothing = no files). `mime` may be empty where the
+    /// platform does not say: the name's ending then tells the usual kinds.
+    pub fn takes(&self, name: &str, mime: &str) -> bool {
+        let name = name.to_lowercase();
+        let mime = if mime.is_empty() {
+            mime_of_name(&name)
+        } else {
+            mime
+        };
+        self.accept.iter().any(|a| {
+            let a = a.to_lowercase();
+            match a.strip_suffix("/*") {
+                Some(family) => mime.split_once('/').is_some_and(|(of, _)| of == family),
+                None if a.starts_with('.') => name.ends_with(&a),
+                None => mime == a,
+            }
+        })
+    }
 }
+
+/// The media type a file's name tells (the kinds screens take by family:
+/// pictures, PDF, text), or "".
+pub fn mime_of_name(name: &str) -> &'static str {
+    let ending = name.rsplit_once('.').map_or("", |(_, e)| e).to_lowercase();
+    match ending.as_str() {
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "gif" => "image/gif",
+        "svg" => "image/svg+xml",
+        "pdf" => "application/pdf",
+        "json" => "application/json",
+        "xml" => "application/xml",
+        "txt" | "csv" => "text/plain",
+        _ => "",
+    }
+}
+
+/// Side panel + main area (children: side, main). How the two share a
+/// narrow screen is the renderer's (one above the other; a sheet).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SplitProps {}
 
 /// A titled group; the title is the node's `label`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -656,17 +693,13 @@ impl Row {
     }
 }
 
-/// Rows and columns. Small tables carry their rows; large ones name a
-/// resource the renderer pages through (`table_rows`).
+/// Rows and columns, carried in the tree (a renderer draws only the rows
+/// in sight and writes changed cells in place).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct TableProps {
     pub columns: Vec<Column>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<Row>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paged: Option<ResRef>,
-    #[serde(default, skip_serializing_if = "is_default")]
-    pub row_count: u32,
     /// Sorted by this column key; `descending`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sort: String,
@@ -692,8 +725,6 @@ pub struct CardProps {
     pub icon: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub badge: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub thumbnail: Option<ResRef>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub menu: Vec<Opt>,
 }
@@ -864,9 +895,6 @@ pub struct ViewportProps {
     /// Drawn over the engine's picture, in its pixel space.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overlay: Vec<DrawOp>,
-    /// Keep the engine alive while the screen is hidden.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub keep_alive: bool,
 }
 
 // ----------------------------------------------------------------- overlay

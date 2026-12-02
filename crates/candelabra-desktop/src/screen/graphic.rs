@@ -313,8 +313,48 @@ impl Walk<'_> {
                         color_of(color, text_color),
                     );
                 }
-                // pictures over the base (map tiles): not drawn here yet
-                DrawOp::Image { .. } => {}
+                // a picture over the base: one of the screen's resources (a
+                // picture named by a URL would have to be fetched: nothing
+                // comes from the net here)
+                DrawOp::Image {
+                    rect: place,
+                    resource,
+                    opacity,
+                    ..
+                } => {
+                    let Some(resource) = resource else {
+                        continue;
+                    };
+                    let at = Rect::from_two_pos(
+                        to_screen([place[0], place[1]]),
+                        to_screen([place[0] + place[2], place[1] + place[3]]),
+                    );
+                    if !at.intersects(rect) {
+                        continue;
+                    }
+                    let ppp = ui.ctx().pixels_per_point();
+                    let pixels = [
+                        ((at.width() * ppp).round().clamp(1.0, MAX_PICTURE)) as u32,
+                        ((at.height() * ppp).round().clamp(1.0, MAX_PICTURE)) as u32,
+                    ];
+                    let dark = ui.visuals().dark_mode;
+                    if let Some(texture) =
+                        self.pictures
+                            .get(ui.ctx(), self.session, resource, pixels, dark)
+                    {
+                        let seen = if *opacity > 0.0 && *opacity < 1.0 {
+                            *opacity as f32
+                        } else {
+                            1.0
+                        };
+                        painter.image(
+                            texture.id(),
+                            at,
+                            Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                            Color32::WHITE.gamma_multiply(seen),
+                        );
+                    }
+                }
                 DrawOp::Handle {
                     id,
                     at,

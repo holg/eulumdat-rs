@@ -19,7 +19,6 @@ pub const KEPT: &str = "gallery_keep";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gallery {
     pub tab: String,
-    pub side_open: bool,
     // controls
     pub length: f64,
     pub level: f64,
@@ -61,7 +60,6 @@ impl Default for Gallery {
     fn default() -> Self {
         Self {
             tab: "controls".into(),
-            side_open: true,
             length: 2.5,
             level: 0.4,
             count: 3.0,
@@ -207,8 +205,7 @@ impl Screen for Gallery {
                 )
                 .on_change(|m, key, _| m.tab = key.to_string());
             },
-        )
-        .side_open(self.side_open);
+        );
         if self.dialog {
             ui.dialog("ask", "A dialog", |ui| {
                 ui.label("Its content is made of the same nodes.");
@@ -645,7 +642,16 @@ impl Gallery {
     fn graphics(&self, ui: &mut Ui<'_, Self>) {
         ui.section("picture", "An SVG with an overlay", |ui| {
             let base = ui.resource("plan", key_of(&0u8), |_, _| Resource::svg(PLAN_SVG));
+            // a picture over the base (a map tile, a plan's scan): here a
+            // north arrow, a resource of its own
+            let north = ui.resource("north", key_of(&2u8), |_, _| Resource::svg(NORTH_SVG));
             let mut overlay = vec![
+                DrawOp::Image {
+                    rect: [92.0, 14.0, 14.0, 14.0],
+                    resource: Some(north),
+                    url: String::new(),
+                    opacity: 0.85,
+                },
                 DrawOp::Path {
                     points: vec![[10.0, 10.0], [110.0, 10.0], [110.0, 70.0], [10.0, 70.0]],
                     closed: true,
@@ -727,6 +733,14 @@ const PLAN_SVG: &str = concat!(
     r##"<rect x="10" y="10" width="100" height="60" fill="none" stroke="currentColor" stroke-width="1.5"/>"##,
     r##"<path d="M10 40h100M60 10v60" stroke="currentColor" stroke-width="0.4" stroke-dasharray="2 2"/>"##,
     r##"<text x="14" y="20" font-size="6" fill="currentColor" font-family="-apple-system, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif">Room 10 × 6 m</text>"##,
+    r##"</svg>"##
+);
+
+/// A north arrow, drawn over the plan as a picture of its own.
+const NORTH_SVG: &str = concat!(
+    r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" width="28" height="28">"##,
+    r##"<circle cx="14" cy="14" r="12.5" fill="#ffffff" stroke="#dc2626" stroke-width="1.5"/>"##,
+    r##"<path d="M14 4l5 15-5-3.5-5 3.5z" fill="#dc2626"/>"##,
     r##"</svg>"##
 );
 

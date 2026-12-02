@@ -11,8 +11,9 @@ enum DrawOp {
     case circle(at: CGPoint, r: Double, rInPx: Bool, stroke: String, fill: String)
     case text(at: CGPoint, text: String, size: Double, align: String, color: String)
     case handle(id: String, at: CGPoint, r: Double, label: String, color: String, draggable: Bool, active: Bool)
-    /// A picture (map tiles): not drawn yet.
-    case image
+    /// A picture over the base (a map tile, a plan's scan): one of the
+    /// screen's resources, or fetched from a URL.
+    case image(rect: CGRect, resource: ResRef?, url: String, opacity: Double)
 
     init?(_ j: JSON) {
         func point(_ j: JSON) -> CGPoint {
@@ -38,7 +39,11 @@ enum DrawOp {
                 id: j.string("id"), at: point(j["at"]), r: j.double("r") ?? 0, label: j.string("label"),
                 color: j.string("color"), draggable: j.bool("draggable", default: true), active: j.bool("active"))
         case "image":
-            self = .image
+            let r = j["rect"].array.compactMap(\.double)
+            guard r.count == 4 else { return nil }
+            self = .image(
+                rect: CGRect(x: r[0], y: r[1], width: r[2], height: r[3]), resource: ResRef(j["resource"]),
+                url: j.string("url"), opacity: j.double("opacity") ?? 1)
         default:
             return nil
         }
@@ -168,10 +173,13 @@ struct GraphicNode: View {
         let limit = model.height
         GeometryReader { geo in
             let frame = WorldFrame(view: cameraView(camera, in: model.world), size: geo.size)
+            // the overlay's pictures are asked for here (they are made
+            // beside the UI; the view draws again when one is there)
+            let pictures = overlayPictures(model, frame)
             ZStack(alignment: .topLeading) {
                 basePicture(model, frame)
                 Canvas { context, _ in
-                    draw(model, frame, &context)
+                    draw(model, frame, pictures, &context)
                 }
                 .allowsHitTesting(false)
             }
@@ -222,9 +230,29 @@ struct GraphicNode: View {
         }
     }
 
-    private func draw(_ model: GraphicModel, _ frame: WorldFrame, _ context: inout GraphicsContext) {
+    /// The pictures of the overlay's `image` ops that are made, by the
+    /// op's place in the overlay.
+    private func overlayPictures(_ model: GraphicModel, _ frame: WorldFrame) -> [Int: CGImage] {
+        let _ = store.imageGeneration
+        let ink = scheme == .dark ? "#9aa4b2" : "#5b6472"
+        var found: [Int: CGImage] = [:]
+        for (i, op) in model.ops.enumerated() {
+            guard case let .image(rect, resource, url, _) = op else { continue }
+            let pixels = (
+                max(1, Int(rect.width * frame.scale * scale)), max(1, Int(rect.height * frame.scale * scale))
+            )
+            if let resource {
+                found[i] = store.overlayPicture(resource, width: min(pixels.0, 4096), height: min(pixels.1, 4096), ink: ink)
+            } else if let address = URL(string: url), !url.isEmpty {
+                found[i] = store.fetchedPicture(address)
+            }
+        }
+        return found
+    }
+
+    private func draw(_ model: GraphicModel, _ frame: WorldFrame, _ pictures: [Int: CGImage], _ context: inout GraphicsContext) {
         let ink = scheme == .dark ? Color(white: 0.9) : Color(white: 0.15)
-        for op in model.ops {
+        for (index, op) in model.ops.enumerated() {
             switch op {
             case let .path(points, closed, stroke, fill, width, widthInPx, dash):
                 guard points.count > 1 else { continue }
@@ -267,8 +295,13 @@ struct GraphicNode: View {
                 if !label.isEmpty {
                     context.draw(Text(label).font(.system(size: radius * 1.1)).foregroundStyle(.white), at: c, anchor: .center)
                 }
-            case .image:
-                continue
+            case let .image(rect, _, _, opacity):
+                guard let picture = pictures[index] else { continue }
+                let a = frame.point(rect.origin)
+                let b = frame.point(CGPoint(x: rect.maxX, y: rect.maxY))
+                var layer = context
+                if opacity > 0, opacity < 1 { layer.opacity = opacity }
+                layer.draw(Image(decorative: picture, scale: 1), in: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
             }
         }
     }

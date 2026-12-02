@@ -69,6 +69,8 @@ pub(crate) fn screen_root(r: Renderer) -> AnyView {
             on:pointercancel=on!()
             on:wheel=on!()
             on:compositionend=on!()
+            on:dragover=on!()
+            on:drop=on!()
         >
             {node_view(r, ROOT.to_string())}
         </div>

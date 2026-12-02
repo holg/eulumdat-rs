@@ -30,6 +30,38 @@ final class GraphicTests: XCTestCase {
         return found
     }
 
+    func testAPictureOfTheOverlayIsMade() async throws {
+        let store = try open("gallery", link: "tab=graphics")
+        let model = GraphicModel(try XCTUnwrap(store.node("tabs/picture/plan")))
+        // the plan's north arrow: a picture of its own, placed in the world
+        var arrow: (rect: CGRect, resource: ResRef?, opacity: Double)?
+        for op in model.ops {
+            if case let .image(rect, resource, url, opacity) = op {
+                XCTAssertEqual(url, "")
+                arrow = (rect, resource, opacity)
+            }
+        }
+        let found = try XCTUnwrap(arrow)
+        XCTAssertEqual(found.rect, CGRect(x: 92, y: 14, width: 14, height: 14))
+        XCTAssertEqual(found.opacity, 0.85)
+        let resource = try XCTUnwrap(found.resource)
+        XCTAssertEqual(resource.id, "tabs/picture/north")
+        // an SVG: made at the pixels it is shown in
+        XCTAssertNil(store.overlayPicture(resource, width: 56, height: 56, ink: "#5b6472"))
+        await wait("the picture is made") { store.overlayPicture(resource, width: 56, height: 56, ink: "#5b6472") != nil }
+        XCTAssertEqual(store.overlayPicture(resource, width: 56, height: 56, ink: "#5b6472")?.width, 56)
+        store.close()
+    }
+
+    func testWhichDroppedFilesAScreenTakes() {
+        XCTAssertFalse(ScreenStore.takes([], name: "road.ldt"))
+        XCTAssertTrue(ScreenStore.takes([".ldt", ".ies"], name: "Road.LDT"))
+        XCTAssertFalse(ScreenStore.takes([".ldt", ".ies"], name: "road.ldt.txt"))
+        XCTAssertTrue(ScreenStore.takes(["image/*"], name: "chart.JPG"))
+        XCTAssertTrue(ScreenStore.takes(["application/pdf"], name: "sheet.pdf"))
+        XCTAssertFalse(ScreenStore.takes(["image/*"], name: "notes.txt"))
+    }
+
     func testTheGallerysGraphicIsReadWhole() throws {
         let store = try open("gallery", link: "tab=graphics")
         XCTAssertEqual(store.unknownKinds, [])
@@ -42,8 +74,10 @@ final class GraphicTests: XCTestCase {
         XCTAssertEqual(handles(model)["lamp"], CGPoint(x: 60, y: 40))
         // every instruction is one the renderer knows
         XCTAssertEqual(model.ops.count, node.p["overlay"].array.count)
-        guard case let .path(points, closed, stroke, _, width, widthInPx, dash) = model.ops[0] else {
-            return XCTFail("the first instruction is the dashed frame")
+        // (the first is the north arrow's picture, the second the dashed frame)
+        guard case .image = model.ops[0] else { return XCTFail("the first instruction is a picture") }
+        guard case let .path(points, closed, stroke, _, width, widthInPx, dash) = model.ops[1] else {
+            return XCTFail("the second instruction is the dashed frame")
         }
         XCTAssertEqual(points.count, 4)
         XCTAssertTrue(closed && widthInPx)

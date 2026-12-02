@@ -97,6 +97,15 @@ def graphics(p):
     p.pump(0.3)
     check("the overlay: a dashed frame, a text, a handle",
           p.ev(f"!!{plan}.querySelector('.ui-graphic-over polygon[stroke-dasharray]') && !!{lamp} && {label} === '60.0 / 40.0'"), p.ev(label))
+    # a picture of the overlay (a resource of its own) is drawn where the screen puts it
+    arrow = f"{plan}.querySelector('.ui-graphic-over image')"
+    check("the overlay's picture is there", wait(p, f"!!{arrow} && ({arrow}.getAttribute('href') || '').length > 20 && {arrow}.getAttribute('opacity') === '0.85'", 4),
+          p.ev(f"{arrow} ? {arrow}.outerHTML.slice(0, 160) : 'no image'"))
+    a, stage_box = rect(p, arrow), rect(p, stage)
+    unit = stage_box[2] / 120.0
+    check("at its place and size in the world",
+          abs(a[0] - (stage_box[0] + 92 * unit)) < 1.5 and abs(a[1] - (stage_box[1] + 14 * unit)) < 1.5 and abs(a[2] - 14 * unit) < 1.5 and abs(a[3] - 14 * unit) < 1.5,
+          f"{a} in {stage_box}")
     box, h = rect(p, stage), rect(p, lamp)
     per_unit = box[2] / 120.0
     hx, hy = h[0] + h[2] / 2, h[1] + h[3] / 2
@@ -304,6 +313,21 @@ def run(mode):
     check("its item arrives and the menu folds", wait(p, f"{TEXT('last')}.includes('menu share') && !{N('tabs/buttons/menu')}.querySelector('details').open", 3), p.ev(TEXT("last")))
     set_files(p, "[data-node=\"tabs/buttons/file\"] input[type=file]", [os.path.join(browser.ROOT, "crates/eulumdat-wasm/templates/road_luminaire.ldt")])
     check("a picked file is listed", wait(p, f"{TEXT('tabs/buttons/files')}.includes('road_luminaire.ldt')", 4), p.ev(TEXT("tabs/buttons/files")))
+    # files dropped on the screen: those of the kinds it takes come like picked ones
+    took = p.ev(f"""(() => {{
+        const data = new DataTransfer();
+        data.items.add(new File(['x'], 'dropped.IES'));
+        data.items.add(new File(['x'], 'notes.txt', {{type: 'text/plain'}}));
+        const root = document.querySelector('[data-screen="gallery"]');
+        const over = new DragEvent('dragover', {{dataTransfer: data, bubbles: true, cancelable: true}});
+        root.querySelector('[data-node="tabs"]').dispatchEvent(over);
+        const drop = new DragEvent('drop', {{dataTransfer: data, bubbles: true, cancelable: true}});
+        root.querySelector('[data-node="tabs"]').dispatchEvent(drop);
+        return over.defaultPrevented && drop.defaultPrevented;
+    }})()""")
+    check("a drop on the screen is the screen's (the browser does not open the file)", took is True)
+    check("a dropped file of a kind the screen takes is listed, another is not",
+          wait(p, f"{TEXT('tabs/buttons/files')}.includes('dropped dropped.IES')", 4) and "notes.txt" not in p.ev(TEXT("tabs/buttons/files")), p.ev(TEXT("tabs/buttons/files")))
     click(p, "tabs/buttons/dialog")
     check("a dialog opens", wait(p, f"!!{N('ask')} && !!{N('ask')}.querySelector('[role=dialog]')", 3))
     seen |= kinds(p)

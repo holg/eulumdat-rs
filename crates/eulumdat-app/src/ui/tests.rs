@@ -409,3 +409,30 @@ fn a_session_without_its_type() {
     };
     assert_eq!(p.text, "3,00");
 }
+
+#[test]
+fn which_dropped_files_a_screen_takes() {
+    use crate::ui::node::{mime_of_name, ScreenProps};
+    let takes = |accept: &[&str], name: &str, mime: &str| {
+        ScreenProps {
+            accept: accept.iter().map(|a| a.to_string()).collect(),
+            ..Default::default()
+        }
+        .takes(name, mime)
+    };
+    // a screen that names nothing takes no files
+    assert!(!takes(&[], "road.ldt", ""));
+    // by its ending, whatever its case
+    assert!(takes(&[".ldt", ".ies"], "Road.LDT", ""));
+    assert!(!takes(&[".ldt", ".ies"], "road.ldt.txt", ""));
+    // by its media type, or a family of them
+    assert!(takes(&["application/pdf"], "sheet", "application/pdf"));
+    assert!(takes(&["image/*"], "chart", "image/webp"));
+    assert!(!takes(&["image/*"], "sheet.pdf", "application/pdf"));
+    // where the platform does not say the type, the name tells the usual ones
+    assert!(takes(&["image/*"], "chart.JPG", ""));
+    assert!(takes(&["application/pdf"], "sheet.pdf", ""));
+    assert!(!takes(&["image/*"], "notes.txt", ""));
+    assert_eq!(mime_of_name("a.b.png"), "image/png");
+    assert_eq!(mime_of_name("ldt"), "");
+}

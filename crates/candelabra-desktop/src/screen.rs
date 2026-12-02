@@ -463,6 +463,26 @@ impl ScreenUi {
         self.poll();
         let now = ui.input(|i| i.time);
         let mut events = Vec::new();
+        // files dropped on the window: a screen that takes files gets those
+        // it takes, like picked ones
+        let dropped: Vec<std::path::PathBuf> = ui.ctx().input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .collect()
+        });
+        if let Some(Kind::Screen(screen)) = self.nodes.get(&self.root).map(|n| &n.kind) {
+            for path in dropped {
+                let name = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if screen.takes(&name, "") {
+                    events.push(file_event(&self.root, &path));
+                }
+            }
+        }
         {
             let mut walk = Walk {
                 nodes: &self.nodes,
