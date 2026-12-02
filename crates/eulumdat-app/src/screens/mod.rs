@@ -30,6 +30,7 @@ use eulumdat::diagram::SvgTheme;
 
 use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
 
+pub mod attach;
 pub mod bim;
 pub mod catalog;
 pub mod compare;
@@ -45,6 +46,7 @@ pub mod picture;
 pub mod ppfd;
 pub mod sensor_compare;
 pub mod sensors;
+pub mod spectral;
 pub mod spectrum_lab;
 pub mod validation;
 
@@ -75,6 +77,7 @@ pub const ROUTES: &[&str] = &[
     compare::Compare::ROUTE,
     validation::Validation::ROUTE,
     daylight::DaylightSky::ROUTE,
+    spectral::Spectral::ROUTE,
     spectrum_lab::SpectrumLab::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
@@ -99,6 +102,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         compare::Compare::ROUTE => Some(boxed::<compare::Compare>(env, link)),
         validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
         daylight::DaylightSky::ROUTE => Some(boxed::<daylight::DaylightSky>(env, link)),
+        spectral::Spectral::ROUTE => Some(boxed::<spectral::Spectral>(env, link)),
         spectrum_lab::SpectrumLab::ROUTE => Some(boxed::<spectrum_lab::SpectrumLab>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))

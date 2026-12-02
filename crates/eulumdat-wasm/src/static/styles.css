@@ -1809,35 +1809,6 @@ textarea::placeholder {
     gap: 1rem;
 }
 
-.spectral-diagram-container {
-    width: 100%;
-}
-
-.spectral-diagram {
-    width: 100%;
-    max-width: 800px;
-    margin: 0 auto;
-}
-
-.spectral-diagram svg {
-    width: 100%;
-    height: auto;
-}
-
-.spectral-no-data {
-    text-align: center;
-    padding: 1rem;
-}
-
-.spectral-no-data .sample {
-    margin-top: 1rem;
-}
-
-.spectral-info {
-    text-align: center;
-    margin-bottom: 0.5rem;
-}
-
 .badge {
     display: inline-block;
     padding: 0.25rem 0.75rem;
@@ -1846,100 +1817,15 @@ textarea::placeholder {
     font-weight: 500;
 }
 
-.badge-success {
-    background: #22c55e;
-    color: white;
-}
-
-.badge-info {
-    background: #3b82f6;
-    color: white;
-}
-
-.badge-warning {
-    background: #f59e0b;
-    color: white;
-}
-
-.badge-secondary {
-    background: #6b7280;
-    color: white;
-}
-
-.badge-danger {
-    background: #ef4444;
-    color: white;
-    animation: pulse 2s infinite;
-}
-
-.badge-ir {
-    background: linear-gradient(135deg, #b91c1c, #7f1d1d);
-    color: white;
-}
-
-.badge-uv {
-    background: linear-gradient(135deg, #7c3aed, #4c1d95);
-    color: white;
-}
-
 @keyframes pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.7; }
-}
-
-.spectral-diagrams-container {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-}
-
-.diagram-section {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1rem;
-}
-
-.diagram-section-header {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    margin-bottom: 1rem;
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border);
-}
-
-.diagram-section-header h3 {
-    margin: 0;
-    font-size: 1rem;
-    font-weight: 600;
-    color: var(--text-primary);
-}
-
-.spectral-diagram {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-}
-
-.spectral-diagram svg {
-    max-width: 100%;
-    height: auto;
 }
 
 .hint-text {
     text-align: center;
     font-size: 0.85rem;
     margin-top: 0.5rem;
-}
-
-/* Spectral Sub-tabs */
-.spectral-tab-container {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-    width: 100%;
-    min-width: 0;
 }
 
 /* The Spectral tab: the zoom area (wheel = zoom, drag = pan, as for every
@@ -1955,26 +1841,6 @@ textarea::placeholder {
     width: 100%;
     min-width: 0;
     padding: 1rem;
-}
-
-/* SPD chart: scales with the width (it has a viewBox) */
-.spd-diagram-container {
-    align-items: stretch !important;
-}
-.spd-diagram-container > .diagram-svg {
-    width: 100%;
-    max-width: 1200px;
-    margin: 0 auto;
-}
-.spd-diagram-container > .diagram-svg svg,
-.tm30-hue-diagram .diagram-svg svg {
-    display: block;
-    width: 100%;
-    height: auto;
-}
-.tm30-hue-diagram > .diagram-svg {
-    width: 100%;
-    max-width: 900px;
 }
 
 /* Spectral weighting: one source = text and result left, chart right on wide
@@ -2016,34 +1882,6 @@ textarea::placeholder {
     }
 }
 
-/* Colour quality: card and R1–R15 side by side on wide screens */
-@media (min-width: 1200px) {
-    .tm30-cvg-container.colour-quality {
-        display: grid;
-        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-        gap: 1.25rem;
-        align-items: start;
-    }
-    .tm30-cvg-container.colour-quality > .cq-card,
-    .tm30-cvg-container.colour-quality > .cq-ri {
-        max-width: none;
-    }
-    .tm30-cvg-container.colour-quality > :not(.cq-card):not(.cq-ri) {
-        grid-column: 1 / -1;
-        justify-self: start;
-    }
-}
-
-.spectral-sub-tabs {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem;
-    background: var(--surface);
-    border-radius: 8px;
-    flex-wrap: wrap;
-}
-
 .sub-tab {
     padding: 0.5rem 1rem;
     background: transparent;
@@ -2067,26 +1905,6 @@ textarea::placeholder {
     color: white;
 }
 
-.sub-tab-badges {
-    margin-left: auto;
-    display: flex;
-    gap: 0.5rem;
-}
-
-.spectral-sub-content {
-    background: var(--surface);
-    border-radius: 8px;
-    padding: 1rem;
-}
-
-/* SPD Diagram Container */
-.spd-diagram-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-}
-
 .diagram-svg {
     width: 100%;
     display: flex;
@@ -2096,43 +1914,6 @@ textarea::placeholder {
 .diagram-svg svg {
     max-width: 100%;
     height: auto;
-}
-
-/* TM-30 Summary (inline metrics on SPD tab) */
-.tm30-summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.5rem;
-    justify-content: center;
-    padding: 1rem;
-    background: var(--background);
-    border-radius: 8px;
-    margin-top: 0.5rem;
-}
-
-.tm30-metric-inline {
-    display: flex;
-    align-items: baseline;
-    gap: 0.5rem;
-}
-
-.tm30-metric-inline .label {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-}
-
-.tm30-metric-inline .value {
-    font-size: 1.25rem;
-    font-weight: 700;
-}
-
-/* TM-30 CVG Container */
-.tm30-cvg-container {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
 }
 
 .tm30-cvg-diagram {
@@ -2148,85 +1929,6 @@ textarea::placeholder {
 .tm30-cvg-legend p {
     margin: 0.25rem 0;
     font-size: 0.85rem;
-}
-
-/* Colour-quality card (TM-30 vector graphic, Duv, CRI) */
-.cq-card {
-    width: 100%;
-    max-width: 820px;
-}
-
-.cq-card svg {
-    display: block;
-    width: 100%;
-    height: auto;
-    border-radius: 8px;
-}
-
-.cq-ri {
-    width: 100%;
-    max-width: 820px;
-    overflow-x: auto;
-}
-
-.cq-ri h4 {
-    margin: 0 0 0.4rem;
-    font-size: 0.9rem;
-}
-
-.cq-ri td {
-    text-align: center;
-}
-
-/* TM-30 Hue Container */
-.tm30-hue-container {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-.tm30-hue-diagram {
-    display: flex;
-    justify-content: center;
-}
-
-.tm30-hue-details {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2rem;
-    justify-content: center;
-    align-items: flex-start;
-}
-
-.tm30-hue-table {
-    border-collapse: collapse;
-    font-size: 0.85rem;
-}
-
-.tm30-hue-table th,
-.tm30-hue-table td {
-    padding: 0.35rem 0.75rem;
-    text-align: center;
-    border-bottom: 1px solid var(--border);
-}
-
-.tm30-hue-table th {
-    background: var(--background);
-    font-weight: 600;
-    color: var(--text-secondary);
-}
-
-.tm30-hue-table tbody tr:hover {
-    background: var(--background);
-}
-
-.tm30-legend {
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-}
-
-.tm30-legend p {
-    margin: 0.25rem 0;
 }
 
 /* TM-30 Report (legacy, can be removed) */
@@ -2297,15 +1999,6 @@ textarea::placeholder {
 /* ============================================
    SPECTRAL METRICS DISPLAY
    ============================================ */
-.spectral-metrics-container {
-    padding: 1rem;
-}
-
-.metrics-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 1rem;
-}
 
 .metric-card {
     background: var(--surface);
@@ -2327,115 +2020,6 @@ textarea::placeholder {
     font-size: 1.25rem;
     font-weight: 700;
     color: var(--primary-color);
-}
-
-.metric-detail {
-    font-size: 0.85rem;
-    color: var(--text-secondary);
-    margin-top: 0.25rem;
-}
-
-.metric-hint {
-    font-size: 0.75rem;
-    color: var(--text-muted);
-    margin-top: 0.5rem;
-    font-style: italic;
-}
-
-/* Energy Distribution Bars */
-.energy-bars,
-.par-bars,
-.hort-metrics {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-}
-
-.energy-row,
-.par-row,
-.hort-row {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.energy-label,
-.par-label,
-.hort-label {
-    width: 60px;
-    font-size: 0.8rem;
-    font-weight: 500;
-}
-
-.energy-bar,
-.par-bar {
-    height: 16px;
-    border-radius: 4px;
-    min-width: 4px;
-    transition: width 0.3s ease;
-}
-
-.energy-value,
-.par-value,
-.hort-value {
-    font-size: 0.85rem;
-    font-weight: 600;
-    min-width: 50px;
-    text-align: right;
-}
-
-/* Energy bar colors */
-.uv-bar {
-    background: linear-gradient(90deg, #7c3aed, #4c1d95);
-}
-
-.visible-bar {
-    background: linear-gradient(90deg, #7c3aed, #3b82f6, #22c55e, #eab308, #ef4444);
-}
-
-.ir-bar {
-    background: linear-gradient(90deg, #b91c1c, #7f1d1d);
-}
-
-/* PAR bar colors */
-.par-label.blue { color: #3b82f6; }
-.par-label.green { color: #22c55e; }
-.par-label.red { color: #ef4444; }
-
-.blue-bar { background: #3b82f6; }
-.green-bar { background: #22c55e; }
-.red-bar { background: #ef4444; }
-
-/* Warning card */
-.warning-card {
-    background: linear-gradient(135deg, #fef2f2, #fee2e2);
-    border-color: #fecaca;
-}
-
-.theme-dark .warning-card {
-    background: linear-gradient(135deg, #450a0a, #7f1d1d);
-    border-color: #991b1b;
-}
-
-.warning-item {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    padding: 0.5rem;
-    border-radius: 4px;
-    margin-bottom: 0.5rem;
-}
-
-.warning-item.thermal {
-    background: rgba(239, 68, 68, 0.1);
-}
-
-.warning-item.uv {
-    background: rgba(124, 58, 237, 0.1);
-}
-
-.warning-icon {
-    font-size: 1.25rem;
 }
 
 .isolux-controls {
@@ -4958,6 +4542,8 @@ button.ui-section-head {
     width: 100%;
     font-size: 0.875em;
     color: var(--text-secondary);
+    /* a detail may have lines of its own */
+    white-space: pre-line;
 }
 
 .ui-value-card,
@@ -5622,6 +5208,40 @@ button.ui-section-head {
 .bim-page .ui-grid-table td:first-child {
     color: var(--text-secondary);
     width: 38%;
+}
+
+/* the Spectral tab: the shared screen (shell::spectral_tab); the older
+   weighting views below it keep their own layout (.spectral-fullwidth) */
+.spectral-page {
+    font-size: 13px;
+    padding: 0 clamp(20px, 3.5vw, 64px);
+}
+
+.spectral-page > .ui-root > .ui-n {
+    margin-bottom: 12px;
+}
+
+.spectral-page .ui-graphic {
+    display: flex;
+    justify-content: center;
+    padding: 8px;
+    background: var(--background);
+    border-radius: 8px;
+}
+
+.spectral-page .ui-graphic > .ui-graphic-stage {
+    flex: 1 1 auto;
+}
+
+/* what the spectrum is at a glance: pills beside the views */
+.spectral-page [data-node^="badge_"],
+.spectral-page [data-node="origin"] {
+    padding: 0.15em 0.7em;
+    border: 1px solid currentColor;
+    border-radius: 12px;
+    font-size: 0.85em;
+    font-weight: 500;
+    white-space: nowrap;
 }
 
 /* the Spectrum Lab and Daylight & Sky tabs: shared screens

@@ -11,6 +11,7 @@ use eulumdat::atla::SpectralDistribution;
 use eulumdat_goniosim::SourceSpectrum;
 use eulumdat_spectrum::observer::{self, NetReference, ObserverComparison};
 
+use super::attach::{SpectrumAttach, CHART_FILES, SPECTRUM_FILES};
 use crate::app::Luminaire;
 use crate::spectral::{
     format_photons, mel_hint, mesopic_hint, run_luminaire_trace, sp_hint, SpdPreset,
@@ -18,19 +19,12 @@ use crate::spectral::{
 };
 use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Screen, Tone, Ui};
 
-/// What the screen asks of a host.
+/// What the screen asks of a host (see [`super::attach`]).
 pub mod intent {
-    /// A spectrum file was picked for the luminaire: the host attaches it
-    /// its own way (it keeps it with the luminaire in a project).
-    /// Argument: `{"token": "…", "name": "…"}`.
-    pub const ATTACH_SPECTRUM: &str = "attach_spectrum";
-    /// A chart (picture or PDF) to take a spectrum from: the host opens its
-    /// digitizer (capability [`super::CAP_CHART_IMPORT`]). Argument as above.
-    pub const IMPORT_CHART: &str = "import_chart";
+    pub use super::super::attach::{ATTACH_SPECTRUM, IMPORT_CHART};
 }
 
-/// The shell can turn a chart picture into a spectrum.
-pub const CAP_CHART_IMPORT: &str = "chart_import";
+pub use super::attach::CAP_CHART_IMPORT;
 
 /// Photons a trace can be asked for.
 const PHOTONS: [(u64, &str); 4] = [
@@ -42,8 +36,6 @@ const PHOTONS: [(u64, &str); 4] = [
 /// The preset shown first (a warm white LED where the vendor spectra are
 /// built in; the one there is otherwise).
 const FIRST_PRESET: usize = 2;
-/// Spectrum files that can be attached.
-const SPECTRUM_FILES: [&str; 4] = [".spd", ".csv", ".spdx", ".txt"];
 
 /// What follows from the spectrum chosen.
 #[derive(Clone)]
@@ -64,14 +56,9 @@ pub struct SpectrumLab {
     pub result: Option<SpectralResult>,
     /// A page of a host with a title of its own.
     pub page: bool,
-    /// The host attaches spectrum files itself ([`intent::ATTACH_SPECTRUM`]).
-    pub host_attaches: bool,
-    /// What could not be read, and the file attached last.
-    pub error: String,
-    pub attached: String,
+    /// A spectrum file for the luminaire, on its way.
+    pub attach: SpectrumAttach,
     luminaire: Option<Luminaire>,
-    /// The file the shell is reading: name, token.
-    reading: Option<(String, String)>,
     computed: Option<Computed>,
 }
 
@@ -84,11 +71,8 @@ impl Default for SpectrumLab {
             road: 1.0,
             result: None,
             page: false,
-            host_attaches: false,
-            error: String::new(),
-            attached: String::new(),
+            attach: SpectrumAttach::default(),
             luminaire: None,
-            reading: None,
             computed: None,
         }
     }
@@ -156,25 +140,6 @@ impl SpectrumLab {
             .or_else(|| self.luminaire.as_ref().map(|l| l.name.clone()))
             .unwrap_or_else(|| "–".into())
     }
-
-    /// A spectrum file for the luminaire was picked.
-    fn take_spectrum(&mut self, name: &str, token: &str, cx: &mut Cx<'_, Self>) {
-        self.error.clear();
-        self.attached.clear();
-        if self.host_attaches {
-            cx.intent_with(
-                intent::ATTACH_SPECTRUM,
-                serde_json::json!({ "token": token, "name": name }),
-            );
-            // (the host's luminaire comes back with it: shown then)
-            self.own = true;
-        } else {
-            self.reading = Some((name.to_string(), token.to_string()));
-            cx.effect(Effect::ReadFile {
-                token: token.to_string(),
-            });
-        }
-    }
 }
 
 impl Screen for SpectrumLab {
@@ -209,27 +174,8 @@ impl Screen for SpectrumLab {
     }
 
     fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
-        let Some((file, token)) = self.reading.clone() else {
-            return;
-        };
-        if name != format!("file:{token}") {
-            return;
-        }
-        self.reading = None;
-        if bytes.is_empty() {
-            self.error = format!("{file}: could not be read");
-            return;
-        }
-        let text = crate::app::text_of(&bytes);
-        match cx.env.app.attach_spectrum(&file, &text) {
-            Ok(()) => {
-                self.own = true;
-                self.attached = file;
-            }
-            Err(why) => {
-                let failed = &cx.env.locale.ui.spectrum_attach.failed;
-                self.error = fill(failed, &[("{file}", file), ("{error}", why)]);
-            }
+        if self.attach.bytes(name, &bytes, cx) {
+            self.own = true;
         }
     }
 
@@ -318,10 +264,15 @@ impl Screen for SpectrumLab {
             ui.file_pick("attach", &attach.lab_attach)
                 .accept(&SPECTRUM_FILES)
                 .enabled(self.luminaire.is_some())
-                .on_file(|m, file, cx| m.take_spectrum(file.name, file.token, cx));
+                .on_file(|m, file, cx| {
+                    // (a host's luminaire comes back with it: shown then)
+                    if m.attach.take(file.name, file.token, cx) {
+                        m.own = true;
+                    }
+                });
             if env.has(CAP_CHART_IMPORT) {
                 ui.file_pick("chart", &t.ui.digitize.open_button)
-                    .accept(&[".pdf", ".png", ".jpg", ".jpeg", ".webp", "image/*"])
+                    .accept(&CHART_FILES)
                     .help(&t.ui.digitize.open_hint)
                     .on_file(|_, file, cx| {
                         cx.intent_with(
@@ -334,22 +285,7 @@ impl Screen for SpectrumLab {
         .wrap()
         .id("own");
         ui.hint(&attach.lab_hint).id("attach_hint");
-        if !self.error.is_empty() {
-            ui.notice("error", &self.error).tone(Tone::Error);
-        }
-        if !self.attached.is_empty() {
-            ui.notice(
-                "attached",
-                fill(
-                    &attach.attached_local,
-                    &[
-                        ("{file}", self.attached.clone()),
-                        ("{luminaire}", self.luminaire_name()),
-                    ],
-                ),
-            )
-            .tone(Tone::Good);
-        }
+        self.attach.notices(ui, &self.luminaire_name());
 
         // ---- both photometric observers for this spectrum
         if let Some(c) = self.observer() {

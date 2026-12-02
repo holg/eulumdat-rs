@@ -122,6 +122,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            "spectral",
+            &t.ui.tabs.spectral,
+            "🎨",
+            Group::Analysis,
+            &f.spectral_desc,
+            true,
+        ),
+        tool(
             "spectrum-lab",
             &t.spectrum_lab.title,
             "🌈",

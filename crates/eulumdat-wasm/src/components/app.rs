@@ -38,7 +38,6 @@ use eulumdat_i18n::Locale;
 use super::area_designer::AreaDesigner;
 use super::bevy_scene::BevySceneViewer;
 use super::dashboard::{Dashboard, Feature};
-use super::diagram_zoom::DiagramZoom;
 use super::goniosim::GonioSimDemo;
 use super::greenhouse_demo::GreenhouseDemo;
 use super::rt_scene::RtSceneViewer;
@@ -46,10 +45,10 @@ use super::sensor_view::{
     report_typst, RecognisedSensorLdt, SensorFile, SensorFiles, SensorUi, SensorView,
 };
 use super::skyglow_demo::SkyglowDemo;
-use super::spectral_diagram::{SpectralDiagramView, SpectralViewRequest};
 use super::street_launcher::StreetLauncher;
 use super::templates::ALL_TEMPLATES;
 use super::theme::{ThemeMode, ThemeProvider};
+use crate::shell::SpectralViewRequest;
 
 // Storage keys - must match eulumdat-bevy/src/viewer/wasm_sync.rs
 const LDT_STORAGE_KEY: &str = "eulumdat_current_ldt";
@@ -1950,38 +1949,9 @@ pub fn App() -> impl IntoView {
             | Tab::FloodlightIsolux
             | Tab::FloodlightIsoView
             | Tab::FloodlightIsocandela
-            | Tab::Greenhouse => crate::shell::shown_picture(&locale.get())
+            | Tab::Greenhouse
+            | Tab::Spectral => crate::shell::shown_picture(&locale.get())
                 .and_then(|(_, file)| Some((crate::shell::shown_picture_svg()?, file.to_string()))),
-            Tab::Spectral => {
-                // Spectral diagram from ATLA doc
-                let doc = atla_doc.get();
-                let atla_theme = eulumdat::atla::spectral::SpectralTheme::light();
-
-                // Try to get spectral data
-                if let Some(spd) = doc
-                    .emitters
-                    .iter()
-                    .filter_map(|e| e.spectral_distribution.as_ref())
-                    .next()
-                {
-                    let diagram = eulumdat::atla::spectral::SpectralDiagram::from_spectral(spd);
-                    let svg = diagram.to_svg(700.0, 400.0, &atla_theme);
-                    Some((svg, "spectral_diagram.svg".to_string()))
-                } else if let Some(emitter) = doc.emitters.first() {
-                    if let Some(cct) = emitter.cct {
-                        let cri = emitter.color_rendering.as_ref().and_then(|cr| cr.ra);
-                        let spd = eulumdat::atla::spectral::synthesize_spectrum(cct, cri);
-                        let diagram =
-                            eulumdat::atla::spectral::SpectralDiagram::from_spectral(&spd);
-                        let svg = diagram.to_svg(700.0, 400.0, &atla_theme);
-                        Some((svg, "spectral_diagram.svg".to_string()))
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                }
-            }
             // Non-diagram tabs - no SVG export available
             Tab::General
             | Tab::Dimensions
@@ -3027,25 +2997,7 @@ pub fn App() -> impl IntoView {
                                 Tab::Cone => crate::shell::diagram_page(ldc, &[View::Cone]),
                                 Tab::Spectral => {
                                     let is_dark = Memo::new(move |_| theme_mode.get() == ThemeMode::Dark);
-                                    view! {
-                                        <div class="spectral-tab">
-                                            <div class="diagram-header">
-                                                <span class="diagram-title">{move || locale.get().ui.diagram.title_spectral.clone()}</span>
-                                                <span class="text-muted">{move || locale.get().ui.spectral.subtitle.clone()}</span>
-                                            </div>
-                                            // zoom as everywhere; the visible gutter left and
-                                            // right lies outside the zoom area, so the wheel
-                                            // scrolls the page there; the content fills the
-                                            // width in between
-                                            <div class="spectral-fullwidth">
-                                                <DiagramZoom>
-                                                    <div class="spectral-zoom-inner">
-                                                        <SpectralDiagramView atla_doc=atla_doc dark=is_dark />
-                                                    </div>
-                                                </DiagramZoom>
-                                            </div>
-                                        </div>
-                                    }.into_any()
+                                    crate::shell::spectral_tab(is_dark)
                                 },
                                 Tab::Greenhouse => crate::shell::ppfd_page(),
                                 Tab::BugRating => crate::shell::diagram_page(ldc, &[View::Bug]),

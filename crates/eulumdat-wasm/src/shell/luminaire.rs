@@ -12,6 +12,7 @@ use eulumdat_app::screens::bim::Bim;
 use eulumdat_app::screens::data::{LuminaireData, Part};
 use eulumdat_app::screens::diagrams::{Diagrams, View};
 use eulumdat_app::screens::ppfd::Ppfd;
+use eulumdat_app::screens::spectral::Spectral;
 use eulumdat_app::screens::validation::Validation;
 use eulumdat_app::ui::Resource;
 use leptos::prelude::*;
@@ -26,6 +27,7 @@ use crate::screen::ScreenHandle;
 enum Shown {
     Diagrams(ScreenHandle<Diagrams>),
     Ppfd(ScreenHandle<Ppfd>),
+    Spectral(ScreenHandle<Spectral>),
 }
 
 thread_local! {
@@ -39,6 +41,7 @@ fn show(page: Shown) {
     let mine = |shown: &Option<Shown>, page: &Shown| match (shown, page) {
         (Some(Shown::Diagrams(a)), Shown::Diagrams(b)) => a.same(b),
         (Some(Shown::Ppfd(a)), Shown::Ppfd(b)) => a.same(b),
+        (Some(Shown::Spectral(a)), Shown::Spectral(b)) => a.same(b),
         _ => false,
     };
     SHOWN.with(|shown| *shown.borrow_mut() = Some(page.clone()));
@@ -58,8 +61,13 @@ fn show(page: Shown) {
     });
 }
 
-fn shown_changed() {
+pub(super) fn shown_changed() {
     SHOWN_REV.with(|rev| rev.update(|n| *n += 1));
+}
+
+/// The Spectral page's picture is what the menus save while it is shown.
+pub(super) fn show_spectral(screen: ScreenHandle<Spectral>) {
+    show(Shown::Spectral(screen));
 }
 
 /// A diagrams screen fed with a luminaire and the page's units.
@@ -200,6 +208,10 @@ pub fn shown_picture(locale: &eulumdat_i18n::Locale) -> Option<(String, &'static
         Shown::Ppfd(screen) => screen
             .model(|m| m.document().is_some())
             .then(|| (Ppfd::title(locale), Ppfd::FILE)),
+        // (a view of the host's own has no picture of the screen's)
+        Shown::Spectral(screen) => screen
+            .model(|m| m.shown_file())
+            .map(|file| (locale.ui.tabs.spectral.clone(), file)),
     }
 }
 
@@ -208,6 +220,7 @@ pub fn shown_picture_svg() -> Option<String> {
     let file = match SHOWN.with(|shown| shown.borrow().clone())? {
         Shown::Diagrams(screen) => screen.resource("file"),
         Shown::Ppfd(screen) => screen.resource("file"),
+        Shown::Spectral(screen) => screen.resource("file"),
     };
     match file? {
         Resource::Text { text, .. } => Some(text),

@@ -18,6 +18,7 @@ to a native renderer.
 | `sensor_compare.py` | the Compare tab's sensor mode: a pair and its conditions from a link, five views, the room check, the report, a link to copy; a pair chosen on the dashboard; a file that joins the project |
 | `daylight.py` | the Daylight & Sky tab: places (built in, typed, picked on the globe), the clock, six pictures, a night clicked in the month strip, the sky traced; its state in the address bar; alone in process and through JSON |
 | `data.py` | the luminaire's data (the editor's Info tabs): fields typed, lamp sets added and removed, direct ratios; a spectrum stays through an edit; the BIM tab and its files |
+| `spectral.py` | the Spectral tab: the spectrum's picture, metrics, colour quality and TM-30 hue values; the older weighting view offered in the screen's chooser; the File menu's export; a spectrum attached through the editor; a dashboard tile's request |
 | `spectrum_lab.py` | the Spectrum Lab tab: the luminaire's own spectrum or a preset, both photometric observers, the spectral trace and its dark-sky report; a spectrum file attached through the editor, a chart handed to the digitizer; the preset in the address bar |
 | `interior_plan.py` | the Interior plan: luminaires, sensors and emergency luminaires dragged; drawing tools; zoom |
 | `light_panel.py` | the Light scene's panel inside the Light scene tab |

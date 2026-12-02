@@ -22,7 +22,7 @@ pub fn spectrum_lab_page() -> AnyView {
         .unwrap_or_default();
     let mut model = SpectrumLab::from_link(&link);
     model.page = true;
-    model.host_attaches = attach.is_some();
+    model.attach.host_attaches = attach.is_some();
     let caps: &'static [&'static str] = if chart.is_some() {
         &[CAP_CHART_IMPORT]
     } else {

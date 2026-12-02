@@ -1,4 +1,4 @@
-# Leptos components still to move into shared screens: 42 files, 38680 lines.
+# Leptos components still to move into shared screens: 41 files, 37779 lines.
 # Kept by tests/legacy_ratchet.rs; numbers only go down.
 eulumdat-wasm-quiz/src/app.rs 270
 eulumdat-wasm-quiz/src/config_screen.rs 248
@@ -8,7 +8,7 @@ eulumdat-wasm-quiz/src/quiz_view.rs 267
 eulumdat-wasm-quiz/src/results_view.rs 159
 eulumdat-wasm-street/src/app.rs 2204
 eulumdat-wasm-street/src/observer.rs 232
-eulumdat-wasm/src/components/app.rs 3569
+eulumdat-wasm/src/components/app.rs 3521
 eulumdat-wasm/src/components/area_designer.rs 2746
 eulumdat-wasm/src/components/bevy_scene.rs 640
 eulumdat-wasm/src/components/dashboard.rs 1593
@@ -31,7 +31,6 @@ eulumdat-wasm/src/components/sensor_view.rs 351
 eulumdat-wasm/src/components/site_map.rs 264
 eulumdat-wasm/src/components/skyglow_demo.rs 483
 eulumdat-wasm/src/components/spd_digitize.rs 2587
-eulumdat-wasm/src/components/spectral_diagram.rs 853
 eulumdat-wasm/src/components/street_launcher.rs 123
 eulumdat-wasm/src/components/theme.rs 64
 eulumdat-wasm/src/components/tm25_mix.rs 372

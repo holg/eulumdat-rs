@@ -14,6 +14,7 @@ mod app_bridge;
 mod compare;
 mod daylight;
 mod luminaire;
+mod spectral;
 mod spectrum_lab;
 
 pub use app_bridge::{app, bridge};
@@ -24,6 +25,7 @@ pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
 };
+pub use spectral::{spectral_tab, SpectralViewRequest};
 pub use spectrum_lab::spectrum_lab_page;
 
 /// The link keys after `#` in the address bar (`#scene=office&mode=points`).

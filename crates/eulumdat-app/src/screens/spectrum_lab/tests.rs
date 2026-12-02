@@ -179,10 +179,8 @@ fn a_spectrum_file_is_attached_to_the_luminaire() {
 fn a_host_attaches_files_and_imports_charts_its_own_way() {
     let app = AppCtx::new();
     app.set_luminaire(sample("road-luminaire").unwrap());
-    let model = SpectrumLab {
-        host_attaches: true,
-        ..SpectrumLab::page()
-    };
+    let mut model = SpectrumLab::page();
+    model.attach.host_attaches = true;
     let env = Env::new("en").in_app(&app).with_caps(&[CAP_CHART_IMPORT]);
     let mut s = Session::with_model(env, model);
     assert!(s.table().get("heading").is_some());
