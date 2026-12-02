@@ -87,6 +87,31 @@ final class GraphicTests: XCTestCase {
         XCTAssertEqual(frame.scale, 50, accuracy: 1e-9)
     }
 
+    func testCellsOfATableEdited() async throws {
+        // the screen formats for readers of a decimal comma
+        let env = ScreenEnv(lang: "de", dark: false, compact: false)
+        var comma = env
+        comma.decimalComma = true
+        let store = ScreenStore(session: try openScreen(route: "intensity-table", env: comma.json, link: "sample=full"))
+        let table = try XCTUnwrap(store.node("values"))
+        XCTAssertEqual(table.p["rows"].array.count, 73)
+        let columns = table.p["columns"].array
+        XCTAssertEqual(columns.count, 25)
+        XCTAssertFalse(columns[0].bool("editable"))
+        XCTAssertTrue(columns[1].bool("editable") && columns[1].bool("numeric"))
+        let cell = { (row: Int, column: Int) in store.node("values")?.p["rows"].array[row]["cells"].array[column].string }
+        // typed with a comma, shown with a comma
+        store.send { UIEvent.cell(seq: $0, node: "values", row: "g2", column: "c1", value: "123,5") }
+        await wait("the cell follows") { cell(2, 2) == "123,5" }
+        // what is no number is not taken
+        store.send { UIEvent.cell(seq: $0, node: "values", row: "g2", column: "c1", value: "hell") }
+        store.send { UIEvent.cell(seq: $0, node: "values", row: "g3", column: "c1", value: "7") }
+        await wait("the next cell follows") { cell(3, 2) == "7" }
+        XCTAssertEqual(cell(2, 2), "123,5")
+        XCTAssertLessThan(store.timings.meanMs, 50)
+        store.close()
+    }
+
     func testALuminaireDraggedOnThePlan() async throws {
         let store = try open("interior-plan", link: "l=12&w=8")
         let plan = { GraphicModel(store.node("plan")!) }

@@ -235,6 +235,11 @@ public enum UIEvent {
         json(["seq": seq, "node": node, "e": "dismiss"])
     }
 
+    /// A cell of an editable column was changed: what was typed.
+    public static func cell(seq: UInt64, node: String, row: String, column: String, value: String) -> String {
+        json(["seq": seq, "node": node, "e": "cell", "row": row, "column": column, "value": value])
+    }
+
     /// A handle of a graphic grabbed, moved, let go or tapped (`phase`:
     /// down, move, up, tap, cancel), in the graphic's world.
     public static func handle(seq: UInt64, node: String, handle: String, phase: String, x: Double, y: Double) -> String {

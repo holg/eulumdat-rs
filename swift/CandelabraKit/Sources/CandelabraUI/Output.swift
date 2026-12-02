@@ -132,6 +132,15 @@ struct TableNode: View {
     var body: some View {
         let columns = node.p["columns"].array
         let rows = node.p["rows"].array
+        if !rows.isEmpty, columns.contains(where: { $0.bool("editable") }) {
+            EditableTable(node: node)
+        } else {
+            plain(columns, rows)
+        }
+    }
+
+    @ViewBuilder
+    private func plain(_ columns: [JSON], _ rows: [JSON]) -> some View {
         let selection = Set(node.p.strings("selection"))
         let selectable = node.p.bool("selectable")
         // a row keeps its place in the grid only without modifiers of its
@@ -188,6 +197,133 @@ struct TableNode: View {
         } else {
             Text(column.string("title"))
         }
+    }
+}
+
+/// A table with cells to edit: columns of fixed width, a field per cell of
+/// an editable column, and only the rows in sight built when they are many
+/// (an intensity table has 73 rows of 24 values).
+struct EditableTable: View {
+    let node: UINode
+    /// The cell being typed in: its row and column key.
+    @FocusState private var focus: String?
+
+    private func width(_ column: JSON) -> CGFloat {
+        if !column.bool("editable") { return 76 }
+        return column.bool("numeric") ? 58 : 150
+    }
+
+    private func trailing(_ column: JSON) -> Bool { column.string("align") == "end" }
+
+    static func cellKey(_ row: String, _ column: String) -> String { row + "\u{1f}" + column }
+
+    var body: some View {
+        let columns = node.p["columns"].array
+        let rows = node.p["rows"].array
+        ScrollView(.horizontal) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+                        Text(column.string("title"))
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(width: width(column), alignment: trailing(column) ? .trailing : .leading)
+                    }
+                }
+                if rows.count > 12 {
+                    ScrollView(.vertical) {
+                        LazyVStack(alignment: .leading, spacing: 2) { lines(columns, rows) }
+                    }
+                    .frame(maxHeight: 420)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) { lines(columns, rows) }
+                }
+            }
+        }
+        .font(.caption)
+        .monospacedDigit()
+    }
+
+    @ViewBuilder
+    private func lines(_ columns: [JSON], _ rows: [JSON]) -> some View {
+        ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+            let key = row.string("key")
+            let cells = row["cells"].array
+            let name = cells.first?.string ?? ""
+            let below = i + 1 < rows.count ? rows[i + 1].string("key") : nil
+            HStack(spacing: 4) {
+                ForEach(Array(columns.enumerated()), id: \.offset) { j, column in
+                    let text = j < cells.count ? (cells[j].string ?? "") : ""
+                    if column.bool("editable") {
+                        CellField(
+                            node: node.id, row: key, column: column.string("key"), text: text,
+                            numeric: column.bool("numeric"), trailing: trailing(column),
+                            name: column.string("title") + ", " + name,
+                            below: below.map { Self.cellKey($0, column.string("key")) }, focus: $focus)
+                            .frame(width: width(column))
+                    } else {
+                        Text(text)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Tone(rawValue: row.string("tone"))?.color ?? .primary)
+                            .frame(width: width(column), alignment: trailing(column) ? .trailing : .leading)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// One cell's field: the node's text unless the user is typing in it; what
+/// was typed goes to the screen when the field is left or Return is pressed
+/// (Return goes on to the cell below). What the screen does not take comes
+/// back as it was.
+struct CellField: View {
+    let node: String
+    let row: String
+    let column: String
+    let text: String
+    let numeric: Bool
+    let trailing: Bool
+    let name: String
+    let below: String?
+    var focus: FocusState<String?>.Binding
+    @Environment(ScreenStore.self) private var store
+    @State private var draft = ""
+
+    private var key: String { EditableTable.cellKey(row, column) }
+
+    var body: some View {
+        TextField("", text: $draft)
+            .textFieldStyle(.plain)
+            .multilineTextAlignment(trailing ? .trailing : .leading)
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(focus.wrappedValue == key ? 0.12 : 0.05)))
+            .focused(focus, equals: key)
+            #if os(iOS)
+            .keyboardType(numeric ? .decimalPad : .default)
+            #endif
+            .accessibilityLabel(name)
+            .onAppear { draft = text }
+            .onChange(of: text) { _, new in
+                if focus.wrappedValue != key { draft = new }
+            }
+            .onChange(of: focus.wrappedValue) { old, new in
+                if old == key, new != key { commit() }
+            }
+            .onSubmit {
+                commit()
+                if let below { focus.wrappedValue = below }
+            }
+    }
+
+    private func commit() {
+        guard draft != text else { return }
+        let (typed, node, row, column) = (draft, node, row, column)
+        store.send { UIEvent.cell(seq: $0, node: node, row: row, column: column, value: typed) }
+        // until the screen answers the cell shows what it said last (what
+        // it makes of the typed text comes with its answer)
+        draft = text
     }
 }
 
