@@ -1,0 +1,156 @@
+# The desktop app (crates/candelabra-desktop, program `candelabra`) as a
+# GitHub release: macOS (Apple silicon, Intel), Linux and Windows packages
+# made by scripts/package-desktop.sh, their SHA-256 sums, and a build
+# provenance attestation for each (`gh attestation verify <file> -R <repo>`).
+#
+# A tag `desktop-v<version>` makes a draft release (published by hand after
+# a look); a manual run only uploads the packages as workflow artifacts.
+#
+# macOS packages are signed and notarized only when the secrets exist:
+#   MACOS_CERTIFICATE           base64 of a "Developer ID Application" .p12
+#   MACOS_CERTIFICATE_PASSWORD  its password
+#   MACOS_SIGN_ID               "Developer ID Application: Name (TEAMID)"
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD  for notarytool
+# Without them the app is unsigned (macOS: System Settings › Privacy &
+# Security › "Open Anyway"). Windows packages are not signed yet (SmartScreen
+# shows "More info › Run anyway").
+name: Desktop release
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: Package (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            target: aarch64-apple-darwin
+          - os: macos-latest
+            target: x86_64-apple-darwin
+          # (the same images as the test job: see ci.yml)
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+          - os: windows-2022
+            target: x86_64-pc-windows-msvc
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-${{ matrix.target }}
+
+      - name: Install Linux packages
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libgtk-3-dev
+
+      - name: Import the signing certificate (macOS)
+        if: runner.os == 'macOS' && env.HAS_CERT == 'true'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 16)"
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          # (the user's keychains, one word each, after the signing one)
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+
+      - name: Package
+        shell: bash
+        env:
+          CANDELABRA_SIGN_ID: ${{ env.HAS_CERT == 'true' && secrets.MACOS_SIGN_ID || '' }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          VERSION="${GITHUB_REF_NAME#desktop-v}"
+          if [[ "$GITHUB_REF_TYPE" != "tag" ]]; then
+            VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)-${GITHUB_SHA::7}"
+          fi
+          scripts/package-desktop.sh --target ${{ matrix.target }} --version "$VERSION" --out dist-desktop
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist-desktop/candelabra-*.zip
+            dist-desktop/candelabra-*.tar.gz
+
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: candelabra-${{ matrix.target }}
+          path: |
+            dist-desktop/candelabra-*.zip
+            dist-desktop/candelabra-*.tar.gz
+            dist-desktop/SHA256SUMS-*.txt
+
+  release:
+    name: Draft release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: One file of checksums
+        run: |
+          cd packages
+          cat SHA256SUMS-*.txt | sort -k2 > SHA256SUMS.txt
+          rm SHA256SUMS-*.txt
+          cat SHA256SUMS.txt
+
+      - name: Draft the release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Candelabra desktop ${{ github.ref_name }}
+          files: packages/*
+          body: |
+            Candelabra for macOS, Windows and Linux: the same tools as candelabra.eu, as an app on your computer.
+
+            **Opening it the first time**
+            - macOS: unzip and move Candelabra.app to Applications. If macOS says it cannot check the app, open System Settings › Privacy & Security and choose "Open Anyway".
+            - Windows: unzip and start `candelabra.exe`. If SmartScreen appears, choose "More info" › "Run anyway".
+            - Linux: unpack and start `./candelabra`.
+
+            **Checking the download**
+            - `SHA256SUMS.txt` lists the SHA-256 of every package.
+            - Each package has a build provenance attestation: `gh attestation verify <file> -R ${{ github.repository }}`.
+
+            Text recognition (PaddleOCR PP-OCRv5, Apache-2.0) is included and runs on your computer; nothing is uploaded.
