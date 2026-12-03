@@ -235,15 +235,27 @@ fn live(kind: Live, luminaire: &Luminaire, env: &Env) -> Option<Resource> {
             let lamp = ldt.lamp_sets.first();
             let mm = |v: f64| format!("{v:.0}");
             let rows = vec![
-                ("Manufacturer".into(), cut(&ldt.identification, 30)),
-                ("Article".into(), cut(&ldt.luminaire_number, 30)),
-                ("Flux".into(), format!("{:.0} lm", ldt.luminous_flux())),
                 (
-                    "Power".into(),
+                    env.locale.luminaire.info.manufacturer.clone(),
+                    cut(&ldt.identification, 30),
+                ),
+                (
+                    env.locale.luminaire.info.luminaire_number.clone(),
+                    cut(&ldt.luminaire_number, 30),
+                ),
+                (
+                    env.locale.luminaire.photometric.total_flux.clone(),
+                    format!("{:.0} lm", ldt.luminous_flux()),
+                ),
+                (
+                    env.locale.luminaire.electrical.power.clone(),
                     lamp.map_or("–".into(), |l| format!("{:.1} W", l.wattage_with_ballast)),
                 ),
                 (
-                    "CCT / CRI".into(),
+                    format!(
+                        "{} / {}",
+                        env.locale.dashboard.columns.cct, env.locale.dashboard.columns.cri
+                    ),
                     lamp.map_or("–".into(), |l| {
                         format!(
                             "{} / {}",
@@ -253,7 +265,7 @@ fn live(kind: Live, luminaire: &Luminaire, env: &Env) -> Option<Resource> {
                     }),
                 ),
                 (
-                    "L × W × H".into(),
+                    env.locale.luminaire.physical.dimensions.clone(),
                     format!(
                         "{} × {} × {} mm",
                         mm(ldt.length),

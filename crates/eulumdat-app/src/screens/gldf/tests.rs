@@ -632,6 +632,35 @@ fn the_3d_model_and_the_file_viewer() {
     s.dispatch(UiEvent::press("page/models/picture_front"));
     assert_eq!(s.model().l3d_view.azimuth, 0.0);
 
+    // the Variants page: the variant's model, in its housing colour
+    tab(&mut s, "variants");
+    let picture = |s: &Session<GldfEditor>| {
+        let Some(Resource::Bytes { bytes, .. }) = s.resource("page/model/picture") else {
+            panic!("the variant's model")
+        };
+        let img = image::load_from_memory(&bytes).unwrap().to_rgba8();
+        // the mean colour of what is drawn
+        let (mut r, mut g, mut n) = (0u64, 0u64, 0u64);
+        for p in img.pixels().filter(|p| p[3] == 255) {
+            r += u64::from(p[0]);
+            g += u64::from(p[1]);
+            n += 1;
+        }
+        (r / n.max(1), g / n.max(1))
+    };
+    let (r0, g0) = picture(&s);
+    tab(&mut s, "marketing");
+    s.dispatch(UiEvent::change("page/scope", Value::Text("v0".into())));
+    assert_eq!(s.model().scope, Some(0));
+    s.dispatch(UiEvent::press("page/colours/add"));
+    set(&mut s, "page/colours/c0/ral", "3020");
+    tab(&mut s, "variants");
+    let (r1, g1) = picture(&s);
+    assert!(
+        r1 > g1 + 30 && (r1 as i64 - g1 as i64) > (r0 as i64 - g0 as i64) + 30,
+        "{r0},{g0} → {r1},{g1}"
+    );
+
     // the File Viewer shows each file by what it is
     tab(&mut s, "viewer");
     let files: Vec<(String, String)> = s

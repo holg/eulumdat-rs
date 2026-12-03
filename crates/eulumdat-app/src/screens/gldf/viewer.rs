@@ -75,9 +75,75 @@ impl GldfEditor {
         model
     }
 
+    /// The housing colour of `variant` (else of the first variant whose
+    /// geometry is the model in `file_id`), else the product's: its first
+    /// RAL colour, as sRGB.
+    pub(super) fn housing_colour(&self, file_id: &str, variant: Option<usize>) -> Option<[f32; 3]> {
+        let doc = self.doc();
+        let p = &doc.state.product;
+        let ral = |scope: Option<usize>| {
+            super::attributes(p, scope)
+                .and_then(|a| a.marketing.as_ref())
+                .and_then(|m| m.housing_colors.as_ref())
+                .and_then(|h| h.housing_color.iter().find_map(|c| c.ral))
+        };
+        // the model geometries made of this file
+        let models: Vec<String> = p
+            .general_definitions
+            .geometries
+            .as_ref()
+            .map(|g| {
+                g.model_geometry
+                    .iter()
+                    .filter(|m| {
+                        m.geometry_file_reference
+                            .iter()
+                            .any(|r| r.file_id == file_id)
+                    })
+                    .map(|m| m.id.clone())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let variants = p
+            .product_definitions
+            .variants
+            .as_ref()
+            .map(|v| v.variant.as_slice())
+            .unwrap_or_default();
+        let asked = variant.and_then(|i| ral(Some(i)));
+        let of_variant = asked.or_else(|| {
+            variants.iter().enumerate().find_map(|(i, v)| {
+                let uses = v
+                    .geometry
+                    .as_ref()
+                    .and_then(|g| g.model_geometry_reference.as_ref())
+                    .is_some_and(|r| models.contains(&r.geometry_id));
+                if uses {
+                    ral(Some(i))
+                } else {
+                    None
+                }
+            })
+        });
+        let code = of_variant.or_else(|| ral(None))?;
+        gldf_rs::ral::by_number(code).map(|e| e.rgb_f32())
+    }
+
     /// The picture of an L3D model, turned by dragging it (the view is the
     /// editor's, the same on both pages).
     pub(super) fn l3d_picture(&self, ui: &mut Ui<'_, Self>, id: &str, file_id: &str, env: &Env) {
+        self.l3d_picture_of(ui, id, file_id, None, env);
+    }
+
+    /// The same for one variant (in its housing colour).
+    pub(super) fn l3d_picture_of(
+        &self,
+        ui: &mut Ui<'_, Self>,
+        id: &str,
+        file_id: &str,
+        variant: Option<usize>,
+        env: &Env,
+    ) {
         let lang = env.lang.as_str();
         let Some(model) = self.l3d_model(file_id) else {
             ui.hint(g("gldf.bevy.no_l3d", lang))
@@ -86,6 +152,12 @@ impl GldfEditor {
         };
         let view = self.l3d_view;
         let rev = self.doc().rev;
+        let colours = Colours {
+            housing: self
+                .housing_colour(file_id, variant)
+                .unwrap_or(Colours::default().housing),
+            ..Colours::default()
+        };
         let key = key_of(&(
             file_id,
             rev,
@@ -95,10 +167,7 @@ impl GldfEditor {
         ));
         let drawn = model.clone();
         let picture = ui.resource(id, key, move |_, _| {
-            Resource::bytes(
-                "image/png",
-                l3d_render::png(&drawn, view, PICTURE, Colours::default()),
-            )
+            Resource::bytes("image/png", l3d_render::png(&drawn, view, PICTURE, colours))
         });
         ui.graphic(id, [0.0, 0.0, PICTURE.0 as f64, PICTURE.1 as f64])
             .image(picture)

@@ -220,6 +220,7 @@ impl GldfEditor {
     }
 
     pub(super) fn variants_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        self.variant_model(ui, env);
         let lang = env.lang.as_str();
         let t = &env.locale.ui.gldf;
         let doc = self.doc();
@@ -2773,4 +2774,67 @@ fn source_exports(
     })
     .wrap()
     .id("exports");
+}
+
+impl GldfEditor {
+    /// The variants that have a 3D model, the one chosen drawn in its own
+    /// housing colour (gldf.icu's 3D variant view, as a picture).
+    fn variant_model(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let t = &env.locale.ui.gldf;
+        let with_model: Vec<(usize, String, String)> = {
+            let doc = self.doc();
+            let p = &doc.state.product;
+            let lang = doc.state.active_language.clone();
+            let file_of = |geometry: &str| {
+                p.general_definitions
+                    .geometries
+                    .as_ref()?
+                    .model_geometry
+                    .iter()
+                    .find(|m| m.id == geometry)?
+                    .geometry_file_reference
+                    .first()
+                    .map(|r| r.file_id.clone())
+            };
+            p.product_definitions
+                .variants
+                .as_ref()
+                .map(|v| v.variant.as_slice())
+                .unwrap_or_default()
+                .iter()
+                .enumerate()
+                .filter_map(|(i, v)| {
+                    let geometry = v.geometry.as_ref()?.model_geometry_reference.as_ref()?;
+                    let file = file_of(&geometry.geometry_id)?;
+                    let name = text_in(v.name.as_ref(), &lang);
+                    Some((i, if name.is_empty() { v.id.clone() } else { name }, file))
+                })
+                .collect()
+        };
+        let Some(first) = with_model.first() else {
+            return;
+        };
+        let shown = self
+            .variant_3d
+            .and_then(|i| with_model.iter().find(|(k, _, _)| *k == i))
+            .unwrap_or(first)
+            .clone();
+        ui.section("model", &t.model_3d, |ui| {
+            if with_model.len() > 1 {
+                let options = with_model
+                    .iter()
+                    .map(|(i, name, _)| Opt::new(i.to_string(), name))
+                    .collect();
+                ui.choice(
+                    "variant",
+                    g("gldf.bevy.variant_picker_label", &env.lang),
+                    &shown.0.to_string(),
+                    options,
+                )
+                .on_change(|m, key, _| m.variant_3d = key.parse().ok());
+            }
+            self.l3d_picture_of(ui, "picture", &shown.2, Some(shown.0), env);
+        })
+        .collapsible();
+    }
 }

@@ -48,8 +48,11 @@ def run(wire):
     check("sorted by the luminous flux", wait(p, f"{ROWS}[0] && {ROWS}[0].dataset.key === 'sample:road-luminaire'", 5),
           p.ev(f"JSON.stringify({ROWS}.slice(0, 3).map(r => r.dataset.key))"))
     # a tool's card goes there
-    check("every tool as a card", p.ev(f"!!{N('tools_analysis/spectrum-lab')} && !!{N('tools_design/interior')}"))
-    p.ev(f"{N('tools_analysis/spectrum-lab')}.querySelector('[data-part=button], [data-part=card], button').click()")
+    check("every tool as a card", p.ev(f"!!{N('showcase/tools_analysis/spectrum-lab')} && !!{N('showcase/tools_design/interior')}"))
+    # the luminaire in work drawn on its tools' cards
+    check("a tool's card shows the luminaire", wait(p, f"!!{N('showcase/tools_analysis/diagrams')}.querySelector('.ui-card-pic svg')", 10))
+    check("the showcase says what it is", p.ev(f"!!{N('showcase/intro')}"))
+    p.ev(f"{N('showcase/tools_analysis/spectrum-lab')}.querySelector('[data-part=button], [data-part=card], button').click()")
     check("a card opens its tool", wait(p, "location.search.includes('screen=spectrum-lab')", 10), p.ev("location.href"))
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))

@@ -371,6 +371,9 @@ def run(mode):
     check("and opens when the screen says so", wait(p, f"!{N('tabs/folded')}.querySelector('.ui-section-body').hidden", 3))
     click(p, "tabs/values/tile")
     check("a card presses", wait(p, f"{TEXT('last')}.includes('card')", 3))
+    check("a card's picture is drawn over its text", wait(p, f"!!{N('tabs/values/tile_picture')}.querySelector('.ui-card-pic svg circle')", 3))
+    click(p, "tabs/values/tile_picture")
+    check("a card with a picture presses", wait(p, f"{TEXT('last')}.includes('picture card')", 3))
     table_to_edit(p)
 
     print(" graphics")

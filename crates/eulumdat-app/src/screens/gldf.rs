@@ -102,6 +102,8 @@ pub struct GldfEditor {
     pub export_tm33: bool,
     /// gldf.icu's builder, while it is shown.
     pub builder: Option<builder::Builder>,
+    /// The variant whose 3D model the Variants page shows.
+    pub variant_3d: Option<usize>,
 }
 
 /// Where the app keeps its GLDF document.
@@ -421,6 +423,7 @@ impl GldfEditor {
             export_inline: false,
             export_tm33: false,
             builder: None,
+            variant_3d: None,
         }
     }
 
