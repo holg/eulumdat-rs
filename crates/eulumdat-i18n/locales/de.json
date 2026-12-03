@@ -1586,7 +1586,8 @@
       "example_info": "Alles über die Leuchte",
       "example_scale": "Jede Lichtstärke 10 % höher",
       "example_show": "Das Polardiagramm zeigen",
-      "example_camera": "Eine Kamerafahrt für die Lichtszene"
+      "example_camera": "Eine Kamerafahrt für die Lichtszene",
+      "gldf_edits": "GLDF-Editor: {n} Änderungen"
     },
     "gldf": {
       "title": "📦 GLDF-Editor",

@@ -1586,7 +1586,8 @@
       "example_info": "Tout sur le luminaire",
       "example_scale": "Chaque intensité 10 % plus haute",
       "example_show": "Afficher le diagramme polaire",
-      "example_camera": "Un mouvement de caméra pour la scène lumineuse"
+      "example_camera": "Un mouvement de caméra pour la scène lumineuse",
+      "gldf_edits": "Éditeur GLDF : {n} modifications"
     },
     "gldf": {
       "title": "📦 Éditeur GLDF",

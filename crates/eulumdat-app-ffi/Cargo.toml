@@ -31,7 +31,7 @@ bevy = { version = "0.20", default-features = false }
 # the globe of geodb-rs (places, time zones, the globe drawn on Metal)
 candelabra-globe = { path = "../candelabra-globe" }
 eulumdat = { workspace = true, features = ["xml", "json", "i18n"] }
-eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export", "templates", "gldf", "lisp"] }
+eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export", "templates", "gldf", "lisp", "gldf-lisp"] }
 # the Bevy apps (TM-25 ray viewer first) drawn into the app's own view
 eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["tm25", "post-process", "bevy-ui", "host"] }
 eulumdat-digitize = { workspace = true, features = ["ocr", "plan"] }

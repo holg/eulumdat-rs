@@ -131,6 +131,51 @@ fn one_lisp_environment_per_app() {
     );
 }
 
+/// gldf.icu's GLDF functions edit the app's GLDF document, through the
+/// editor's reducer; `luminaire.ldt` is the luminaire in work.
+#[cfg(feature = "gldf-lisp")]
+#[test]
+fn gldf_icu_functions_edit_the_gldf_editors_document() {
+    use crate::screens::gldf::{doc_of, GldfEditor};
+    let app = AppCtx::new();
+    let mut s = console(&app);
+    run(&mut s, "(LDT-SAMPLE)");
+    run(
+        &mut s,
+        "(GLDF-NEW \"ACME\" \"Scripted road light\")\n(GLDF-ADD-PHOTOMETRY \"luminaire.ldt\")",
+    );
+    let entry = s.model().console().history.last().cloned().unwrap();
+    assert!(entry.value.is_ok(), "{entry:?}");
+    assert!(
+        entry.said.iter().any(|l| l.contains("GLDF editor: 3")),
+        "{entry:?}"
+    );
+    let env = Env::new("en").in_app(&app);
+    let doc = doc_of(&env);
+    let doc = doc.lock().unwrap();
+    assert!(doc.open);
+    assert_eq!(doc.state.product.header.manufacturer, "ACME");
+    let photometries = doc
+        .state
+        .product
+        .general_definitions
+        .photometries
+        .as_ref()
+        .map_or(0, |p| p.photometry.len());
+    assert_eq!(photometries, 1);
+    drop(doc);
+    // and the GLDF editor shows it
+    let editor = Session::<GldfEditor>::open(env, &Vec::new());
+    assert_eq!(
+        editor.table().get("page/photometries").unwrap().facts["n"],
+        "1"
+    );
+    // the script reads what the editor holds
+    run(&mut s, "(GLDF-MANUFACTURER)");
+    let v = s.model().console().history.last().unwrap().value.clone();
+    assert_eq!(v, Ok("\"ACME\"".into()));
+}
+
 #[test]
 fn every_language() {
     let app = AppCtx::new();

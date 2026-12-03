@@ -1586,7 +1586,8 @@
       "example_info": "Tutto sull'apparecchio",
       "example_scale": "Ogni intensità più alta del 10 %",
       "example_show": "Mostra il diagramma polare",
-      "example_camera": "Un movimento della camera per la scena luminosa"
+      "example_camera": "Un movimento della camera per la scena luminosa",
+      "gldf_edits": "Editor GLDF: {n} modifiche"
     },
     "gldf": {
       "title": "📦 Editor GLDF",

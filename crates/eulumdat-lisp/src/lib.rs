@@ -1,10 +1,13 @@
 //! AutoLISP scripting for photometric data: acadlisp (the interpreter of
 //! gldf.icu and bimifc.de) with functions for luminaires.
 //!
-//! The same pattern as `gldf-rs-lisp` and `bimifc-lisp`: the interpreter
-//! gets a state ([`EulumdatState`]: the luminaire scripts work on, what the
-//! host is asked to do) as its user data, and a set of foreign functions in
-//! upper case (`LDT-…`, `APP-…`, `CAMERA-…`). The crate knows no window and
+//! The pattern of `gldf-rs-lisp` and `bimifc-lisp` (a state, foreign
+//! functions in upper case: `LDT-…`, `APP-…`, `CAMERA-…`), with one
+//! difference: the state ([`EulumdatState`]: the luminaire scripts work on,
+//! what the host is asked to do) is held by the functions themselves
+//! ([`Shared`]), not in the interpreter's user data, so an interpreter made
+//! by `gldf_rs_lisp::create_gldf_interpreter` can take these functions too
+//! ([`register`]) and one script works on a luminaire and a GLDF product. The crate knows no window and
 //! no browser: a host (the app's Lisp console, a command line, tests)
 //! carries out the [`AppCommand`]s a script leaves.
 //!
@@ -21,6 +24,7 @@ pub use acadlisp;
 use acadlisp::{Expr, ForeignContext, Interpreter};
 use eulumdat::{Eulumdat, IesExporter, IesParser, PhotometricCalculations};
 use serde::{Deserialize, Serialize};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 /// What a script asks its host to do; carried out after the script (the
 /// interpreter itself is synchronous: `SLEEP` waits between the commands
@@ -60,17 +64,29 @@ pub struct EulumdatState {
     pub commands: Vec<AppCommand>,
 }
 
-/// An interpreter with every function of this crate, on an empty state.
-pub fn create_interpreter() -> Interpreter {
+/// The functions' state, shared by them and the host.
+pub type Shared = Arc<Mutex<EulumdatState>>;
+
+/// An interpreter with every function of this crate, and their state.
+pub fn create_interpreter() -> (Interpreter, Shared) {
     let mut interp = Interpreter::new();
-    interp.user_data = Box::new(EulumdatState::default());
-    functions::register_all(&mut interp);
-    interp
+    let state = register(&mut interp);
+    (interp, state)
 }
 
-/// The interpreter's state (`None` when it was made elsewhere).
-pub fn state(interp: &mut Interpreter) -> Option<&mut EulumdatState> {
-    interp.user_data.downcast_mut::<EulumdatState>()
+/// Add this crate's functions to `interp` (made by another domain crate:
+/// its state stays in the user data) and hand back their state.
+pub fn register(interp: &mut Interpreter) -> Shared {
+    let state: Shared = Arc::new(Mutex::new(EulumdatState::default()));
+    functions::register_all(interp, &state);
+    state
+}
+
+/// The functions' state, for the host to read and set. Let the guard go
+/// before a script runs: the functions take the same lock (a guard kept
+/// across a run waits for itself).
+pub fn state(shared: &Shared) -> MutexGuard<'_, EulumdatState> {
+    shared.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// The names of the functions this crate adds (for a console's help).

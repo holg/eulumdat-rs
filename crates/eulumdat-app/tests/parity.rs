@@ -360,7 +360,8 @@ fn the_page_is_what_the_code_says() {
         feature = "templates",
         feature = "vendor-spectra",
         feature = "gldf",
-        feature = "lisp"
+        feature = "lisp",
+        feature = "gldf-lisp"
     )) {
         eprintln!("docs/parity.md describes the default build: compared without features only");
         return;

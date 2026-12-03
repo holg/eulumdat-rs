@@ -1586,7 +1586,8 @@
       "example_info": "灯具的全部信息",
       "example_scale": "每个光强提高 10%",
       "example_show": "显示极坐标图",
-      "example_camera": "光场景的摄像机移动"
+      "example_camera": "光场景的摄像机移动",
+      "gldf_edits": "GLDF 编辑器：{n} 处更改"
     },
     "gldf": {
       "title": "📦 GLDF 编辑器",

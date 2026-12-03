@@ -30,12 +30,16 @@ gldf = ["dep:gldf-rs", "dep:gldf-rs-editor", "dep:gldf-rs-i18n"]
 # acadlisp always brings wasm-bindgen and web-sys, which the app core must
 # not carry by default; the shells turn it on.
 lisp = ["dep:eulumdat-lisp"]
+# gldf.icu's GLDF functions (gldf-rs-lisp) in the Lisp console: their edits
+# go through the GLDF editor's reducer
+gldf-lisp = ["lisp", "gldf", "dep:gldf-rs-lisp", "dep:anyhow"]
 # Every template of the web editor's Demo project (eulumdat-wasm-templates,
 # 70 files, about 0.6 MB) in the Demo of the native apps. The web loads them
 # its own way and keeps this off.
 templates = ["dep:eulumdat-wasm-templates"]
 
 [dependencies]
+anyhow = { version = "1", optional = true }
 base64.workspace = true
 eulumdat = { workspace = true, features = ["i18n", "serde"] }
 # sun, moon and sky for a place and a moment
@@ -64,6 +68,7 @@ gldf-rs = { version = "0.5.1", default-features = false, features = ["eulumdat"]
 # gldf.icu's editor (the GldfAction → GldfState reducer) and its wording
 gldf-rs-editor = { version = "0.5.1", optional = true }
 gldf-rs-i18n = { version = "0.5.1", optional = true }
+gldf-rs-lisp = { version = "0.5.1", optional = true }
 # pictures the user opens become pixels here, the same on every platform
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 miniz_oxide = "0.8"

@@ -4774,6 +4774,7 @@ dependencies = [
 name = "eulumdat-app"
 version = "0.8.1"
 dependencies = [
+ "anyhow",
  "base64 0.22.1",
  "eulumdat",
  "eulumdat-daylight",
@@ -4791,6 +4792,7 @@ dependencies = [
  "gldf-rs",
  "gldf-rs-editor",
  "gldf-rs-i18n",
+ "gldf-rs-lisp",
  "image",
  "miniz_oxide",
  "serde",
@@ -5868,6 +5870,19 @@ version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e636912c4e0af9c32a6a7d149db78626a1eecea4962a749c898221abd4faaa6d"
 dependencies = [
+ "gldf-rs",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "gldf-rs-lisp"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73f498f8ecb2bfb2710201aea69d5b2ba45caf10257c61466f6b51f31b78bb81"
+dependencies = [
+ "acadlisp",
+ "anyhow",
  "gldf-rs",
  "serde",
  "serde_json",

@@ -14,7 +14,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use eulumdat_lisp::acadlisp::{Expr, ForeignContext, Interpreter};
-use eulumdat_lisp::{AppCommand, EulumdatState};
+use eulumdat_lisp::AppCommand;
 
 use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};
 
@@ -28,11 +28,12 @@ pub struct Entry {
     pub said: Vec<String>,
 }
 
-/// The app's Lisp environment: the interpreter (made on the first run),
-/// the code being written, what was run.
+/// The app's Lisp environment: the interpreter (made on the first run)
+/// with its luminaire functions' state, the code being written, what was
+/// run.
 #[derive(Default)]
 pub struct Console {
-    interp: Option<Interpreter>,
+    lisp: Option<(Interpreter, eulumdat_lisp::Shared)>,
     /// The code in the editor.
     pub input: String,
     /// What was run, the newest last (200 at most).
@@ -66,7 +67,7 @@ const EXAMPLES: [(&str, &str); 4] = [
 
 /// The app's samples as a function of the console: `(LDT-SAMPLE "id")`
 /// (without an id: the road luminaire).
-fn ldt_sample(ctx: &mut ForeignContext, args: &[Expr]) -> Expr {
+fn ldt_sample(state: &eulumdat_lisp::Shared, ctx: &mut ForeignContext, args: &[Expr]) -> Expr {
     let id = match args.first() {
         Some(Expr::String(s)) => s.clone(),
         Some(Expr::Symbol(s)) => s.name().to_lowercase(),
@@ -77,19 +78,26 @@ fn ldt_sample(ctx: &mut ForeignContext, args: &[Expr]) -> Expr {
             .push(format!("(LDT-SAMPLE {id:?}): no such sample\n"));
         return Expr::Nil;
     };
-    let Some(state) = ctx.user_data.downcast_mut::<EulumdatState>() else {
-        return Expr::Nil;
-    };
-    state.ldt = Some((*l.ldt).clone());
-    state.name = l.name.clone();
-    state.changed = true;
+    let mut s = eulumdat_lisp::state(state);
+    s.ldt = Some((*l.ldt).clone());
+    s.name = l.name.clone();
+    s.changed = true;
     Expr::T
 }
 
-fn interpreter() -> Interpreter {
-    let mut interp = eulumdat_lisp::create_interpreter();
-    interp.register_fn("LDT-SAMPLE", ldt_sample);
-    interp
+/// The interpreter: gldf.icu's GLDF functions (gldf-rs-lisp, where the
+/// shell carries GLDF), the luminaire functions, the app's samples.
+fn interpreter() -> (Interpreter, eulumdat_lisp::Shared) {
+    #[cfg(feature = "gldf-lisp")]
+    let mut interp = gldf_rs_lisp::create_gldf_interpreter();
+    #[cfg(not(feature = "gldf-lisp"))]
+    let mut interp = Interpreter::new();
+    let state = eulumdat_lisp::register(&mut interp);
+    let samples = state.clone();
+    interp.register_fn("LDT-SAMPLE", move |ctx, args| {
+        ldt_sample(&samples, ctx, args)
+    });
+    (interp, state)
 }
 
 /// A command as the script would have written it (what the console says
@@ -140,7 +148,8 @@ impl LispConsole {
         self.core.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Run `code` on the app's luminaire; do what it asks of the app.
+    /// Run `code` on the app's luminaire (and the app's GLDF product);
+    /// do what it asks of the app.
     pub fn run(&mut self, code: &str, cx: &mut Cx<'_, Self>) {
         let code = code.trim().to_string();
         if code.is_empty() {
@@ -148,30 +157,38 @@ impl LispConsole {
         }
         let luminaire = cx.env.app.luminaire();
         // (the console is let go before the app is told: a watcher may look)
-        let (value, output, changed, commands) = {
+        let (value, output, changed, commands, gldf) = {
             let mut console = self.console();
-            let interp = console.interp.get_or_insert_with(interpreter);
-            if let Some(state) = eulumdat_lisp::state(interp) {
+            let lisp = console.lisp.get_or_insert_with(interpreter);
+            let (interp, shared) = (&mut lisp.0, &lisp.1);
+            {
                 // the script starts on the app's luminaire
-                state.ldt = luminaire.as_ref().map(|l| (*l.ldt).clone());
-                state.name = luminaire
+                let mut s = eulumdat_lisp::state(shared);
+                s.ldt = luminaire.as_ref().map(|l| (*l.ldt).clone());
+                s.name = luminaire
                     .as_ref()
                     .map(|l| l.name.clone())
                     .unwrap_or_default();
-                state.changed = false;
-                state.commands.clear();
+                s.changed = false;
+                s.commands.clear();
             }
+            #[cfg(feature = "gldf-lisp")]
+            gldf::before(interp, cx.env);
             let value = interp.eval_str(&code).map(|v| v.to_string());
             let output = interp.take_output();
-            let state = eulumdat_lisp::state(interp);
-            let changed = state
-                .as_ref()
-                .filter(|s| s.changed)
-                .and_then(|s| s.ldt.clone().map(|l| (s.name.clone(), l)));
-            let commands = state
-                .map(|s| std::mem::take(&mut s.commands))
-                .unwrap_or_default();
-            (value, output, changed, commands)
+            let (changed, commands) = {
+                let mut s = eulumdat_lisp::state(shared);
+                let changed = s
+                    .changed
+                    .then(|| s.ldt.clone().map(|l| (s.name.clone(), l)))
+                    .flatten();
+                (changed, std::mem::take(&mut s.commands))
+            };
+            #[cfg(feature = "gldf-lisp")]
+            let gldf = gldf::taken(interp);
+            #[cfg(not(feature = "gldf-lisp"))]
+            let gldf = ();
+            (value, output, changed, commands, gldf)
         };
         // what it loaded or changed is the app's luminaire now
         if let Some((name, ldt)) = changed {
@@ -187,6 +204,11 @@ impl LispConsole {
         let t = &cx.env.locale.ui.lisp;
         let mut said = Vec::new();
         let mut effects = Vec::new();
+        // what it did to the GLDF product: through the GLDF editor's reducer
+        #[cfg(feature = "gldf-lisp")]
+        said.extend(gldf::after(gldf, cx.env));
+        #[cfg(not(feature = "gldf-lisp"))]
+        let () = gldf;
         let mut console = self.console();
         for c in commands {
             match c {
@@ -223,6 +245,136 @@ impl LispConsole {
         for e in effects {
             cx.effect(e);
         }
+    }
+}
+
+/// GLDF in the console: gldf-rs-lisp's functions read the app's GLDF
+/// product (the GLDF editor's document) and their edits are the editor's
+/// reducer actions, applied to that document.
+#[cfg(feature = "gldf-lisp")]
+mod gldf {
+    use std::collections::HashMap;
+
+    use eulumdat_lisp::acadlisp::Interpreter;
+    use gldf_rs_lisp::{GldfState as LispState, SceneCommand};
+
+    use crate::screens::gldf::doc_of;
+    use crate::ui::{fill, Env};
+
+    /// The files a script names (`{"@file":"name"}`): the luminaire in
+    /// work as `luminaire.ldt`, else (natively) a path.
+    struct Files(HashMap<String, Vec<u8>>);
+
+    impl gldf_rs_editor::FileResolver for Files {
+        fn resolve(&self, path: &str) -> anyhow::Result<Vec<u8>> {
+            if let Some(bytes) = self.0.get(path) {
+                return Ok(bytes.clone());
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                std::fs::read(path).map_err(|e| anyhow::anyhow!("{path}: {e}"))
+            }
+            #[cfg(target_arch = "wasm32")]
+            {
+                Err(anyhow::anyhow!("file not provided: {path}"))
+            }
+        }
+    }
+
+    /// The product the script sees: the editor's, when one is open.
+    pub(super) fn before(interp: &mut Interpreter, env: &Env) {
+        let Some(state) = interp.user_data.downcast_mut::<LispState>() else {
+            return;
+        };
+        let doc = doc_of(env);
+        let doc = doc.lock().unwrap_or_else(|e| e.into_inner());
+        state.product = doc.open.then(|| doc.state.product.clone());
+        state.log.clear();
+    }
+
+    /// What the GLDF functions asked for.
+    pub(super) fn taken(interp: &mut Interpreter) -> Vec<SceneCommand> {
+        interp
+            .user_data
+            .downcast_mut::<LispState>()
+            .map(|s| std::mem::take(&mut s.log))
+            .unwrap_or_default()
+    }
+
+    /// Apply the edits to the editor's document; what to say.
+    pub(super) fn after(commands: Vec<SceneCommand>, env: &Env) -> Vec<String> {
+        let t = &env.locale.ui.lisp;
+        let mut said = Vec::new();
+        if commands.is_empty() {
+            return said;
+        }
+        let mut files = HashMap::new();
+        if let Some(l) = env.app.luminaire() {
+            files.insert("luminaire.ldt".to_string(), l.ldt.to_ldt().into_bytes());
+        }
+        let files = Files(files);
+        let doc = doc_of(env);
+        let mut doc = doc.lock().unwrap_or_else(|e| e.into_inner());
+        let mut edits = 0;
+        for c in commands {
+            match c {
+                SceneCommand::EditorAction { action_json } => {
+                    let action = serde_json::from_str::<serde_json::Value>(&action_json)
+                        .map_err(|e| e.to_string())
+                        .and_then(|mut v| {
+                            gldf_rs_editor::expand_file_refs(&mut v, &files)
+                                .map_err(|e| format!("{e:#}"))?;
+                            serde_json::from_value::<gldf_rs_editor::GldfAction>(v)
+                                .map_err(|e| e.to_string())
+                        });
+                    match action {
+                        Ok(action) => {
+                            if !doc.open {
+                                doc.open = true;
+                                doc.name = "product.gldf".into();
+                            }
+                            doc.state.apply(action);
+                            doc.rev += 1;
+                            edits += 1;
+                            if let Some(e) = doc.state.last_error.clone() {
+                                said.push(format!("GLDF: {e}"));
+                            }
+                        }
+                        Err(e) => said.push(format!("GLDF: {e}")),
+                    }
+                }
+                SceneCommand::WizardApply { draft_json } => {
+                    let draft = serde_json::from_str::<serde_json::Value>(&draft_json)
+                        .map_err(|e| e.to_string())
+                        .and_then(|mut v| {
+                            gldf_rs_editor::expand_file_refs(&mut v, &files)
+                                .map_err(|e| format!("{e:#}"))?;
+                            serde_json::from_value::<gldf_rs_editor::WizardDraft>(v)
+                                .map_err(|e| e.to_string())
+                        });
+                    match draft {
+                        Ok(draft) => {
+                            gldf_rs_editor::apply_wizard(&mut doc.state, &draft);
+                            doc.open = true;
+                            if doc.name.is_empty() {
+                                doc.name = "product.gldf".into();
+                            }
+                            doc.rev += 1;
+                            edits += 1;
+                        }
+                        Err(e) => said.push(format!("GLDF: {e}")),
+                    }
+                }
+                SceneCommand::NeedFiles { names } => {
+                    said.push(format!("GLDF: {}", names.join(", ")));
+                }
+                other => said.push(fill(&t.queued, &[("{what}", format!("{other:?}"))])),
+            }
+        }
+        if edits > 0 {
+            said.push(fill(&t.gldf_edits, &[("{n}", edits.to_string())]));
+        }
+        said
     }
 }
 
@@ -326,6 +478,12 @@ impl Screen for LispConsole {
                     .chain(std::iter::once(
                         "(LDT-SAMPLE \"road-luminaire\") one of the app's samples".to_string(),
                     ))
+                    .chain(cfg!(feature = "gldf-lisp").then(|| {
+                        "GLDF-NEW, GLDF-SET-NAME, GLDF-ADD-PHOTOMETRY \"luminaire.ldt\", \
+                         GLDF-ADD-VARIANT, GLDF-MANUFACTURER … gldf.icu's GLDF functions \
+                         (gldf-rs-lisp): their edits go to the GLDF editor"
+                            .to_string()
+                    }))
                     .collect();
                 let functions = cx.env.locale.ui.lisp.functions.clone();
                 m.console().history.push(Entry {

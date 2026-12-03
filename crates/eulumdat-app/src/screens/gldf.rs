@@ -73,6 +73,12 @@ pub struct GldfEditor {
 /// Where the app keeps its GLDF document.
 const KEPT: &str = "gldf";
 
+/// The app's GLDF document (the editor's; the Lisp console's GLDF
+/// functions edit it too).
+pub fn doc_of(env: &Env) -> Arc<Mutex<GldfDoc>> {
+    env.app.kept::<Mutex<GldfDoc>>(KEPT)
+}
+
 /// The pages: key and gldf.icu's string for its title.
 pub const PAGES: [(&str, &str); 11] = [
     ("overview", "gldf.nav.overview"),
@@ -188,7 +194,7 @@ impl GldfEditor {
 
     /// The app's editor.
     pub fn of(env: &Env) -> Self {
-        Self::on(env.app.kept::<Mutex<GldfDoc>>(KEPT))
+        Self::on(doc_of(env))
     }
 
     fn on(doc: Arc<Mutex<GldfDoc>>) -> Self {

@@ -6780,6 +6780,7 @@ pub struct UiLisp {
     pub example_scale: String,
     pub example_show: String,
     pub example_camera: String,
+    pub gldf_edits: String,
 }
 
 impl Default for UiLisp {
@@ -6804,6 +6805,7 @@ impl Default for UiLisp {
             example_scale: s("Every intensity 10 % up"),
             example_show: s("Show the polar diagram"),
             example_camera: s("A camera move for the Light scene"),
+            gldf_edits: s("GLDF editor: {n} changes"),
         }
     }
 }
