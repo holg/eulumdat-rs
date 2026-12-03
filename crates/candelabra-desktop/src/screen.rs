@@ -77,6 +77,10 @@ impl Pictures {
         size: [u32; 2],
         dark: bool,
     ) -> Option<egui::TextureHandle> {
+        // never larger than the GPU takes (egui panics beyond it): a picture
+        // filling a big window can be wider than 2048 pixels
+        let max = ctx.input(|i| i.max_texture_side).max(256) as u32;
+        let size = held_to(size, max);
         let key = (res.id.clone(), res.rev, size, dark);
         if let Some(texture) = self.made.get(&key) {
             return Some(texture.clone());
@@ -89,7 +93,16 @@ impl Pictures {
         let text = match session.resource(&res.id)? {
             Resource::Text { mime, text } if mime == "image/svg+xml" => text,
             Resource::Bytes { mime, bytes } if mime.starts_with("image/") => {
-                let decoded = image::load_from_memory(&bytes).ok()?.to_rgba8();
+                let mut decoded = image::load_from_memory(&bytes).ok()?.to_rgba8();
+                let [w, h] = held_to([decoded.width(), decoded.height()], max);
+                if [w, h] != [decoded.width(), decoded.height()] {
+                    decoded = image::imageops::resize(
+                        &decoded,
+                        w,
+                        h,
+                        image::imageops::FilterType::Triangle,
+                    );
+                }
                 let image = egui::ColorImage::from_rgba_unmultiplied(
                     [decoded.width() as usize, decoded.height() as usize],
                     decoded.as_raw(),
@@ -139,6 +152,19 @@ impl Pictures {
         self.made.insert(key, texture.clone());
         Some(texture)
     }
+}
+
+/// `size` made smaller, its shape kept, until no side is longer than `max`.
+fn held_to(size: [u32; 2], max: u32) -> [u32; 2] {
+    let longest = size[0].max(size[1]);
+    if longest <= max {
+        return size;
+    }
+    let k = f64::from(max) / f64::from(longest);
+    [
+        ((f64::from(size[0]) * k).floor() as u32).max(1),
+        ((f64::from(size[1]) * k).floor() as u32).max(1),
+    ]
 }
 
 /// A shared screen in an egui app.

@@ -4194,6 +4194,27 @@ button.ui-section-head {
     }
 }
 
+/* the picture on the whole screen (⤢): its shape kept, centred */
+.ui-graphic:fullscreen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    box-sizing: border-box;
+    background: var(--background, #fff);
+}
+
+.ui-graphic:fullscreen .ui-graphic-stage {
+    width: min(100%, calc((100vh - 24px) * var(--ui-ar, 1)));
+    max-width: none !important;
+    max-height: none !important;
+    margin: auto;
+}
+
+.ui-graphic:fullscreen .ui-graphic-tools {
+    opacity: 1;
+}
+
 .ui-viewport-host {
     position: relative;
     width: 100%;

@@ -764,8 +764,21 @@ fn double(r: &Renderer, ev: &web_sys::MouseEvent, target: &web_sys::Element) -> 
     true
 }
 
-/// A zoom button of a graphic (`in`, `out`, `reset`).
+/// A zoom button of a graphic (`in`, `out`, `reset`, `full`).
 pub(crate) fn camera_button(r: &Renderer, id: &str, key: &str, button: &web_sys::Element) {
+    // the picture on the whole screen (the browser's full screen: above the
+    // page whatever holds it; Esc leaves it as well)
+    if key == "full" {
+        let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+            return;
+        };
+        if doc.fullscreen_element().is_some() {
+            doc.exit_fullscreen();
+        } else if let Ok(Some(graphic)) = button.closest(".ui-graphic") {
+            let _ = graphic.request_fullscreen();
+        }
+        return;
+    }
     let Some(cell) = r.cell(id) else {
         return;
     };
@@ -1083,7 +1096,9 @@ pub(crate) fn view(r: &Renderer, cell: &Cell) -> AnyView {
             node.with(|n| match &n.kind {
                 Kind::Graphic(p) => (
                     p.world,
-                    p.height,
+                    // the page's main picture (the wheel zooms it): as large
+                    // as the window lets it be
+                    if p.wheel { -1.0 } else { p.height },
                     p.cursor.clone(),
                     n.enabled && interactive(p),
                     n.enabled && p.camera != Camera::None,
@@ -1106,8 +1121,16 @@ pub(crate) fn view(r: &Renderer, cell: &Cell) -> AnyView {
             let [_, _, w, h] = world;
             let mut style = String::new();
             if w > 0.0 && h > 0.0 {
-                let _ = write!(style, "aspect-ratio: {w} / {h};");
-                if height > 0.0 {
+                let _ = write!(style, "aspect-ratio: {w} / {h}; --ui-ar: {};", w / h);
+                if height < 0.0 {
+                    // the window's height, less the bars above it
+                    let _ = write!(
+                        style,
+                        " max-height: max(240px, calc(100vh - 170px)); max-width: max({}px, calc((100vh - 170px) * {}));",
+                        240.0 * w / h,
+                        w / h
+                    );
+                } else if height > 0.0 {
                     // as high as asked for, and no wider than that makes it
                     let _ = write!(
                         style,
@@ -1182,7 +1205,8 @@ pub(crate) fn view(r: &Renderer, cell: &Cell) -> AnyView {
                     <div class="ui-graphic-tools" class:is-close=close>
                         <button type="button" class="ui-btn" data-part="camera" data-key="in" aria-label="Zoom in">"+"</button>
                         <button type="button" class="ui-btn" data-part="camera" data-key="out" aria-label="Zoom out" disabled=!close>"−"</button>
-                        <button type="button" class="ui-btn" data-part="camera" data-key="reset" aria-label="Show all" disabled=!close>"⤢"</button>
+                        <button type="button" class="ui-btn" data-part="camera" data-key="reset" aria-label="Show all" disabled=!close>"↺"</button>
+                        <button type="button" class="ui-btn" data-part="camera" data-key="full" aria-label="Full screen">"⤢"</button>
                     </div>
                 }
             })

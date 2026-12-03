@@ -408,3 +408,65 @@ fn a_slider_shown_keeps_its_value() {
         .unwrap();
     assert_eq!((l, w), (19.64, 6.10));
 }
+
+/// A zoomable picture fills the window with ⤢ (its handles work there as
+/// in its place) and leaves it with ⤢ again or Esc.
+#[test]
+fn a_picture_fills_the_window() {
+    let mut h = screen("gallery", &[("tab", "graphics")], false, [900.0, 900.0]);
+    let label = "A room with a luminaire to drag";
+    let small = h.get_by_label(label).rect();
+    h.get_all_by_role_and_label(Role::Button, "Full window")
+        .next()
+        .expect("the plan's button")
+        .click();
+    h.run_steps(4);
+    // drawn over everything, as large as the window lets it be (120 × 80:
+    // the width of the window, less the margin)
+    let full = h
+        .get_all_by_label(label)
+        .map(|n| n.rect())
+        .max_by(|a, b| a.width().total_cmp(&b.width()))
+        .expect("the picture");
+    assert!(
+        full.width() > 860.0 && full.width() > small.width() + 100.0,
+        "{small:?} → {full:?}"
+    );
+    assert!((full.height() / full.width() - 80.0 / 120.0).abs() < 0.01);
+    // its handle there is the one the screen hears of
+    let lamp = h
+        .get_all_by_role_and_label(Role::Button, "L")
+        .map(|n| n.rect().center())
+        .find(|c| full.contains(*c))
+        .expect("the lamp in the full window");
+    let per_unit = full.width() / 120.0;
+    drag(&mut h, lamp, lamp + egui::vec2(10.0, 0.0) * per_unit);
+    let at = h.state().model(|m: &Gallery| m.handle).unwrap();
+    assert!((at[0] - 70.0).abs() < 0.5, "{at:?}");
+    // the button again: back in its place
+    h.get_all_by_role_and_label(Role::Button, "Leave full window")
+        .next()
+        .expect("the way back")
+        .click();
+    h.run_steps(4);
+    assert!(h
+        .query_all_by_role_and_label(Role::Button, "Leave full window")
+        .next()
+        .is_none());
+    // and Esc leaves it too
+    h.get_all_by_role_and_label(Role::Button, "Full window")
+        .next()
+        .unwrap()
+        .click();
+    h.run_steps(3);
+    assert!(h
+        .query_all_by_role_and_label(Role::Button, "Leave full window")
+        .next()
+        .is_some());
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    assert!(h
+        .query_all_by_role_and_label(Role::Button, "Leave full window")
+        .next()
+        .is_none());
+}

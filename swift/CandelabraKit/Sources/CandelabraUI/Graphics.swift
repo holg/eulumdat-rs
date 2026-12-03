@@ -70,6 +70,9 @@ struct GraphicModel {
     /// "none", "tap", "drag" or "all".
     let claims: String
     let height: Double
+    /// The page's main picture (the plain wheel zooms it): as large as the
+    /// window lets it be.
+    let wheel: Bool
     let base: ResRef?
     /// "svg" (made into pixels by the core) or "image" (a picture file).
     let baseKind: String
@@ -81,6 +84,7 @@ struct GraphicModel {
         camera = node.p["camera"].string ?? "none"
         claims = node.p["claims"].string ?? "none"
         height = node.p.double("height") ?? 0
+        wheel = node.p.bool("wheel")
         base = ResRef(node.p["base"])
         baseKind = node.p["base_kind"].string ?? "svg"
     }
@@ -146,6 +150,11 @@ struct GraphicNode: View {
     @State private var camera: CGRect?
     /// The pointer is on the picture (macOS).
     @State private var pointerOn = false
+    /// The picture fills the window (⤢).
+    @State private var full = false
+    /// This view is the full-window one (its ⤢ closes it).
+    var inFullWindow = false
+    @Environment(\.dismiss) private var dismiss
     /// The handle the user holds and where they have it (world).
     @State private var held: (id: String, at: CGPoint)?
     /// What the drag in progress is.
@@ -202,8 +211,13 @@ struct GraphicNode: View {
         .onHover { pointerOn = $0 }
         #endif
         .aspectRatio(model.world.width / model.world.height, contentMode: .fit)
-        .frame(maxHeight: limit > 0 ? limit : nil)
+        .modifier(PictureSize(wheel: model.wheel && !inFullWindow, limit: limit))
         .accessibilityLabel(node.p.string("alt"))
+        #if os(iOS)
+        .fullScreenCover(isPresented: $full) { FullWindowGraphic(node: node, store: store) }
+        #else
+        .sheet(isPresented: $full) { FullWindowGraphic(node: node, store: store) }
+        #endif
     }
 
     // MARK: drawing
@@ -336,9 +350,15 @@ struct GraphicNode: View {
             Button { setCamera(zoomedView(view, in: model.world, anchor: .center, factor: 1.5), model) } label: { mark("minus") }
                 .disabled(!close)
                 .accessibilityLabel("Zoom out")
-            Button { setCamera(nil, model) } label: { mark("arrow.up.left.and.arrow.down.right") }
+            Button { setCamera(nil, model) } label: { mark("arrow.counterclockwise") }
                 .disabled(!close)
                 .accessibilityLabel("Show all")
+            Button {
+                if inFullWindow { dismiss() } else { full = true }
+            } label: {
+                mark(inFullWindow ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+            }
+            .accessibilityLabel(inFullWindow ? "Leave full window" : "Full window")
         }
         .buttonStyle(.plain)
         .font(.footnote.weight(.medium))
@@ -493,4 +513,56 @@ private struct Pointer<D: Gesture, P: Gesture, T: Gesture>: ViewModifier {
             content
         }
     }
+}
+
+/// How large a picture is in its place: the page's main picture as large as
+/// its window (less the bars above it) lets it be; others at most as high
+/// as the screen asks.
+private struct PictureSize: ViewModifier {
+    let wheel: Bool
+    let limit: Double
+
+    func body(content: Content) -> some View {
+        if wheel {
+            content.containerRelativeFrame(.vertical, alignment: .top) { length, _ in max(240, length - 150) }
+        } else {
+            content.frame(maxHeight: limit > 0 ? limit : nil)
+        }
+    }
+}
+
+/// A graphic filling the window (⤢): the same node, a camera of its own;
+/// ⤢ again, Esc or Done leaves it.
+struct FullWindowGraphic: View {
+    let node: UINode
+    let store: ScreenStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Text(node.p.string("alt")).font(.headline).lineLimit(1)
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            GraphicNode(node: node, inFullWindow: true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .padding(12)
+        .environment(store)
+        #if os(macOS)
+        // (a sheet is as large as its content: the window's size)
+        .frame(
+            minWidth: 640, idealWidth: Self.window.width, minHeight: 480, idealHeight: Self.window.height)
+        #endif
+    }
+
+    #if os(macOS)
+    /// Most of the window the sheet is shown in.
+    private static var window: CGSize {
+        let frame = NSApp.keyWindow?.contentLayoutRect.size ?? CGSize(width: 1100, height: 800)
+        return CGSize(width: max(640, frame.width - 40), height: max(480, frame.height - 40))
+    }
+    #endif
 }

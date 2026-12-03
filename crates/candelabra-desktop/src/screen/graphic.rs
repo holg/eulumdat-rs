@@ -25,6 +25,23 @@ pub(super) struct GraphicState {
     grip: Option<(String, [f64; 2])>,
     /// A drag on empty space that the screen takes is running.
     drawing: bool,
+    /// The picture fills the window (⤢; Esc or ⤢ again leaves).
+    full: bool,
+}
+
+/// What a graphic answers to: drags and clicks when it can be zoomed,
+/// grabbed or drawn on, else only the pointer over it.
+fn sense_of(node: &Node, p: &GraphicProps) -> Sense {
+    let has_handles = p
+        .overlay
+        .iter()
+        .any(|op| matches!(op, DrawOp::Handle { .. }));
+    let has_camera = p.camera != Camera::None && node.enabled;
+    if node.enabled && (has_camera || p.claims != Claims::None || has_handles) {
+        Sense::click_and_drag()
+    } else {
+        Sense::hover()
+    }
 }
 
 /// `view` kept inside `world` (the world's shape, never larger).
@@ -104,29 +121,86 @@ fn tool(
     response.clicked()
 }
 
+/// The size a graphic is drawn in its place: the page's main picture (one
+/// the plain wheel zooms) as large as the window lets it be, others as wide
+/// as their place and at most as high as the screen asks.
+fn place_size(ui: &egui::Ui, p: &GraphicProps) -> Vec2 {
+    let world = p.world;
+    let aspect = (world[2] / world[3]) as f32;
+    let mut width = ui.available_width();
+    if p.wheel {
+        // (the bars above it and a margin stay in sight)
+        let window = ui.ctx().content_rect().height();
+        width = width.min(((window - 150.0).max(240.0)) * aspect);
+    } else {
+        width = width.min(900.0);
+        if p.height > 0.0 {
+            width = width.min(p.height * aspect);
+        }
+    }
+    egui::vec2(width, width / aspect)
+}
+
 impl Walk<'_> {
     pub(super) fn graphic(&mut self, ui: &mut egui::Ui, node: &Node, p: &GraphicProps) {
         let world = p.world;
         if world[2] <= 0.0 || world[3] <= 0.0 {
             return;
         }
-        let mut width = ui.available_width().min(900.0);
-        if p.height > 0.0 {
-            width = width.min(p.height * (world[2] / world[3]) as f32);
+        let size = place_size(ui, p);
+        if !self.graphics.get(&node.id).is_some_and(|s| s.full) {
+            let (rect, response) = ui.allocate_exact_size(size, sense_of(node, p));
+            self.draw_graphic(ui, node, p, rect, response);
+            return;
         }
-        let size = egui::vec2(width, width * (world[3] / world[2]) as f32);
+        // the picture fills the window: its place stays (the page does not
+        // jump), it is drawn over everything, its shape kept
+        ui.allocate_exact_size(size, Sense::hover());
+        let window = ui.ctx().content_rect();
+        let ctx = ui.ctx().clone();
+        egui::Area::new(ui.scope_id().with(("full window", node.id.as_str())))
+            .order(egui::Order::Foreground)
+            .fixed_pos(window.min)
+            .show(&ctx, |ui| {
+                ui.painter()
+                    .rect_filled(window, 0.0, ui.visuals().panel_fill);
+                let room = window.shrink(16.0);
+                let aspect = (world[2] / world[3]) as f32;
+                let size = if room.width() / room.height() > aspect {
+                    egui::vec2(room.height() * aspect, room.height())
+                } else {
+                    egui::vec2(room.width(), room.width() / aspect)
+                };
+                let rect = Rect::from_center_size(room.center(), size);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                    let (rect, response) = ui.allocate_exact_size(size, sense_of(node, p));
+                    self.draw_graphic(ui, node, p, rect, response);
+                });
+            });
+        if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+            if let Some(state) = self.graphics.get_mut(&node.id) {
+                state.full = false;
+            }
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// The graphic drawn in `rect` (its place, or the whole window).
+    fn draw_graphic(
+        &mut self,
+        ui: &mut egui::Ui,
+        node: &Node,
+        p: &GraphicProps,
+        rect: Rect,
+        response: egui::Response,
+    ) {
+        let world = p.world;
         let has_handles = p
             .overlay
             .iter()
             .any(|op| matches!(op, DrawOp::Handle { .. }));
         let has_camera = p.camera != Camera::None && node.enabled;
         let interactive = node.enabled && (has_camera || p.claims != Claims::None || has_handles);
-        let sense = if interactive {
-            Sense::click_and_drag()
-        } else {
-            Sense::hover()
-        };
-        let (rect, response) = ui.allocate_exact_size(size, sense);
         if !p.alt.is_empty() {
             response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, &p.alt));
         }
@@ -524,23 +598,32 @@ impl Walk<'_> {
         // pointer is on the picture, or while it is zoomed)
         if has_camera {
             let close = view[2] < world[2] * 0.999;
-            let shown = close || ui.rect_contains_pointer(rect);
+            // (always shown in the full window: the way back out)
+            let shown = close || state.full || ui.rect_contains_pointer(rect);
+            let full = if state.full {
+                "Leave full window"
+            } else {
+                "Full window"
+            };
             let tools = [
                 ("in", "+", "Zoom in", true),
                 ("out", "−", "Zoom out", close),
-                ("reset", "⤢", "Show all", close),
+                ("reset", "↺", "Show all", close),
+                ("full", "⤢", full, true),
             ];
+            let n = tools.len();
             for (i, (key, sign, name, enabled)) in tools.into_iter().enumerate() {
                 let corner =
-                    egui::pos2(rect.right() - 6.0 - (3 - i) as f32 * 24.0, rect.top() + 6.0);
+                    egui::pos2(rect.right() - 6.0 - (n - i) as f32 * 24.0, rect.top() + 6.0);
                 let button = Rect::from_min_size(corner, egui::vec2(22.0, 20.0));
                 let id = ui.scope_id().with(("camera", key));
                 if tool(ui, button, id, sign, name, enabled, shown) {
-                    state.view = match key {
-                        "in" => zoomed(world, view, 0.5, 0.5, 1.0 / ZOOM_STEP),
-                        "out" => zoomed(world, view, 0.5, 0.5, ZOOM_STEP),
-                        _ => None,
-                    };
+                    match key {
+                        "full" => state.full = !state.full,
+                        "in" => state.view = zoomed(world, view, 0.5, 0.5, 1.0 / ZOOM_STEP),
+                        "out" => state.view = zoomed(world, view, 0.5, 0.5, ZOOM_STEP),
+                        _ => state.view = None,
+                    }
                     camera_moved = true;
                 }
             }
