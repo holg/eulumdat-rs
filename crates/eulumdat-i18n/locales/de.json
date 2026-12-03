@@ -1313,6 +1313,7 @@
       "title": "Spektrum aus einem Diagramm",
       "open_button": "📈 Spektrum aus einem Diagramm (Bild oder PDF)…",
       "open_hint": "Ein Datenblatt-PDF oder ein Bild des Spektraldiagramms; ein Bildschirmfoto lässt sich auch mit Strg+V / ⌘V einfügen.",
+      "open_hint_files": "Ein Datenblatt-PDF oder ein Bild des Spektraldiagramms (PNG, JPEG, WebP); eine Datei lässt sich auch hierher ziehen.",
       "reading": "Datei wird gelesen…",
       "failed": "Die Datei konnte nicht gelesen werden: {error}",
       "page": "Seite {n} von {total}",

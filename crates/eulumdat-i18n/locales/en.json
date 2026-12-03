@@ -1313,6 +1313,7 @@
       "title": "Spectrum from a chart",
       "open_button": "📈 Spectrum from a chart (image or PDF)…",
       "open_hint": "A datasheet PDF or an image of the spectrum chart; a screenshot can also be pasted with Ctrl+V / ⌘V.",
+      "open_hint_files": "A datasheet PDF or a picture of the spectrum chart (PNG, JPEG, WebP); a file can also be dropped here.",
       "reading": "Reading the file…",
       "failed": "The file could not be read: {error}",
       "page": "Page {n} of {total}",

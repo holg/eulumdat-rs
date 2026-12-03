@@ -1313,6 +1313,7 @@
       "title": "从图表提取光谱",
       "open_button": "📈 从图表提取光谱（图片或 PDF）…",
       "open_hint": "数据表 PDF 或光谱图图片；也可用 Ctrl+V / ⌘V 粘贴截图。",
+      "open_hint_files": "数据表 PDF 或光谱图图片（PNG、JPEG、WebP）；也可以把文件拖到这里。",
       "reading": "正在读取文件…",
       "failed": "无法读取文件：{error}",
       "page": "第 {n} 页，共 {total} 页",

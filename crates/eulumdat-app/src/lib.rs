@@ -21,6 +21,7 @@
 //!   draw it.
 
 pub mod app;
+pub mod chart;
 pub mod emergency_plan;
 pub mod floor_plan;
 pub mod goniometer;

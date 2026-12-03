@@ -1313,6 +1313,7 @@
       "title": "Spectre à partir d'un graphique",
       "open_button": "📈 Spectre à partir d'un graphique (image ou PDF)…",
       "open_hint": "Un PDF de fiche technique ou une image du graphique spectral ; une capture d'écran peut aussi être collée avec Ctrl+V / ⌘V.",
+      "open_hint_files": "Un PDF de fiche technique ou une image du graphique spectral (PNG, JPEG, WebP) ; un fichier peut aussi être déposé ici.",
       "reading": "Lecture du fichier…",
       "failed": "Le fichier n'a pas pu être lu : {error}",
       "page": "Page {n} sur {total}",

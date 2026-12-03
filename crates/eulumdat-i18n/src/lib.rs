@@ -5267,6 +5267,8 @@ pub struct UiDigitize {
     pub title: String,
     pub open_button: String,
     pub open_hint: String,
+    /// The hint where screenshots cannot be pasted (the native apps).
+    pub open_hint_files: String,
     pub reading: String,
     pub failed: String,
     pub page: String,
@@ -5401,6 +5403,7 @@ impl Default for UiDigitize {
             title: "Spectrum from a chart".into(),
             open_button: "📈 Spectrum from a chart (image or PDF)…".into(),
             open_hint: "A datasheet PDF or an image of the spectrum chart; a screenshot can also be pasted with Ctrl+V / ⌘V.".into(),
+            open_hint_files: "A datasheet PDF or a picture of the spectrum chart (PNG, JPEG, WebP); a file can also be dropped here.".into(),
             reading: "Reading the file…".into(),
             failed: "The file could not be read: {error}".into(),
             page: "Page {n} of {total}".into(),

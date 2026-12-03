@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (37)
+## Screens written once (38)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -39,6 +39,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `interior-observer` | Observer comparison | 8 | button, choice, label, number, screen, section, stack | – |
 | `intensity-table` | Luminous Intensity (cd/klm) | 5 | button, label, screen, stack, table | – |
 | `picture-colours` | Spectrum from a chart | 4 | file_pick, label, screen, stack | – |
+| `chart-digitizer` | Spectrum from a chart | 3 | file_pick, label, screen | – |
 | `quiz` | Photometric Knowledge Quiz | 11 | button, choice, label, number, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
 | `welcome` | Candelabra | 320 | button, label, screen, section, stack, toggle | – |

@@ -1313,6 +1313,7 @@
       "title": "Spettro da un grafico",
       "open_button": "📈 Spettro da un grafico (immagine o PDF)…",
       "open_hint": "Un PDF di scheda tecnica o un'immagine del grafico spettrale; si può anche incollare uno screenshot con Ctrl+V / ⌘V.",
+      "open_hint_files": "Un PDF di scheda tecnica o un'immagine del grafico spettrale (PNG, JPEG, WebP); si può anche trascinare qui un file.",
       "reading": "Lettura del file…",
       "failed": "Impossibile leggere il file: {error}",
       "page": "Pagina {n} di {total}",

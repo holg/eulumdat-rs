@@ -256,7 +256,7 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
-            "picture-colours",
+            "chart-digitizer",
             &f.digitizer_title,
             "🖼",
             Group::Tools,
@@ -325,8 +325,10 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 14] = [
+        const PARTS: [&str; 15] = [
             "app-bar",
+            // (the digitizer's first prototype: kept for its tests)
+            "picture-colours",
             "floor",
             "project-editor",
             "light-scene-panel",

@@ -1313,6 +1313,7 @@
       "title": "Espectro a partir de um gráfico",
       "open_button": "📈 Espectro a partir de um gráfico (imagem ou PDF)…",
       "open_hint": "Um PDF de folha de dados ou uma imagem do gráfico espectral; uma captura de tela também pode ser colada com Ctrl+V / ⌘V.",
+      "open_hint_files": "Um PDF de folha de dados ou uma imagem do gráfico espectral (PNG, JPEG, WebP); um arquivo também pode ser arrastado para cá.",
       "reading": "Lendo o arquivo…",
       "failed": "Não foi possível ler o arquivo: {error}",
       "page": "Página {n} de {total}",

@@ -1227,6 +1227,9 @@ impl Walk<'_> {
             }
             _ => {
                 ui.horizontal_wrapped(|ui| {
+                    // a chip that does not fit goes to the next line whole
+                    // (its words would otherwise wrap inside it)
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     if !node.label.is_empty() {
                         ui.weak(&node.label);
                     }
@@ -1245,9 +1248,13 @@ impl Walk<'_> {
                                 (egui::Atom::custom(swatch, egui::Vec2::splat(11.0)), label),
                             )
                             .frame_when_inactive(true);
-                            let made = ui
-                                .add_enabled_ui(option.enabled, |ui| button.atom_ui(ui))
-                                .inner;
+                            // straight into the wrapping row: a child Ui
+                            // would only get the rest of the current line
+                            let made = if option.enabled {
+                                button.atom_ui(ui)
+                            } else {
+                                ui.add_enabled_ui(false, |ui| button.atom_ui(ui)).inner
+                            };
                             if let Some(rect) = made.rect(swatch) {
                                 let ink = ui.visuals().text_color();
                                 ui.painter()

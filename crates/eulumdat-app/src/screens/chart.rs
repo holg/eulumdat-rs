@@ -1,0 +1,1000 @@
+//! The chart digitizer (the web's "Spectrum from a chart" as a shared
+//! screen): a datasheet PDF or a picture of a spectrum chart becomes a
+//! relative spectrum.
+//!
+//! - PDF: the page drawn from its own items, ◀ ▶ through the pages; a box
+//!   dragged round the chart (axis numbers included) calibrates the axis
+//!   from its numbers (else the box edges' wavelengths are typed); the
+//!   curves in the box are offered by colour; a colour chosen, or a tap on
+//!   the curve, samples it at 1 nm.
+//! - Picture: an optional box (only that part is traced), a tap on the
+//!   curve (its colour, and where to follow it from), the first and last
+//!   tick's wavelength (or read from the axis labels by text recognition),
+//!   "Trace curve".
+//!
+//! The result (peaks, a small chart) is attached to the app's luminaire,
+//! made the luminaire alone, or saved as IES TM-27 `.spdx` / `.spd`, marked
+//! "digitized, not a measurement". Opening, a page, tracing and reading
+//! labels run beside the UI.
+
+use std::sync::Arc;
+
+use eulumdat_digitize::chart::{calibrate, vector_candidates, Calibration, Candidate, Rect};
+use eulumdat_digitize::pdf::{PageItems, PdfFile};
+use eulumdat_digitize::CurveMode;
+
+use crate::chart::{
+    self as ch, colour_at, decode_page_image, edges_calibration, image_candidates,
+    nearest_candidate, sample_page, Decoded, PictureTrace, Traced,
+};
+use crate::ocr_reader::{OcrReader, OCR_FILES};
+use crate::ui::node::{Claims, DrawOp, Space};
+use crate::ui::{
+    fill, key_of, Cx, Effect, Env, LinkPairs, Opt, PointerPhase, Resource, Screen, Tone, Ui,
+};
+
+/// The files the digitizer opens.
+pub const CHART_FILES: [&str; 5] = [".pdf", ".png", ".jpg", ".jpeg", ".webp"];
+
+/// A picture's longer side is traced at most this long (plenty for 1 nm).
+const MAX_SIDE: u32 = 2400;
+
+/// What the digitizer works on.
+#[derive(Clone)]
+pub enum Source {
+    Picture {
+        name: String,
+        width: usize,
+        height: usize,
+        rgba: Arc<Vec<u8>>,
+        /// The file as shown (PNG or JPEG).
+        shown: Arc<Vec<u8>>,
+        mime: String,
+    },
+    Pdf {
+        name: String,
+        file: Arc<PdfFile>,
+        pages: usize,
+    },
+}
+
+impl Source {
+    fn name(&self) -> &str {
+        match self {
+            Self::Picture { name, .. } | Self::Pdf { name, .. } => name,
+        }
+    }
+}
+
+/// A PDF page read: its items, its pictures decoded, the page drawn.
+#[derive(Clone)]
+struct Page {
+    index: usize,
+    items: Arc<PageItems>,
+    decoded: Vec<Option<Arc<Decoded>>>,
+    svg: Arc<String>,
+}
+
+/// The curves in the box and the axis they are read on.
+#[derive(Clone)]
+struct InBox {
+    key: u64,
+    calibration: Option<Calibration>,
+    candidates: Vec<Candidate>,
+}
+
+/// The digitizer's state.
+#[derive(Clone)]
+pub struct ChartDigitizer {
+    reading: Option<(String, String)>,
+    pub source: Option<Source>,
+    pub error: String,
+    page: Option<Page>,
+    pub page_index: usize,
+    /// The page asked to be read (once).
+    asked_page: Option<usize>,
+    /// The box (page points or picture pixels), and where a drag began.
+    pub area: Option<Rect>,
+    from: Option<(f64, f64)>,
+    /// Where a curve was tapped.
+    pub seed: Option<(f64, f64)>,
+    in_box: Option<InBox>,
+    /// The PDF curve chosen (its index among the box's).
+    pub choice: Option<usize>,
+    /// The box edges' wavelengths when the box has no axis numbers.
+    pub left_nm: f64,
+    pub right_nm: f64,
+    /// A picture's curve colour (tapped), first and last tick, curve kind.
+    pub picked: Option<[u8; 3]>,
+    pub first_nm: f64,
+    pub last_nm: f64,
+    pub mode: CurveMode,
+    ocr: OcrReader,
+    wants_ticks: bool,
+    ticks_note: Option<(String, Tone)>,
+    pub result: Option<Result<Traced, String>>,
+    /// What `result` was sampled from (a PDF: choice, box, seed).
+    sampled_key: u64,
+    pub name: String,
+    pub manufacturer: String,
+    pub source_text: String,
+    note: Option<(String, Tone)>,
+}
+
+impl Default for ChartDigitizer {
+    fn default() -> Self {
+        Self {
+            reading: None,
+            source: None,
+            error: String::new(),
+            page: None,
+            page_index: 0,
+            asked_page: None,
+            area: None,
+            from: None,
+            seed: None,
+            in_box: None,
+            choice: None,
+            left_nm: 380.0,
+            right_nm: 780.0,
+            picked: None,
+            first_nm: 380.0,
+            last_nm: 780.0,
+            mode: CurveMode::Auto,
+            ocr: OcrReader::default(),
+            wants_ticks: false,
+            ticks_note: None,
+            result: None,
+            sampled_key: 0,
+            name: String::new(),
+            manufacturer: String::new(),
+            source_text: String::new(),
+            note: None,
+        }
+    }
+}
+
+impl ChartDigitizer {
+    /// Start over with what the user did on the chart (a new page, a new
+    /// file).
+    fn reset_marks(&mut self) {
+        self.area = None;
+        self.from = None;
+        self.seed = None;
+        self.in_box = None;
+        self.choice = None;
+        self.picked = None;
+        self.result = None;
+        self.sampled_key = 0;
+    }
+
+    /// A file's bytes: a PDF opened, a picture decoded (beside the UI).
+    fn open_bytes(&mut self, name: String, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        self.error.clear();
+        cx.spawn(
+            "chart_open",
+            move |job| -> Result<Source, String> {
+                job.progress(0.2, "open");
+                if name.to_lowercase().ends_with(".pdf") {
+                    let file = PdfFile::open(&bytes).map_err(|e| e.to_string())?;
+                    let pages = file.page_count();
+                    return Ok(Source::Pdf {
+                        name,
+                        file: Arc::new(file),
+                        pages,
+                    });
+                }
+                let (w, h, rgba) = ch::decode_picture(&bytes, MAX_SIDE)?;
+                // shown as it is when the shells can draw it, else as PNG
+                let (shown, mime) = if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+                    (bytes, "image/png".to_string())
+                } else if bytes.starts_with(&[0xff, 0xd8]) {
+                    (bytes, "image/jpeg".to_string())
+                } else {
+                    use image::ImageEncoder as _;
+                    let mut png = Vec::new();
+                    image::codecs::png::PngEncoder::new(&mut png)
+                        .write_image(&rgba, w, h, image::ExtendedColorType::Rgba8)
+                        .map_err(|e| e.to_string())?;
+                    (png, "image/png".to_string())
+                };
+                Ok(Source::Picture {
+                    name,
+                    width: w as usize,
+                    height: h as usize,
+                    rgba: Arc::new(rgba),
+                    shown: Arc::new(shown),
+                    mime,
+                })
+            },
+            |m, result, cx| match result {
+                Ok(source) => {
+                    m.reset_marks();
+                    m.page = None;
+                    m.page_index = 0;
+                    m.asked_page = None;
+                    m.name = ch::file_stem(source.name());
+                    m.manufacturer.clear();
+                    m.source_text = source.name().to_string();
+                    m.ticks_note = None;
+                    m.source = Some(source);
+                    m.note = None;
+                    let _ = cx;
+                }
+                Err(why) => {
+                    let t = &cx.env.locale.ui.digitize;
+                    m.error = fill(&t.failed, &[("{error}", why)]);
+                }
+            },
+        );
+    }
+
+    /// The PDF page to show, read (and its pictures decoded) beside the UI.
+    fn follow_page(&mut self, cx: &mut Cx<'_, Self>) {
+        let Some(Source::Pdf { file, name, .. }) = &self.source else {
+            self.page = None;
+            return;
+        };
+        if self.page.as_ref().map(|p| p.index) == Some(self.page_index)
+            || self.asked_page == Some(self.page_index)
+        {
+            return;
+        }
+        // (asked once per page)
+        self.asked_page = Some(self.page_index);
+        let (file, index) = (file.clone(), self.page_index);
+        let t = &cx.env.locale.ui.digitize;
+        self.source_text = fill(
+            &t.source_page,
+            &[("{file}", name.clone()), ("{n}", (index + 1).to_string())],
+        );
+        cx.spawn(
+            "chart_page",
+            move |job| -> Result<Page, String> {
+                job.progress(0.1, "page");
+                let items = Arc::new(file.page(index).map_err(|e| e.to_string())?);
+                let mut decoded = vec![None; items.images.len()];
+                let mut urls = vec![None; items.images.len()];
+                for (i, im) in items.images.iter().enumerate() {
+                    job.progress(
+                        0.2 + 0.7 * i as f32 / items.images.len().max(1) as f32,
+                        "page",
+                    );
+                    if let Some((d, url)) = decode_page_image(im) {
+                        decoded[i] = Some(Arc::new(d));
+                        urls[i] = Some(url);
+                    }
+                }
+                let svg = Arc::new(ch::page_svg(&items, &urls));
+                Ok(Page {
+                    index,
+                    items,
+                    decoded,
+                    svg,
+                })
+            },
+            |m, result, cx| match result {
+                Ok(page) if page.index == m.page_index => {
+                    m.reset_marks();
+                    m.page = Some(page);
+                }
+                Ok(_) => {}
+                Err(why) => {
+                    let t = &cx.env.locale.ui.digitize;
+                    m.error = fill(&t.failed, &[("{error}", why)]);
+                }
+            },
+        );
+    }
+
+    /// The curves in the box and its axis (kept by page and box).
+    fn follow_box(&mut self) {
+        let (Some(page), Some(r)) = (&self.page, self.area) else {
+            self.in_box = None;
+            return;
+        };
+        let key = key_of(&(
+            page.index,
+            Arc::as_ptr(&page.items) as usize,
+            [r.x0, r.y0, r.x1, r.y1].map(f64::to_bits),
+        ));
+        if self.in_box.as_ref().is_some_and(|b| b.key == key) {
+            return;
+        }
+        let mut candidates = vector_candidates(&page.items.paths, r);
+        candidates.extend(image_candidates(&page.items, &page.decoded, r));
+        self.in_box = Some(InBox {
+            key,
+            calibration: calibrate(&page.items.texts, r),
+            candidates,
+        });
+        if self
+            .choice
+            .is_some_and(|c| c >= self.in_box.as_ref().map_or(0, |b| b.candidates.len()))
+        {
+            self.choice = None;
+        }
+    }
+
+    /// The axis the PDF curve is read on: from the numbers, else the edges.
+    fn calibration(&self) -> Option<Calibration> {
+        let b = self.in_box.as_ref()?;
+        b.calibration
+            .clone()
+            .or_else(|| edges_calibration(self.area?, self.left_nm, self.right_nm))
+    }
+
+    /// The chosen PDF curve sampled (again when choice, box, axis or click
+    /// changed).
+    fn follow_sample(&mut self, env: &Env) {
+        let (Some(page), Some(r), Some(i)) = (&self.page, self.area, self.choice) else {
+            if self.page.is_some() {
+                self.result = None;
+                self.sampled_key = 0;
+            }
+            return;
+        };
+        let key = key_of(&(
+            self.in_box.as_ref().map_or(0, |b| b.key),
+            i,
+            self.seed.map(|s| [s.0, s.1].map(f64::to_bits)),
+            [self.left_nm, self.right_nm].map(f64::to_bits),
+        ));
+        if key == self.sampled_key {
+            return;
+        }
+        self.sampled_key = key;
+        let t = &env.locale.ui.digitize;
+        let (Some(cand), Some(cal)) = (
+            self.in_box.as_ref().and_then(|b| b.candidates.get(i)),
+            self.calibration(),
+        ) else {
+            self.result = None;
+            return;
+        };
+        self.result = Some(
+            sample_page(&page.items, &page.decoded, cand, &cal, r, self.seed, t)
+                .ok_or_else(|| t.no_curves.clone()),
+        );
+    }
+
+    /// Trace the picture (beside the UI).
+    fn trace(&mut self, cx: &mut Cx<'_, Self>) {
+        let Some(Source::Picture {
+            width,
+            height,
+            rgba,
+            ..
+        }) = &self.source
+        else {
+            return;
+        };
+        let (w, h, rgba) = (*width, *height, rgba.clone());
+        let p = PictureTrace {
+            first: self.first_nm,
+            last: self.last_nm,
+            mode: self.mode,
+            colour: self.picked,
+            seed: self.seed,
+            crop: self.area,
+        };
+        let t = cx.env.locale.ui.digitize.clone();
+        cx.spawn(
+            "chart_trace",
+            move |job| {
+                job.progress(0.3, "trace");
+                ch::trace_picture(w, h, &rgba, &p, &t)
+            },
+            |m, result, _| m.result = Some(result),
+        );
+    }
+
+    /// Read the picture's x-axis labels (text recognition) for its ticks.
+    fn read_ticks(&mut self, cx: &mut Cx<'_, Self>) {
+        let Some(Source::Picture {
+            width,
+            height,
+            rgba,
+            ..
+        }) = &self.source
+        else {
+            return;
+        };
+        let Some(source) = self.ocr.source(cx) else {
+            self.wants_ticks = true;
+            let t = &cx.env.locale.ui.digitize;
+            self.ticks_note = Some((t.ticks_reading.clone(), Tone::Normal));
+            return;
+        };
+        self.wants_ticks = false;
+        let (w, h, rgba, crop) = (*width, *height, rgba.clone(), self.area);
+        let t = &cx.env.locale.ui.digitize;
+        self.ticks_note = Some((t.ticks_reading.clone(), Tone::Normal));
+        cx.spawn(
+            "chart_ticks",
+            move |job| {
+                job.progress(0.1, "read");
+                let reader = source.make()?;
+                let read = ch::read_axis_ticks(&reader, w, h, &rgba, crop)?;
+                Ok::<_, String>((reader, read))
+            },
+            |m, result, cx| {
+                let t = &cx.env.locale.ui.digitize;
+                match result {
+                    Ok((reader, Some(r))) => {
+                        m.ocr.keep(reader);
+                        m.first_nm = r.first;
+                        m.last_nm = r.last;
+                        m.ticks_note = Some((
+                            fill(
+                                &t.ticks_read,
+                                &[
+                                    ("{first}", format!("{}", r.first)),
+                                    ("{last}", format!("{}", r.last)),
+                                    ("{exact}", r.exact.to_string()),
+                                    ("{n}", r.read.to_string()),
+                                ],
+                            ),
+                            Tone::Good,
+                        ));
+                    }
+                    Ok((reader, None)) => {
+                        m.ocr.keep(reader);
+                        m.ticks_note = Some((t.ticks_unread.clone(), Tone::Warning));
+                    }
+                    Err(why) => m.ticks_note = Some((why, Tone::Error)),
+                }
+            },
+        );
+    }
+
+    /// A tap on the chart: the curve there (PDF), or its colour and the
+    /// point to follow it from (picture).
+    fn tap(&mut self, x: f64, y: f64) {
+        match &self.source {
+            Some(Source::Picture {
+                width,
+                height,
+                rgba,
+                ..
+            }) => {
+                if let Some(c) = colour_at(*width, *height, rgba, x, y) {
+                    self.picked = Some(c);
+                    self.seed = Some((x, y));
+                }
+            }
+            Some(Source::Pdf { .. }) => {
+                let (Some(page), Some(b)) = (&self.page, &self.in_box) else {
+                    return;
+                };
+                if let Some((k, by_pixel)) =
+                    nearest_candidate(&b.candidates, x, y, Some(&page.items), &page.decoded)
+                {
+                    self.choice = Some(k);
+                    self.seed = by_pixel.then_some((x, y));
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// The chart's size: page points or picture pixels.
+    fn world(&self) -> Option<[f64; 4]> {
+        match &self.source {
+            Some(Source::Picture { width, height, .. }) => {
+                Some([0.0, 0.0, *width as f64, *height as f64])
+            }
+            Some(Source::Pdf { .. }) => {
+                let p = self.page.as_ref()?;
+                Some([0.0, 0.0, p.items.width, p.items.height])
+            }
+            None => None,
+        }
+    }
+}
+
+impl Screen for ChartDigitizer {
+    const ROUTE: &'static str = "chart-digitizer";
+
+    fn open(_env: &Env, _link: &LinkPairs) -> Self {
+        Self::default()
+    }
+
+    fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        self.follow_page(cx);
+        self.follow_box();
+        self.follow_sample(cx.env);
+    }
+
+    fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        if OCR_FILES.contains(&name) {
+            match self.ocr.take(name, bytes) {
+                Some(Err(why)) if self.wants_ticks => {
+                    self.wants_ticks = false;
+                    self.ticks_note = Some((why, Tone::Error));
+                }
+                Some(Ok(true)) if self.wants_ticks => self.read_ticks(cx),
+                _ => {}
+            }
+            return;
+        }
+        let Some((file, token)) = self.reading.clone() else {
+            return;
+        };
+        if name != format!("file:{token}") {
+            return;
+        }
+        self.reading = None;
+        if bytes.is_empty() {
+            let t = &cx.env.locale;
+            self.error = fill(
+                &t.ui.digitize.failed,
+                &[("{error}", t.ui.messages.no_file.clone())],
+            );
+            return;
+        }
+        self.open_bytes(file, bytes, cx);
+    }
+
+    fn view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = &env.locale.ui.digitize;
+        ui.screen()
+            .title(&t.title)
+            .accept(&CHART_FILES)
+            .on_file(|m, file, cx| {
+                m.reading = Some((file.name.to_string(), file.token.to_string()));
+                cx.effect(Effect::ReadFile {
+                    token: file.token.to_string(),
+                });
+            });
+        ui.hint(&t.open_hint_files).id("hint");
+        let open = t
+            .open_button
+            .trim_end_matches('…')
+            .trim_start_matches("📈 ")
+            .to_string();
+        ui.file_pick("open", format!("📂 {open}…"))
+            .accept(&CHART_FILES)
+            .hook("chart-open")
+            .on_file(|m, file, cx| {
+                m.reading = Some((file.name.to_string(), file.token.to_string()));
+                cx.effect(Effect::ReadFile {
+                    token: file.token.to_string(),
+                });
+            });
+        if !self.error.is_empty() {
+            ui.notice("error", &self.error).tone(Tone::Error);
+        }
+        for (slot, text) in [
+            ("chart_open", &t.reading),
+            ("chart_page", &t.reading),
+            ("chart_trace", &t.trace),
+        ] {
+            if let Some(job) = ui.job(slot) {
+                ui.progress(&format!("{slot}_job"), text.as_str())
+                    .fraction(job.fraction.unwrap_or(0.0));
+            }
+        }
+        let Some(source) = &self.source else {
+            return;
+        };
+        ui.label(source.name()).id("file").tone(Tone::Muted);
+        match source {
+            Source::Pdf { pages, .. } => self.pdf_controls(ui, *pages),
+            Source::Picture { .. } => self.picture_controls(ui),
+        }
+        self.chart(ui);
+        self.result_view(ui);
+    }
+}
+
+impl ChartDigitizer {
+    fn pdf_controls(&self, ui: &mut Ui<'_, Self>, pages: usize) {
+        let t = &ui.locale().ui.digitize;
+        ui.row(|ui| {
+            ui.button("prev", "◀")
+                .enabled(self.page_index > 0)
+                .on_press(|m, _| m.page_index = m.page_index.saturating_sub(1));
+            ui.label(fill(
+                &t.page,
+                &[
+                    ("{n}", (self.page_index + 1).to_string()),
+                    ("{total}", pages.to_string()),
+                ],
+            ))
+            .id("page");
+            ui.button("next", "▶")
+                .enabled(self.page_index + 1 < pages)
+                .on_press(|m, _| m.page_index += 1);
+        })
+        .id("pages");
+        let Some(b) = &self.in_box else {
+            ui.hint(&t.box_hint).id("box_hint");
+            return;
+        };
+        match &b.calibration {
+            Some(cal) => {
+                let (lo, hi) = match (cal.x_labels.first(), cal.x_labels.last()) {
+                    (Some(a), Some(z)) => (a.1, z.1),
+                    _ => (0.0, 0.0),
+                };
+                ui.label(fill(
+                    &t.axes_found,
+                    &[
+                        ("{from}", format!("{lo:.0}")),
+                        ("{to}", format!("{hi:.0}")),
+                        ("{n}", cal.x_labels.len().to_string()),
+                    ],
+                ))
+                .id("axes")
+                .tone(Tone::Good)
+                .fact("from", format!("{lo:.0}"))
+                .fact("to", format!("{hi:.0}"));
+            }
+            None => {
+                ui.hint(&t.axes_missing).id("axes_missing");
+                ui.row(|ui| {
+                    ui.number("left_nm", &t.left_nm, self.left_nm)
+                        .range(100.0..=3000.0)
+                        .decimals(0)
+                        .on_change(|m, v, _| m.left_nm = v);
+                    ui.number("right_nm", &t.right_nm, self.right_nm)
+                        .range(100.0..=3000.0)
+                        .decimals(0)
+                        .on_change(|m, v, _| m.right_nm = v);
+                })
+                .id("edges");
+            }
+        }
+        if b.candidates.is_empty() {
+            ui.notice("no_curves", &t.no_curves).tone(Tone::Warning);
+            return;
+        }
+        let options: Vec<Opt> = b
+            .candidates
+            .iter()
+            .enumerate()
+            .map(|(i, c)| {
+                let hex = format!("#{:02x}{:02x}{:02x}", c.colour[0], c.colour[1], c.colour[2]);
+                Opt::new(format!("c{i}"), &hex).color(&hex)
+            })
+            .collect();
+        let chosen = self.choice.map(|i| format!("c{i}")).unwrap_or_default();
+        ui.choice("colours", &t.curves, &chosen, options)
+            .chips()
+            .hook("chart-colours")
+            .fact("curves", b.candidates.len())
+            .on_change(|m, key, _| {
+                m.choice = key.strip_prefix('c').and_then(|i| i.parse().ok());
+                m.seed = None;
+            });
+        ui.hint(&t.pick_hint).id("pick_hint");
+    }
+
+    fn picture_controls(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = &env.locale.ui.digitize;
+        ui.hint(&t.image_hint).id("image_hint");
+        let reading = ui.job("chart_ticks").is_some();
+        ui.row(|ui| {
+            ui.number("first_nm", &t.first_tick, self.first_nm)
+                .range(100.0..=3000.0)
+                .decimals(0)
+                .on_change(|m, v, _| m.first_nm = v);
+            ui.number("last_nm", &t.last_tick, self.last_nm)
+                .range(100.0..=3000.0)
+                .decimals(0)
+                .on_change(|m, v, _| m.last_nm = v);
+            ui.button("ticks", &t.ticks_button)
+                .enabled(!reading)
+                .hook("chart-ticks")
+                .on_press(|m, cx| m.read_ticks(cx));
+        })
+        .wrap()
+        .id("ticks_row");
+        if let Some((text, tone)) = &self.ticks_note {
+            ui.label(text).id("ticks_note").tone(*tone);
+        }
+        let mode = match self.mode {
+            CurveMode::Auto => "auto",
+            CurveMode::Fill => "fill",
+            CurveMode::Line => "line",
+        };
+        ui.row(|ui| {
+            ui.choice(
+                "mode",
+                &t.mode,
+                mode,
+                vec![
+                    Opt::new("auto", &t.mode_auto),
+                    Opt::new("fill", &t.mode_fill),
+                    Opt::new("line", &t.mode_line),
+                ],
+            )
+            .segmented()
+            .on_change(|m, key, _| {
+                m.mode = match key {
+                    "fill" => CurveMode::Fill,
+                    "line" => CurveMode::Line,
+                    _ => CurveMode::Auto,
+                }
+            });
+            let colour = match self.picked {
+                Some(_) => &t.colour_picked,
+                None => &t.colour_any,
+            };
+            ui.label(colour).id("colour").fact(
+                "picked",
+                self.picked
+                    .map(|c| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
+                    .unwrap_or_default(),
+            );
+            if self.area.is_some() {
+                ui.button("whole", &t.box_clear)
+                    .on_press(|m, _| m.area = None);
+            }
+        })
+        .wrap()
+        .id("mode_row");
+        let tracing = ui.job("chart_trace").is_some();
+        ui.button("trace", &t.trace)
+            .primary()
+            .enabled(!tracing)
+            .hook("chart-trace")
+            .on_press(|m, cx| m.trace(cx));
+    }
+
+    /// The chart: the page or the picture, the box and the tapped point.
+    fn chart(&self, ui: &mut Ui<'_, Self>) {
+        let Some(world) = self.world() else {
+            return;
+        };
+        let base = match &self.source {
+            Some(Source::Pdf { .. }) => {
+                let Some(page) = &self.page else {
+                    return;
+                };
+                let svg = page.svg.clone();
+                let key = key_of(&(page.index, Arc::as_ptr(&page.svg) as usize));
+                ui.resource("page", key, move |_, _| Resource::svg(svg.as_str()))
+            }
+            Some(Source::Picture { shown, mime, .. }) => {
+                let (shown, mime) = (shown.clone(), mime.clone());
+                let key = key_of(&(Arc::as_ptr(&shown) as usize, shown.len()));
+                ui.resource("picture", key, move |_, _| {
+                    Resource::bytes(mime.clone(), shown.to_vec())
+                })
+            }
+            None => return,
+        };
+        let mut ops = Vec::new();
+        if let Some(r) = self.area {
+            ops.push(DrawOp::Path {
+                points: vec![[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]],
+                closed: true,
+                stroke: "#2563eb".into(),
+                fill: "#2563eb14".into(),
+                width: 1.5,
+                width_in: Space::Px,
+                dash: vec![6.0, 4.0],
+            });
+        }
+        // the chosen vector curve, drawn over the page
+        if let (Some(b), Some(i)) = (&self.in_box, self.choice) {
+            if let Some(eulumdat_digitize::chart::CurveSource::Vector(lines)) =
+                b.candidates.get(i).map(|c| &c.source)
+            {
+                for line in lines {
+                    ops.push(DrawOp::Path {
+                        points: line.iter().map(|p| [p.0, p.1]).collect(),
+                        closed: false,
+                        stroke: "#f97316".into(),
+                        fill: String::new(),
+                        width: 3.0,
+                        width_in: Space::Px,
+                        dash: Vec::new(),
+                    });
+                }
+            }
+        }
+        if let Some((x, y)) = self.seed {
+            ops.push(DrawOp::Circle {
+                at: [x, y],
+                r: 5.0,
+                r_in: Space::Px,
+                stroke: "#111827".into(),
+                fill: "#f97316".into(),
+            });
+        }
+        let graphic = ui.graphic("chart", world);
+        let graphic = match &self.source {
+            Some(Source::Picture { .. }) => graphic.image(base),
+            _ => graphic.base(base),
+        };
+        graphic
+            .overlay(ops)
+            .zoom()
+            .claims(Claims::All)
+            .cursor("crosshair")
+            .height(560.0)
+            .hook("chart-picture")
+            .fact("box", self.area.is_some())
+            .on_pointer(|m, p, _| match p.phase {
+                PointerPhase::Down => {
+                    m.from = Some((p.x, p.y));
+                }
+                PointerPhase::Move => {
+                    if let Some((x, y)) = m.from {
+                        m.area = Some(Rect::new(
+                            (x.min(p.x), y.min(p.y)),
+                            (x.max(p.x), y.max(p.y)),
+                        ));
+                    }
+                }
+                PointerPhase::Up => {
+                    if let Some((x, y)) = m.from.take() {
+                        let r = Rect::new((x.min(p.x), y.min(p.y)), (x.max(p.x), y.max(p.y)));
+                        // a press without a drag is a tap
+                        if r.width() * p.px_per_unit.max(1e-6) < 4.0
+                            && r.height() * p.px_per_unit.max(1e-6) < 4.0
+                        {
+                            m.tap(p.x, p.y);
+                        } else {
+                            m.area = Some(r);
+                            m.choice = None;
+                            m.seed = None;
+                        }
+                    }
+                }
+                PointerPhase::Tap => m.tap(p.x, p.y),
+                PointerPhase::Cancel => m.from = None,
+                PointerPhase::DoubleTap => {}
+            });
+    }
+
+    /// The traced spectrum: its chart, summary and peaks, its names, where
+    /// it goes.
+    fn result_view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = &env.locale.ui.digitize;
+        let Some(result) = &self.result else {
+            return;
+        };
+        let traced = match result {
+            Ok(tr) => tr,
+            Err(why) => {
+                ui.notice("result_error", why).tone(Tone::Error);
+                return;
+            }
+        };
+        let key = key_of(&(
+            traced
+                .wavelengths
+                .iter()
+                .map(|w| w.to_bits())
+                .collect::<Vec<_>>(),
+            traced
+                .values
+                .iter()
+                .map(|v| v.to_bits())
+                .collect::<Vec<_>>(),
+        ));
+        ui.group("result", |ui| {
+            let svg = ch::preview_svg(traced);
+            ui.svg("preview", (600.0, 220.0), key, move |_, _| {
+                Resource::svg(svg.clone())
+            })
+            .height(220.0);
+            ui.label(&traced.summary)
+                .id("summary")
+                .fact("values", traced.wavelengths.len());
+            let peaks = if traced.peaks.is_empty() {
+                t.no_peaks.clone()
+            } else {
+                fill(&t.peaks, &[("{peaks}", traced.peaks.clone())])
+            };
+            ui.label(peaks).id("peaks");
+            for (i, note) in traced.notes.iter().enumerate() {
+                ui.hint(note).id(&format!("note{i}"));
+            }
+            ui.grid(220.0, |ui| {
+                ui.text("name", &t.name, &self.name)
+                    .on_change(|m, v, _| m.name = v.to_string());
+                ui.text("manufacturer", &t.manufacturer, &self.manufacturer)
+                    .on_change(|m, v, _| m.manufacturer = v.to_string());
+                ui.text("source", &t.source, &self.source_text)
+                    .on_change(|m, v, _| m.source_text = v.to_string());
+            })
+            .id("fields");
+            ui.hint(&t.saved_note).id("saved_note");
+            let base = ch::safe_file_name(&self.name);
+            let today = (!env.today.is_empty()).then(|| env.today.clone());
+            let spdx = ch::spdx_text(
+                traced,
+                &self.name,
+                &self.manufacturer,
+                &self.source_text,
+                today,
+            );
+            let spd = ch::spd_text(traced, &self.name, &self.source_text);
+            let files_key = key_of(&(key, &self.name, &self.manufacturer, &self.source_text));
+            let spdx_res = spdx.clone().map(|text| {
+                ui.resource("spdx", files_key, move |_, _| Resource::Text {
+                    mime: "application/xml".into(),
+                    text: text.clone(),
+                })
+            });
+            let spd_text = spd.clone();
+            let spd_res = ui.resource("spd", files_key, move |_, _| {
+                Resource::text(spd_text.clone())
+            });
+            let luminaire = env.app.luminaire().map(|l| l.name);
+            ui.row(|ui| {
+                if let Some(name) = &luminaire {
+                    let (file, text) = (format!("{base}.spd"), spd.clone());
+                    ui.button("attach", fill(&t.attach, &[("{name}", name.clone())]))
+                        .primary()
+                        .help(&t.attach_title)
+                        .hook("chart-attach")
+                        .on_press(
+                            move |m, cx| match cx.env.app.attach_spectrum(&file, &text) {
+                                Ok(()) => {
+                                    let said = cx.env.locale.ui.digitize.saved_note.clone();
+                                    m.note = Some((said, Tone::Good));
+                                }
+                                Err(why) => m.note = Some((why, Tone::Error)),
+                            },
+                        );
+                }
+                if let Some(text) = spdx.clone() {
+                    let file = format!("{base}.spdx");
+                    ui.button("alone", &t.load_alone)
+                        .hook("chart-alone")
+                        .on_press(move |m, cx| {
+                            // the spectrum alone (no light distribution)
+                            match eulumdat::atla::spdx::parse(&text) {
+                                Ok(data) => {
+                                    let doc = eulumdat::atla::spdx::to_atla(&data);
+                                    cx.env
+                                        .app
+                                        .set_luminaire(crate::app::Luminaire::from_doc(&file, doc));
+                                    m.note = None;
+                                }
+                                Err(why) => m.note = Some((why.to_string(), Tone::Error)),
+                            }
+                        });
+                }
+                if let Some(res) = &spdx_res {
+                    let (file, id) = (format!("{base}.spdx"), res.id.clone());
+                    ui.button("save_spdx", &t.download_spdx)
+                        .on_press(move |_, cx| {
+                            cx.effect(Effect::SaveFile {
+                                name: file.clone(),
+                                mime: "application/xml".into(),
+                                resource: id.clone(),
+                            })
+                        });
+                }
+                let (file, id) = (format!("{base}.spd"), spd_res.id.clone());
+                ui.button("save_spd", &t.download_spd)
+                    .on_press(move |_, cx| {
+                        cx.effect(Effect::SaveFile {
+                            name: file.clone(),
+                            mime: "text/plain".into(),
+                            resource: id.clone(),
+                        })
+                    });
+            })
+            .wrap()
+            .id("actions");
+            if let Some((text, tone)) = &self.note {
+                ui.notice("note", text).tone(*tone);
+            }
+        })
+        .hook("chart-result");
+    }
+}
+
+#[cfg(test)]
+mod tests;
