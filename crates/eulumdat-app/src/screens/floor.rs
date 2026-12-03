@@ -26,6 +26,9 @@ use eulumdat_digitize::floorplan::{Placement, PlanDimensions};
 use eulumdat_digitize::ocr;
 
 use crate::floor_plan::{self as fp, PlanSource};
+use eulumdat::emergency::{EmphasisKind, FloorGrid, PlaceCategory};
+
+mod escape;
 use crate::ocr_reader::{OcrReader, OCR_FILES};
 use crate::project::{ItemKind, ProjectItem, DEMO_ID, DOCUMENT_MAX_BYTES};
 use crate::ui::node::{Align, Claims, DrawOp, Space};
@@ -33,6 +36,7 @@ use crate::ui::{
     fill, key_of, Column, Cx, Effect, Env, LinkPairs, Opt, PointerPhase, Resource, Row, Screen,
     Tone, Ui,
 };
+pub use escape::{EmOut, OPEN_FLOOR_SCENE};
 
 /// What the floor asks of its host.
 pub mod intent {
@@ -58,6 +62,10 @@ pub enum Tool {
     Draw,
     /// One of two points of a known distance.
     Scale,
+    /// A point of an escape route's centre line.
+    Route,
+    /// A point of emphasis (an exit, a fire extinguisher …).
+    Point(EmphasisKind),
 }
 
 /// One room's result: its numbers and its luminaires on the floor.
@@ -94,6 +102,10 @@ struct Kept {
     lums: HashMap<String, Option<Lum>>,
     /// The app's luminaire (by its document).
     loaded: Option<(usize, Lum)>,
+    /// The floor's emergency lighting, placed and checked.
+    em: Option<(u64, Arc<EmOut>)>,
+    /// The floor in emergency mode (shown on request).
+    em_grid: Option<(u64, Arc<FloorGrid>)>,
 }
 
 /// A message under the floor's bar.
@@ -139,6 +151,11 @@ pub struct FloorPart {
     /// The rooms' results, in the order of the rooms.
     pub results: Vec<(String, Arc<RoomOut>)>,
     kept: Kept,
+    /// The next escape route's width (m) and place.
+    pub route_width: f64,
+    pub route_place: PlaceCategory,
+    /// The plan shows the floor in emergency mode.
+    pub em_view: bool,
 }
 
 impl Default for FloorPart {
@@ -164,6 +181,9 @@ impl Default for FloorPart {
             wants_text: None,
             results: Vec::new(),
             kept: Kept::default(),
+            route_width: 2.0,
+            route_place: PlaceCategory::EscapeCorridor,
+            em_view: false,
         }
     }
 }
@@ -780,6 +800,7 @@ impl FloorPart {
                 }
                 self.wip.push(q);
             }
+            Tool::Route | Tool::Point(_) => self.escape_tap(p, px, cx),
             Tool::None => {
                 self.selected = self
                     .floor
@@ -1057,11 +1078,18 @@ impl FloorPart {
         for r in &self.floor.rooms {
             let out = self.result(&r.id);
             let chosen = self.selected.as_deref() == Some(r.id.as_str());
+            // (in emergency mode the map under the rooms shows, not their
+            // results)
+            let fill = if self.em_view {
+                ""
+            } else {
+                fp::status_fill(out.map(|o| &o.summary))
+            };
             ops.push(DrawOp::Path {
                 points: r.outline.iter().map(|p| [p.0, p.1]).collect(),
                 closed: true,
                 stroke: if chosen { "#1f6feb" } else { "#3d4450" }.into(),
-                fill: fp::status_fill(out.map(|o| &o.summary)).into(),
+                fill: fill.into(),
                 width: if chosen { 2.5 } else { 1.0 },
                 width_in: Space::Px,
                 dash: Vec::new(),
@@ -1086,7 +1114,11 @@ impl FloorPart {
                     color: String::new(),
                 });
             }
-            for &(x, y) in out.map(|o| o.positions.as_slice()).unwrap_or(&[]) {
+            let normal = out
+                .filter(|_| !self.em_view)
+                .map(|o| o.positions.as_slice())
+                .unwrap_or(&[]);
+            for &(x, y) in normal {
                 ops.push(DrawOp::Circle {
                     at: [x, y],
                     r: 3.0,
@@ -1104,6 +1136,7 @@ impl FloorPart {
                 color: "#1d2430".into(),
             });
         }
+        self.escape_overlay(&mut ops);
         // the tool's points so far
         if !self.wip.is_empty() {
             ops.push(DrawOp::Path {
@@ -1180,6 +1213,8 @@ impl Screen for FloorPart {
             self.selected = None;
         }
         self.compute(cx.env);
+        self.compute_escape(cx.env);
+        self.compute_escape_grid();
         self.save(cx);
     }
 
@@ -1263,6 +1298,8 @@ impl Screen for FloorPart {
                 self.room_detail(ui, r);
             }
         }
+        self.escape_section(ui);
+        self.model_section(ui);
     }
 }
 
@@ -1600,6 +1637,7 @@ impl FloorPart {
             format!("{:?}", self.floor.plan),
             world.map(f64::to_bits),
             self.kept.dims.as_ref().map_or(0, |d| d.0),
+            self.escape_underlay_key(),
         ));
         let base = ui.resource("base", key, move |m, _| {
             let [x, y, w, h] = world;
@@ -1612,6 +1650,10 @@ impl FloorPart {
                 // the written dimensions only when they gave the scale
                 let dims = m.dims().filter(|_| r.scale_from.starts_with("dims"));
                 s.push_str(&fp::underlay_svg(src, r, dims.as_deref(), px));
+            }
+            // the floor in emergency mode
+            if let Some(map) = m.escape_underlay() {
+                s.push_str(&map);
             }
             s.push_str("</svg>");
             Resource::svg(s)
@@ -1636,6 +1678,7 @@ impl FloorPart {
             .on_pointer(|m, p, cx| match p.phase {
                 PointerPhase::Tap => m.tap((p.x, p.y), p.px_per_unit, cx),
                 PointerPhase::DoubleTap if m.tool == Tool::Draw => m.close_room(cx.env),
+                PointerPhase::DoubleTap if m.tool == Tool::Route => m.finish_route(cx.env),
                 _ => {}
             });
     }
@@ -1873,6 +1916,7 @@ impl FloorPart {
                 .map(|r| Arc::as_ptr(&r.1) as usize)
                 .collect::<Vec<_>>(),
             self.plan.as_ref().map_or(0, |p| Arc::as_ptr(p) as usize),
+            self.kept.em.as_ref().map_or(0, |e| e.0),
         ))
     }
 
@@ -1897,7 +1941,15 @@ impl FloorPart {
             (Some(src), Some(r)) => Some(fp::report_underlay(src, r)),
             _ => None,
         };
-        fp::report_typst(t, &self.floor, &rooms, &self.totals(), underlay)
+        let escape = self.report_escape(env);
+        fp::report_typst(
+            t,
+            &self.floor,
+            &rooms,
+            &self.totals(),
+            underlay,
+            escape.as_ref(),
+        )
     }
 }
 

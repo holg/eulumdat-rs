@@ -449,3 +449,143 @@ fn every_language_reads() {
         assert_eq!(s.model().floor.rooms.len(), 12, "{lang}");
     }
 }
+
+fn double_tap<S: Screen>(s: &mut Session<S>, node: &str, x: f64, y: f64, px: f64) {
+    s.dispatch(UiEvent::new(
+        node,
+        EventKind::Pointer {
+            phase: PointerPhase::DoubleTap,
+            x,
+            y,
+            px_per_unit: px,
+            button: 0,
+            mods: 0,
+        },
+    ));
+}
+
+#[test]
+fn escape_routes_over_the_floor_and_the_floor_in_3d() {
+    let app = app();
+    let mut s = Session::<FloorPart>::open(Env::new("en").in_app(&app), &Vec::new());
+    give_file(&mut s, "open", "floor_mm.dxf", plan_file("floor_mm.dxf"));
+    s.dispatch(UiEvent::press("find"));
+    // the emergency lighting of the floor, against EN 1838:2013
+    assert!(s.table().get("escape/start").is_some());
+    s.dispatch(UiEvent::press("escape/start"));
+    s.dispatch(UiEvent::change(
+        "escape/standard",
+        Value::Text("en1838".into()),
+    ));
+    // along the corridor (a tap on its last point ends it) …
+    s.dispatch(UiEvent::press("escape/route"));
+    assert_eq!(s.model().tool, Tool::Route);
+    s.dispatch(UiEvent::change("escape/width", Value::Num(1.8)));
+    for (x, y) in [(0.6, 6.5), (31.4, 6.5), (31.4, 6.5)] {
+        tap(&mut s, "plan", x, y, 30.0);
+    }
+    // … and through the open office's door to its far side (a double tap)
+    s.dispatch(UiEvent::press("escape/route"));
+    s.dispatch(UiEvent::change("escape/width", Value::Num(1.2)));
+    for (x, y) in [(16.5, 6.5), (16.5, 12.5), (24.0, 12.5)] {
+        tap(&mut s, "plan", x, y, 30.0);
+    }
+    double_tap(&mut s, "plan", 24.0, 12.5, 30.0);
+    let e = s.model().floor.emergency.clone().unwrap();
+    assert_eq!(e.routes.len(), 2);
+    assert_eq!(e.routes[0].path, vec![(0.6, 6.5), (31.4, 6.5)]);
+    assert_eq!(e.routes[1].width, 1.2);
+    // the exits at both ends, a fire extinguisher in the open office
+    for (kind, x, y) in [("ex", 0.35, 6.5), ("ex", 31.65, 6.5), ("fe", 20.0, 13.6)] {
+        s.dispatch(UiEvent::change("escape/point", Value::Text(kind.into())));
+        tap(&mut s, "plan", x, y, 30.0);
+    }
+    let e = s.model().floor.emergency.clone().unwrap();
+    assert_eq!(e.points.len(), 3);
+    assert!(e.points.iter().all(|p| p.facing.is_some()));
+    // placed and checked: luminaires on the routes, doors where they cross
+    let out = s.model().escape().expect("laid out");
+    assert!(out.positions.len() >= 8, "{}", out.positions.len());
+    assert!(!out.doors.is_empty());
+    let summary = s.table().get("escape/summary").unwrap();
+    assert_eq!(summary.facts["luminaires"], out.positions.len().to_string());
+    assert_eq!(summary.facts["failed"], "0", "{:?}", summary.label);
+    assert!(s.table().get("escape/checks").is_some());
+    // the floor in emergency mode: its map under the rooms
+    s.dispatch(UiEvent::change(
+        "escape/view",
+        Value::Text("emergency".into()),
+    ));
+    let crate::ui::node::Kind::Graphic(g) = &s.table().get("plan").unwrap().kind else {
+        panic!("no plan")
+    };
+    let Some(Resource::Text { text: svg, .. }) = s.resource(&g.base.as_ref().unwrap().id) else {
+        panic!("no plan picture")
+    };
+    assert!(svg.contains("crispEdges"));
+    // a route removed
+    s.dispatch(UiEvent::press("escape/items/r1/remove"));
+    assert_eq!(s.model().floor.emergency.as_ref().unwrap().routes.len(), 1);
+    // the floor in 3D: glTF and OBJ (a zip with its materials)
+    s.dispatch(UiEvent::press("model/glb"));
+    let effects = s.take_effects();
+    let Some(Effect::SaveFile { resource, name, .. }) = effects
+        .iter()
+        .find(|e| matches!(e, Effect::SaveFile { .. }))
+    else {
+        panic!("{effects:?}")
+    };
+    assert!(name.ends_with(".glb"));
+    let Some(Resource::Bytes { bytes, .. }) = s.resource(resource) else {
+        panic!("no model")
+    };
+    assert_eq!(&bytes[..4], b"glTF");
+    s.dispatch(UiEvent::press("model/obj"));
+    let effects = s.take_effects();
+    let Some(Effect::SaveFile { resource, .. }) = effects
+        .iter()
+        .find(|e| matches!(e, Effect::SaveFile { .. }))
+    else {
+        panic!("{effects:?}")
+    };
+    let Some(Resource::Bytes { bytes, .. }) = s.resource(resource) else {
+        panic!("no zip")
+    };
+    assert_eq!(&bytes[..4], b"PK\x03\x04");
+    // the Light scene's plan (for a shell that has one)
+    let plan = s.model().scene_plan(&Env::new("en")).unwrap();
+    assert!(plan.floor.is_some());
+    // the report carries the escape routes
+    let (_, typst) = s.model().report(&Env::new("en"));
+    assert!(
+        typst.contains("EN 1838"),
+        "{}",
+        &typst[..400.min(typst.len())]
+    );
+    // kept with the floor
+    let kept: FloorDesign = app.read(|a| {
+        serde_json::from_str(
+            &a.projects
+                .current()
+                .unwrap()
+                .floors()
+                .next()
+                .unwrap()
+                .content,
+        )
+        .unwrap()
+    });
+    assert_eq!(kept.emergency.unwrap().points.len(), 3);
+}
+
+#[cfg(feature = "ifc-export")]
+#[test]
+fn the_floor_as_an_ifc_storey() {
+    let app = app();
+    let mut s = Session::<FloorPart>::open(Env::new("en").in_app(&app), &Vec::new());
+    give_file(&mut s, "open", "floor_mm.dxf", plan_file("floor_mm.dxf"));
+    s.dispatch(UiEvent::press("find"));
+    let text = s.model().ifc(&Env::new("en")).unwrap();
+    let b = eulumdat_ifc::Building::parse(&text).unwrap();
+    assert_eq!(b.rooms.len(), 12);
+}

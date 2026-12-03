@@ -581,6 +581,84 @@ pub fn storey_floor(
     (f, photometries)
 }
 
+/// CRC-32 (IEEE) of `data`.
+fn crc32(data: &[u8]) -> u32 {
+    let mut c = 0xffff_ffffu32;
+    for &b in data {
+        c ^= b as u32;
+        for _ in 0..8 {
+            c = if c & 1 != 0 {
+                0xedb8_8320 ^ (c >> 1)
+            } else {
+                c >> 1
+            };
+        }
+    }
+    !c
+}
+
+/// A zip of `files` (name, bytes), stored without compression (an OBJ
+/// model with its materials; no zip crate needed).
+pub fn zip_stored(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let (mut out, mut central) = (Vec::new(), Vec::new());
+    let le16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
+    let le32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_le_bytes());
+    for (name, data) in files {
+        let (crc, size, off) = (crc32(data), data.len() as u32, out.len() as u32);
+        le32(&mut out, 0x0403_4b50);
+        for x in [20u16, 0, 0, 0, 0] {
+            le16(&mut out, x);
+        }
+        le32(&mut out, crc);
+        le32(&mut out, size);
+        le32(&mut out, size);
+        le16(&mut out, name.len() as u16);
+        le16(&mut out, 0);
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(data);
+        le32(&mut central, 0x0201_4b50);
+        for x in [20u16, 20, 0, 0, 0, 0] {
+            le16(&mut central, x);
+        }
+        le32(&mut central, crc);
+        le32(&mut central, size);
+        le32(&mut central, size);
+        le16(&mut central, name.len() as u16);
+        for x in [0u16, 0, 0, 0] {
+            le16(&mut central, x);
+        }
+        le32(&mut central, 0);
+        le32(&mut central, off);
+        central.extend_from_slice(name.as_bytes());
+    }
+    let (cd_off, cd_len) = (out.len() as u32, central.len() as u32);
+    out.extend_from_slice(&central);
+    le32(&mut out, 0x0605_4b50);
+    for x in [0u16, 0, files.len() as u16, files.len() as u16] {
+        le16(&mut out, x);
+    }
+    le32(&mut out, cd_len);
+    le32(&mut out, cd_off);
+    le16(&mut out, 0);
+    out
+}
+
+/// A route in the report's picture: its centre line, width (m), passed.
+pub type ReportRoute = (Vec<(f64, f64)>, f64, bool);
+
+/// The escape routes of a floor in its report: the section's title, the
+/// summary line, the checks, and what the plan picture draws (routes with
+/// their width and pass, doors, emergency luminaires).
+pub struct ReportEscape {
+    pub title: String,
+    pub summary: String,
+    pub headings: [String; 3],
+    pub rows: Vec<(String, String, String, Option<bool>)>,
+    pub routes: Vec<ReportRoute>,
+    pub doors: Vec<((f64, f64), (f64, f64))>,
+    pub luminaires: Vec<(f64, f64)>,
+}
+
 /// Typst text, its markup escaped.
 fn esc(s: &str) -> String {
     s.replace('\\', "\\\\")
@@ -614,6 +692,7 @@ pub fn report_typst(
     rooms: &[ReportRoom<'_>],
     totals: &FloorTotals,
     underlay: Option<String>,
+    escape: Option<&ReportEscape>,
 ) -> (String, String) {
     let svg = {
         let (x0, y0, x1, y1) = floor
@@ -664,6 +743,34 @@ pub fn report_typst(
                 "<text x=\"{cx:.3}\" y=\"{cy:.3}\" font-size=\"0.45\" text-anchor=\"middle\" font-family=\"sans-serif\">{}</text>",
                 r.room.name.replace('&', "&amp;").replace('<', "&lt;")
             ));
+        }
+        // escape routes, doors, emergency luminaires
+        if let Some(e) = escape {
+            for (path, width, ok) in &e.routes {
+                let pts: Vec<String> = path
+                    .iter()
+                    .map(|p| format!("{:.3},{:.3}", p.0, p.1))
+                    .collect();
+                s.push_str(&format!(
+                    "<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"0.35\" stroke-width=\"{width:.3}\" stroke-linejoin=\"round\"/>",
+                    pts.join(" "),
+                    if *ok { "#00924a" } else { "#d1242f" }
+                ));
+            }
+            for (a, b) in &e.doors {
+                s.push_str(&format!(
+                    "<line x1=\"{:.3}\" y1=\"{:.3}\" x2=\"{:.3}\" y2=\"{:.3}\" stroke=\"#d97706\" stroke-width=\"0.12\"/>",
+                    a.0, a.1, b.0, b.1
+                ));
+            }
+            for (x, y) in &e.luminaires {
+                s.push_str(&format!(
+                    "<rect x=\"{:.3}\" y=\"{:.3}\" width=\"0.4\" height=\"0.4\" fill=\"#fff\" stroke=\"#00924a\" stroke-width=\"0.05\"/><text x=\"{x:.3}\" y=\"{:.3}\" font-size=\"0.3\" text-anchor=\"middle\" font-family=\"sans-serif\" fill=\"#00924a\">E</text>",
+                    x - 0.2,
+                    y - 0.2,
+                    y + 0.1
+                ));
+            }
         }
         s.push_str("</svg>");
         s
@@ -736,6 +843,35 @@ pub fn report_typst(
         ));
     }
     typ.push_str(")\n");
+    // the escape routes, checked over the floor
+    if let Some(e) = escape {
+        typ.push_str(&format!(
+            "\n== {}\n\n{}\n\n",
+            esc(&e.title),
+            esc(&e.summary)
+        ));
+        typ.push_str("#table(columns: 4, align: (left, right, right, center),\n");
+        typ.push_str(&format!(
+            "[*{}*], [*{}*], [*{}*], [],\n",
+            esc(&e.headings[0]),
+            esc(&e.headings[1]),
+            esc(&e.headings[2])
+        ));
+        for (what, value, req, pass) in &e.rows {
+            typ.push_str(&format!(
+                "[{}], [{}], [{}], [{}],\n",
+                esc(what),
+                esc(value),
+                esc(req),
+                match pass {
+                    Some(true) => "✓",
+                    Some(false) => "✗",
+                    None => "",
+                }
+            ));
+        }
+        typ.push_str(")\n");
+    }
     let file = format!(
         "floor_{}.pdf",
         floor.name.replace(|c: char| !c.is_alphanumeric(), "_")

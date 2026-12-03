@@ -29,7 +29,7 @@ vendor-spectra = ["eulumdat-app/vendor-spectra"]
 [dependencies]
 bevy = { version = "0.20", default-features = false }
 eulumdat = { workspace = true, features = ["xml", "json", "i18n"] }
-eulumdat-app = { workspace = true, features = ["welcome-pictures"] }
+eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export"] }
 # the Bevy apps (TM-25 ray viewer first) drawn into the app's own view
 eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["tm25"] }
 eulumdat-digitize = { workspace = true, features = ["ocr", "plan"] }
