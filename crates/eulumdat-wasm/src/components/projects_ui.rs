@@ -1296,7 +1296,7 @@ pub fn ProjectsOverview() -> impl IntoView {
             Ok(url) => {
                 ctx.notice.set(Some(t.link_copied.replace("{name}", &name)));
                 // no clipboard (not allowed here): show the link to copy by hand
-                super::weighting_compare::copy_text(url, move |u| ctx.notice.set(Some(u)));
+                super::file_handler::copy_text(url, move |u| ctx.notice.set(Some(u)));
             }
             Err(kb) => ctx.notice.set(Some(
                 t.link_too_big

@@ -633,6 +633,37 @@ pub fn references(t: &UiWeighting, c: &WeightingCurve, n: Needs) -> Vec<String> 
     r
 }
 
+/// Compile a report with the typst CLI when it is installed; `Ok(false)`
+/// when there is no CLI.
+#[cfg(test)]
+pub(crate) fn typst_cli_compiles(source: &str, name: &str) -> Result<bool, String> {
+    let Ok(v) = std::process::Command::new("typst")
+        .arg("--version")
+        .output()
+    else {
+        return Ok(false);
+    };
+    if !v.status.success() {
+        return Ok(false);
+    }
+    // the workspace's git-ignored tmp/, where the PDFs can be looked at
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tmp/test-weighting-pdf");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let typ = dir.join(format!("{name}.typ"));
+    std::fs::write(&typ, source).map_err(|e| e.to_string())?;
+    let out = std::process::Command::new("typst")
+        .arg("compile")
+        .arg(&typ)
+        .arg(dir.join(format!("{name}.pdf")))
+        .output()
+        .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(true)
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).into_owned())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -686,37 +717,6 @@ mod tests {
         assert_eq!(all.len(), 7);
         assert!(all.iter().any(|r| r.contains("10.1038/s41598-026-79196-5")));
         assert!(all.iter().any(|r| r.contains("10.25039/CIE.DS.sqksu2n5")));
-    }
-
-    /// Compile a report with the typst CLI when it is installed; `Ok(false)`
-    /// when there is no CLI.
-    fn typst_cli_compiles(source: &str, name: &str) -> Result<bool, String> {
-        let Ok(v) = std::process::Command::new("typst")
-            .arg("--version")
-            .output()
-        else {
-            return Ok(false);
-        };
-        if !v.status.success() {
-            return Ok(false);
-        }
-        // the workspace's git-ignored tmp/, where the PDFs can be looked at
-        let dir =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tmp/test-weighting-pdf");
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let typ = dir.join(format!("{name}.typ"));
-        std::fs::write(&typ, source).map_err(|e| e.to_string())?;
-        let out = std::process::Command::new("typst")
-            .arg("compile")
-            .arg(&typ)
-            .arg(dir.join(format!("{name}.pdf")))
-            .output()
-            .map_err(|e| e.to_string())?;
-        if out.status.success() {
-            Ok(true)
-        } else {
-            Err(String::from_utf8_lossy(&out.stderr).into_owned())
-        }
     }
 
     /// Every built-in curve, in English, German, Russian and Chinese (→

@@ -29,6 +29,7 @@ pub mod sky_viz;
 pub mod spectral;
 pub mod ui;
 pub mod weighting;
+pub mod weighting_compare;
 
 /// The strings of the app's languages (a screen's [`ui::Env`] holds one).
 pub use eulumdat_i18n as i18n;

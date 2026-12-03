@@ -289,20 +289,12 @@ fn the_report_and_the_observer() {
 }
 
 #[test]
-fn a_hosts_spectrum_and_its_own_comparison() {
-    let mut model = Weighting::page(
-        &Env::new("en"),
-        &vec![("wcmp".to_string(), "1".to_string())],
-    );
+fn a_hosts_spectrum() {
+    let mut model = Weighting::page(&Env::new("en"), &Vec::new());
     model.hosted = true;
-    model.host_compare = Some("Compare sources".into());
     let mut s = Session::with_model(Env::new("en"), model);
-    // the link asked for the comparison: the host shows it, the screen its switch
-    assert!(s.model().shows_compare());
-    assert!(s.table().get("mode").is_some() && s.table().get("curve").is_none());
-    assert_eq!(s.link(), vec![("wcmp".to_string(), "1".to_string())]);
-    choose(&mut s, "mode", "one");
-    assert!(!s.model().shows_compare() && s.table().get("curve").is_some());
+    // (the switch to the comparison of several sources is always there)
+    assert!(s.table().get("mode").is_some() && s.table().get("curve").is_some());
     // no spectrum yet
     assert!(s.table().get("none").is_some() && s.table().get("dose").is_none());
     let lamp = sample("demo-led-3000k").unwrap();
@@ -311,9 +303,6 @@ fn a_hosts_spectrum_and_its_own_comparison() {
     assert!(s.table().get("dose").is_some());
     // a sample spectrum says so
     assert!(s.table().get("origin").is_some());
-    // without a host's comparison there is no switch
-    let alone = open_in(&app(), &[("wcmp", "1")]);
-    assert!(alone.table().get("mode").is_none() && alone.table().get("curve").is_some());
 }
 
 #[test]

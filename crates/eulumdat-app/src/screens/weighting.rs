@@ -10,6 +10,11 @@
 //! core; a loaded file only fills the editor. Saved curves and the
 //! editor's text are values the app keeps on this device (`weighting_curves`,
 //! `weighting_draft`) and are sent nowhere.
+//!
+//! Its second view, "Compare sources" ([`compare`]), puts up to six
+//! sources side by side with one curve.
+
+pub mod compare;
 
 use std::sync::Arc;
 
@@ -26,6 +31,8 @@ use crate::ui::node::{DiagLevel, Diagnostic};
 use crate::ui::{
     fill, key_of, Column, Cx, Effect, Env, LinkPairs, Opt, Resource, Row, Screen, Tone, Ui,
 };
+pub use compare::Compare;
+
 use crate::weighting::{
     chart_svg, error_text, group_label, headline, info_line, metric_label, metric_value, num,
     one_source_report, preset_name, preset_note, report_locale, zero_note, SavedCurve,
@@ -105,10 +112,12 @@ pub struct Weighting {
     pub status: Status,
     pub report_busy: bool,
     pub report_failed: bool,
-    /// A view of the host's own beside "One source" (its title): choosing
-    /// it shows nothing here, the host shows its own ([`Self::compare`]).
-    pub host_compare: Option<String>,
+    /// "Compare sources" is the view shown ([`Self::cmp`]).
     pub compare: bool,
+    pub cmp: Compare,
+    /// The reports the shell is making, in the order asked for (`true`: the
+    /// comparison's).
+    reports: Vec<bool>,
     /// A host brings the spectrum ([`Self::show`]); else it is the app's
     /// luminaire's.
     pub hosted: bool,
@@ -133,8 +142,9 @@ impl Default for Weighting {
             status: Status::None,
             report_busy: false,
             report_failed: false,
-            host_compare: None,
             compare: false,
+            cmp: Compare::default(),
+            reports: Vec::new(),
             hosted: false,
             spectrum: None,
             spectrum_name: String::new(),
@@ -156,14 +166,16 @@ impl Weighting {
         }
     }
 
-    /// The state a link asks for (`weighting=<preset>`, `wcmp=1`), else the
-    /// editor's text kept from the last time, else protoporphyrin IX.
+    /// The state a link asks for (`weighting=<preset>`; `wcmp=1` with the
+    /// comparison's own keys), else the editor's text kept from the last
+    /// time, else protoporphyrin IX.
     pub fn from_link(env: &Env, link: &LinkPairs) -> Self {
         let mut w = Self {
             saved: env
                 .stored(SAVED_KEY)
                 .and_then(|json| serde_json::from_str(json).ok())
                 .unwrap_or_default(),
+            cmp: Compare::from_link(link),
             ..Self::default()
         };
         let linked = link
@@ -188,6 +200,26 @@ impl Weighting {
             },
         }
         w
+    }
+
+    /// A model a host kept (the view was left and is shown again): what it
+    /// showed stays, what only lasts while a screen is open (a report being
+    /// made, a file being read, an open dialog) is forgotten; the curves
+    /// saved meanwhile are the app's.
+    pub fn resumed(mut self, env: &Env) -> Self {
+        self.reading = None;
+        self.reports.clear();
+        self.report_busy = false;
+        self.report_failed = false;
+        self.status = Status::None;
+        if let Some(saved) = env
+            .stored(SAVED_KEY)
+            .and_then(|json| serde_json::from_str(json).ok())
+        {
+            self.saved = saved;
+        }
+        self.cmp.resume();
+        self
     }
 
     /// A built-in curve fills the editor and is the one in work.
@@ -230,9 +262,9 @@ impl Weighting {
         &self.computed.errors
     }
 
-    /// The host's own view is the one shown.
+    /// "Compare sources" is the view shown.
     pub fn shows_compare(&self) -> bool {
-        self.compare && self.host_compare.is_some()
+        self.compare
     }
 
     fn compute(&mut self) {
@@ -381,11 +413,12 @@ impl Screen for Weighting {
             }
         }
         self.compute();
+        self.compute_compare(cx.env);
     }
 
     fn link(&self) -> LinkPairs {
-        if self.shows_compare() {
-            return vec![("wcmp".to_string(), "1".to_string())];
+        if self.compare {
+            return self.cmp.link_pairs();
         }
         match &self.choice {
             Choice::Builtin(id) => vec![("weighting".to_string(), id.clone())],
@@ -394,6 +427,10 @@ impl Screen for Weighting {
     }
 
     fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        // a source's or a filter's file of the comparison
+        if self.cmp.take_bytes(name, &bytes) {
+            return;
+        }
         // a curve file: it only fills the editor
         let Some((file, token)) = self.reading.clone() else {
             return;
@@ -416,10 +453,22 @@ impl Screen for Weighting {
     }
 
     fn data(&mut self, name: &str, data: &serde_json::Value, _cx: &mut Cx<'_, Self>) {
-        // the shell is done with the report (made or not)
+        // the shell is done with a report (made or not): the one asked for
+        // first
         if name == "report" {
-            self.report_busy = false;
-            self.report_failed = data.get("ok").and_then(|ok| ok.as_bool()) == Some(false);
+            let failed = data.get("ok").and_then(|ok| ok.as_bool()) == Some(false);
+            let compare = if self.reports.is_empty() {
+                self.cmp.report_busy
+            } else {
+                self.reports.remove(0)
+            };
+            if compare {
+                self.cmp.report_busy = false;
+                self.cmp.report_failed = failed;
+            } else {
+                self.report_busy = false;
+                self.report_failed = failed;
+            }
         }
     }
 
@@ -430,22 +479,21 @@ impl Screen for Weighting {
         if !self.page {
             ui.screen().title(&l.title);
         }
-        // ---- one source, or the host's comparison of several
-        if let Some(compare) = &self.host_compare {
-            ui.choice(
-                "mode",
-                "",
-                if self.compare { "compare" } else { "one" },
-                vec![
-                    Opt::new("one", &t.ui.weighting_compare.mode_one),
-                    Opt::new("compare", compare),
-                ],
-            )
-            .segmented()
-            .on_change(|m, key, _| m.compare = key == "compare");
-            if self.compare {
-                return;
-            }
+        // ---- one source, or several side by side
+        ui.choice(
+            "mode",
+            "",
+            if self.compare { "compare" } else { "one" },
+            vec![
+                Opt::new("one", &t.ui.weighting_compare.mode_one),
+                Opt::new("compare", &t.ui.weighting_compare.mode_compare),
+            ],
+        )
+        .segmented()
+        .on_change(|m, key, _| m.compare = key == "compare");
+        if self.compare {
+            self.compare_view(ui);
+            return;
         }
         if self.page {
             ui.heading(&l.title).id("heading");
@@ -670,6 +718,7 @@ impl Screen for Weighting {
                 };
                 m.report_busy = true;
                 m.report_failed = false;
+                m.reports.push(false);
                 cx.effect(Effect::Report {
                     name: file,
                     typst: "typst".into(),
@@ -816,5 +865,7 @@ impl Screen for Weighting {
     }
 }
 
+#[cfg(test)]
+mod compare_tests;
 #[cfg(test)]
 mod tests;

@@ -325,6 +325,42 @@ impl ScreenUi {
         self.session.resource(id)
     }
 
+    /// An SVG resource as a PNG file, `scale` times its own size (what a
+    /// `save_file` with `image/png` asks for); `None` when the resource is
+    /// no SVG picture.
+    pub fn picture_png(&mut self, id: &str, scale: f32) -> Option<Vec<u8>> {
+        use resvg::{tiny_skia, usvg};
+        let Resource::Text { mime, text } = self.session.resource(id)? else {
+            return None;
+        };
+        if mime != "image/svg+xml" {
+            return None;
+        }
+        let (fontdb, font_family) = self.pictures.fonts();
+        let options = usvg::Options {
+            fontdb,
+            font_family,
+            style_sheet: Some("svg { color: #1f2328; }".into()),
+            ..Default::default()
+        };
+        let tree = usvg::Tree::from_str(&text, &options).ok()?;
+        let scale = scale.clamp(0.25, 8.0);
+        let (width, height) = (
+            (tree.size().width() * scale).ceil() as u32,
+            (tree.size().height() * scale).ceil() as u32,
+        );
+        if width > 16384 || height > 16384 {
+            return None;
+        }
+        let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(scale, scale),
+            &mut pixmap.as_mut(),
+        );
+        pixmap.encode_png().ok()
+    }
+
     fn apply(&mut self, patch: Patch) {
         self.root = patch.root;
         for node in patch.changed {
@@ -1331,7 +1367,15 @@ impl Walk<'_> {
         if !p.menu.is_empty() {
             let title = with_icon(&p.icon, &p.title);
             ui.menu_button(title, |ui| {
+                let mut group = "";
                 for item in &p.menu {
+                    // (a group's name stands above its first item)
+                    if item.group != group {
+                        group = &item.group;
+                        if !group.is_empty() {
+                            ui.weak(group);
+                        }
+                    }
                     let button = egui::Button::new(with_icon(&item.icon, &item.label));
                     if ui.add_enabled(item.enabled, button).clicked() {
                         self.press(&node.id, &item.key);

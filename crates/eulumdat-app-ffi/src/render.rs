@@ -104,3 +104,42 @@ pub fn render_svg_inked(
         pixels: pixmap.take(),
     })
 }
+
+/// An SVG as a PNG file, `scale` times its own size (what a `save_file`
+/// with `image/png` asks for when the resource is a picture drawn as SVG);
+/// what the SVG draws in `currentColor` is dark ink.
+pub fn svg_png(svg: &str, scale: f32) -> Result<Vec<u8>, CandelabraError> {
+    let (fontdb, font_family) = fonts();
+    let opt = usvg::Options {
+        fontdb,
+        font_family,
+        style_sheet: Some("svg { color: #1f2328; }".into()),
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_str(svg, &opt).map_err(|e| CandelabraError::Parse {
+        message: e.to_string(),
+    })?;
+    let scale = scale.clamp(0.25, 8.0);
+    let size = tree.size();
+    let (width, height) = (
+        (size.width() * scale).ceil() as u32,
+        (size.height() * scale).ceil() as u32,
+    );
+    if width == 0 || height == 0 || width > 16384 || height > 16384 {
+        return Err(CandelabraError::InvalidInput {
+            field: "size".into(),
+            message: format!("{width} × {height}"),
+        });
+    }
+    let mut pixmap = tiny_skia::Pixmap::new(width, height).ok_or(CandelabraError::Internal {
+        message: "no pixmap".into(),
+    })?;
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    pixmap.encode_png().map_err(|e| CandelabraError::Internal {
+        message: e.to_string(),
+    })
+}

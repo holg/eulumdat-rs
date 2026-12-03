@@ -16,6 +16,7 @@ mod daylight;
 mod luminaire;
 mod spectral;
 mod spectrum_lab;
+mod weighting;
 
 pub use app_bridge::{app, bridge};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};

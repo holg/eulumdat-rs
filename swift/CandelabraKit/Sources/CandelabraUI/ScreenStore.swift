@@ -402,7 +402,10 @@ public final class ScreenStore {
             let session = self.session
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 guard let found = session.resource(id: resource) else { return }
-                let data = found.bytes.isEmpty ? Data(found.text.utf8) : found.bytes
+                // (a picture drawn as SVG and wanted as a PNG is drawn, twice its size)
+                let drawn = mime == "image/png" && found.mime == "image/svg+xml"
+                    ? try? session.picturePng(id: resource, scale: 2) : nil
+                let data = drawn ?? (found.bytes.isEmpty ? Data(found.text.utf8) : found.bytes)
                 DispatchQueue.main.async {
                     guard let self else { return }
                     self.asked += 1

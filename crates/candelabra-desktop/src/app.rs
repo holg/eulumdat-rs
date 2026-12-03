@@ -297,10 +297,24 @@ impl DesktopApp {
                 Effect::CopyText { text } => ctx.copy_text(text),
                 Effect::OpenUrl { url } => ctx.open_url(egui::OpenUrl::new_tab(url)),
                 // (a desktop shares a file by saving it where the user says)
-                Effect::SaveFile { name, resource, .. } | Effect::Share { name, resource, .. } => {
-                    let bytes = match screen.resource(&resource) {
-                        Some(Resource::Text { text, .. }) => text.into_bytes(),
-                        Some(Resource::Bytes { bytes, .. }) => bytes,
+                Effect::SaveFile {
+                    name,
+                    mime,
+                    resource,
+                }
+                | Effect::Share {
+                    name,
+                    mime,
+                    resource,
+                } => {
+                    // (a picture drawn as SVG and wanted as a PNG is drawn)
+                    let drawn = (mime == "image/png")
+                        .then(|| screen.picture_png(&resource, 2.0))
+                        .flatten();
+                    let bytes = match (drawn, screen.resource(&resource)) {
+                        (Some(png), _) => png,
+                        (None, Some(Resource::Text { text, .. })) => text.into_bytes(),
+                        (None, Some(Resource::Bytes { bytes, .. })) => bytes,
                         _ => continue,
                     };
                     self.note = save(&self.save_dir, &name, &bytes);

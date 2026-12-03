@@ -1,8 +1,8 @@
 """Spectral weighting of one source is the shared screen `weighting` (eulumdat_app), shown in the
 Spectral tab below the chooser: built-in curves, a curve typed in (with remarks on bad lines),
 curves saved in this browser (long ones too), a curve file, the PDF report, the photometric
-observer of the page's header; the older "Compare sources" view behind the screen's switch;
-the preset in the address bar.
+observer of the page's header; the switch to "Compare sources" (the screen's second view:
+`weighting_compare.py`); the preset in the address bar.
 
     python3 crates/eulumdat-wasm/checks/weighting.py [--shots]
 """
@@ -176,13 +176,13 @@ def editor():
     check("a curve file fills the editor", wait(p, f"({VALUE('edit/editor')} || '').startsWith('380;0') && {VALUE('curve')} === 'editor' && !!{N('edit/points')}", 8),
           str(p.ev(VALUE("edit/editor")))[:60])
 
-    # the comparison of several sources: the older view behind the screen's switch
+    # the comparison of several sources: the screen's second view
     click("mode", "[data-part=option][data-key=compare]")
-    check("compare sources: the older view takes the place", wait(p, f"!{N('curve')} && getComputedStyle(document.querySelector('.spectral-tab .spectral-fullwidth')).display !== 'none' && !!document.querySelector('.weighting-compare .wcmp-row')", 10))
+    check("compare sources takes the place", wait(p, f"!{N('curve')} && !!{N('cmp/numbers')} && document.querySelectorAll('.weighting-page .wcmp-row').length === 2", 10))
     check("the address bar says so", wait(p, "location.hash.includes('wcmp=1') && !location.hash.includes('weighting=')", 6), p.ev("location.hash"))
     shot(p, "compare")
     click("mode", "[data-part=option][data-key=one]")
-    check("one source again", wait(p, f"!!{N('curve')} && getComputedStyle(document.querySelector('.spectral-tab .spectral-fullwidth')).display === 'none'", 6))
+    check("one source again", wait(p, f"!!{N('curve')} && !{N('cmp/numbers')}", 6))
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
     p.close()
@@ -195,8 +195,8 @@ def editor():
     p.close()
     p = browser.Page("wide", "en", viewport=(1400, 1300))
     p.open("/app/#tab=spectral&sample=demo-led-3000k&spectralview=weighting&wcmp=1&wcurve=ppix&wsrc=a,lum&wbase=0", settle=8)
-    check("a link's comparison", wait(p, "document.querySelectorAll('.weighting-compare .wcmp-row').length === 2", 30),
-          str(p.ev("document.querySelectorAll('.weighting-compare .wcmp-row').length")))
+    check("a link's comparison", wait(p, "document.querySelectorAll('.weighting-page .wcmp-row').length === 2", 30),
+          str(p.ev("document.querySelectorAll('.weighting-page .wcmp-row').length")))
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
     p.close()
@@ -210,7 +210,7 @@ def alone():
         p.open(f"/app/?screen=weighting{q}", settle=4)
         N, TEXT, VALUE, RATIO = tools(ALONE)
         check(f"{tag}: without a luminaire there is no result", wait(p, f"!!{N('none')} && !!{N('curve')} && !{N('dose')}", 30))
-        check(f"{tag}: no switch to a comparison of the host's", not p.ev(f"!!{N('mode')}"))
+        check(f"{tag}: the switch to the comparison of several sources", p.ev(f"{N('mode')}.querySelectorAll('[data-part=option]').length") == 2)
         check(f"{tag}: the editor is there all the same", "# id: ppix" in (p.ev(VALUE("edit/editor")) or ""))
         errors = p.page_errors()
         check(f"{tag}: no errors", not errors, str(errors[:3]))

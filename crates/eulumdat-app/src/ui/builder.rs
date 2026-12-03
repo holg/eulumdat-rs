@@ -1452,11 +1452,13 @@ impl<M: 'static> ButtonRef<'_, M> {
     }
 
     pub fn on_item(mut self, f: impl Fn(&mut M, &str, &mut Cx<'_, M>) + Send + 'static) -> Self {
-        self.slot.on(move |m, _, event, cx| {
-            if let EventKind::Press { item } = &event.kind {
-                if !item.is_empty() {
-                    f(m, item, cx);
-                }
+        self.slot.on(move |m, node, event, cx| {
+            let (EventKind::Press { item }, Kind::Button(p)) = (&event.kind, &node.kind) else {
+                return;
+            };
+            // (only an item that is offered, of a menu that can be used)
+            if node.enabled && p.menu.iter().any(|o| o.key == *item && o.enabled) {
+                f(m, item, cx);
             }
         });
         self

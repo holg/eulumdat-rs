@@ -1,4 +1,4 @@
-# Leptos components still to move into shared screens: 41 files, 36647 lines.
+# Leptos components still to move into shared screens: 38 files, 34229 lines.
 # Kept by tests/legacy_ratchet.rs; numbers only go down.
 eulumdat-wasm-quiz/src/app.rs 270
 eulumdat-wasm-quiz/src/config_screen.rs 248
@@ -8,12 +8,11 @@ eulumdat-wasm-quiz/src/quiz_view.rs 267
 eulumdat-wasm-quiz/src/results_view.rs 159
 eulumdat-wasm-street/src/app.rs 2204
 eulumdat-wasm-street/src/observer.rs 232
-eulumdat-wasm/src/components/app.rs 3521
+eulumdat-wasm/src/components/app.rs 3518
 eulumdat-wasm/src/components/area_designer.rs 2746
 eulumdat-wasm/src/components/bevy_scene.rs 640
 eulumdat-wasm/src/components/dashboard.rs 1593
 eulumdat-wasm/src/components/datasheet_view.rs 239
-eulumdat-wasm/src/components/diagram_zoom.rs 164
 eulumdat-wasm/src/components/floor_view.rs 2880
 eulumdat-wasm/src/components/goniosim.rs 1609
 eulumdat-wasm/src/components/goniosim_spectral.rs 443
@@ -35,8 +34,6 @@ eulumdat-wasm/src/components/street_launcher.rs 123
 eulumdat-wasm/src/components/theme.rs 64
 eulumdat-wasm/src/components/tm25_mix.rs 372
 eulumdat-wasm/src/components/tm25_viewer.rs 871
-eulumdat-wasm/src/components/weighting_compare.rs 2180
-eulumdat-wasm/src/components/weighting_view.rs 71
 eulumdat-wasm/src/components/zonal_designer.rs 2717
 eulumdat-wasm/src/components/zonal_emergency.rs 1710
 eulumdat-wasm/src/components/zonal_sensors.rs 1144

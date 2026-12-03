@@ -115,10 +115,24 @@ pub(super) fn answer(
             name,
             mime,
             resource,
-        } => match content(session, resource) {
-            Some(bytes) => file_handler::download_bytes(name, &bytes, mime),
-            None => return false,
-        },
+        } => {
+            // a picture drawn as SVG and wanted as a PNG or JPEG is drawn
+            // (twice its size)
+            let svg = match lock(session).resource(resource) {
+                Some(Resource::Text { mime: is, text }) if is == "image/svg+xml" => Some(text),
+                _ => None,
+            };
+            match (svg, mime.as_str()) {
+                (Some(svg), "image/png") => file_handler::export_svg_as_png(name, &svg, 2.0),
+                (Some(svg), "image/jpeg") => {
+                    file_handler::export_svg_as_jpeg(name, &svg, 2.0, 0.92)
+                }
+                _ => match content(session, resource) {
+                    Some(bytes) => file_handler::download_bytes(name, &bytes, mime),
+                    None => return false,
+                },
+            }
+        }
         ShellEffect::Share {
             name,
             mime,

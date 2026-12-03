@@ -210,8 +210,14 @@ struct ChoiceNode: View {
                     if !options.contains(where: { $0.key == node.p.string("value") }) {
                         Text("").tag(node.p.string("value"))
                     }
-                    ForEach(options) { option in
-                        Text(option.label).tag(option.key)
+                    ForEach(OptionGroup.of(options)) { group in
+                        if group.name.isEmpty {
+                            ForEach(group.options) { option in Text(option.label).tag(option.key) }
+                        } else {
+                            Section(group.name) {
+                                ForEach(group.options) { option in Text(option.label).tag(option.key) }
+                            }
+                        }
                     }
                 }
                 .pickerStyle(.menu)
@@ -267,8 +273,10 @@ struct ChoiceNode: View {
                 HStack(spacing: 6) {
                     // the colour an option stands for (a curve's, a series')
                     if let colour = protocolColor(option.color) {
+                        // (ringed in white on a chosen chip: its fill may be the swatch's own colour)
                         RoundedRectangle(cornerRadius: 3).fill(colour)
-                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.primary.opacity(0.25), lineWidth: 0.5))
+                            .overlay(RoundedRectangle(cornerRadius: 3).stroke(
+                                on ? Color.white.opacity(0.9) : Color.primary.opacity(0.25), lineWidth: on ? 1 : 0.5))
                             .frame(width: 12, height: 12)
                     }
                     Text(option.icon.isEmpty ? option.label : "\(option.icon) \(option.label)")
@@ -444,14 +452,23 @@ struct ButtonNode: View {
                 }
         } else {
             styled(Menu {
-                ForEach(menu) { item in
-                    Button(item.icon.isEmpty ? item.label : "\(item.icon) \(item.label)") {
-                        store.press(node.id, item: item.key)
+                // (a group's name stands above its items)
+                ForEach(OptionGroup.of(menu)) { group in
+                    if group.name.isEmpty {
+                        ForEach(group.options) { item in entry(item) }
+                    } else {
+                        Section(group.name) { ForEach(group.options) { item in entry(item) } }
                     }
-                    .disabled(!item.enabled)
                 }
             } label: { title })
         }
+    }
+
+    private func entry(_ item: UIOption) -> some View {
+        Button(item.icon.isEmpty ? item.label : "\(item.icon) \(item.label)") {
+            store.press(node.id, item: item.key)
+        }
+        .disabled(!item.enabled)
     }
 
     private var title: some View {
@@ -498,5 +515,25 @@ struct FilePickNode: View {
             // (the store keeps the file and gives the screen its bytes when asked)
             for url in urls { store.picked(node.id, url: url) }
         }
+    }
+}
+
+/// Options that follow each other with the same group name (a menu shows
+/// the name above them).
+struct OptionGroup: Identifiable {
+    let id: Int
+    let name: String
+    var options: [UIOption]
+
+    static func of(_ options: [UIOption]) -> [OptionGroup] {
+        var groups: [OptionGroup] = []
+        for option in options {
+            if let last = groups.indices.last, groups[last].name == option.group {
+                groups[last].options.append(option)
+            } else {
+                groups.append(OptionGroup(id: groups.count, name: option.group, options: [option]))
+            }
+        }
+        return groups
     }
 }

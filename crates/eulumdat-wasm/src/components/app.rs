@@ -2995,10 +2995,7 @@ pub fn App() -> impl IntoView {
                                 Tab::Diagram3D => crate::shell::diagram_page(ldc, &[View::Butterfly]),
                                 Tab::Heatmap => crate::shell::diagram_page(ldc, &[View::Heatmap]),
                                 Tab::Cone => crate::shell::diagram_page(ldc, &[View::Cone]),
-                                Tab::Spectral => {
-                                    let is_dark = Memo::new(move |_| theme_mode.get() == ThemeMode::Dark);
-                                    crate::shell::spectral_tab(is_dark)
-                                },
+                                Tab::Spectral => crate::shell::spectral_tab(),
                                 Tab::Greenhouse => crate::shell::ppfd_page(),
                                 Tab::BugRating => crate::shell::diagram_page(ldc, &[View::Bug]),
                                 Tab::Lcs => crate::shell::diagram_page(ldc, &[View::Lcs]),

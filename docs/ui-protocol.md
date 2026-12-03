@@ -145,8 +145,10 @@ Graphics and overlays:
 | `dialog` | `presentation` (`sheet`, `modal`, `popover`), `dismissable`, `actions` | over the screen; children are its content. Closed by the user: `dismiss` |
 
 `Opt` = {`key`, `label`, `group`, `icon`, `color`, `enabled`} (an option of a
-choice, a tab, a menu item; `color`: a swatch). `Action` = {`id`, `title`,
-`icon`, `enabled`, `style`}.
+choice, a tab, a menu item; `color`: a swatch; `group`: in a menu, options
+that follow each other with the same group stand under its name). `Action` =
+{`id`, `title`, `icon`, `enabled`, `style`}. A menu button that is not
+`enabled` cannot be opened.
 
 ## Events
 
@@ -253,7 +255,7 @@ What a screen asks its shell to do. `{"fx": …}`:
 | `open_file` | `node`, `accept`, `multiple` | the file dialog; the files come as `file` events on `node` |
 | `read_file` | `token` | give the picked file's bytes: `give("file:<token>", bytes)` |
 | `fetch` | `id`, `url` | give the bytes: `give(id, bytes)`. A `url` without a scheme (`ocr/det.onnx`) is one of the app's own files: beside the app on the web, among a native app's assets |
-| `save_file` | `name`, `mime`, `resource` | save / download the resource |
+| `save_file` | `name`, `mime`, `resource` | save / download the resource as a file of type `mime`. When `mime` is `image/png` and the resource is a picture drawn as SVG, the shell saves the picture drawn (twice its size), not the SVG's text (the web also for `image/jpeg`) |
 | `share` | `name`, `mime`, `resource` | the system's share sheet; where there is none, save |
 | `report` | `name`, `typst` | make a PDF from the Typst source in the resource `typst`, let the user have it as `name`, then tell the screen: `data` `report` with `{"ok": true}` or `{"ok": false, "error": …}` |
 | `copy_text` | `text` | the clipboard |

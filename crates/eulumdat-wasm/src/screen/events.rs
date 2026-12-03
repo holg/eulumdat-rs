@@ -182,7 +182,9 @@ pub(crate) fn on_event(r: &Renderer, ev: &web_sys::Event) {
             if let Ok(Some(menu)) = part_el.closest("details") {
                 let _ = menu.remove_attribute("open");
             }
-            r.send(&id, EventKind::Press { item: key() });
+            if node.enabled {
+                r.send(&id, EventKind::Press { item: key() });
+            }
         }
         ("click", "fold") => {
             // a section the screen keeps: it is told (one kept here folds

@@ -4156,6 +4156,9 @@ mod tests {
                     "filter_cut_label",
                     "filter_from_label",
                     "filter_to_label",
+                    "paste_add_plain",
+                    "missing_template",
+                    "no_spectrum",
                     "mode_compare",
                     "title",
                     "intro",
@@ -5606,6 +5609,10 @@ pub struct UiWeightingCompare {
     pub filter_cut_label: String,
     pub filter_from_label: String,
     pub filter_to_label: String,
+    /// "Add" of a typed spectrum where there is no project to keep it in.
+    pub paste_add_plain: String,
+    pub missing_template: String,
+    pub no_spectrum: String,
 }
 
 impl Default for UiWeightingCompare {
@@ -5653,7 +5660,7 @@ impl Default for UiWeightingCompare {
             sort_hint: "Click a column heading to sort.".into(),
             filter_add: "＋ Filter".into(),
             filter_remove: "Remove the filter".into(),
-            filter_title: "Measured filter for: {source}".into(),
+            filter_title: "Filter for: {source}".into(),
             filter_hint: "A TM-27 .spdx file with spectral quantity \"transmittance\", or one point per line: wavelength in nm, transmittance 0–1 or 0–100 %.".into(),
             filter_load: "Load a filter file…".into(),
             filter_percent: "Values read as percent (0–100 %).".into(),
@@ -5664,7 +5671,7 @@ impl Default for UiWeightingCompare {
             remove: "Remove".into(),
             max_sources: "At most 6 sources.".into(),
             placeholder_file: "Load file {name}".into(),
-            placeholder_item: "{name} is not in the current project of this browser".into(),
+            placeholder_item: "{name} is not in the current project".into(),
             placeholder_filter: "Load filter {name}".into(),
             paste_name: "Name".into(),
             paste_add: "Add and keep in the project".into(),
@@ -5695,6 +5702,9 @@ impl Default for UiWeightingCompare {
             filter_cut_label: "Cut-off (nm)".into(),
             filter_from_label: "From (nm)".into(),
             filter_to_label: "To (nm)".into(),
+            paste_add_plain: "Add".into(),
+            missing_template: "{name} is not available here".into(),
+            no_spectrum: "no measured spectrum".into(),
         }
     }
 }
@@ -5999,7 +6009,7 @@ impl Default for UiWeighting {
             intro: "How strongly this spectrum acts through a weighting curve: an action, absorption or sensitivity spectrum, e.g. the absorption of protoporphyrin IX, the α-opic action spectra of CIE S 026 or the photosynthetically active range. The dose per lux is compared with the curve's reference (CIE illuminant A or D65) at the same illuminance. A comparison of light sources, not a safety rating.".into(),
             curve: "Curve".into(),
             curve_editor: "Curve in the editor".into(),
-            saved_group: "Saved in this browser".into(),
+            saved_group: "Saved on this device".into(),
             builtin_group: "Built-in".into(),
             ratio_label: "Weighted dose per lux".into(),
             ratio_value: "{ratio} × incandescent".into(),
@@ -6035,12 +6045,12 @@ impl Default for UiWeighting {
             err_above_full: "transmittance {v} % is above 100 %".into(),
             name_placeholder: "Name of the curve".into(),
             save: "Save".into(),
-            saved: "Saved in this browser.".into(),
+            saved: "Saved on this device.".into(),
             delete: "Delete".into(),
             load_file: "Load file…".into(),
             copy: "Copy".into(),
             copied: "Copied: the resampled curve in 1 nm steps.".into(),
-            local_note: "Curves stay in this browser. Nothing you type or load is sent anywhere.".into(),
+            local_note: "Curves stay on this device. Nothing you type or load is sent anywhere.".into(),
             meta_purpose: "For".into(),
             meta_source: "Source".into(),
             meta_medium: "Medium".into(),

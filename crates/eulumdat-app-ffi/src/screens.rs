@@ -388,6 +388,26 @@ impl ScreenSession {
         }
     }
 
+    /// An SVG resource as a PNG file, `scale` times its own size: what a
+    /// `save_file` effect with `image/png` asks for when the resource is a
+    /// picture drawn as SVG.
+    pub fn picture_png(&self, id: String, scale: f32) -> Result<Vec<u8>, CandelabraError> {
+        let resource = self.inner.lock().unwrap().session.resource(&id);
+        match resource {
+            Some(Resource::Text { mime, text }) if mime == "image/svg+xml" => {
+                crate::render::svg_png(&text, scale)
+            }
+            Some(other) => Err(CandelabraError::InvalidInput {
+                field: "resource".into(),
+                message: format!("{id} is {}, not an SVG", other.mime()),
+            }),
+            None => Err(CandelabraError::InvalidInput {
+                field: "resource".into(),
+                message: format!("no resource {id}"),
+            }),
+        }
+    }
+
     /// Make the PDF a `report` effect asks for: `typst` names the resource
     /// with its Typst source. The job's `bytes` are the PDF. Afterwards the
     /// shell tells the screen ([`ScreenSession::report_done`]).

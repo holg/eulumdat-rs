@@ -1716,90 +1716,10 @@ textarea::placeholder {
     }
 }
 
-/* Zoomable diagram with overlay controls */
-.diagram-zoomable {
-    position: relative;
-    overflow: hidden;
-    cursor: grab;
-}
-
-.diagram-zoomable:active {
-    cursor: grabbing;
-}
-
-/* Diagram Zoom Component */
-.diagram-zoom-container {
-    position: relative;
-    width: 100%;
-    min-height: 550px;
-    overflow: hidden;
-    background: var(--background);
-    border-radius: 8px;
-    cursor: grab;
-}
-
-.diagram-zoom-container:active {
-    cursor: grabbing;
-}
-
-/* Responsive diagram zoom container */
-@media (max-width: 768px) {
-    .diagram-zoom-container {
-        min-height: 450px;
-    }
-}
-
-@media (max-width: 480px) {
-    .diagram-zoom-container {
-        min-height: 350px;
-        border-radius: 6px;
-    }
-}
-
-.diagram-zoom-content {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    transform-origin: 0 0;
-    transition: none;
-}
-
-.diagram-zoom-overlay {
-    position: absolute;
-    bottom: 12px;
-    right: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    background: rgba(255, 255, 255, 0.95);
-    padding: 6px 12px;
-    border-radius: 6px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-    font-size: 12px;
-    color: var(--text-secondary);
-}
-
 .zoom-level {
     font-weight: 500;
     min-width: 40px;
     text-align: center;
-}
-
-.zoom-reset-btn {
-    padding: 4px 10px;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: var(--surface);
-    cursor: pointer;
-    font-size: 11px;
-    color: var(--text-primary);
-    transition: background 0.15s;
-}
-
-.zoom-reset-btn:hover {
-    background: var(--background);
 }
 
 /* Spectral Tab */
@@ -1826,41 +1746,6 @@ textarea::placeholder {
     text-align: center;
     font-size: 0.85rem;
     margin-top: 0.5rem;
-}
-
-/* The Spectral tab: the zoom area (wheel = zoom, drag = pan, as for every
-   diagram) is framed, with a visible gutter left and right outside it where
-   the wheel scrolls the page; the content fills the width in between. */
-.spectral-fullwidth {
-    padding: 0 clamp(20px, 3.5vw, 64px);
-}
-.spectral-fullwidth > .diagram-zoom-container {
-    border: 1px solid var(--border);
-}
-.spectral-zoom-inner {
-    width: 100%;
-    min-width: 0;
-    padding: 1rem;
-}
-
-.wcmp-chart svg {
-    display: block;
-    width: 100%;
-    height: auto;
-}
-.wcmp-charts {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-}
-
-@media (min-width: 1300px) {
-    .wcmp-charts {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 18px;
-        align-items: start;
-    }
 }
 
 .sub-tab {
@@ -4472,6 +4357,23 @@ button.ui-section-head {
     display: none;
 }
 
+/* a menu that cannot be used now */
+.ui-menu.is-off {
+    pointer-events: none;
+}
+
+.ui-menu.is-off > summary {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.ui-menu-group {
+    padding: 6px 8px 2px;
+    font-size: 0.82em;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
 .ui-menu-items {
     position: absolute;
     z-index: 20;
@@ -5277,6 +5179,81 @@ button.ui-section-head {
 
 .weighting-page [data-node="edit/editor"] textarea {
     min-height: 240px;
+}
+
+/* one source | compare sources: a switch as wide as its words */
+.weighting-page [data-node="mode"] {
+    width: fit-content;
+    min-width: min(100%, 340px);
+}
+
+/* ---- "Compare sources" */
+.weighting-page [data-node="cmp/kelvin"] {
+    max-width: 640px;
+}
+
+/* a source: shown or not (in its chart colour), what it is, what to do */
+.weighting-page .wcmp-row {
+    max-width: 1040px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.weighting-page .wcmp-row > [data-node$="/what"] {
+    flex: 1 1 320px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.weighting-page .wcmp-row .ui-option {
+    background: transparent;
+    color: var(--text-secondary);
+    opacity: 0.6;
+}
+
+.weighting-page .wcmp-row .ui-option.on {
+    background: var(--surface-elevated);
+    border-color: var(--text-secondary);
+    color: var(--text-primary);
+    opacity: 1;
+}
+
+/* (the swatch: a piece of the chart's line) */
+.weighting-page .wcmp-row .ui-swatch {
+    width: 1.5em;
+    height: 0.3em;
+    border-radius: 2px;
+}
+
+.weighting-page [data-node="cmp/numbers"] th,
+.weighting-page [data-node="cmp/numbers"] td {
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--border);
+}
+
+/* the baseline's row */
+.weighting-page [data-node="cmp/numbers"] tr.ui-tone-accent {
+    color: inherit;
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent);
+}
+
+.weighting-page [data-node="cmp/note"] {
+    font-weight: 600;
+}
+
+/* the two charts share the width (side by side where there is room) */
+.weighting-page .wcmp-charts {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+}
+
+.weighting-page [data-node$="/chart"] {
+    padding: 8px;
+    background: var(--background);
+    border-radius: 8px;
+}
+
+.weighting-page [data-node$="/chart"] > .ui-graphic-stage {
+    flex: 1 1 auto;
 }
 
 /* what the spectrum is at a glance: pills beside the views */

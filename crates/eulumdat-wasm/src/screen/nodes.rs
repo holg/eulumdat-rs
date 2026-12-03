@@ -859,22 +859,28 @@ fn button(r: &Renderer, cell: &Cell) -> AnyView {
         if items.is_empty() {
             view! { <button type="button" class="ui-btn" data-part="button" disabled=disabled>{icon}{title}</button> }.into_any()
         } else {
+            // (a group's name stands above its first item)
+            let mut group = String::new();
+            let entries = items
+                .into_iter()
+                .map(|o| {
+                    let heading = (o.group != group && !o.group.is_empty())
+                        .then(|| view! { <div class="ui-menu-group">{o.group.clone()}</div> });
+                    group = o.group.clone();
+                    view! {
+                        {heading}
+                        <button type="button" class="ui-menu-item" role="menuitem" data-part="menu-item" data-key=o.key disabled=!o.enabled>
+                            {(!o.icon.is_empty()).then(|| view! { <span class="ui-icon">{o.icon.clone()}</span> })}
+                            {o.label}
+                        </button>
+                    }
+                })
+                .collect_view();
+            let off = disabled.clone();
             view! {
-                <details class="ui-menu">
-                    <summary class="ui-btn">{icon}{title}" ▾"</summary>
-                    <div class="ui-menu-items" role="menu">
-                        {items
-                            .into_iter()
-                            .map(|o| {
-                                view! {
-                                    <button type="button" class="ui-menu-item" role="menuitem" data-part="menu-item" data-key=o.key disabled=!o.enabled>
-                                        {(!o.icon.is_empty()).then(|| view! { <span class="ui-icon">{o.icon.clone()}</span> })}
-                                        {o.label}
-                                    </button>
-                                }
-                            })
-                            .collect_view()}
-                    </div>
+                <details class="ui-menu" class:is-off=off>
+                    <summary class="ui-btn" aria-disabled=move || disabled().to_string()>{icon}{title}" ▾"</summary>
+                    <div class="ui-menu-items" role="menu">{entries}</div>
                 </details>
             }
             .into_any()

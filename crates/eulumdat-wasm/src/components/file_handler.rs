@@ -314,3 +314,17 @@ pub fn open_svg_in_new_tab(content: &str) {
     // Open in new tab
     let _ = window.open_with_url_and_target(&url, "_blank");
 }
+
+/// Put `text` on the clipboard; `on_fail` gets it back when the browser
+/// refuses (no permission, page not focused).
+pub(crate) fn copy_text(text: String, on_fail: impl FnOnce(String) + 'static) {
+    let Some(w) = web_sys::window() else {
+        return;
+    };
+    let promise = w.navigator().clipboard().write_text(&text);
+    wasm_bindgen_futures::spawn_local(async move {
+        if wasm_bindgen_futures::JsFuture::from(promise).await.is_err() {
+            on_fail(text);
+        }
+    });
+}

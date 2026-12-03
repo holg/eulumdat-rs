@@ -20,7 +20,8 @@ to a native renderer.
 | `data.py` | the luminaire's data (the editor's Info tabs): fields typed, lamp sets added and removed, direct ratios; a spectrum stays through an edit; the BIM tab and its files |
 | `spectral.py` | the Spectral tab: the spectrum's picture, metrics, colour quality and TM-30 hue values; the older weighting view offered in the screen's chooser; the File menu's export; a spectrum attached through the editor; a dashboard tile's request |
 | `spectrum_lab.py` | the Spectrum Lab tab: the luminaire's own spectrum or a preset, both photometric observers, the spectral trace and its dark-sky report; a spectrum file attached through the editor, a chart handed to the digitizer; the preset in the address bar |
-| `weighting.py` | spectral weighting of one source: built-in curves, a curve typed in (remarks on bad lines), curves saved in this browser (long ones too), a curve file, the PDF report, the header's photometric observer; the older "Compare sources" view behind the screen's switch; the preset in the address bar |
+| `weighting.py` | spectral weighting of one source: built-in curves, a curve typed in (remarks on bad lines), curves saved in this browser (long ones too), a curve file, the PDF report, the header's photometric observer; the switch to "Compare sources"; the preset in the address bar |
+| `weighting_compare.py` | "Compare sources": the references, the luminaire, the demo project's templates, a blackbody's temperature; filters (ideal, own edges, measured: typed and from a file); a spectrum typed in and kept in the project; files; the baseline; the table's order; CSV, the charts as SVG and PNG, the PDF report, the link; links that bring a comparison back (also older ones) |
 | `interior_plan.py` | the Interior plan: luminaires, sensors and emergency luminaires dragged; drawing tools; zoom |
 | `light_panel.py` | the Light scene's panel inside the Light scene tab |
 
