@@ -2050,7 +2050,7 @@
     },
     "ifc": {
       "title": "🏢 Pièce d'une maquette IFC",
-      "intro": "Ouvrez une maquette de bâtiment (IFC2x3, IFC4) et reprenez-en une pièce : contour, hauteur, les luminaires qu'elle contient et les sorties. Le fichier est lu dans votre navigateur.",
+      "intro": "Ouvrez une maquette de bâtiment (IFC2x3, IFC4) et reprenez-en une pièce : contour, hauteur, les luminaires qu'elle contient et les sorties. Le fichier est lu sur votre appareil ; rien n'est envoyé.",
       "open": "Ouvrir un fichier IFC…",
       "reading": "Lecture de {name}…",
       "failed": "Impossible de lire ce fichier IFC : {error}",

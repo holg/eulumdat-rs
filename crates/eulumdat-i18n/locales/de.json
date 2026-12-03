@@ -2050,7 +2050,7 @@
     },
     "ifc": {
       "title": "🏢 Raum aus einem IFC-Modell",
-      "intro": "Ein Gebäudemodell (IFC2x3, IFC4) öffnen und einen Raum daraus übernehmen: Umriss, Höhe, die Leuchten darin und die Ausgänge. Die Datei wird im Browser gelesen.",
+      "intro": "Ein Gebäudemodell (IFC2x3, IFC4) öffnen und einen Raum daraus übernehmen: Umriss, Höhe, die Leuchten darin und die Ausgänge. Die Datei wird auf Ihrem Gerät gelesen, nichts wird hochgeladen.",
       "open": "IFC-Datei öffnen…",
       "reading": "{name} wird gelesen…",
       "failed": "Diese IFC-Datei konnte nicht gelesen werden: {error}",

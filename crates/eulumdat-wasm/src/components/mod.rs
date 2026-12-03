@@ -7,7 +7,6 @@ pub mod file_handler;
 mod floor_view;
 pub mod form;
 pub mod greenhouse_demo;
-mod ifc_import;
 pub mod ldc_digitize;
 pub mod location_picker;
 pub mod moon_outdoor;

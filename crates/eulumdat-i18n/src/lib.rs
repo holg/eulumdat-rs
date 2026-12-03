@@ -1781,7 +1781,7 @@ impl Default for ZonalIfc {
         let s = |v: &str| v.to_string();
         Self {
             title: s("🏢 Room from an IFC model"),
-            intro: s("Open a building model (IFC2x3, IFC4) and take a room from it: outline, height, the luminaires in it and the exits. The file is read in your browser."),
+            intro: s("Open a building model (IFC2x3, IFC4) and take a room from it: outline, height, the luminaires in it and the exits. The file is read on your device; nothing is uploaded."),
             open: s("Open IFC file…"),
             reading: s("Reading {name}…"),
             failed: s("Could not read this IFC file: {error}"),

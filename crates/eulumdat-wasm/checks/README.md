@@ -14,6 +14,7 @@ to a native renderer.
 | `picture.py` | a picked file, work beside the UI, a box dragged on a picture, the text recognition |
 | `sensor_plan.py` | the designers' sensor planning: the Interior classroom (3 × 3 sensors, 98 %, 11 % saved), a grid of the planner's, no sensors, the settings in the designer's link and back; the Outdoor designer's sensor on every pole and its height; the planning alone in process and through JSON |
 | `sensors.py` | the Sensors screen, alone and in the editor; its PDF report |
+| `ifc_room.py` | the Interior designer takes a room from an IFC model: our sample model opened in the shared fragment, its room taken with outline, luminaire positions, their photometry and the exits (emergency points); taken again without the positions; a file that is no model; the fragment alone in process and through JSON |
 | `intensity.py` | the intensity table: cells edited in place (in the editor through the app's shared state), 1 752 cells |
 | `diagrams.py` | the luminaire's diagrams and its validation: the editor's tabs, the File menu's export, the dashboard's cards and zoom overlay |
 | `compare.py` | the Compare tab: a second luminaire from the project, a file or a link; ten views; linked cuts; the report; the sensors' comparison beside it |

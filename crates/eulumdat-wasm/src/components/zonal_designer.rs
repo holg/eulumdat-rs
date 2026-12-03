@@ -536,7 +536,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
 
     // ─── A room from an IFC building model ──────────────────────────────
     let open_files = use_context::<super::app::OpenFiles>();
-    let on_ifc_room = Callback::new(move |c: super::ifc_import::IfcRoomChoice| {
+    let on_ifc_room = Callback::new(move |c: eulumdat_app::screens::ifc_room::IfcRoomChoice| {
         let p = &c.plan;
         let (l, w) = (p.length.max(0.5), p.width.max(0.5));
         set_room_length.set(l);
@@ -1513,7 +1513,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 // ─── Sidebar ──────────────────────────────────────────
                 <div class="zonal-sidebar">
                     // A room from an IFC building model
-                    <super::ifc_import::IfcImport on_apply=on_ifc_room />
+                    {crate::shell::ifc_room(on_ifc_room)}
                     {move || ifc_positions.get().map(|p| view! {
                         <div class="zonal-sidebar-section">
                             <p class="zonal-sensors-hint">{

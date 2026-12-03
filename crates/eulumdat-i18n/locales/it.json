@@ -2050,7 +2050,7 @@
     },
     "ifc": {
       "title": "🏢 Locale da un modello IFC",
-      "intro": "Apri un modello di edificio (IFC2x3, IFC4) e prendi un locale: contorno, altezza, gli apparecchi che contiene e le uscite. Il file viene letto nel browser.",
+      "intro": "Apri un modello di edificio (IFC2x3, IFC4) e prendi un locale: contorno, altezza, gli apparecchi che contiene e le uscite. Il file viene letto sul tuo dispositivo; nulla viene caricato.",
       "open": "Apri file IFC…",
       "reading": "Lettura di {name}…",
       "failed": "Impossibile leggere questo file IFC: {error}",

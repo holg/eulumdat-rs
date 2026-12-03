@@ -26,6 +26,9 @@ eulumdat-digitize = { workspace = true, features = ["ocr", "pdf"] }
 # the spectral Monte Carlo tracer (one thread here; natives add threads below)
 eulumdat-goniosim = { workspace = true }
 eulumdat-i18n = { workspace = true }
+# rooms, luminaires and exits of a building model (the Interior designer's
+# "room from an IFC model")
+eulumdat-ifc = { workspace = true }
 eulumdat-scene = { workspace = true }
 eulumdat-spectrum = { workspace = true }
 # ray files (IES TM-25, LightTools) as a near-field source of the goniometer

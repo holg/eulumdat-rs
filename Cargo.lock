@@ -4744,6 +4744,7 @@ dependencies = [
  "eulumdat-digitize",
  "eulumdat-goniosim",
  "eulumdat-i18n",
+ "eulumdat-ifc",
  "eulumdat-scene",
  "eulumdat-spectrum",
  "eulumdat-tm25",

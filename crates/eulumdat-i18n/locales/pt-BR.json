@@ -2050,7 +2050,7 @@
     },
     "ifc": {
       "title": "🏢 Ambiente de um modelo IFC",
-      "intro": "Abra um modelo de edifício (IFC2x3, IFC4) e use um ambiente dele: contorno, altura, as luminárias nele e as saídas. O arquivo é lido no seu navegador.",
+      "intro": "Abra um modelo de edifício (IFC2x3, IFC4) e use um ambiente dele: contorno, altura, as luminárias nele e as saídas. O arquivo é lido no seu dispositivo; nada é enviado.",
       "open": "Abrir arquivo IFC…",
       "reading": "Lendo {name}…",
       "failed": "Não foi possível ler este arquivo IFC: {error}",

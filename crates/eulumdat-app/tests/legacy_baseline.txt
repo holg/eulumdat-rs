@@ -1,4 +1,4 @@
-# Leptos components still to move into shared screens: 31 files, 26075 lines.
+# Leptos components still to move into shared screens: 30 files, 25801 lines.
 # Kept by tests/legacy_ratchet.rs; numbers only go down.
 eulumdat-wasm-quiz/src/app.rs 270
 eulumdat-wasm-quiz/src/config_screen.rs 248
@@ -13,7 +13,6 @@ eulumdat-wasm/src/components/dashboard.rs 1593
 eulumdat-wasm/src/components/datasheet_view.rs 239
 eulumdat-wasm/src/components/floor_view.rs 2880
 eulumdat-wasm/src/components/greenhouse_demo.rs 198
-eulumdat-wasm/src/components/ifc_import.rs 274
 eulumdat-wasm/src/components/ldc_digitize.rs 709
 eulumdat-wasm/src/components/location_picker.rs 264
 eulumdat-wasm/src/components/moon_outdoor.rs 277

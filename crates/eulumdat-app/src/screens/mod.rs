@@ -33,6 +33,9 @@
 //!   settings (they lay the luminaires out and check the plan against the
 //!   chosen standard) and the results, two fragments of the Interior
 //!   designer.
+//! - [`ifc_room`]: a room of an IFC building model (its outline, its
+//!   luminaires with their photometry, its exits), a fragment of the
+//!   Interior designer.
 //! - [`picture`]: a chart picture's curves by their colours (the first
 //!   slice of the chart digitizer: a file by token, jobs, a box dragged).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
@@ -53,6 +56,7 @@ pub mod diagrams;
 pub mod emergency_planning;
 pub mod gallery;
 pub mod goniometer;
+pub mod ifc_room;
 pub mod intensity;
 pub mod interior_observer;
 pub mod interior_plan;
@@ -108,6 +112,7 @@ pub const ROUTES: &[&str] = &[
     sensor_planning::SensorPlanResults::ROUTE,
     emergency_planning::EmergencyPlanning::ROUTE,
     emergency_planning::EmergencyResults::ROUTE,
+    ifc_room::IfcRoom::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
     interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
@@ -153,6 +158,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         emergency_planning::EmergencyResults::ROUTE => {
             Some(boxed::<emergency_planning::EmergencyResults>(env, link))
         }
+        ifc_room::IfcRoom::ROUTE => Some(boxed::<ifc_room::IfcRoom>(env, link)),
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
         interior_observer::InteriorObserver::ROUTE => {
             Some(boxed::<interior_observer::InteriorObserver>(env, link))

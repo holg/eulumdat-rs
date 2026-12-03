@@ -15,6 +15,7 @@ mod compare;
 mod daylight;
 mod emergency;
 mod goniometer;
+mod ifc;
 mod interior;
 mod luminaire;
 mod sensor_plan;
@@ -33,6 +34,7 @@ pub use emergency::{
 };
 pub(crate) use goniometer::take_tm25_stash;
 pub use goniometer::{goniometer_page, goniometer_tab};
+pub use ifc::ifc_room;
 pub use interior::{interior_observer, ObserverLinks};
 pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,

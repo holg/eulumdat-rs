@@ -2050,7 +2050,7 @@
     },
     "ifc": {
       "title": "🏢 Local de un modelo IFC",
-      "intro": "Abra un modelo de edificio (IFC2x3, IFC4) y tome un local de él: contorno, altura, las luminarias que contiene y las salidas. El archivo se lee en su navegador.",
+      "intro": "Abra un modelo de edificio (IFC2x3, IFC4) y tome un local de él: contorno, altura, las luminarias que contiene y las salidas. El archivo se lee en su dispositivo; no se sube nada.",
       "open": "Abrir archivo IFC…",
       "reading": "Leyendo {name}…",
       "failed": "No se pudo leer este archivo IFC: {error}",
