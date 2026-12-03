@@ -384,3 +384,12 @@ pub fn tm25_panel(env: String) -> Result<Arc<crate::screens::ScreenSession>, Can
         Tm25Panel::default(),
     ))
 }
+
+/// The TM-25 viewer's sample ray file written where it can be opened by
+/// its path; the path (empty when it could not be written).
+#[uniffi::export]
+pub fn tm25_sample_path() -> String {
+    eulumdat_app::screens::tm25::sample_file()
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}

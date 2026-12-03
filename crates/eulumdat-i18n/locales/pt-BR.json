@@ -1564,7 +1564,9 @@
       "use_luminaire": "💡 Usar como luminária",
       "lamp_lumens": "Fluxo da lâmpada",
       "window_note": "O visualizador abre em uma janela própria.",
-      "open_window": "Abrir a janela do visualizador"
+      "open_window": "Abrir a janela do visualizador",
+      "sample": "🧪 Experimentar um exemplo",
+      "sample_hint": "Um pequeno arquivo de raios sintético nosso: 2000 raios de duas cores de LED."
     }
   },
   "report": {

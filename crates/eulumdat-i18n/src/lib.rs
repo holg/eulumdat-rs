@@ -6697,6 +6697,8 @@ pub struct UiTm25 {
     pub lamp_lumens: String,
     pub window_note: String,
     pub open_window: String,
+    pub sample: String,
+    pub sample_hint: String,
 }
 
 impl Default for UiTm25 {
@@ -6746,6 +6748,8 @@ impl Default for UiTm25 {
             lamp_lumens: s("Lamp flux"),
             window_note: s("The viewer runs in a window of its own."),
             open_window: s("Open the viewer's window"),
+            sample: s("🧪 Try a sample"),
+            sample_hint: s("A small synthetic ray file of ours: 2000 rays of two LED colours."),
         }
     }
 }

@@ -1564,7 +1564,9 @@
       "use_luminaire": "💡 Use as the luminaire",
       "lamp_lumens": "Lamp flux",
       "window_note": "The viewer runs in a window of its own.",
-      "open_window": "Open the viewer's window"
+      "open_window": "Open the viewer's window",
+      "sample": "🧪 Try a sample",
+      "sample_hint": "A small synthetic ray file of ours: 2000 rays of two LED colours."
     }
   },
   "report": {

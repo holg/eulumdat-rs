@@ -356,6 +356,9 @@ public final class AppShell {
             store.picking = FilesToPick(
                 id: Int.random(in: 1...Int.max), node: "open", accept: [".TM25RAY", ".tm25ray", ".ray"],
                 multiple: false)
+        case "intent" where effect.intent == "tm25_sample":
+            let path = tm25SamplePath()
+            if !path.isEmpty { tm25Path = path }
         case "intent" where effect.intent == "tm25_save":
             let kind = effect.arg.string("kind")
             if let data = tm25View?.tm25File(kind: kind), !data.isEmpty {

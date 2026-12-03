@@ -1564,7 +1564,9 @@
       "use_luminaire": "💡 Utiliser comme luminaire",
       "lamp_lumens": "Flux de la lampe",
       "window_note": "La visionneuse s'ouvre dans sa propre fenêtre.",
-      "open_window": "Ouvrir la fenêtre de la visionneuse"
+      "open_window": "Ouvrir la fenêtre de la visionneuse",
+      "sample": "🧪 Essayer un exemple",
+      "sample_hint": "Un petit fichier de rayons synthétique à nous : 2000 rayons de deux couleurs de LED."
     }
   },
   "report": {

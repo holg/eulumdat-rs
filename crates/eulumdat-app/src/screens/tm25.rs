@@ -21,10 +21,30 @@ pub const CAP_TM25: &str = "tm25";
 /// The ray files the viewer reads.
 pub const TM25_FILES: [&str; 4] = [".tm25ray", ".TM25RAY", ".ray", ".RAY"];
 
+/// A ray file to try the viewer with: ours, synthetic (2000 rays of two
+/// LED colours from a small square, made by `eulumdat-tm25`'s example
+/// `make_coloured_rayfile`).
+pub const SAMPLE: &[u8] = include_bytes!("../../demo/two_colours.TM25RAY");
+/// Its file name.
+pub const SAMPLE_NAME: &str = "two_colours.TM25RAY";
+
+/// The sample written where the shell can open it by its path (the
+/// viewer streams files from disk): the system's folder for passing files.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn sample_file() -> std::io::Result<std::path::PathBuf> {
+    let dir = std::env::temp_dir().join("candelabra");
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(SAMPLE_NAME);
+    std::fs::write(&path, SAMPLE)?;
+    Ok(path)
+}
+
 /// The intents of the panel.
 pub mod intent {
     /// The shell's file dialog for a ray file.
     pub const OPEN: &str = "tm25_open";
+    /// Open the sample ray file ([`super::sample_file`]).
+    pub const SAMPLE: &str = "tm25_sample";
     /// Save a file only the viewer has: `{kind}` = `lighttools`,
     /// `lighttools_sampled` (binary ray subsets).
     pub const SAVE: &str = "tm25_save";
@@ -267,10 +287,18 @@ impl Screen for Tm25Panel {
         let words = crate::screens::welcome::Words::of(&env.lang);
         ui.screen().title(format!("✨ {}", words.get("a4_3")));
         ui.hint(words.get("a4_3s")).id("about");
-        ui.button("open", &t.open)
-            .primary()
-            .hook("tm25-open")
-            .on_press(|_, cx| cx.intent(intent::OPEN));
+        ui.row(|ui| {
+            ui.button("open", &t.open)
+                .primary()
+                .hook("tm25-open")
+                .on_press(|_, cx| cx.intent(intent::OPEN));
+            ui.button("sample", &t.sample)
+                .help(&t.sample_hint)
+                .hook("tm25-sample")
+                .on_press(|_, cx| cx.intent(intent::SAMPLE));
+        })
+        .wrap()
+        .id("open_row");
         if let Some(progress) = self.loading {
             let p = ui.progress("loading", &t.loading);
             if let Some(f) = progress {

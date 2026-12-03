@@ -43,9 +43,13 @@ impl Tm25Tool {
             save_dir: None,
             pending: Vec::new(),
         };
-        // a file named in the link (scripted runs: `file=…`)
+        // a file named in the link (scripted runs: `file=…`, `sample=1`)
         if let Some((_, file)) = link.iter().find(|(k, _)| k == "file") {
             tool.open(std::path::PathBuf::from(file));
+        } else if link.iter().any(|(k, _)| k == "sample") {
+            if let Ok(path) = eulumdat_app::screens::tm25::sample_file() {
+                tool.open(path);
+            }
         }
         tool
     }
@@ -120,6 +124,11 @@ impl Tm25Tool {
                         self.open(path);
                     }
                     let _ = arg;
+                }
+                Effect::Intent { name, .. } if name == intent::SAMPLE => {
+                    if let Ok(path) = eulumdat_app::screens::tm25::sample_file() {
+                        self.open(path);
+                    }
                 }
                 Effect::Intent { name, arg } if name == intent::SAVE => {
                     self.save = arg.get("kind").and_then(|k| k.as_str()).map(str::to_string);

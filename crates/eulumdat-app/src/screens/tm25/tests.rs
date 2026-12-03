@@ -169,3 +169,22 @@ fn what_the_viewer_says() {
     }));
     assert_eq!(m.error, "not a ray file");
 }
+
+/// The sample: a button asks the shell, the file is written where the
+/// viewer can open it.
+#[test]
+fn a_sample_to_try() {
+    let app = AppCtx::new();
+    let mut s = panel("en", &app);
+    s.dispatch(UiEvent::press("sample"));
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::Intent {
+            name: intent::SAMPLE.into(),
+            arg: serde_json::Value::Null
+        }]
+    );
+    let path = sample_file().expect("the sample written");
+    assert_eq!(std::fs::read(&path).unwrap(), SAMPLE);
+    assert!(SAMPLE.len() > 50_000);
+}

@@ -1564,7 +1564,9 @@
       "use_luminaire": "💡 用作灯具",
       "lamp_lumens": "灯光通量",
       "window_note": "查看器在单独的窗口中运行。",
-      "open_window": "打开查看器窗口"
+      "open_window": "打开查看器窗口",
+      "sample": "🧪 试用示例",
+      "sample_hint": "我们的小型合成光线文件：两种 LED 颜色的 2000 条光线。"
     }
   },
   "report": {

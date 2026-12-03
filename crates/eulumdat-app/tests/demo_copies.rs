@@ -31,6 +31,15 @@ fn demo_copies_match_the_originals() {
             "demo/{name} differs from fixtures/sensors/{name}"
         );
     }
+    // the TM-25 viewer's sample: the browser checks' synthetic ray file
+    let rays = here.join("../eulumdat-wasm/checks/fixtures/two_colours.TM25RAY");
+    if rays.is_file() {
+        assert!(
+            std::fs::read(&rays).unwrap()
+                == std::fs::read(here.join("demo/two_colours.TM25RAY")).unwrap(),
+            "demo/two_colours.TM25RAY differs from the checks' fixture"
+        );
+    }
     // the hub's samples that are documents: the editor's templates
     let templates = here.join("../eulumdat-wasm/templates");
     let documents = [
@@ -75,5 +84,6 @@ fn demo_copies_match_the_originals() {
     }
     // and nothing else lies there unchecked
     let listed = std::fs::read_dir(here.join("demo")).unwrap().count();
-    assert_eq!(listed, names.len() + documents.len() + optics.len() + 1);
+    // (+ the demo LED's spectrum, + the TM-25 viewer's sample)
+    assert_eq!(listed, names.len() + documents.len() + optics.len() + 2);
 }

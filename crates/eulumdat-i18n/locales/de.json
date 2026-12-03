@@ -1564,7 +1564,9 @@
       "use_luminaire": "💡 Als Leuchte verwenden",
       "lamp_lumens": "Lampenlichtstrom",
       "window_note": "Der Betrachter läuft in einem eigenen Fenster.",
-      "open_window": "Fenster des Betrachters öffnen"
+      "open_window": "Fenster des Betrachters öffnen",
+      "sample": "🧪 Beispiel ausprobieren",
+      "sample_hint": "Eine kleine synthetische Strahlendatei von uns: 2000 Strahlen zweier LED-Farben."
     }
   },
   "report": {

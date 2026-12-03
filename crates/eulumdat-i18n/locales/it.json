@@ -1564,7 +1564,9 @@
       "use_luminaire": "💡 Usa come apparecchio",
       "lamp_lumens": "Flusso della lampada",
       "window_note": "Il visualizzatore si apre in una finestra propria.",
-      "open_window": "Apri la finestra del visualizzatore"
+      "open_window": "Apri la finestra del visualizzatore",
+      "sample": "🧪 Prova un esempio",
+      "sample_hint": "Un piccolo file di raggi sintetico nostro: 2000 raggi di due colori di LED."
     }
   },
   "report": {

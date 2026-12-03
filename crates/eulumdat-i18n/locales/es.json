@@ -1564,7 +1564,9 @@
       "use_luminaire": "💡 Usar como luminaria",
       "lamp_lumens": "Flujo de la lámpara",
       "window_note": "El visor se abre en una ventana propia.",
-      "open_window": "Abrir la ventana del visor"
+      "open_window": "Abrir la ventana del visor",
+      "sample": "🧪 Probar un ejemplo",
+      "sample_hint": "Un pequeño archivo de rayos sintético nuestro: 2000 rayos de dos colores de LED."
     }
   },
   "report": {
