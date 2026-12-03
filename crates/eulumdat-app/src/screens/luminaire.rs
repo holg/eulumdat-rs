@@ -161,8 +161,9 @@ impl Screen for LuminaireHub {
             return;
         }
         match cx.env.app.open_file(&file, &bytes) {
-            Ok(Opened::Luminaire) => self.sample.clear(),
+            Ok(Opened::Luminaire | Opened::Project) => self.sample.clear(),
             Ok(Opened::Sensor) => cx.toast(format!("{}: {file}", t.ui.sensor.tab)),
+            Ok(Opened::Spectrum) => cx.toast(file),
             Err(why) => self.error = fill(&t.ui.digitize.failed, &[("{error}", why)]),
         }
     }

@@ -487,16 +487,45 @@ pub(crate) fn app() -> eulumdat_app::app::AppCtx {
 
 /// Open a file for the app (a document the system hands it, a file the
 /// shell picked): a luminaire (EULUMDAT, IES, ATLA / TM-33) becomes the one
-/// every tool works on, a sensor file joins the sensors. Gives
-/// `"luminaire"` or `"sensor"`; every open screen is refreshed.
+/// every tool works on, a sensor file joins the sensors, a spectrum is
+/// attached to the luminaire, a project file becomes a project. Gives
+/// `"luminaire"`, `"sensor"`, `"spectrum"` or `"project"`; every open screen
+/// is refreshed.
 #[uniffi::export]
 pub fn app_open_file(name: String, bytes: Vec<u8>) -> Result<String, CandelabraError> {
     use eulumdat_app::app::Opened;
     match app().open_file(&name, &bytes) {
         Ok(Opened::Luminaire) => Ok("luminaire".into()),
         Ok(Opened::Sensor) => Ok("sensor".into()),
+        Ok(Opened::Spectrum) => Ok("spectrum".into()),
+        Ok(Opened::Project) => Ok("project".into()),
         Err(message) => Err(CandelabraError::Parse { message }),
     }
+}
+
+/// Keep the user's projects as files in `folder` (the app's own folder,
+/// e.g. Application Support/Candelabra/projects); opened files join the
+/// project in use from now on. `lang`: what a new project is called.
+#[uniffi::export]
+pub fn app_use_project_folder(folder: String, lang: String) {
+    let mut projects = eulumdat_app::projects::Projects::kept_in(std::sync::Arc::new(
+        eulumdat_app::projects::Folder::new(folder),
+    ));
+    projects.untitled = eulumdat_app::i18n::Locale::for_code(&lang)
+        .dashboard
+        .projects
+        .untitled;
+    app().set_projects(projects);
+}
+
+/// The language the app's shell shows (what a new project is called).
+#[uniffi::export]
+pub fn app_set_language(lang: String) {
+    let untitled = eulumdat_app::i18n::Locale::for_code(&lang)
+        .dashboard
+        .projects
+        .untitled;
+    app().update(|s| s.projects.untitled = untitled);
 }
 
 /// The name of the luminaire in work (a file's, a sample's), if any.
@@ -572,7 +601,8 @@ mod tests {
         // the Help first, then the luminaire's tools; the shell's own titles
         assert_eq!(catalog["tools"][0]["route"], "welcome");
         assert_eq!(catalog["tools"][1]["route"], "overview");
-        assert_eq!(catalog["tools"][2]["route"], "luminaire");
+        assert_eq!(catalog["tools"][2]["route"], "projects");
+        assert_eq!(catalog["tools"][3]["route"], "luminaire");
         assert!(catalog["groups"].as_array().unwrap().len() >= 4);
         assert_eq!(catalog["shell"]["quit"], "Quit Candelabra");
         let diagrams = open_screen("diagrams".into(), env.clone(), String::new()).unwrap();

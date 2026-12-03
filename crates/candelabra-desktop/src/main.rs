@@ -56,6 +56,8 @@ struct Options {
     seconds: Option<f64>,
     /// A picture of the whole window (the top panel and the tools too).
     whole: bool,
+    /// Keep the projects in this folder (scripted runs; else the app's own).
+    projects: Option<std::path::PathBuf>,
 }
 
 impl Options {
@@ -77,6 +79,7 @@ impl Options {
             wait: 0.0,
             seconds: None,
             whole: false,
+            projects: None,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -104,6 +107,7 @@ impl Options {
                 "--light" => o.dark = Some(false),
                 "--lang" => o.lang = args.next(),
                 "--whole" => o.whole = true,
+                "--projects" => o.projects = args.next().map(Into::into),
                 "--wire" => o.wire = true,
                 "--save-dir" => o.save_dir = args.next().map(Into::into),
                 "--press" => o.press.extend(args.next()),
@@ -368,6 +372,10 @@ fn main() {
     // shows it as it opens the first time)
     if options.shot.is_none() {
         if let Some(file) = candelabra_desktop::app::store_file() {
+            // the projects beside the kept values
+            if let Some(folder) = file.parent() {
+                app.use_projects(folder.join("projects"));
+            }
             app.keep_in(file);
         }
         // the language kept, unless one is asked for
@@ -376,6 +384,9 @@ fn main() {
                 app.set_language(&code);
             }
         }
+    }
+    if let Some(dir) = &options.projects {
+        app.use_projects(dir.clone());
     }
     for file in &options.files {
         if !app.open_file(file) {

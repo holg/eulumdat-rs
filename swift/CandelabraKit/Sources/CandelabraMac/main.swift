@@ -59,7 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         // (a scripted run starts as the app does the first time)
         let kept = options.seconds == nil ? KeptValues() : KeptValues(UserDefaults(suiteName: "candelabra-scripted-\(UUID().uuidString)") ?? .standard)
-        let shell = AppShell(lang: options.lang, dark: dark, developer: options.developer, kept: kept)
+        // (a scripted run keeps its projects apart from the user's)
+        let projects = options.seconds == nil
+            ? nil : FileManager.default.temporaryDirectory.appendingPathComponent("candelabra-scripted-\(UUID().uuidString)")
+        let shell = AppShell(lang: options.lang, dark: dark, developer: options.developer, kept: kept, projects: projects)
         if let assets = options.assets { shell.assetFolders = [URL(fileURLWithPath: assets)] }
         // the appearance chosen in the top panel is the windows'
         NSApp.appearance = MenuBar.appearance(shell.theme)

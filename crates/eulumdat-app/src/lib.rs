@@ -28,6 +28,7 @@ pub mod library;
 pub mod links;
 pub mod observer;
 pub mod project;
+pub mod projects;
 pub mod screens;
 pub mod sensor_plan;
 pub mod sensors;

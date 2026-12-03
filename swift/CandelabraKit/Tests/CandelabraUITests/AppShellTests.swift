@@ -21,6 +21,11 @@ final class AppShellTests: XCTestCase {
         return (KeptValues(defaults), { defaults.removePersistentDomain(forName: suite) })
     }
 
+    /// Where this test's projects are kept (its own folder, never the
+    /// user's: XCTest makes an instance per test).
+    private let scratch = FileManager.default.temporaryDirectory
+        .appendingPathComponent("candelabra-tests-projects-\(UUID().uuidString)")
+
     /// A sample luminaire of the repository, as a file.
     private var road: URL {
         var root = URL(fileURLWithPath: #filePath)
@@ -31,10 +36,10 @@ final class AppShellTests: XCTestCase {
     func testTheNavigationIsTheCatalogue() throws {
         let (values, forget) = try kept()
         defer { forget() }
-        let shell = AppShell(lang: "de", dark: false, kept: values)
+        let shell = AppShell(lang: "de", dark: false, kept: values, projects: scratch)
         XCTAssertGreaterThanOrEqual(shell.tools.count, 7)
         // the Help and the overview first, then the luminaire's tools
-        XCTAssertEqual(shell.tools.prefix(3).map(\.route), ["welcome", "overview", "luminaire"])
+        XCTAssertEqual(shell.tools.prefix(4).map(\.route), ["welcome", "overview", "projects", "luminaire"])
         XCTAssertEqual(shell.groups.first?.title, "Start")
         XCTAssertEqual(shell.tools.first { $0.route == "diagrams" }?.title, "Diagramme")
         XCTAssertTrue(shell.tools.allSatisfy { !$0.title.isEmpty && !$0.about.isEmpty })
@@ -43,13 +48,13 @@ final class AppShellTests: XCTestCase {
         XCTAssertTrue(shell.groups.allSatisfy { !$0.title.isEmpty })
         // the developer's gallery only when asked for
         XCTAssertFalse(shell.tools.contains { $0.route == "gallery" })
-        XCTAssertTrue(AppShell(lang: "en", dark: false, developer: true, kept: values).tools.contains { $0.route == "gallery" })
+        XCTAssertTrue(AppShell(lang: "en", dark: false, developer: true, kept: values, projects: scratch).tools.contains { $0.route == "gallery" })
     }
 
     func testAFileOpenedForTheAppIsEveryToolsLuminaire() async throws {
         let (values, forget) = try kept()
         defer { forget() }
-        let shell = AppShell(lang: "en", dark: false, kept: values)
+        let shell = AppShell(lang: "en", dark: false, kept: values, projects: scratch)
         // a screen that is open before the file
         let validation = try XCTUnwrap(shell.store(for: "validation"))
         XCTAssertTrue(shell.open(file: road))
@@ -75,7 +80,7 @@ final class AppShellTests: XCTestCase {
     func testAScreenSendsTheAppToAnotherOne() async throws {
         let (values, forget) = try kept()
         defer { forget() }
-        let shell = AppShell(lang: "en", dark: false, developer: true, kept: values)
+        let shell = AppShell(lang: "en", dark: false, developer: true, kept: values, projects: scratch)
         shell.go("gallery", link: "tab=shell")
         let gallery = try XCTUnwrap(shell.store(for: "gallery"))
         XCTAssertNotNil(gallery.node("tabs/say/go"))
@@ -87,10 +92,33 @@ final class AppShellTests: XCTestCase {
         XCTAssertEqual(AppShell.link(JSON.parse(#"[["a","1"],["b","x y"]]"#) ?? .null), "a=1&b=x y")
     }
 
+    func testAFileStartsAProjectKeptInItsFolder() async throws {
+        let (values, forget) = try kept()
+        defer {
+            forget()
+            try? FileManager.default.removeItem(at: scratch)
+        }
+        let shell = AppShell(lang: "en", dark: false, kept: values, projects: scratch)
+        let bar = try XCTUnwrap(shell.bar)
+        XCTAssertEqual(bar.node("project")?.p.string("title"), "📁 Demo project")
+        // a file opened in the Demo starts a project, written into the folder
+        XCTAssertTrue(shell.open(file: road))
+        await wait("the panel names the project") { bar.node("project")?.p.string("title") == "📁 Untitled project" }
+        let kept = try FileManager.default.contentsOfDirectory(atPath: scratch.path)
+        XCTAssertTrue(kept.contains { $0.hasSuffix(".json") }, "\(kept)")
+        // the projects screen lists it, the one in use
+        let projects = try XCTUnwrap(shell.store(for: "projects"))
+        await wait("listed") { projects.node("list")?.facts["projects"] == "1" }
+        XCTAssertNotNil(projects.node("current/edit"))
+        // a new shell over the same folder finds it again
+        let again = AppShell(lang: "en", dark: false, kept: values, projects: scratch)
+        XCTAssertEqual(again.bar?.node("project")?.p.string("title"), "📁 Untitled project")
+    }
+
     func testTheTopPanel() async throws {
         let (values, forget) = try kept()
         defer { forget() }
-        let shell = AppShell(lang: "en", dark: false, kept: values)
+        let shell = AppShell(lang: "en", dark: false, kept: values, projects: scratch)
         let bar = try XCTUnwrap(shell.bar)
         // the menus and the settings, from the app core
         XCTAssertEqual(bar.node("file")?.p.string("title"), "File")
@@ -118,7 +146,7 @@ final class AppShellTests: XCTestCase {
         XCTAssertEqual(shell.strings["quit"], "Candelabra beenden")
         XCTAssertEqual(values.all["language"], "de")
         // a new shell starts in the language kept
-        XCTAssertEqual(AppShell(dark: false, kept: values).language, "de")
+        XCTAssertEqual(AppShell(dark: false, kept: values, projects: scratch).language, "de")
 
         // the menus into the Mac's menu bar and back
         #if os(macOS)

@@ -1471,7 +1471,10 @@
       "overview_tip": "Gli strumenti e gli apparecchi a colpo d’occhio",
       "info_tip": "I dati dell’apparecchio: nomi, dimensioni, gruppi di lampade, rapporti diretti",
       "intensity_tip": "Ogni valore di intensità di ogni piano C, da leggere e modificare",
-      "ppfd_tip": "Flusso di fotoni, PPFD alla distanza e fascio di una lampada per coltivazione"
+      "ppfd_tip": "Flusso di fotoni, PPFD alla distanza e fascio di una lampada per coltivazione",
+      "projects_title": "Progetti su questo dispositivo",
+      "projects_note": "I progetti restano su questo dispositivo. Per passarne uno, salvalo come file di progetto.",
+      "edit_project": "✎ Modifica il progetto…"
     }
   },
   "report": {

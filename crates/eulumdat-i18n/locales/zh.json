@@ -1471,7 +1471,10 @@
       "overview_tip": "一眼看到所有工具和灯具",
       "info_tip": "灯具数据：名称、尺寸、光源组、直接比",
       "intensity_tip": "每个 C 平面的每个光强值，可查看和编辑",
-      "ppfd_tip": "补光灯的光子通量、随距离的 PPFD 和光束"
+      "ppfd_tip": "补光灯的光子通量、随距离的 PPFD 和光束",
+      "projects_title": "此设备上的项目",
+      "projects_note": "项目保存在此设备上。如需分享，请将其保存为项目文件。",
+      "edit_project": "✎ 编辑项目…"
     }
   },
   "report": {

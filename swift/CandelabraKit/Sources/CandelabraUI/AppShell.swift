@@ -73,7 +73,12 @@ public final class AppShell {
     @ObservationIgnored private let developer: Bool
 
     /// `lang`: the language asked for; else the one kept, else the system's.
-    public init(lang: String? = nil, dark: Bool, compact: Bool = false, developer: Bool = false, kept: KeptValues = KeptValues()) {
+    /// `projects`: where the user's projects are kept (`nil`: the app's
+    /// own folder in Application Support).
+    public init(
+        lang: String? = nil, dark: Bool, compact: Bool = false, developer: Bool = false, kept: KeptValues = KeptValues(),
+        projects: URL? = nil
+    ) {
         self.kept = kept
         self.developer = developer
         let stored = kept.all
@@ -88,8 +93,18 @@ public final class AppShell {
             lang: lang ?? stored["language"] ?? ScreenEnv.systemLanguage,
             dark: Self.dark(theme, system: dark), compact: compact, caps: caps, stored: stored)
         readCatalog()
+        // the user's projects (the one in use comes back with its luminaire)
+        let folder = projects ?? Self.projectFolder
+        appUseProjectFolder(folder: folder.path, lang: env.lang)
         luminaire = appLuminaireName()
         bar = openBar()
+    }
+
+    /// Where the app keeps the user's projects: Application Support/Candelabra/projects.
+    public nonisolated static var projectFolder: URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return support.appendingPathComponent("Candelabra/projects", isDirectory: true)
     }
 
     /// The language every screen is shown in.
@@ -252,6 +267,7 @@ public final class AppShell {
         guard !code.isEmpty, code != env.lang else { return }
         env.lang = code
         env.stored = kept.all
+        appSetLanguage(lang: code)
         readCatalog()
         for store in allStores { store.setEnv(env) }
     }

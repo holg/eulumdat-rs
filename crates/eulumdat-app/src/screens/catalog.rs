@@ -94,6 +94,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            "projects",
+            &t.dashboard.projects_overview.all_projects,
+            "🗂",
+            Group::Start,
+            &t.ui.app_bar.projects_note,
+            false,
+        ),
+        tool(
             "luminaire",
             &t.ui.header.file_menu.section_luminaire,
             "💡",
@@ -288,8 +296,9 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 12] = [
+        const PARTS: [&str; 13] = [
             "app-bar",
+            "project-editor",
             "light-scene-panel",
             "interior-plan",
             "interior-observer",
@@ -334,11 +343,17 @@ mod tests {
         let json = serde_json::to_value(catalog(&Env::new("en"), false)).unwrap();
         // the app starts with its Help and the overview, then the
         // luminaire's tools
-        assert_eq!(json[0]["route"], "welcome");
-        assert_eq!(json[0]["group"], "start");
-        assert_eq!(json[1]["route"], "overview");
-        assert_eq!(json[2]["route"], "luminaire");
-        assert_eq!(json[2]["group"], "luminaire");
-        assert_eq!(json[4]["needs_luminaire"], true);
+        let start: Vec<&str> = json
+            .as_array()
+            .unwrap()
+            .iter()
+            .take_while(|t| t["group"] == "start")
+            .map(|t| t["route"].as_str().unwrap())
+            .collect();
+        assert_eq!(start, ["welcome", "overview", "projects"]);
+        let first = &json[start.len()];
+        assert_eq!(first["route"], "luminaire");
+        assert_eq!(first["group"], "luminaire");
+        assert_eq!(json[start.len() + 2]["needs_luminaire"], true);
     }
 }

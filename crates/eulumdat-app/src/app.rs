@@ -89,6 +89,11 @@ pub struct AppState {
     /// The photometric observer per-lux values are given for (the 2°
     /// observer V(λ) is the norm; the 10° one is for comparison).
     pub observer: eulumdat_spectrum::observer::Observer,
+    /// The user's projects and the one in use (kept by shells that keep
+    /// projects: [`AppCtx::set_projects`]).
+    pub projects: crate::projects::Projects,
+    /// The shell keeps projects: opened files join the one in use.
+    pub keeps_projects: bool,
 }
 
 type Watcher = Arc<dyn Fn() + Send + Sync>;
@@ -131,6 +136,10 @@ pub enum Opened {
     Luminaire,
     /// A sensor: it joined the sensors at hand.
     Sensor,
+    /// A spectrum: attached to the luminaire in work.
+    Spectrum,
+    /// A project file: a project of the user's now, the one in use.
+    Project,
 }
 
 impl AppCtx {
@@ -247,6 +256,14 @@ impl AppCtx {
         eulumdat::atla::spd_loader::attach_spd(&mut doc, &spectrum, Some(luminaire.lamp_set));
         luminaire.doc = Arc::new(doc);
         self.set_luminaire(luminaire);
+        // the project's luminaire keeps it (every time it is opened)
+        self.update(|s| {
+            let project = s.projects.current_id().to_string();
+            let active = s.projects.current().and_then(|p| p.active.clone());
+            if let Some(item) = active {
+                s.projects.attach_spectrum(&project, &item, name, text);
+            }
+        });
         Ok(())
     }
 
@@ -254,26 +271,52 @@ impl AppCtx {
 
     /// Open a file by what it is: a luminaire (EULUMDAT, IES LM-63, ATLA /
     /// TM-33 XML or JSON) becomes the one in work, a sensor (a sensor LDT,
-    /// SensXML) joins the sensors at hand.
+    /// SensXML) joins the sensors at hand, a spectrum (SPD, SPDX, CSV) is
+    /// attached to the luminaire in work, a project file becomes a project.
+    /// Where the shell keeps projects, luminaires, sensors and attached
+    /// spectra join the project in use (in the Demo a new one starts).
     pub fn open_file(&self, name: &str, bytes: &[u8]) -> Result<Opened, String> {
         let text = text_of(bytes);
+        if crate::projects::is_project_file(name, &text) {
+            let id = self.update(|s| s.projects.import(&text))?;
+            self.choose_project(&id);
+            return Ok(Opened::Project);
+        }
+        if crate::projects::is_spectrum(name) {
+            self.attach_spectrum(name, &text)?;
+            return Ok(Opened::Spectrum);
+        }
         let ending = name
             .rsplit_once('.')
             .map_or(String::new(), |(_, e)| e.to_lowercase());
         let sens_xml = bytes.windows(8).take(800).any(|w| w == b"<SensXML");
-        if sens_xml {
-            return self.add_sensor(name, "sensor/sensxml", bytes);
-        }
-        if ending == "ldt" {
-            // a detection volume in metres is a sensor, not a luminaire
-            if let Ok(ldt) = Eulumdat::parse(&text) {
-                if eulumdat::sensor::is_sensor_ldt(&ldt) {
-                    return self.add_sensor(name, "sensor/sensldt", bytes);
-                }
-            }
+        let sensor_ldt = ending == "ldt"
+            && Eulumdat::parse(&text).is_ok_and(|ldt| eulumdat::sensor::is_sensor_ldt(&ldt));
+        if sens_xml || sensor_ldt {
+            let kind = if sens_xml {
+                "sensor/sensxml"
+            } else {
+                "sensor/sensldt"
+            };
+            let opened = self.add_sensor(name, kind, bytes)?;
+            self.keep_item(name, bytes, crate::project::ItemKind::Sensor);
+            return Ok(opened);
         }
         self.set_luminaire(Luminaire::from_file(name, bytes)?);
+        self.keep_item(name, bytes, crate::project::ItemKind::Luminaire);
         Ok(Opened::Luminaire)
+    }
+
+    /// A file the user opened joins the project in use (where the shell
+    /// keeps projects).
+    fn keep_item(&self, name: &str, bytes: &[u8], kind: crate::project::ItemKind) {
+        if !self.read(|s| s.keeps_projects) {
+            return;
+        }
+        let item = crate::projects::item_of(name, bytes, kind);
+        self.update(|s| {
+            s.projects.add(item);
+        });
     }
 
     fn add_sensor(&self, name: &str, content_type: &str, bytes: &[u8]) -> Result<Opened, String> {
@@ -285,6 +328,86 @@ impl AppCtx {
             s.sensors.insert(0, entry);
         });
         Ok(Opened::Sensor)
+    }
+
+    // ------------------------------------------------------------ projects
+
+    /// Keep projects in `projects` from now on (a shell's start); the one in
+    /// use comes back with its luminaire and sensors.
+    pub fn set_projects(&self, projects: crate::projects::Projects) {
+        let current = projects.current_id().to_string();
+        self.update(|s| {
+            s.projects = projects;
+            s.keeps_projects = true;
+        });
+        if current != crate::project::DEMO_ID {
+            self.choose_project(&current);
+        }
+    }
+
+    /// Use another project: its luminaire (the one open last) is the one in
+    /// work and its sensors are the sensors at hand (the Demo: the samples,
+    /// none of the user's sensors).
+    pub fn choose_project(&self, id: &str) {
+        let (luminaire, sensors) = self.update(|s| {
+            s.projects.choose(id);
+            let Some(p) = s.projects.current() else {
+                return (None, Vec::new());
+            };
+            let luminaire = p
+                .active_luminaire()
+                .and_then(|item| crate::projects::luminaire_of(item).ok());
+            let sensors: Vec<SensorEntry> = p
+                .sensors()
+                .filter_map(|item| {
+                    SensorEntry::from_bytes(
+                        &item.name,
+                        item.sensor_content_type(),
+                        item.content.as_bytes(),
+                    )
+                })
+                .collect();
+            (luminaire, sensors)
+        });
+        let is_demo = self.read(|s| s.projects.is_demo());
+        self.update(|s| {
+            if !is_demo || !s.sensors.iter().all(SensorEntry::is_demo) {
+                s.sensors = sensors;
+            }
+        });
+        if let Some(l) = luminaire {
+            self.set_luminaire(l);
+        }
+    }
+
+    /// Open an item of the project in use: a luminaire is the one in work
+    /// (and kept as the project's open one), a sensor joins the sensors.
+    pub fn open_item(&self, item: &str) -> Result<Opened, String> {
+        let found = self.read(|s| {
+            s.projects
+                .current()
+                .and_then(|p| p.items.iter().find(|i| i.id == item).cloned())
+        });
+        let Some(found) = found else {
+            return Err(format!("{item}: not in the project"));
+        };
+        match found.kind {
+            crate::project::ItemKind::Luminaire => {
+                let l = crate::projects::luminaire_of(&found)?;
+                self.set_luminaire(l);
+                self.update(|s| {
+                    let project = s.projects.current_id().to_string();
+                    s.projects.set_active(&project, item);
+                });
+                Ok(Opened::Luminaire)
+            }
+            crate::project::ItemKind::Sensor => self.add_sensor(
+                &found.name,
+                found.sensor_content_type(),
+                found.content.as_bytes(),
+            ),
+            _ => Err(format!("{}: opened elsewhere", found.name)),
+        }
     }
 }
 

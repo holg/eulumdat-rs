@@ -598,8 +598,9 @@ impl Screen for SensorCompare {
         }
         match cx.env.app.open_file(&file, &bytes) {
             Ok(Opened::Sensor) => self.pick(file),
-            // (a luminaire: it is the app's now, nothing to compare here)
-            Ok(Opened::Luminaire) => {}
+            // (a luminaire, a spectrum, a project: the app's now, nothing
+            // to compare here)
+            Ok(Opened::Luminaire | Opened::Spectrum | Opened::Project) => {}
             Err(why) => self.error = why,
         }
     }

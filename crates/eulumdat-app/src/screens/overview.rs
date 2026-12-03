@@ -3,9 +3,9 @@
 //! their key values (pick one and it is every tool's), its diagrams, the
 //! sensors at hand, and every tool of the app as a card.
 //!
-//! The luminaires are the Demo project's (the app's samples) and the last
-//! file opened; projects of the user's own come with the projects of the
-//! native apps.
+//! The luminaires are the project's in use; the Demo project's are the
+//! app's samples (and the last file opened where the shell keeps no
+//! projects).
 
 use std::sync::{Arc, OnceLock};
 
@@ -126,6 +126,11 @@ pub struct Overview {
     /// sample is looked at).
     opened: Option<Luminaire>,
     opened_row: Option<LuminaireRow>,
+    /// The project in use (not the Demo): its luminaires' rows, the item
+    /// open, and what they were made of (project id, last change).
+    project_rows: Option<Vec<LuminaireRow>>,
+    project_active: Option<String>,
+    project_key: (String, u64),
     sensors: Vec<String>,
     sort: String,
     descending: bool,
@@ -139,6 +144,9 @@ impl Default for Overview {
             luminaire: None,
             opened: None,
             opened_row: None,
+            project_rows: None,
+            project_active: None,
+            project_key: (String::new(), 0),
             sensors: Vec::new(),
             sort: String::new(),
             descending: false,
@@ -150,8 +158,14 @@ impl Default for Overview {
 impl Overview {
     /// The table's rows in the order asked for.
     pub fn rows(&self) -> Vec<LuminaireRow> {
-        let mut rows: Vec<LuminaireRow> = self.opened_row.iter().cloned().collect();
-        rows.extend(sample_rows().iter().cloned());
+        let mut rows: Vec<LuminaireRow> = match &self.project_rows {
+            Some(rows) => rows.clone(),
+            None => {
+                let mut rows: Vec<LuminaireRow> = self.opened_row.iter().cloned().collect();
+                rows.extend(sample_rows().iter().cloned());
+                rows
+            }
+        };
         let by = |r: &LuminaireRow| -> f64 {
             match self.sort.as_str() {
                 "power" => r.power_w,
@@ -187,6 +201,9 @@ impl Overview {
 
     /// The key of the row that is the luminaire in work.
     fn selected(&self) -> Option<String> {
+        if self.project_rows.is_some() {
+            return self.project_active.as_ref().map(|id| format!("item:{id}"));
+        }
         let l = self.luminaire.as_ref()?;
         Some(match sample_of(l) {
             Some(id) => format!("sample:{id}"),
@@ -196,6 +213,10 @@ impl Overview {
 
     /// A row picked: its luminaire is every tool's.
     fn pick(&mut self, key: &str, cx: &mut Cx<'_, Self>) {
+        if let Some(item) = key.strip_prefix("item:") {
+            let _ = cx.env.app.open_item(item);
+            return;
+        }
         let chosen = if key == "file" {
             self.opened.clone()
         } else {
@@ -238,6 +259,35 @@ impl Screen for Overview {
             if !same {
                 self.opened_row = Some(LuminaireRow::of("file", &l.ldt));
                 self.opened = Some(l.clone());
+            }
+        }
+        // the project in use: its luminaires (made again when it changed)
+        let project = cx.env.app.read(|a| {
+            a.projects
+                .current()
+                .map(|p| ((p.id.clone(), p.modified_at.to_bits()), p.clone()))
+        });
+        match project {
+            Some((key, p)) => {
+                if self.project_rows.is_none() || self.project_key != key {
+                    let rows = p
+                        .luminaires()
+                        .filter_map(|item| {
+                            let l = crate::projects::luminaire_of(item).ok()?;
+                            let mut row = LuminaireRow::of(&format!("item:{}", item.id), &l.ldt);
+                            // (named as the project names it)
+                            row.name = item.name.clone();
+                            Some(row)
+                        })
+                        .collect();
+                    self.project_rows = Some(rows);
+                    self.project_key = key;
+                }
+                self.project_active = p.active_luminaire().map(|i| i.id.clone());
+            }
+            None => {
+                self.project_rows = None;
+                self.project_active = None;
             }
         }
         let ldt = luminaire.as_ref().map(|l| l.ldt.clone());

@@ -1471,7 +1471,10 @@
       "overview_tip": "Las herramientas y las luminarias de un vistazo",
       "info_tip": "Los datos de la luminaria: nombres, dimensiones, juegos de lámparas, razones directas",
       "intensity_tip": "Cada valor de intensidad de cada plano C, para leer y editar",
-      "ppfd_tip": "Flujo de fotones, PPFD según la distancia y haz de una luminaria de cultivo"
+      "ppfd_tip": "Flujo de fotones, PPFD según la distancia y haz de una luminaria de cultivo",
+      "projects_title": "Proyectos en este dispositivo",
+      "projects_note": "Los proyectos se guardan en este dispositivo. Para compartir uno, guárdelo como archivo de proyecto.",
+      "edit_project": "✎ Editar el proyecto…"
     }
   },
   "report": {

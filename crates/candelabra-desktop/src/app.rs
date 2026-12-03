@@ -124,6 +124,16 @@ impl DesktopApp {
         Settings::from_stored(&self.env.stored)
     }
 
+    /// Keep the user's projects in `folder` (files the app owns); opened
+    /// files join the project in use from now on.
+    pub fn use_projects(&mut self, folder: std::path::PathBuf) {
+        let mut projects = eulumdat_app::projects::Projects::kept_in(std::sync::Arc::new(
+            eulumdat_app::projects::Folder::new(folder),
+        ));
+        projects.untitled = self.env.locale.dashboard.projects.untitled.clone();
+        self.env.app.set_projects(projects);
+    }
+
     /// Every screen in another language (the top panel's language menu).
     pub fn set_language(&mut self, code: &str) {
         let mut env = Env::new(code);
@@ -135,6 +145,8 @@ impl DesktopApp {
         env.stored = self.env.stored.clone();
         env.app = self.env.app.clone();
         self.env = env;
+        let untitled = self.env.locale.dashboard.projects.untitled.clone();
+        self.env.app.update(|s| s.projects.untitled = untitled);
         for screen in [&mut self.screen, &mut self.bar].into_iter().flatten() {
             screen.set_env(self.env.clone());
         }
@@ -174,6 +186,10 @@ impl DesktopApp {
             }
             Ok(Opened::Sensor) => {
                 self.note = format!("{}: {name}", self.env.locale.ui.sensor.tab);
+                true
+            }
+            Ok(Opened::Spectrum | Opened::Project) => {
+                self.note = name;
                 true
             }
             Err(why) => {

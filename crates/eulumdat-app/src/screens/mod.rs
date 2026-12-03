@@ -75,6 +75,8 @@ pub mod natural_light;
 pub mod overview;
 pub mod picture;
 pub mod ppfd;
+pub mod project_editor;
+pub mod projects;
 pub mod sensor_compare;
 pub mod sensor_planning;
 pub mod sensors;
@@ -138,6 +140,8 @@ pub const ROUTES: &[&str] = &[
     gallery::Gallery::ROUTE,
     welcome::Welcome::ROUTE,
     overview::Overview::ROUTE,
+    projects::ProjectsScreen::ROUTE,
+    project_editor::ProjectEditor::ROUTE,
 ];
 
 /// Open a screen by its route, in the state of a link.
@@ -195,6 +199,10 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
         welcome::Welcome::ROUTE => Some(boxed::<welcome::Welcome>(env, link)),
         overview::Overview::ROUTE => Some(boxed::<overview::Overview>(env, link)),
+        projects::ProjectsScreen::ROUTE => Some(boxed::<projects::ProjectsScreen>(env, link)),
+        project_editor::ProjectEditor::ROUTE => {
+            Some(boxed::<project_editor::ProjectEditor>(env, link))
+        }
         _ => None,
     }
 }

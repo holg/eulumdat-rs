@@ -61,11 +61,8 @@ const WELCOME: &str = "welcome";
 /// The resource of the report's Typst source.
 const REPORT_TYPST: &str = "report_typst";
 
-/// A spectrum file (attached to the luminaire, not opened as one).
-fn is_spectrum(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    [".spd", ".spdx", ".csv"].iter().any(|e| lower.ends_with(e))
-}
+/// The resource of the project file.
+const PROJECT_FILE: &str = "file_project";
 
 /// The panel's state.
 #[derive(Clone, Default)]
@@ -81,6 +78,13 @@ pub struct AppBar {
     sensors: Vec<String>,
     units: UnitSystem,
     observer: Observer,
+    /// The project in use: its id and name (`None`: the Demo), its
+    /// luminaires and sensors (kind, item id, name), the one open.
+    project: Option<(String, String)>,
+    items: Vec<(crate::project::ItemKind, String, String)>,
+    active: Option<String>,
+    /// The shell keeps projects (else the menu is the Demo's only).
+    keeps_projects: bool,
 }
 
 /// A luminaire's report as Typst source: the photometric report, with the
@@ -255,6 +259,15 @@ impl AppBar {
                 cx.store(key::MENUS, stored);
                 cx.intent_with(intent::SET_MENUS, serde_json::json!({ "menus": next.id() }));
             }
+            "project_file" => {
+                if let Some((_, name)) = &self.project {
+                    cx.effect(Effect::SaveFile {
+                        name: format!("{}{}", name.trim(), crate::project::FILE_SUFFIX),
+                        mime: "application/json".into(),
+                        resource: PROJECT_FILE.into(),
+                    });
+                }
+            }
             "github" => cx.effect(Effect::OpenUrl {
                 url: SOURCE_URL.to_string(),
             }),
@@ -276,7 +289,47 @@ impl AppBar {
 
     /// An item of the Project menu.
     fn project_item(&mut self, item: &str, cx: &mut Cx<'_, Self>) {
-        if let Some(id) = item.strip_prefix("sample:") {
+        let go = |route: &str, cx: &mut Cx<'_, Self>| {
+            cx.effect(Effect::Navigate {
+                route: route.to_string(),
+                link: Vec::new(),
+            })
+        };
+        match item {
+            "all" => return go("projects", cx),
+            "edit" => return go("project-editor", cx),
+            "new_project" => {
+                let id = cx.env.app.update(|s| {
+                    let untitled = s.projects.untitled.clone();
+                    s.projects.create(&untitled)
+                });
+                cx.env.app.choose_project(&id);
+                return go("project-editor", cx);
+            }
+            _ => {}
+        }
+        if let Some(id) = item.strip_prefix("item:") {
+            let sensor = self
+                .items
+                .iter()
+                .find(|i| i.1 == id)
+                .filter(|i| i.0 == crate::project::ItemKind::Sensor)
+                .map(|i| i.2.clone());
+            match cx.env.app.open_item(id) {
+                Ok(_) => {
+                    if let Some(name) = sensor {
+                        cx.effect(Effect::Navigate {
+                            route: "sensors".to_string(),
+                            link: vec![("pick".to_string(), name)],
+                        });
+                    }
+                }
+                Err(why) => cx.effect(Effect::Toast {
+                    text: why,
+                    tone: Tone::Error,
+                }),
+            }
+        } else if let Some(id) = item.strip_prefix("sample:") {
             if let Some(l) = sample(id) {
                 let said = fill(
                     &cx.env.locale.ui.app_bar.opened,
@@ -318,6 +371,22 @@ impl Screen for AppBar {
         self.sensors = sensors;
         self.units = units;
         self.observer = observer;
+        let (project, items, active, keeps) = cx.env.app.read(|a| match a.projects.current() {
+            Some(p) => (
+                Some((p.id.clone(), p.name.clone())),
+                p.items
+                    .iter()
+                    .map(|i| (i.kind, i.id.clone(), i.name.clone()))
+                    .collect(),
+                p.active.clone(),
+                a.keeps_projects,
+            ),
+            None => (None, Vec::new(), None, a.keeps_projects),
+        });
+        self.project = project;
+        self.items = items;
+        self.active = active;
+        self.keeps_projects = keeps;
     }
 
     fn data(&mut self, name: &str, data: &serde_json::Value, cx: &mut Cx<'_, Self>) {
@@ -359,10 +428,13 @@ impl Screen for AppBar {
         };
         let said = if bytes.is_empty() {
             Err(failed(t.ui.messages.no_file.clone()))
-        } else if is_spectrum(&file) {
-            let text = crate::app::text_of(&bytes);
-            match cx.env.app.attach_spectrum(&file, &text) {
-                Ok(()) => {
+        } else {
+            match cx.env.app.open_file(&file, &bytes) {
+                Ok(Opened::Luminaire) => {
+                    Ok(fill(&t.ui.app_bar.opened, &[("{name}", file.clone())]))
+                }
+                Ok(Opened::Sensor) => Ok(format!("{}: {file}", t.ui.sensor.tab)),
+                Ok(Opened::Spectrum) => {
                     let luminaire = cx
                         .env
                         .app
@@ -374,14 +446,17 @@ impl Screen for AppBar {
                         &[("{file}", file.clone()), ("{luminaire}", luminaire)],
                     ))
                 }
-                Err(why) => Err(failed(why)),
-            }
-        } else {
-            match cx.env.app.open_file(&file, &bytes) {
-                Ok(Opened::Luminaire) => {
-                    Ok(fill(&t.ui.app_bar.opened, &[("{name}", file.clone())]))
+                Ok(Opened::Project) => {
+                    let name = cx
+                        .env
+                        .app
+                        .read(|s| s.projects.current().map(|p| p.name.clone()))
+                        .unwrap_or_default();
+                    Ok(fill(
+                        &t.ui.app_bar.opened,
+                        &[("{name}", format!("📁 {name}"))],
+                    ))
                 }
-                Ok(Opened::Sensor) => Ok(format!("{}: {file}", t.ui.sensor.tab)),
                 Err(why) => Err(failed(why)),
             }
         };
@@ -407,6 +482,15 @@ impl Screen for AppBar {
             .as_ref()
             .map_or(0, |l| Arc::as_ptr(&l.doc) as usize as u64);
         ui.resource(REPORT_TYPST, rev, |m, _| Resource::text(m.report()));
+        let project_key = key_of(&(&self.project, self.items.len()));
+        ui.resource(PROJECT_FILE, project_key, |_, env| {
+            Resource::text(env.app.read(|s| {
+                s.projects
+                    .current()
+                    .map(crate::project::export_json)
+                    .unwrap_or_default()
+            }))
+        });
         for (format, resource, _, _) in FORMATS {
             let key = key_of(&(rev, env.today.as_str()));
             ui.resource(resource, key, move |m, env| {
@@ -459,6 +543,19 @@ impl AppBar {
             Opt::new("open", &t.ui.header.open),
             Opt::new("new", &t.ui.header.new),
         ];
+        // the project in use as one file
+        if self.keeps_projects {
+            let group = match &self.project {
+                Some((_, name)) => format!("{} · {name}", fm.section_project),
+                None => format!("{} · {}", fm.section_project, t.dashboard.projects.demo),
+            };
+            let item = Opt::new("project_file", format!("💾 {}", fm.export_project)).group(group);
+            items.push(if self.project.is_some() {
+                item
+            } else {
+                item.disabled()
+            });
+        }
         // the luminaire in work, in every format
         let group = match &self.luminaire {
             Some(l) => format!("{} · {}", fm.section_luminaire, display_name(l)),
@@ -520,32 +617,74 @@ impl AppBar {
     fn project_menu(&self, ui: &mut Ui<'_, Self>, env: &Env) {
         let t = &env.locale;
         let pm = &t.dashboard.projects;
-        let shown = self.luminaire.as_ref().map(|l| l.name.as_str());
-        let luminaires = format!("💡 {}", pm.luminaires_title);
-        let mut items: Vec<Opt> = SAMPLES
-            .iter()
-            .map(|(id, name, file, _)| {
-                let o = Opt::new(format!("sample:{id}"), *name).group(&luminaires);
-                if shown == Some(*file) {
-                    o.icon("✓")
-                } else {
-                    o
-                }
-            })
-            .collect();
-        let sensors = format!("📡 {}", pm.sensors_title);
-        items.extend(
-            self.sensors
-                .iter()
-                .map(|name| Opt::new(format!("sensor:{name}"), name).group(&sensors)),
-        );
-        let demos_missing = demo_sensors()
-            .iter()
-            .any(|d| !self.sensors.contains(&d.name));
-        if demos_missing {
-            items.push(Opt::new("demo_sensors", &t.ui.sensor.demo).group(&sensors));
+        let mut items: Vec<Opt> = Vec::new();
+        // the projects themselves
+        if self.keeps_projects {
+            items.push(Opt::new(
+                "all",
+                format!("🗂 {}…", t.dashboard.projects_overview.all_projects),
+            ));
+            if self.project.is_some() {
+                items.push(Opt::new("edit", &t.ui.app_bar.edit_project));
+            }
+            items.push(Opt::new("new_project", &t.dashboard.projects_overview.new));
         }
-        ui.button("project", format!("📁 {}", pm.demo))
+        let luminaires = format!("💡 {}", pm.luminaires_title);
+        let sensors = format!("📡 {}", pm.sensors_title);
+        match &self.project {
+            // a project of the user's: its own luminaires and sensors
+            Some(_) => {
+                use crate::project::ItemKind;
+                for (kind, id, name) in &self.items {
+                    let group = match kind {
+                        ItemKind::Luminaire => &luminaires,
+                        ItemKind::Sensor => &sensors,
+                        _ => continue,
+                    };
+                    let o = Opt::new(format!("item:{id}"), name).group(group);
+                    items.push(if self.active.as_deref() == Some(id.as_str()) {
+                        o.icon("✓")
+                    } else {
+                        o
+                    });
+                }
+                if !self
+                    .items
+                    .iter()
+                    .any(|i| matches!(i.0, ItemKind::Luminaire | ItemKind::Sensor))
+                {
+                    items.push(Opt::new("empty", &pm.empty).disabled());
+                }
+            }
+            // the Demo: the samples and the sensors at hand
+            None => {
+                let shown = self.luminaire.as_ref().map(|l| l.name.as_str());
+                items.extend(SAMPLES.iter().map(|(id, name, file, _)| {
+                    let o = Opt::new(format!("sample:{id}"), *name).group(&luminaires);
+                    if shown == Some(*file) {
+                        o.icon("✓")
+                    } else {
+                        o
+                    }
+                }));
+                items.extend(
+                    self.sensors
+                        .iter()
+                        .map(|name| Opt::new(format!("sensor:{name}"), name).group(&sensors)),
+                );
+                let demos_missing = demo_sensors()
+                    .iter()
+                    .any(|d| !self.sensors.contains(&d.name));
+                if demos_missing {
+                    items.push(Opt::new("demo_sensors", &t.ui.sensor.demo).group(&sensors));
+                }
+            }
+        }
+        let title = match &self.project {
+            Some((_, name)) => format!("📁 {name}"),
+            None => format!("📁 {}", pm.demo),
+        };
+        ui.button("project", title)
             .menu(items)
             .on_item(|m, item, cx| m.project_item(item, cx));
     }

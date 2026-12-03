@@ -1471,7 +1471,10 @@
       "overview_tip": "Les outils et les luminaires en un coup d’œil",
       "info_tip": "Les données du luminaire : noms, dimensions, jeux de lampes, rapports directs",
       "intensity_tip": "Chaque valeur d’intensité de chaque plan C, à lire et à modifier",
-      "ppfd_tip": "Flux de photons, PPFD selon la distance et faisceau d’un éclairage horticole"
+      "ppfd_tip": "Flux de photons, PPFD selon la distance et faisceau d’un éclairage horticole",
+      "projects_title": "Projets sur cet appareil",
+      "projects_note": "Les projets sont conservés sur cet appareil. Pour en transmettre un, enregistrez-le comme fichier de projet.",
+      "edit_project": "✎ Modifier le projet…"
     }
   },
   "report": {

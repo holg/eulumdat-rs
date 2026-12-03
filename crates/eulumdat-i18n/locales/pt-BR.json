@@ -1471,7 +1471,10 @@
       "overview_tip": "As ferramentas e as luminárias num relance",
       "info_tip": "Os dados da luminária: nomes, dimensões, conjuntos de lâmpadas, razões diretas",
       "intensity_tip": "Cada valor de intensidade de cada plano C, para ler e editar",
-      "ppfd_tip": "Fluxo de fótons, PPFD conforme a distância e feixe de uma luminária de cultivo"
+      "ppfd_tip": "Fluxo de fótons, PPFD conforme a distância e feixe de uma luminária de cultivo",
+      "projects_title": "Projetos neste dispositivo",
+      "projects_note": "Os projetos ficam neste dispositivo. Para passar um adiante, salve-o como arquivo de projeto.",
+      "edit_project": "✎ Editar o projeto…"
     }
   },
   "report": {

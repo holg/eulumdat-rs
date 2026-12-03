@@ -1471,7 +1471,10 @@
       "overview_tip": "Die Werkzeuge und die Leuchten auf einen Blick",
       "info_tip": "Die Daten der Leuchte: Namen, Abmessungen, Lampenbestückung, Raumwirkungsgrade",
       "intensity_tip": "Jeder Lichtstärkewert jeder C-Ebene, zum Lesen und Bearbeiten",
-      "ppfd_tip": "Photonenstrom, PPFD über den Abstand und der Lichtkegel einer Pflanzenleuchte"
+      "ppfd_tip": "Photonenstrom, PPFD über den Abstand und der Lichtkegel einer Pflanzenleuchte",
+      "projects_title": "Projekte auf diesem Gerät",
+      "projects_note": "Projekte werden auf diesem Gerät gespeichert. Zum Weitergeben als Projektdatei speichern.",
+      "edit_project": "✎ Projekt bearbeiten…"
     }
   },
   "report": {

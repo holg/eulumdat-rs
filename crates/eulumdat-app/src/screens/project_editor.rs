@@ -1,0 +1,347 @@
+//! A project's contents, to edit (the native apps; the web has its own
+//! editor still): its name, files added (luminaires, sensors, datasheets
+//! and chart pictures), and per item: rename, open, a spectrum attached or
+//! taken off (luminaires), remove. Link `project=<id>`; without one the
+//! project in use.
+
+use crate::project::{ItemKind, ProjectItem, DEMO_ID};
+use crate::projects::{item_of, kind_of};
+use crate::ui::{fill, Cx, Effect, Env, LinkPairs, Screen, Tone, Ui};
+
+/// What the editor adds: luminaires, sensors, documents.
+pub const ADDS: [&str; 9] = [
+    ".ldt", ".ies", ".xml", ".json", ".pdf", ".png", ".jpg", ".jpeg", ".webp",
+];
+/// What is attached to a luminaire.
+pub const SPECTRA: [&str; 3] = [".spd", ".spdx", ".csv"];
+
+/// A file being read and what it is for.
+#[derive(Clone, Debug)]
+enum Reading {
+    /// Added to the project.
+    Add { name: String, token: String },
+    /// Attached to a luminaire of the project as its spectrum.
+    Spectrum {
+        item: String,
+        name: String,
+        token: String,
+    },
+}
+
+/// The editor's state.
+#[derive(Clone, Default)]
+pub struct ProjectEditor {
+    /// The project edited (empty: the one in use).
+    pub project: String,
+    reading: Vec<Reading>,
+    notes: Vec<(String, Tone)>,
+}
+
+impl ProjectEditor {
+    /// The project edited.
+    fn id(&self, env: &Env) -> String {
+        if self.project.is_empty() {
+            env.app.read(|s| s.projects.current_id().to_string())
+        } else {
+            self.project.clone()
+        }
+    }
+
+    fn note(&mut self, text: String, tone: Tone) {
+        self.notes.push((text, tone));
+        if self.notes.len() > 4 {
+            self.notes.remove(0);
+        }
+    }
+}
+
+impl Screen for ProjectEditor {
+    const ROUTE: &'static str = "project-editor";
+
+    fn open(_env: &Env, link: &LinkPairs) -> Self {
+        Self {
+            project: link
+                .iter()
+                .find(|(k, _)| k == "project")
+                .map(|(_, v)| v.clone())
+                .unwrap_or_default(),
+            ..Self::default()
+        }
+    }
+
+    fn link(&self) -> LinkPairs {
+        if self.project.is_empty() {
+            Vec::new()
+        } else {
+            vec![("project".into(), self.project.clone())]
+        }
+    }
+
+    fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        let Some(i) = self.reading.iter().position(|r| match r {
+            Reading::Add { token, .. } | Reading::Spectrum { token, .. } => {
+                name == format!("file:{token}")
+            }
+        }) else {
+            return;
+        };
+        let reading = self.reading.remove(i);
+        let project = self.id(cx.env);
+        let t = &cx.env.locale;
+        match reading {
+            Reading::Add { name, .. } => {
+                if bytes.is_empty() {
+                    let text = fill(
+                        &t.ui.app_bar.open_failed,
+                        &[("{name}", name), ("{error}", t.ui.messages.no_file.clone())],
+                    );
+                    self.note(text, Tone::Error);
+                    return;
+                }
+                let Some(kind) = kind_of(&name, &bytes) else {
+                    let text = fill(
+                        &t.ui.app_bar.open_failed,
+                        &[
+                            ("{name}", name),
+                            ("{error}", t.ui.messages.invalid_file.clone()),
+                        ],
+                    );
+                    self.note(text, Tone::Error);
+                    return;
+                };
+                let item = item_of(&name, &bytes, kind);
+                cx.env.app.update(|s| s.projects.add_to(&project, item));
+                let added = fill(&t.dashboard.project_editor.added, &[("{names}", name)]);
+                self.note(added, Tone::Good);
+            }
+            Reading::Spectrum { item, name, .. } => {
+                let text = crate::app::text_of(&bytes);
+                // a spectrum the app can read, or none
+                match crate::spectral::spectrum_from_file(&name, &text) {
+                    Ok(_) => {
+                        cx.env
+                            .app
+                            .update(|s| s.projects.attach_spectrum(&project, &item, &name, &text));
+                    }
+                    Err(why) => {
+                        let text = fill(
+                            &t.ui.app_bar.open_failed,
+                            &[("{name}", name), ("{error}", why)],
+                        );
+                        self.note(text, Tone::Error);
+                    }
+                }
+            }
+        }
+    }
+
+    fn view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = ui.locale();
+        let pe = &t.dashboard.project_editor;
+        let pm = &t.dashboard.projects;
+        let id = self.id(env);
+        let project = env.app.read(|s| s.projects.get(&id).cloned());
+        ui.screen().title(&t.ui.app_bar.edit_project);
+        ui.button("back", &pe.back).on_press(|_, cx| {
+            cx.effect(Effect::Navigate {
+                route: "projects".into(),
+                link: Vec::new(),
+            })
+        });
+        let Some(project) = project.filter(|p| p.id != DEMO_ID) else {
+            ui.hint(&pm.demo_note).id("demo");
+            return;
+        };
+        ui.text("name", &pm.name_hint, &project.name)
+            .on_change(move |m, name, cx| {
+                let id = m.id(cx.env);
+                cx.env.app.update(|s| s.projects.rename(&id, name));
+            });
+        for (i, (text, tone)) in self.notes.iter().enumerate() {
+            ui.notice(&format!("note{i}"), text).tone(*tone);
+        }
+
+        // ---- files added
+        ui.section("add", &pe.add_title, |ui| {
+            ui.hint(&pe.add_hint).id("hint");
+            ui.file_pick("files", &pe.add_button)
+                .accept(&ADDS)
+                .multiple()
+                .on_file(|m, file, cx| {
+                    m.reading.push(Reading::Add {
+                        name: file.name.to_string(),
+                        token: file.token.to_string(),
+                    });
+                    cx.effect(Effect::ReadFile {
+                        token: file.token.to_string(),
+                    });
+                });
+        });
+
+        let of = |kind: ItemKind| -> Vec<ProjectItem> {
+            project
+                .items
+                .iter()
+                .filter(|i| i.kind == kind)
+                .cloned()
+                .collect()
+        };
+
+        // ---- luminaires
+        let luminaires = of(ItemKind::Luminaire);
+        ui.section("luminaires", &pe.luminaires, |ui| {
+            if luminaires.is_empty() {
+                ui.hint(&pe.empty).id("empty");
+            }
+            ui.list("items", |ui| {
+                for item in &luminaires {
+                    let item_id = item.id.clone();
+                    ui.item(&item.id, |ui| {
+                        let rename = item_id.clone();
+                        ui.text("name", &pe.col_name, &item.name)
+                            .on_change(move |m, name, cx| {
+                                let project = m.id(cx.env);
+                                cx.env
+                                    .app
+                                    .update(|s| s.projects.rename_item(&project, &rename, name));
+                            });
+                        let spectrum = item
+                            .spectrum
+                            .as_ref()
+                            .map_or_else(|| pe.no_spectrum.clone(), |s| s.name.clone());
+                        ui.value("spectrum", &pe.col_spectrum, spectrum);
+                        ui.row(|ui| {
+                            let open = item_id.clone();
+                            ui.button("open", &pe.open)
+                                .primary()
+                                .on_press(move |m, cx| {
+                                    let project = m.id(cx.env);
+                                    let in_use =
+                                        cx.env.app.read(|s| s.projects.current_id() == project);
+                                    if !in_use {
+                                        cx.env.app.choose_project(&project);
+                                    }
+                                    if let Err(why) = cx.env.app.open_item(&open) {
+                                        m.note(why, Tone::Error);
+                                    }
+                                });
+                            let attach = item_id.clone();
+                            ui.file_pick("attach", &pe.attach_file)
+                                .accept(&SPECTRA)
+                                .on_file(move |m, file, cx| {
+                                    m.reading.push(Reading::Spectrum {
+                                        item: attach.clone(),
+                                        name: file.name.to_string(),
+                                        token: file.token.to_string(),
+                                    });
+                                    cx.effect(Effect::ReadFile {
+                                        token: file.token.to_string(),
+                                    });
+                                });
+                            if item.spectrum.is_some() {
+                                let detach = item_id.clone();
+                                ui.button("detach", &pe.remove_spectrum)
+                                    .on_press(move |m, cx| {
+                                        let project = m.id(cx.env);
+                                        cx.env.app.update(|s| {
+                                            s.projects.detach_spectrum(&project, &detach)
+                                        });
+                                    });
+                            }
+                            let remove = item_id.clone();
+                            ui.button("remove", &pe.remove)
+                                .danger()
+                                .help(&pe.remove_title)
+                                .confirm(fill(&pe.confirm_remove, &[("{name}", item.name.clone())]))
+                                .on_press(move |m, cx| {
+                                    let project = m.id(cx.env);
+                                    cx.env
+                                        .app
+                                        .update(|s| s.projects.remove_item(&project, &remove));
+                                });
+                        })
+                        .wrap()
+                        .id("actions");
+                    });
+                }
+            });
+        });
+
+        // ---- sensors, documents, scenes, floors: rename and remove
+        let groups = [
+            ("sensors", &pe.sensors, ItemKind::Sensor),
+            ("documents", &pe.documents, ItemKind::Document),
+            ("scenes", &pe.scenes, ItemKind::Scene),
+            ("floors", &pe.floors, ItemKind::Floor),
+        ];
+        for (section, title, kind) in groups {
+            let items = of(kind);
+            if items.is_empty() && kind != ItemKind::Sensor {
+                continue;
+            }
+            ui.section(section, title, |ui| {
+                if items.is_empty() {
+                    ui.hint(&pe.empty).id("empty");
+                }
+                ui.list("items", |ui| {
+                    for item in &items {
+                        let item_id = item.id.clone();
+                        ui.item(&item.id, |ui| {
+                            ui.row(|ui| {
+                                let rename = item_id.clone();
+                                ui.text("name", "", &item.name)
+                                    .on_change(move |m, name, cx| {
+                                        let project = m.id(cx.env);
+                                        cx.env.app.update(|s| {
+                                            s.projects.rename_item(&project, &rename, name)
+                                        });
+                                    });
+                                if kind == ItemKind::Document {
+                                    let kb = item.document_size() / 1024;
+                                    ui.hint(format!("{kb} kB")).id("size");
+                                }
+                                if kind == ItemKind::Sensor {
+                                    let name = item.name.clone();
+                                    let open = item_id.clone();
+                                    ui.button("open", &pe.open).on_press(move |m, cx| {
+                                        let project = m.id(cx.env);
+                                        let in_use =
+                                            cx.env.app.read(|s| s.projects.current_id() == project);
+                                        if !in_use {
+                                            cx.env.app.choose_project(&project);
+                                        }
+                                        let _ = cx.env.app.open_item(&open);
+                                        cx.effect(Effect::Navigate {
+                                            route: "sensors".into(),
+                                            link: vec![("pick".into(), name.clone())],
+                                        });
+                                    });
+                                }
+                                let remove = item_id.clone();
+                                ui.button("remove", &pe.remove)
+                                    .danger()
+                                    .help(&pe.remove_title)
+                                    .confirm(fill(
+                                        &pe.confirm_remove,
+                                        &[("{name}", item.name.clone())],
+                                    ))
+                                    .on_press(move |m, cx| {
+                                        let project = m.id(cx.env);
+                                        cx.env
+                                            .app
+                                            .update(|s| s.projects.remove_item(&project, &remove));
+                                    });
+                            })
+                            .wrap()
+                            .id("row");
+                        });
+                    }
+                });
+            });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;
