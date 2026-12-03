@@ -1,6 +1,6 @@
 //! The globe of geodb-rs (crate `candelabra-globe`): drawn into a texture
 //! on the app's own wgpu device, the shared panel
-//! ([`GlobePanel`](eulumdat_app::screens::globe::GlobePanel)) beside it.
+//! ([`GlobePanel`]) beside it.
 //! Drag turns the globe, the wheel and a pinch zoom, a click flies there and
 //! lists the cities around, a double click zooms in a step. When a tool
 //! asked for a place, "Use this place" hands it back.

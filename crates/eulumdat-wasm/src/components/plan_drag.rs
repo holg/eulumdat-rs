@@ -2,7 +2,7 @@
 //! and outdoor area designer).
 //!
 //! A layout is computed (grid, automatic placement, …); the items the user
-//! moved are kept as [`Moves`] on top of it, valid for the layout they were
+//! moved are kept as [`Moves`](eulumdat_app::sensor_plan::Moves) on top of it, valid for the layout they were
 //! made in (`key`). A different layout (another count, another placement)
 //! drops them.
 

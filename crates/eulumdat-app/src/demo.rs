@@ -1,5 +1,5 @@
 //! The Demo project's luminaires: the app's own samples
-//! ([`SAMPLES`](crate::screens::luminaire::SAMPLES)), and with the feature
+//! ([`SAMPLES`]), and with the feature
 //! `templates` (the native apps) every template the web editor's Demo
 //! project shows, read from `eulumdat-wasm-templates` (the vendor templates
 //! stay on the deployed web). Grouped by kind for menus; the samples first

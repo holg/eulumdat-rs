@@ -17,9 +17,9 @@
 //! "digitized, not a measurement". Opening, a page, tracing and reading
 //! labels run beside the UI.
 //!
-//! The same chart can give a light distribution instead ([`light`]: a polar
+//! The same chart can give a light distribution instead ([`Light`]: a polar
 //! diagram or intensity over the angle becomes an LDT), and a datasheet its
-//! values ([`data`]: flux, power, CCT, CRI, sizes … read from the text, a
+//! values ([`Data`]: flux, power, CCT, CRI, sizes … read from the text, a
 //! picture's by text recognition), which fill the other two.
 
 use std::sync::Arc;
