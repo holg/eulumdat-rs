@@ -1,6 +1,7 @@
-//! `demo/` holds copies of our synthetic demo sensors and of two of the
-//! editor's templates (a luminaire with a spectrum, one with BIM data): a
-//! published crate can only embed its own files. In the repository they
+//! `demo/` holds copies of our synthetic demo sensors, of the two demo
+//! emergency optics and of two of the editor's templates (a luminaire with
+//! a spectrum, one with BIM data): a published crate can only embed its own
+//! files. In the repository they
 //! must equal the originals (the `eulumdat` crate's sensor fixtures, the
 //! web editor's templates); in the packaged crate there is nothing to
 //! compare with.
@@ -53,7 +54,20 @@ fn demo_copies_match_the_originals() {
             "demo/{spectrum} differs"
         );
     }
+    // the emergency planning's two demo optics
+    let optics = ["demo_em_route.ldt", "demo_em_open.ldt"];
+    let emergency = here.join("../eulumdat/tests/fixtures/emergency");
+    if emergency.is_dir() {
+        for name in optics {
+            let original = std::fs::read(emergency.join(name)).unwrap();
+            let copy = std::fs::read(here.join("demo").join(name)).unwrap();
+            assert!(
+                original == copy,
+                "demo/{name} differs from fixtures/emergency/{name}"
+            );
+        }
+    }
     // and nothing else lies there unchecked
     let listed = std::fs::read_dir(here.join("demo")).unwrap().count();
-    assert_eq!(listed, names.len() + documents.len() + 1);
+    assert_eq!(listed, names.len() + documents.len() + optics.len() + 1);
 }

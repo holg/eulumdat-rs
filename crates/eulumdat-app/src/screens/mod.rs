@@ -29,6 +29,10 @@
 //! - [`sensor_planning`]: detectors planned in a room or on an open area:
 //!   the settings (they make the plan) and the results, two fragments of
 //!   the designers.
+//! - [`emergency_planning`]: emergency lighting planned in a room: the
+//!   settings (they lay the luminaires out and check the plan against the
+//!   chosen standard) and the results, two fragments of the Interior
+//!   designer.
 //! - [`picture`]: a chart picture's curves by their colours (the first
 //!   slice of the chart digitizer: a file by token, jobs, a box dragged).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
@@ -46,6 +50,7 @@ pub mod compare;
 pub mod data;
 pub mod daylight;
 pub mod diagrams;
+pub mod emergency_planning;
 pub mod gallery;
 pub mod goniometer;
 pub mod intensity;
@@ -101,6 +106,8 @@ pub const ROUTES: &[&str] = &[
     sensor_compare::SensorCompare::ROUTE,
     sensor_planning::SensorPlanning::ROUTE,
     sensor_planning::SensorPlanResults::ROUTE,
+    emergency_planning::EmergencyPlanning::ROUTE,
+    emergency_planning::EmergencyResults::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
     interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
@@ -139,6 +146,12 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         }
         sensor_planning::SensorPlanResults::ROUTE => {
             Some(boxed::<sensor_planning::SensorPlanResults>(env, link))
+        }
+        emergency_planning::EmergencyPlanning::ROUTE => {
+            Some(boxed::<emergency_planning::EmergencyPlanning>(env, link))
+        }
+        emergency_planning::EmergencyResults::ROUTE => {
+            Some(boxed::<emergency_planning::EmergencyResults>(env, link))
         }
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
         interior_observer::InteriorObserver::ROUTE => {

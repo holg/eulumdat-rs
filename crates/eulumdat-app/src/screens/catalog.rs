@@ -241,11 +241,13 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 4] = [
+        const PARTS: [&str; 6] = [
             "light-scene-panel",
             "interior-observer",
             "sensor-planning",
             "sensor-plan-results",
+            "emergency-planning",
+            "emergency-results",
         ];
         for lang in ["en", "de", "zh"] {
             let env = Env::new(lang);

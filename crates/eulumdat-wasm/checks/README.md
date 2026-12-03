@@ -9,6 +9,7 @@ to a native renderer.
 
 | Script | What it drives |
 |---|---|
+| `emergency.py` | the Interior designer's emergency lighting: the landing page's office (11 luminaires, every requirement of EN 1838 met), another standard with its places, the luminaire choices, a route and points by taps on the plan, the emergency view with its legend, the settings in the designer's link and back, the Light scene's hand-over; the planning alone in process and through JSON |
 | `gallery.py` | every node kind of the protocol and every service of the shell (`?screen=gallery`) |
 | `picture.py` | a picked file, work beside the UI, a box dragged on a picture, the text recognition |
 | `sensor_plan.py` | the designers' sensor planning: the Interior classroom (3 × 3 sensors, 98 %, 11 % saved), a grid of the planner's, no sensors, the settings in the designer's link and back; the Outdoor designer's sensor on every pole and its height; the planning alone in process and through JSON |

@@ -3133,10 +3133,6 @@ textarea::placeholder {
     line-height: 1.35;
 }
 
-.zonal-sensors-h {
-    margin-top: 10px;
-}
-
 /* ============================================================================
    Street Design tab — lazy-loaded companion launcher + embedded mount point
    ============================================================================ */
@@ -3332,52 +3328,6 @@ textarea::placeholder {
 
 .menu-row-label {
     white-space: nowrap;
-}
-
-/* Emergency lighting (EN 1838) in the Interior designer */
-.zonal-emergency-h {
-    margin: 0.6rem 0 0.25rem;
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: var(--text-secondary);
-}
-
-.zonal-emergency-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.4rem;
-    font-size: 0.8rem;
-    margin: 0.15rem 0;
-}
-
-.zonal-emergency-kinds {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem;
-    margin: 0.25rem 0;
-}
-
-.zonal-emergency-pass,
-.zonal-emergency-fail {
-    font-weight: 600;
-    margin: 0.25rem 0;
-}
-
-.zonal-emergency-pass {
-    color: #16a34a;
-}
-
-.zonal-emergency-fail {
-    color: #dc2626;
-}
-
-.zonal-emergency-table th {
-    text-align: left;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    font-weight: 600;
 }
 
 /* Pick a place on the geodb-rs globe (components/location_picker.rs) */
@@ -5074,15 +5024,21 @@ button.ui-section-head {
     max-width: 260px;
 }
 
-/* the designers' sensor planning: shared fragments in the sidebar and under
-   the plan (shell::sensor_planner, shell::sensor_plan_results) */
+/* the designers' sensor and emergency planning: shared fragments in the
+   sidebar and under the plan (shell::sensor_planner, shell::emergency_planner
+   and their results) */
 .sensor-planning,
-.sensor-plan-results {
+.sensor-plan-results,
+.emergency-planning,
+.emergency-results,
+.emergency-legend {
     font-size: 12px;
 }
 
 .sensor-planning .ui-choice-menu,
-.sensor-planning .ui-number-field {
+.sensor-planning .ui-number-field,
+.emergency-planning .ui-choice-menu,
+.emergency-planning .ui-number-field {
     flex-direction: column;
     flex-wrap: nowrap;
     align-items: stretch;
@@ -5090,15 +5046,30 @@ button.ui-section-head {
 }
 
 .sensor-planning .ui-choice-menu > .ui-control-label,
-.sensor-planning .ui-number-field > .ui-control-label {
+.sensor-planning .ui-number-field > .ui-control-label,
+.emergency-planning .ui-choice-menu > .ui-control-label,
+.emergency-planning .ui-number-field > .ui-control-label {
     width: auto;
 }
 
-.sensor-plan-results {
+.sensor-plan-results,
+.emergency-results {
     margin-top: 10px;
 }
 
 .sensor-plan-results .ui-table th,
-.sensor-plan-results .ui-table td {
+.sensor-plan-results .ui-table td,
+.emergency-results .ui-table th,
+.emergency-results .ui-table td {
     padding: 2px 12px 2px 0;
+}
+
+.emergency-legend {
+    margin-top: 6px;
+}
+
+/* a route or a point in the planning's list: its words, then ✕ */
+.emergency-planning .ui-list .ui-row {
+    justify-content: space-between;
+    align-items: baseline;
 }

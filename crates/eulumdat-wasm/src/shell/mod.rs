@@ -13,6 +13,7 @@ use crate::screen::{web_env, ScreenHandle};
 mod app_bridge;
 mod compare;
 mod daylight;
+mod emergency;
 mod goniometer;
 mod interior;
 mod luminaire;
@@ -26,6 +27,10 @@ pub use app_bridge::{app, bridge};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};
 pub use daylight::daylight_page;
 pub(crate) use daylight::place_of;
+pub use emergency::{
+    emergency_legend, emergency_planner, emergency_results, emergency_standard, EmergencyLinks,
+    EmergencyPlanner,
+};
 pub(crate) use goniometer::take_tm25_stash;
 pub use goniometer::{goniometer_page, goniometer_tab};
 pub use interior::{interior_observer, ObserverLinks};

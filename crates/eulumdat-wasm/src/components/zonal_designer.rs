@@ -15,15 +15,14 @@ use wasm_bindgen::JsCast;
 
 use crate::i18n::use_locale;
 use crate::screen::{web_env, ScreenHandle};
+use eulumdat_app::emergency_plan::{self, EmLuminaire, EmResult, EmSettings, EmTool, RouteDraft};
+use eulumdat_app::screens::emergency_planning::EmSite;
 use eulumdat_app::screens::interior_plan::{self, InteriorPlan, Mark};
 use eulumdat_app::screens::sensor_planning::Site;
 use eulumdat_app::sensor_plan::{self, SensorEnergy, SensorPlan, Settings};
 use eulumdat_app::ui::Effect as ShellEffect;
 
 use super::plan_drag::Moves;
-use super::zonal_emergency::{
-    self, EmTool, EmergencyResults, EmergencySidebar, EmergencyState, PointDraft,
-};
 use super::zonal_sensors::fill;
 
 /// Room outline from the link (`u,v;u,v;…`, corners relative to the
@@ -209,8 +208,8 @@ async fn compile_typst_to_pdf(typst_source: &str) -> Result<Vec<u8>, String> {
 /// luminaires, the floor in emergency mode and the rows of the chosen
 /// standard. Starts with a page break.
 fn emergency_typst(
-    er: &zonal_emergency::EmResult,
-    routes: &[zonal_emergency::RouteDraft],
+    er: &EmResult,
+    routes: &[RouteDraft],
     room: &Room,
     layout: &eulumdat::zonal::LuminaireLayout,
     theme: &SvgTheme,
@@ -218,24 +217,19 @@ fn emergency_typst(
     floor: &Room,
 ) -> String {
     let svg = ZonalSvg::room_plan_with_overlay(room, layout, theme, u, &|ox, oy, s| {
-        zonal_emergency::overlay(Some(er), routes, &[], ox, oy, s, false)
+        emergency_plan::overlay(Some(er), routes, &[], ox, oy, s, false)
     });
     // the floor in emergency mode, normal lighting off
-    let g = zonal_emergency::floor(er, &room_polygon(floor));
+    let g = emergency_plan::floor(er, &room_polygon(floor));
     let floor_svg = ZonalSvg::room_plan_styled(
         room,
         layout,
         theme,
         u,
         &|ox, oy, s| {
-            let mut o = zonal_emergency::floor_svg(
-                &g,
-                &zonal_emergency::floor_bands(&er.limits),
-                ox,
-                oy,
-                s,
-            );
-            o.push_str(&zonal_emergency::overlay(
+            let mut o =
+                emergency_plan::floor_svg(&g, &emergency_plan::floor_bands(&er.limits), ox, oy, s);
+            o.push_str(&emergency_plan::overlay(
                 Some(er),
                 routes,
                 &[],
@@ -247,9 +241,9 @@ fn emergency_typst(
             o
         },
         None,
-        er.source.which != zonal_emergency::EmLuminaire::Room,
+        er.source.which != EmLuminaire::Room,
     );
-    zonal_emergency::typst_section(er, &svg, Some((&floor_svg, &g)))
+    emergency_plan::typst_section(er, &svg, Some((&floor_svg, &g)))
 }
 
 /// The room's floor outline (the drawn shape, else the rectangle).
@@ -322,8 +316,31 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             height: None,
         },
     ));
-    // Emergency lighting, EN 1838 (share-link keys em*).
-    let emergency = EmergencyState::from_link(url_get);
+    // Emergency lighting (share-link keys em*): the shared planning
+    // fragment lays the luminaires out and checks the plan for the room.
+    let em_result = RwSignal::new(None::<std::sync::Arc<EmResult>>);
+    let em_floor = RwSignal::new(None::<std::sync::Arc<eulumdat::emergency::FloorGrid>>);
+    let em_link = RwSignal::new(None::<String>);
+    let em_site = RwSignal::new(None::<EmSite>);
+    let em_settings = {
+        let code = locale.get_untracked().meta.code.clone();
+        let mut settings = EmSettings::new(&crate::shell::emergency_standard(&code));
+        settings.take_link(url_get);
+        settings
+    };
+    // (the routes, what is being drawn, the view: as the planning has them)
+    let em_state = RwSignal::new(em_settings.clone());
+    let emergency = StoredValue::new(crate::shell::emergency_planner(
+        crate::shell::EmergencyLinks {
+            settings: em_settings,
+            site: em_site.into(),
+            loaded: ldc.into(),
+            result: em_result,
+            floor: em_floor,
+            state: em_state,
+            link: em_link,
+        },
+    ));
     // Luminaires moved by hand on the plan (link key `lmove`), for the grid
     // they were moved in ("3x3").
     let lum_moves = RwSignal::new(
@@ -481,7 +498,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             Some(q) => format!("{hash}&{q}"),
             None => hash,
         };
-        if let Some(q) = emergency.link_query() {
+        if let Some(q) = em_link.get() {
             hash.push_str(&format!("&{q}"));
         }
         if let Some(m) = lum_moves.with(|m| m.encode()) {
@@ -550,25 +567,14 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         if c.exits {
             // each exit on the room's edge, a hand's width inside, facing in
             let poly = p.outline.clone();
-            let points = p
+            let doors: Vec<(f64, f64)> = p
                 .doors
                 .iter()
                 .filter(|d| d.exit)
-                .map(|d| {
-                    let (sx, sy) = nearest_on_outline(&poly, d.x, d.y);
-                    // (+ 0.0 turns -0 into 0 for the link)
-                    let facing =
-                        zonal_emergency::facing_from_walls(&poly, sx, sy).rem_euclid(360.0) + 0.0;
-                    let (fs, fc) = facing.to_radians().sin_cos();
-                    PointDraft {
-                        kind: eulumdat::emergency::EmphasisKind::Exit,
-                        x: sx + 0.1 * fc,
-                        y: sy + 0.1 * fs,
-                        facing,
-                    }
-                })
+                .map(|d| nearest_on_outline(&poly, d.x, d.y))
                 .collect();
-            emergency.points.set(points);
+            let points = emergency_plan::exit_points(&poly, &doors);
+            emergency.with_value(|planner| planner.set_points(points));
         }
         if let (Some((name, ldt)), Some(of)) = (c.photometry, open_files) {
             let parts = js_sys::Array::of1(&wasm_bindgen::JsValue::from_str(&ldt));
@@ -701,36 +707,24 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     Effect::new(move |_| {
         let luminaires = result.with(|r| r.layout.positions());
         let power = luminaire_info.with(|i| i.2) * result.with(|r| r.layout.count as f64);
+        let luminaires = std::sync::Arc::new(luminaires);
         sensor_site.set(Some(Site {
             length: room_length.get(),
             width: room_width.get(),
             mount: room_height.get(),
             workplane: workplane_height.get(),
             outline: shape_m().map(std::sync::Arc::new),
-            luminaires: std::sync::Arc::new(luminaires),
+            luminaires: luminaires.clone(),
             power_w: power,
         }));
-    });
-    // Emergency lighting: the luminaire and its spacing (the search runs
-    // only when they change), then the check of routes / areas / points.
-    let em_source =
-        Memo::new(move |_| zonal_emergency::source(&emergency, &ldc.get(), room_height.get()));
-    let em_result = Memo::new(move |_| {
-        let src = em_source.get()?;
-        let f = floor.get();
-        let poly = room_polygon(&f);
-        let positions = result.with(|r| r.layout.positions());
-        Some(zonal_emergency::compute(
-            &emergency, &src, &poly, &positions,
-        ))
-    });
-    // The floor in emergency mode (only while the plan shows it)
-    let em_floor = Memo::new(move |_| {
-        if !emergency.show.get() {
-            return None;
-        }
-        let poly = room_polygon(&floor.get());
-        em_result.with(|r| r.as_ref().map(|r| zonal_emergency::floor(r, &poly)))
+        // (the emergency planning lays out and checks in the same room)
+        em_site.set(Some(EmSite {
+            length: room_length.get(),
+            width: room_width.get(),
+            height: room_height.get(),
+            outline: std::sync::Arc::new(room_polygon(&floor.get())),
+            luminaires,
+        }));
     });
     // Moves made for another layout (another count or placement) are not
     // applied; they are kept, so a link opened before its luminaire has
@@ -816,16 +810,16 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             let em_floor_map = em_floor.get();
             let apart = em
                 .as_ref()
-                .is_some_and(|er| er.source.which != zonal_emergency::EmLuminaire::Room);
+                .is_some_and(|er| er.source.which != EmLuminaire::Room);
             // emergency conditions: the normal luminaires are off (unless
             // they are the emergency lighting)
             let luminaires_off = em_floor_map.is_some() && apart;
             let mut layers = String::new();
             if let (Some(g), Some(er)) = (em_floor_map.as_ref(), em.as_ref()) {
                 // the floor in the emergency light
-                layers.push_str(&zonal_emergency::floor_svg(
+                layers.push_str(&emergency_plan::floor_svg(
                     g,
-                    &zonal_emergency::floor_bands(&er.limits),
+                    &emergency_plan::floor_bands(&er.limits),
                     f.ox,
                     f.oy,
                     f.scale,
@@ -846,10 +840,11 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                     marks_moved += p.moved;
                 }
             });
-            layers.push_str(&zonal_emergency::overlay(
-                em.as_ref(),
-                &emergency.routes.get(),
-                &emergency.wip.get(),
+            let drawn = em_state.get();
+            layers.push_str(&emergency_plan::overlay(
+                em.as_deref(),
+                &drawn.routes,
+                &drawn.wip,
                 f.ox,
                 f.oy,
                 f.scale,
@@ -868,7 +863,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             }
             // a tool takes the taps: an escape route, a point, the outline
             let drawing_now = drawing_shape.get();
-            let tool = emergency.tool.get() != EmTool::Off || drawing_now;
+            let tool = drawn.tool != EmTool::Off || drawing_now;
             let drawing = if drawing_now {
                 shape_wip.get()
             } else {
@@ -902,48 +897,15 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     // A tap on the plan while a tool is on (room metres; `scale`: pixels
     // per metre on the screen).
     let on_plan_tap = move |x: f64, y: f64, scale: f64| {
-        // Emergency lighting: drawing a route / placing safety equipment
-        // (clicks off the room are ignored, near it they land on the wall)
-        let tool = emergency.tool.get_untracked();
-        if tool != EmTool::Off {
-            let (l, w) = (room_length.get_untracked(), room_width.get_untracked());
-            if x < -0.3 || y < -0.3 || x > l + 0.3 || y > w + 0.3 {
-                return;
-            }
+        // Emergency lighting: a point of the route being drawn, a point of
+        // emphasis (the planning's tools take the tap)
+        if emergency.with_value(|planner| planner.tap(x, y)) {
+            return;
         }
         let (x, y) = (
             x.clamp(0.0, room_length.get_untracked()),
             y.clamp(0.0, room_width.get_untracked()),
         );
-        match tool {
-            EmTool::Route => {
-                let (l, w) = (room_length.get_untracked(), room_width.get_untracked());
-                let p = (
-                    (x.clamp(0.0, l) * 10.0).round() / 10.0,
-                    (y.clamp(0.0, w) * 10.0).round() / 10.0,
-                );
-                // a double click lands twice on the same point
-                let last = emergency.wip.with_untracked(|v| v.last().copied());
-                if last.is_none_or(|q| (q.0 - p.0).hypot(q.1 - p.1) > 0.05) {
-                    emergency.wip.update(|v| v.push(p));
-                }
-                return;
-            }
-            EmTool::Point(kind) => {
-                let poly = room_polygon(&floor.get_untracked());
-                let facing = zonal_emergency::facing_from_walls(&poly, x, y);
-                emergency.points.update(|v| {
-                    v.push(PointDraft {
-                        kind,
-                        x: (x * 100.0).round() / 100.0,
-                        y: (y * 100.0).round() / 100.0,
-                        facing,
-                    })
-                });
-                return;
-            }
-            EmTool::Off => {}
-        }
         // Drawing the room outline: each click adds a corner (10 cm grid,
         // straight to the previous corner and to the bounds when close);
         // the first corner closes it.
@@ -1008,9 +970,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             }
             // the second click of a double click ends an escape route
             interior_plan::intent::DOUBLE_TAP => {
-                if emergency.tool.get_untracked() == EmTool::Route {
-                    emergency.finish_route();
-                }
+                emergency.with_value(|planner| planner.double_tap());
             }
             // a sensor or an emergency luminaire was dragged
             interior_plan::intent::MOVE_MARK => {
@@ -1023,18 +983,14 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                         sensors.with_value(|planner| planner.moved(i, x, y));
                     }
                     Some(interior_plan::EMERGENCY) => {
-                        if let Some(key) =
-                            em_result.with_untracked(|r| r.as_ref().map(|r| r.move_key.clone()))
-                        {
-                            emergency.moves.update(|m| m.set(&key, i, x, y));
-                        }
+                        emergency.with_value(|planner| planner.moved(i, x, y));
                     }
                     _ => {}
                 }
             }
             interior_plan::intent::RESET_MARKS => {
                 sensors.with_value(|planner| planner.reset_moves());
-                emergency.moves.set(Moves::default());
+                emergency.with_value(|planner| planner.reset_moves());
             }
             _ => {}
         }
@@ -1086,7 +1042,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         }];
         if let Some(r) = em_result
             .get_untracked()
-            .filter(|r| r.source.which != zonal_emergency::EmLuminaire::Room)
+            .filter(|r| r.source.which != EmLuminaire::Room)
         {
             let mf = r.report.settings.maintenance_factor;
             photometries.push(ExportPhotometry {
@@ -1104,9 +1060,8 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 emergency: true,
             }));
         }
-        let doors: Vec<PlanOpening> = emergency
-            .points
-            .get_untracked()
+        let doors: Vec<PlanOpening> = em_state
+            .with_untracked(|s| s.points.clone())
             .iter()
             .filter(|p| p.kind == eulumdat::emergency::EmphasisKind::Exit)
             .enumerate()
@@ -1172,7 +1127,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         let em = em_result.get_untracked();
         let room_mode = em
             .as_ref()
-            .is_some_and(|r| r.source.which == zonal_emergency::EmLuminaire::Room);
+            .is_some_and(|r| r.source.which == EmLuminaire::Room);
         // the scene shows the emergency light with the plan's maintenance
         // factor, like the EN 1838 check
         let mf = em
@@ -1219,14 +1174,15 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 role: LampRole::Emergency,
             }));
         }
-        let emergency_mode = em.is_some() && emergency.show.get_untracked();
+        let planned = em_state.get_untracked();
+        let emergency_mode = em.is_some() && planned.show;
         // what the chosen standard requires, for the check in the scene
         let em_standard = em.as_ref().map(|r| {
             use eulumdat::emergency::PlaceCategory as P;
             let l = &r.limits;
             let finite = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
             let rl = l.route_limits(P::EscapeCorridor);
-            let al = l.area_limits(emergency.open_place.get_untracked());
+            let al = l.area_limits(planned.open_place);
             eulumdat_scene::scene::EmStandard {
                 name: l.name.clone(),
                 route_centre_lx: rl.centre_min_lx as f32,
@@ -1250,20 +1206,18 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 } else {
                     0.0
                 },
-                lux_max: crate::components::zonal_emergency::floor_bands(l)[5] as f32,
+                lux_max: emergency_plan::floor_bands(l)[5] as f32,
             }
         });
         let emergency = em.as_ref().map(|r| PlanEmergency {
-            route_stairs: emergency
+            route_stairs: planned
                 .routes
-                .get_untracked()
                 .iter()
                 .map(|rt| rt.place == eulumdat::emergency::PlaceCategory::StairsOrRefuge)
                 .collect(),
             standard: em_standard.clone().unwrap_or_default(),
-            routes: emergency
+            routes: planned
                 .routes
-                .get_untracked()
                 .iter()
                 .map(|rt| {
                     (
@@ -1275,22 +1229,21 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                     )
                 })
                 .collect(),
-            open_area: emergency.open_area.get_untracked().then(|| {
+            open_area: planned.open_area.then(|| {
                 room_polygon(&floor.get_untracked())
                     .iter()
                     .map(|&(x, y)| Vec2::new(x as f32, y as f32))
                     .collect()
             }),
-            points: emergency
+            points: planned
                 .points
-                .get_untracked()
                 .iter()
                 .zip(r.report.points.iter())
                 .map(|(p, res)| PlanPoint {
                     position: Vec2::new(p.x as f32, p.y as f32),
                     height: r.report.settings.emphasis_height_m as f32,
                     facing_deg: p.facing as f32,
-                    symbol: zonal_emergency::kind_icon(p.kind).to_string(),
+                    symbol: emergency_plan::kind_icon(p.kind).to_string(),
                     vertical: res.vertical_lx.is_some(),
                 })
                 .collect(),
@@ -1782,12 +1735,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                     {sensors.with_value(|planner| planner.view())}
 
                     // Emergency lighting (EN 1838)
-                    <EmergencySidebar
-                        state=emergency
-                        source=em_source
-                        room_area=Signal::derive(move || floor.get().area())
-                        loaded_name=Signal::derive(move || ldc.with(|l| l.luminaire_name.clone()))
-                    />
+                    {emergency.with_value(|planner| planner.view())}
 
                     // 3D view options (visible when 3D tab is active)
                     {move || (view_tab.get() == "3d").then(|| view! {
@@ -2009,7 +1957,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                     typ.push_str(&sensor_plan::typst_section(&p, e.as_ref(), &svg));
                                 }
                                 if let Some(er) = em_result.get_untracked() {
-                                    let routes = emergency.routes.get_untracked();
+                                    let routes = em_state.with_untracked(|s| s.routes.clone());
                                     typ.push_str(&emergency_typst(&er, &routes, &room, &r.layout, &theme, u, &floor.get_untracked()));
                                 }
                                 if obs_report.get_untracked() {
@@ -2063,8 +2011,8 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                         workplane_height.get_untracked(), suspension_length.get_untracked(),
                                     ).with_outline(shape_m());
                                     let theme = SvgTheme::light();
-                                    let routes = emergency.routes.get_untracked();
-                                    let typ = zonal_emergency::report_typst(
+                                    let routes = em_state.with_untracked(|s| s.routes.clone());
+                                    let typ = emergency_plan::report_typst(
                                         &er,
                                         &room,
                                         &emergency_typst(&er, &routes, &room, &r.layout, &theme, u, &floor.get_untracked()),
@@ -2100,18 +2048,18 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                             // normal lighting / emergency conditions
                             {move || em_result.with(|r| r.is_some()).then(|| view! {
                                 <div class="zonal-em-switch">
-                                    <button class:active=move || !emergency.show.get()
-                                        on:click=move |_| emergency.show.set(false)
+                                    <button class:active=move || !em_state.with(|s| s.show)
+                                        on:click=move |_| emergency.with_value(|planner| planner.show(false))
                                     >{move || locale.get().zonal_designer.emergency.view_normal.clone()}</button>
-                                    <button class:active=move || emergency.show.get()
-                                        on:click=move |_| emergency.show.set(true)
+                                    <button class:active=move || em_state.with(|s| s.show)
+                                        on:click=move |_| emergency.with_value(|planner| planner.show(true))
                                     >{move || locale.get().zonal_designer.emergency.view_emergency.clone()}</button>
                                 </div>
                             })}
                         </div>
                         // The plan with what can be dragged on it, and its move bar
                         <div class="zonal-plan-host">{plan.view()}</div>
-                        <zonal_emergency::FloorLegend grid=em_floor result=em_result/>
+                        {crate::shell::emergency_legend(em_result, em_floor)}
                         // Room outline: how to draw it / what it is
                         {move || {
                             let s = locale.get().zonal_designer.sensors.clone();
@@ -2185,7 +2133,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                             </table>
                         })}
                         {crate::shell::sensor_plan_results(sensor_plan, sensor_energy.into(), sensor_show_all, false)}
-                        <EmergencyResults result=em_result/>
+                        {crate::shell::emergency_results(em_result)}
                         {crate::shell::interior_observer(observer_links)}
                     </div>
 
@@ -2547,18 +2495,6 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
 .zonal-em-switch button.active {
     background: var(--primary-color);
     color: #fff;
-}
-.zonal-em-legend-bands {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px;
-    margin-top: 4px;
-    font-size: 10px;
-    font-variant-numeric: tabular-nums;
-}
-.zonal-em-legend-bands span {
-    padding: 1px 5px;
-    border-radius: 2px;
 }
 .zonal-cu-table-scroll {
     overflow-x: auto;
