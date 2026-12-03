@@ -69,6 +69,17 @@ ratatui = "0.29"
 approx = "0.5"
 wasm-bindgen-test = "0.3"
 
+# Debug builds without the full debugger information: line tables for our
+# own crates (backtraces keep file and line), none for the dependencies.
+# The debug build folder was over 240 GB with full debug info; this keeps it
+# at a fraction and links faster. For a debugging session, set
+# CARGO_PROFILE_DEV_DEBUG=true (and the package override below) for that run.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # The text recognition's network (rten) is optimised in debug builds too:
 # reading a page takes a second then, not minutes (tests, the desktop app
 # while it is developed).
