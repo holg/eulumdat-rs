@@ -126,8 +126,9 @@ fn sorted_as_asked() {
     let rows = s.model().rows();
     assert!(rows.windows(2).all(|w| w[0].flux_lm >= w[1].flux_lm));
     assert_eq!(table(&s).sort, "lumens");
-    // the road luminaire is the brightest sample
-    assert_eq!(rows[0].key, "sample:road-luminaire");
+    // the grow light is the brightest sample, then the road luminaire
+    assert_eq!(rows[0].key, "sample:tm-33-23-horticultural-led");
+    assert_eq!(rows[1].key, "sample:road-luminaire");
 }
 
 #[test]

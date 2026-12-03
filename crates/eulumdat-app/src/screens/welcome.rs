@@ -359,7 +359,7 @@ impl Welcome {
 
     /// A link of the page as a button (↗ when it leaves the app).
     fn link(ui: &mut Ui<'_, Self>, id: &str, label: &str, href: &str, primary: bool) {
-        let target = links::target(href);
+        let target = links::target_for(href, ui.env());
         let label = match target {
             Target::Web(_) => format!("{label} ↗"),
             Target::Screen { .. } => label.to_string(),

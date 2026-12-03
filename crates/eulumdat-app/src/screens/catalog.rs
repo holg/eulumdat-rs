@@ -47,6 +47,14 @@ impl Group {
     }
 }
 
+/// The Light scene's route: a tool the shell draws itself (the path tracer
+/// on its GPU, the shared `light-scene-panel` beside it); in the catalogue
+/// only for shells with the capability `light_scene`.
+pub const LIGHT_SCENE: &str = "light-scene";
+
+/// Tools a shell draws itself (no shared screen of that route).
+pub const SHELL_ROUTES: [&str; 1] = [LIGHT_SCENE];
+
 /// One tool: a screen a shell can open by its route.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Tool {
@@ -216,6 +224,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            LIGHT_SCENE,
+            &f.light_scene_title,
+            "🎬",
+            Group::Design,
+            &f.light_scene_desc,
+            false,
+        ),
+        tool(
             "sensors",
             &f.sensor_title,
             "📡",
@@ -248,6 +264,11 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
     ];
+    // the Light scene is drawn by the shell itself (an engine of its own,
+    // the shared panel beside it): only where the shell can
+    if !env.has(super::interior::CAP_LIGHT_SCENE) {
+        tools.retain(|t| t.route != LIGHT_SCENE);
+    }
     if developer {
         tools.push(tool(
             "gallery",
@@ -315,6 +336,10 @@ mod tests {
         for lang in ["en", "de", "zh"] {
             let env = Env::new(lang);
             let tools = catalog(&env, true);
+            // (a shell with a Light scene of its own gets that tool too)
+            assert!(tools.iter().all(|t| t.route != LIGHT_SCENE));
+            let with = catalog(&env.clone().with_caps(&["light_scene"]), true);
+            assert!(with.iter().any(|t| t.route == LIGHT_SCENE));
             let mut routes: Vec<&str> = tools.iter().map(|t| t.route).collect();
             for tool in &tools {
                 assert!(ROUTES.contains(&tool.route), "{}", tool.route);

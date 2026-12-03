@@ -852,7 +852,7 @@
       "save_scene": "💾 Save in the project",
       "scene_name": "Scene name",
       "scene_saved": "Saved in “{project}”; changes are saved automatically.",
-      "scene_unsaved": "Kept in this browser; save it to put it into the project file.",
+      "scene_unsaved": "Not saved in the project yet; save it to put it into the project file.",
       "sensor_volume_3d": "Show the detection volume in 3D",
       "em_title": "🚨 Emergency lighting",
       "em_mode": "Emergency mode (mains failure)",

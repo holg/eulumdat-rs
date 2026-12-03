@@ -23,10 +23,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
-use eulumdat_app::screens::light_scene::{intent, LightScenePanel};
+use eulumdat_app::screens::light_scene::{intent, planned, LightScenePanel, PlanInfo};
 use eulumdat_app::ui::{Effect, Session};
 use eulumdat_rt::lightscene::SceneRenderer;
-use eulumdat_scene::scene::SceneKind;
+use eulumdat_scene::scene::{SceneKind, ScenePlan};
 use eulumdat_scene::sync::{Status, SyncSettings};
 use eulumdat_scene::viewer::{Settings, Viewer};
 
@@ -90,6 +90,10 @@ pub struct LightSceneSession {
     /// the status.
     panel: Mutex<Option<Weak<ScreenSession>>>,
     status_sent: Mutex<Option<Instant>>,
+    /// The scene's document id (saving it again replaces it).
+    doc_id: String,
+    /// The app's luminaire the viewer has (its document's address).
+    luminaire_of: Mutex<usize>,
 }
 
 impl LightSceneSession {
@@ -139,6 +143,56 @@ impl LightSceneSession {
         panel.update::<LightScenePanel>(|m| m.status = status);
     }
 
+    /// Keep the scene in the app's project in use (a new project in the
+    /// Demo); saving again replaces it.
+    fn save_scene(&self) {
+        use eulumdat_app::project::{ItemKind, ProjectItem};
+        let Some(panel) = self.bound_panel() else {
+            return;
+        };
+        let name = panel
+            .read::<LightScenePanel, _>(|m| m.scene_name.clone())
+            .unwrap_or_default();
+        let app = crate::screens::app();
+        let doc = {
+            let v = self.view.lock().unwrap();
+            let name = if name.trim().is_empty() {
+                v.viewer.status().name
+            } else {
+                name.trim().to_string()
+            };
+            v.viewer.scene_doc(
+                &v.sync,
+                &self.doc_id,
+                &name,
+                app.luminaire().map(|l| l.name),
+            )
+        };
+        let Ok(json) = serde_json::to_string(&doc) else {
+            return;
+        };
+        let name = doc.name.clone();
+        let item = ProjectItem::new(
+            &name,
+            json,
+            ItemKind::Scene,
+            eulumdat_app::library::LibrarySource::LocalFile,
+            eulumdat_app::projects::now(),
+        );
+        app.update(|s| s.projects.put(item));
+        let project = app.read(|s| {
+            s.projects
+                .current()
+                .map(|p| p.name.clone())
+                .unwrap_or_default()
+        });
+        panel.update::<LightScenePanel>(|m| {
+            m.scene_name = name;
+            m.scene_saved = true;
+            m.project_name = project;
+        });
+    }
+
     /// Start the picture and the measurement anew.
     fn restart(&self) {
         let mut v = self.view.lock().unwrap();
@@ -169,6 +223,8 @@ impl LightSceneSession {
             lost: Arc::new(AtomicBool::new(false)),
             panel: Mutex::new(None),
             status_sent: Mutex::new(None),
+            doc_id: format!("{:x}", eulumdat_app::projects::now() as u64),
+            luminaire_of: Mutex::new(0),
         })
     }
 
@@ -219,10 +275,70 @@ impl LightSceneSession {
                 }
                 true
             }
+            Effect::Intent { name, .. } if name == intent::LOAD_DEMO_SENSORS => {
+                eulumdat_app::screens::sensors::add_demo_sensors(&crate::screens::app());
+                true
+            }
+            // (answered after the panel's lock is let go: it reads the panel)
+            Effect::Intent { name, .. } if name == intent::SAVE_SCENE => {
+                if let Some(scene) = scene.upgrade() {
+                    std::thread::spawn(move || scene.save_scene());
+                }
+                true
+            }
             _ => false,
         }));
         *self.panel.lock().unwrap() = Some(Arc::downgrade(&session));
         Ok(session)
+    }
+
+    /// Light the scene with the app's luminaire (the one every tool works
+    /// on). False when the app has none.
+    pub fn use_app_luminaire(&self) -> bool {
+        let Some(l) = crate::screens::app().luminaire() else {
+            return false;
+        };
+        // (the same one again: the picture goes on)
+        let at = Arc::as_ptr(&l.ldt) as usize;
+        let mut of = self.luminaire_of.lock().unwrap();
+        if *of != at {
+            *of = at;
+            self.view
+                .lock()
+                .unwrap()
+                .viewer
+                .load(&l.name, (*l.ldt).clone(), None);
+        }
+        true
+    }
+
+    /// A designer's plan (a `ScenePlan` as JSON, what
+    /// [`ScreenSession::scene_plan`] gives): the planned scene.
+    pub fn set_plan(&self, json: String) -> Result<(), CandelabraError> {
+        let plan: ScenePlan =
+            serde_json::from_str(&json).map_err(|e| CandelabraError::InvalidInput {
+                field: "plan".into(),
+                message: e.to_string(),
+            })?;
+        let plan = Arc::new(plan);
+        let (info, name) = (PlanInfo::of(&plan), plan.name.clone());
+        self.view
+            .lock()
+            .unwrap()
+            .viewer
+            .set_plan(Some(plan.clone()));
+        self.apply(|s| {
+            *s = planned(s, &plan);
+            true
+        });
+        if let Some(panel) = self.bound_panel() {
+            panel.update::<LightScenePanel>(|m| {
+                m.plan = Some(info);
+                m.scene_name = name;
+                m.can_go_back = true;
+            });
+        }
+        Ok(())
     }
 
     /// Light the scene with an LDT / IES text.

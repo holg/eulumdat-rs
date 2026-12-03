@@ -852,7 +852,7 @@
       "save_scene": "💾 Im Projekt speichern",
       "scene_name": "Szenenname",
       "scene_saved": "Gespeichert in „{project}“; Änderungen werden automatisch gespeichert.",
-      "scene_unsaved": "Nur in diesem Browser; speichern, um sie in die Projektdatei aufzunehmen.",
+      "scene_unsaved": "Noch nicht im Projekt gespeichert; speichern, um sie in die Projektdatei aufzunehmen.",
       "sensor_volume_3d": "Erfassungsbereich in 3D zeigen",
       "em_title": "🚨 Notbeleuchtung",
       "em_mode": "Notbetrieb (Netzausfall)",

@@ -7421,7 +7421,7 @@ fn ls_scene_saved() -> String {
     "Saved in “{project}”; changes are saved automatically.".into()
 }
 fn ls_scene_unsaved() -> String {
-    "Kept in this browser; save it to put it into the project file.".into()
+    "Not saved in the project yet; save it to put it into the project file.".into()
 }
 fn ls_scene_planned() -> String {
     "📐 Plan".into()

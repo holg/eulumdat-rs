@@ -51,6 +51,10 @@ pub struct DesktopApp {
     toasts: Vec<(String, f64)>,
     /// The open screen's state as link keys, as it last said them.
     pub link: LinkPairs,
+    /// The Light scene, when it is the tool shown (the shell draws it).
+    pub light: Option<crate::light_scene::LightSceneTool>,
+    /// A designer's plan for the Light scene, taken when it opens.
+    plan: Option<eulumdat_scene::scene::ScenePlan>,
 }
 
 /// How long a passing message shows (s).
@@ -93,6 +97,8 @@ impl DesktopApp {
             store: None,
             toasts: Vec::new(),
             link: Vec::new(),
+            light: None,
+            plan: None,
         }
     }
 
@@ -105,6 +111,17 @@ impl DesktopApp {
 
     /// Show the screen of `route`, in the state of a link.
     pub fn open(&mut self, route: &str, link: &LinkPairs) -> bool {
+        // the Light scene is the shell's own
+        if route == eulumdat_app::screens::catalog::LIGHT_SCENE {
+            self.screen = None;
+            let mut light = crate::light_scene::LightSceneTool::new(&self.env, link);
+            if let Some(plan) = self.plan.take() {
+                light.set_plan(plan);
+            }
+            self.light = Some(light);
+            return true;
+        }
+        self.light = None;
         self.screen = ScreenUi::open(route, self.env.clone(), link);
         if let Some(screen) = &mut self.screen {
             screen.wire = self.wire;
@@ -222,6 +239,9 @@ impl DesktopApp {
             for screen in [&mut self.screen, &mut self.bar].into_iter().flatten() {
                 screen.set_env(self.env.clone());
             }
+            if let Some(light) = &mut self.light {
+                light.set_env(self.env.clone());
+            }
         }
         if let Some(bar) = self.bar() {
             egui::Panel::top("app_bar").show(ui, |ui| {
@@ -266,7 +286,10 @@ impl DesktopApp {
                     )
                     .truncate(),
                 );
-                let current = self.screen.as_ref().map(ScreenUi::route);
+                let current = match &self.light {
+                    Some(_) => Some(eulumdat_app::screens::catalog::LIGHT_SCENE),
+                    None => self.screen.as_ref().map(ScreenUi::route),
+                };
                 for group in Group::ALL {
                     let of_group: Vec<&Tool> = tools.iter().filter(|t| t.group == group).collect();
                     if of_group.is_empty() {
@@ -322,6 +345,13 @@ impl DesktopApp {
 
     /// The screen alone (no list of tools), scrolled.
     pub fn content(&mut self, ui: &mut egui::Ui) {
+        if let Some(light) = &mut self.light {
+            let app = self.env.app.clone();
+            if let Some((route, link)) = light.show(ui, &app) {
+                self.open(&route, &link);
+            }
+            return;
+        }
         match &mut self.screen {
             Some(screen) => {
                 egui::ScrollArea::both()
@@ -480,12 +510,51 @@ impl DesktopApp {
                         ));
                     }
                     intent::SET_LANGUAGE if of_bar => return Some(Asked::Language(text("lang"))),
+                    // a designer's design in the Light scene
+                    "open_light_scene" | "open_floor_scene" => {
+                        if let Some(plan) = self.scene_plan_of(&name, &arg, screen) {
+                            self.plan = Some(plan);
+                            return Some(Asked::Go(
+                                eulumdat_app::screens::catalog::LIGHT_SCENE.to_string(),
+                                Vec::new(),
+                            ));
+                        }
+                    }
                     // a fragment's host would know: here it is only said
                     _ => self.note = format!("{name} {arg}"),
                 }
             }
         }
         None
+    }
+
+    /// The plan a designer asks the Light scene to show (the Interior
+    /// designer's room or floor, the Street designer's street).
+    fn scene_plan_of(
+        &self,
+        name: &str,
+        arg: &serde_json::Value,
+        screen: &ScreenUi,
+    ) -> Option<eulumdat_scene::scene::ScenePlan> {
+        use eulumdat_app::screens::interior::InteriorDesigner;
+        if name == "open_floor_scene" {
+            return screen
+                .model(|m: &InteriorDesigner| m.floor.scene_plan(&self.env))
+                .flatten();
+        }
+        if let Some(plan) = screen.model(|m: &InteriorDesigner| m.scene_plan()) {
+            return plan;
+        }
+        let ldt = self.env.app.luminaire()?.ldt;
+        eulumdat_app::screens::street::scene_plan_of(arg, &ldt)
+    }
+
+    /// One pass of the Light scene's tracer (after a frame was drawn: the
+    /// next one shows it).
+    pub fn trace(&mut self, gpu: &crate::paint::Gpu, painter: &mut crate::paint::Painter) {
+        if let Some(light) = &mut self.light {
+            light.trace(gpu, painter);
+        }
     }
 
     /// Reports that are made: saved, and their screen told.

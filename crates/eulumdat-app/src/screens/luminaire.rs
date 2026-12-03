@@ -12,10 +12,11 @@ use crate::app::{Luminaire, Opened};
 use crate::ui::{fill, fmt, Cx, Effect, Env, LinkPairs, Opt, Screen, Tone, Ui};
 
 /// The built-in luminaires: (link id, name, file name, the file's text:
-/// EULUMDAT, or a TM-33 / ATLA document for `.xml`). Copies of the editor's
-/// templates (kept equal by tests), a small choice to start with: light
-/// distributions of several kinds, one with a spectrum, one with BIM data.
-pub const SAMPLES: [(&str, &str, &str, &str); 8] = [
+/// EULUMDAT, IES for `.ies`, or a TM-33 / ATLA document for `.xml`). Copies
+/// of the editor's templates (kept equal by tests), a small choice to start
+/// with: light distributions of several kinds, one with a spectrum, one with
+/// BIM data, a grow light, and the two IES files the Help page compares.
+pub const SAMPLES: [(&str, &str, &str, &str); 11] = [
     (
         "road-luminaire",
         "Road luminaire",
@@ -64,6 +65,30 @@ pub const SAMPLES: [(&str, &str, &str, &str); 8] = [
         "tm-32-24_office_downlight_bim.xml",
         include_str!("../../demo/tm-32-24_office_downlight_bim.xml"),
     ),
+    (
+        "tm-33-23-horticultural-led",
+        "Horticultural LED (with spectrum)",
+        "tm-33-23_horticultural_led.xml",
+        include_str!("../../demo/tm-33-23_horticultural_led.xml"),
+    ),
+    // one luminaire, measured once and written twice: the Help page's
+    // comparison of the two IES files
+    (
+        "aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-cie",
+        "Maxwell 8 T4 (IES, CIE)",
+        "S01.01.02.354_MAXWELL-8-T4 LUXEON 5050 Square with glass-MEASURED_CIE.IES",
+        include_str!(
+            "../../demo/S01.01.02.354_MAXWELL-8-T4 LUXEON 5050 Square with glass-MEASURED_CIE.IES"
+        ),
+    ),
+    (
+        "aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-iesna",
+        "Maxwell 8 T4 (IES, IESNA)",
+        "S01.01.02.354_MAXWELL-8-T4 LUXEON 5050 Square with glass-MEASURED_IESNA.ies",
+        include_str!(
+            "../../demo/S01.01.02.354_MAXWELL-8-T4 LUXEON 5050 Square with glass-MEASURED_IESNA.ies"
+        ),
+    ),
 ];
 
 /// A built-in luminaire by its link id.
@@ -73,7 +98,11 @@ pub fn sample(id: &str) -> Option<Luminaire> {
         let doc = eulumdat::atla::parse(text).ok()?;
         return Some(Luminaire::from_doc(*file, doc));
     }
-    let ldt = eulumdat::Eulumdat::parse(text).ok()?;
+    let ldt = if file.to_lowercase().ends_with(".ies") {
+        eulumdat::IesParser::parse(text).ok()?
+    } else {
+        eulumdat::Eulumdat::parse(text).ok()?
+    };
     Some(Luminaire::from_ldt(*file, ldt))
 }
 

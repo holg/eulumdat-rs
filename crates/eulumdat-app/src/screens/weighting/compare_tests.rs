@@ -317,6 +317,7 @@ fn sources_come_and_go() {
             "bb",
             "lum",
             "tpl:demo-led-3000k",
+            "tpl:tm-33-23-horticultural-led",
             "tpl:tm-32-24-office-downlight-bim"
         ][..menu.len()]
     );

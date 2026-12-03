@@ -852,7 +852,7 @@
       "save_scene": "💾 Enregistrer dans le projet",
       "scene_name": "Nom de la scène",
       "scene_saved": "Enregistrée dans « {project} » ; les modifications sont enregistrées automatiquement.",
-      "scene_unsaved": "Conservée dans ce navigateur ; enregistrez-la pour l'ajouter au fichier de projet.",
+      "scene_unsaved": "Pas encore enregistrée dans le projet ; enregistrez-la pour l'ajouter au fichier de projet.",
       "sensor_volume_3d": "Afficher le volume de détection en 3D",
       "em_title": "🚨 Éclairage de sécurité",
       "em_mode": "Mode secours (coupure secteur)",

@@ -59,6 +59,8 @@ const TABS: &[Tab] = &[
     ("street", "street", &[]),
     ("sensor", "sensors", &[]),
     ("interior", "interior", &[]),
+    // drawn by the shell (the native apps' path tracer)
+    ("light-scene", "light-scene", &[]),
 ];
 
 /// A sample this app has.
@@ -93,6 +95,22 @@ pub fn pairs(query: &str) -> LinkPairs {
         .filter_map(|kv| kv.split_once('='))
         .map(|(k, v)| (k.to_string(), decode(v)))
         .collect()
+}
+
+/// Where `href` goes in a shell (`env`): as [`target`], and a tool the
+/// shell draws itself (the Light scene) on the web where it cannot.
+pub fn target_for(href: &str, env: &crate::ui::Env) -> Target {
+    let target = target(href);
+    match &target {
+        Target::Screen { route, .. }
+            if crate::screens::catalog::SHELL_ROUTES.contains(&route.as_str())
+                && !env.has(crate::screens::interior::CAP_LIGHT_SCENE) =>
+        {
+            let href = href.trim().replace("&amp;", "&");
+            Target::Web(format!("{SITE}{}", href.trim_start_matches('/')))
+        }
+        _ => target,
+    }
 }
 
 /// Where `href` goes (a link of the landing page: `app/…`, `https://…`, or
@@ -136,7 +154,8 @@ pub fn target(href: &str) -> Target {
     } else {
         route
     };
-    if !crate::screens::ROUTES.contains(&route) {
+    let shell = crate::screens::catalog::SHELL_ROUTES.contains(&route);
+    if !crate::screens::ROUTES.contains(&route) && !shell {
         return web();
     }
     let sample = link
@@ -261,15 +280,43 @@ mod tests {
     }
 
     #[test]
-    fn what_is_not_here_opens_on_the_web() {
-        // the Light scene is not a screen here yet
+    fn the_light_scene_where_the_shell_draws_it() {
+        let href =
+            "app/#tab=light-scene&sample=tm-33-23-horticultural-led&scene=greenhouse&mode=isolux";
+        let here = screen(
+            "light-scene",
+            &[("scene", "greenhouse"), ("mode", "isolux")],
+            Some("tm-33-23-horticultural-led"),
+        );
+        assert_eq!(target(href), here);
+        let with = crate::ui::Env::new("en").with_caps(&["light_scene"]);
+        assert_eq!(target_for(href, &with), here);
+        // a shell without one: the web's
         assert_eq!(
-            target("app/#tab=light-scene&sample=road-luminaire&scene=street"),
-            Target::Web(
-                "https://candelabra.eu/app/#tab=light-scene&sample=road-luminaire&scene=street"
-                    .into()
+            target_for(href, &crate::ui::Env::new("en")),
+            Target::Web(format!("https://candelabra.eu/{href}"))
+        );
+        // the two IES files of one luminaire, compared
+        assert_eq!(
+            target(
+                "app/#tab=compare&amp;sample=aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-cie&amp;compare=aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-iesna&amp;diagram=heatmap"
+            ),
+            screen(
+                "compare",
+                &[
+                    (
+                        "compare",
+                        "aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-iesna"
+                    ),
+                    ("diagram", "heatmap")
+                ],
+                Some("aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-cie")
             )
         );
+    }
+
+    #[test]
+    fn what_is_not_here_opens_on_the_web() {
         // a vendor template the app does not have
         assert!(matches!(
             target("app/#tab=compare&sample=aec-maxwell-8-t4&compare=aec-maxwell-8-t4-iesna"),

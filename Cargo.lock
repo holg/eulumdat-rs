@@ -3049,6 +3049,8 @@ dependencies = [
  "eulumdat",
  "eulumdat-app",
  "eulumdat-i18n",
+ "eulumdat-rt",
+ "eulumdat-scene",
  "eulumdat-typst",
  "fontdb 0.23.0",
  "image",

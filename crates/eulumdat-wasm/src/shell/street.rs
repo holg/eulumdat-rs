@@ -3,10 +3,10 @@
 //! to the Light scene as a planned scene, with the luminaire at the
 //! designer's maintenance factor (so the values compare).
 
-use eulumdat::street::{Arrangement, StreetLayout};
+use eulumdat::street::StreetLayout;
 use eulumdat_app::screens::street::{intent, StreetDesigner, CAP_LIGHT_SCENE};
 use eulumdat_app::ui::Effect as ShellEffect;
-use eulumdat_scene::scene::{plan_from_street, PlanPhotometry, ScenePlan};
+use eulumdat_scene::scene::ScenePlan;
 use leptos::prelude::*;
 
 use super::fragment_with;
@@ -77,33 +77,9 @@ pub fn street_tab() -> AnyView {
     view! { <div class="street-page">{screen.view()}</div> }.into_any()
 }
 
-/// The street as a planned scene of the Light scene: the roadway, the
-/// poles and arms where the layout puts them, the app's luminaire at
-/// `mf` times its flux (the designer's maintained values).
+/// The street as a planned scene of the Light scene (the app's luminaire
+/// at `mf` times its flux).
 fn street_plan(layout: &StreetLayout, mf: f64) -> Option<ScenePlan> {
     let ldt = super::app().luminaire()?.ldt;
-    let arrangement = match layout.arrangement {
-        Arrangement::SingleSide => "single-sided",
-        Arrangement::Opposite => "opposite",
-        Arrangement::Staggered => "staggered",
-    };
-    let name = format!(
-        "{} × {:.1} m lanes · {:.0} m spacing · {arrangement}",
-        layout.num_lanes, layout.lane_width_m, layout.pole_spacing_m
-    );
-    let mut plan = plan_from_street(layout, name);
-    let flux = eulumdat::emergency::luminaire_flux_lm(&ldt);
-    if mf < 0.999 && flux > 0.0 {
-        plan.photometries.push(PlanPhotometry {
-            name: format!("{} × MF {mf:.2}", ldt.luminaire_name.trim()),
-            ldt: eulumdat::emergency::at_flux(&ldt, mf * flux).to_ldt(),
-        });
-        for luminaire in &mut plan.luminaires {
-            luminaire.photometry = 1;
-        }
-        plan.note = Some(format!(
-            "Maintained values (MF {mf:.2}), like the Street designer."
-        ));
-    }
-    Some(plan)
+    Some(eulumdat_app::screens::street::scene_plan(layout, mf, &ldt))
 }

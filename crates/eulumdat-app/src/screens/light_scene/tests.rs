@@ -664,3 +664,27 @@ fn budget_of_one_event() {
         bytes / runs
     );
 }
+
+#[test]
+fn a_designers_plan_gives_the_planned_scene() {
+    use eulumdat_scene::scene::{SceneKind, ScenePlan};
+    let mut plan = ScenePlan {
+        name: "Office".into(),
+        sensor_height: 2.9,
+        ..Default::default()
+    };
+    plan.sensors = vec![Default::default(); 2];
+    let mut sync = SyncSettings::for_scene(SceneKind::Street);
+    sync.sensor_dim = true;
+    let s = planned(&sync, &plan);
+    assert_eq!(s.scene, scene_id(SceneKind::Planned));
+    assert_eq!((s.sensors, s.sensor_height), (2, 2.9));
+    // the designed lighting first: the sensors only detect
+    assert!(!s.sensor_dim);
+    // an emergency plan shown in emergency mode replays the power failure
+    plan.emergency = Some(Default::default());
+    plan.emergency_mode = true;
+    let s = planned(&sync, &plan);
+    assert!(s.emergency_mode);
+    assert_eq!(s.emergency_replay, sync.emergency_replay.wrapping_add(1));
+}

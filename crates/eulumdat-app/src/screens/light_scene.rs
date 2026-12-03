@@ -1243,6 +1243,24 @@ pub struct EmergencyCheck {
 
 /// The measured grids of a planned scene in emergency mode against what
 /// the plan's standard requires.
+/// The panel's settings for a designer's plan: the planned scene, its
+/// sensors (only detecting until their control is turned on, else nobody
+/// in a zone dims every luminaire to its idle level), the designer's
+/// emergency mode (arriving in it replays the power failure).
+pub fn planned(sync: &SyncSettings, plan: &ScenePlan) -> SyncSettings {
+    let mut s = sync.switched_to(eulumdat_scene::scene::SceneKind::Planned);
+    s.sensors = plan.sensors.len().min(MAX_SENSORS) as u32;
+    s.sensor_height = plan.sensor_height;
+    s.sensor_dim = false;
+    if plan.emergency.is_some() {
+        s.emergency_mode = plan.emergency_mode;
+        if plan.emergency_mode {
+            s.emergency_replay = s.emergency_replay.wrapping_add(1);
+        }
+    }
+    s
+}
+
 pub fn emergency_checks(
     grids: &[GridStat],
     req: &EmStandard,

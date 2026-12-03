@@ -852,7 +852,7 @@
       "save_scene": "💾 保存到项目",
       "scene_name": "场景名称",
       "scene_saved": "已保存到“{project}”；更改会自动保存。",
-      "scene_unsaved": "仅保存在此浏览器中；保存后才会写入项目文件。",
+      "scene_unsaved": "尚未保存到项目中；保存后会写入项目文件。",
       "sensor_volume_3d": "以 3D 显示探测范围",
       "em_title": "🚨 应急照明",
       "em_mode": "应急模式（市电中断）",

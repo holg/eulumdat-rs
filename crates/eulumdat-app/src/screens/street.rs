@@ -1804,5 +1804,57 @@ impl Screen for StreetDesigner {
     }
 }
 
+/// The street as a planned scene of the Light scene: the roadway, the
+/// poles and arms where the layout puts them, `ldt` (the luminaire in
+/// work) at `mf` times its flux (the designer's maintained values). What a
+/// host makes of [`intent::OPEN_LIGHT_SCENE`]'s `{layout, mf}`.
+pub fn scene_plan(
+    layout: &eulumdat::street::StreetLayout,
+    mf: f64,
+    ldt: &eulumdat::Eulumdat,
+) -> eulumdat_scene::scene::ScenePlan {
+    use eulumdat::street::Arrangement;
+    use eulumdat_scene::scene::{plan_from_street, PlanPhotometry};
+    let arrangement = match layout.arrangement {
+        Arrangement::SingleSide => "single-sided",
+        Arrangement::Opposite => "opposite",
+        Arrangement::Staggered => "staggered",
+    };
+    let name = format!(
+        "{} × {:.1} m lanes · {:.0} m spacing · {arrangement}",
+        layout.num_lanes, layout.lane_width_m, layout.pole_spacing_m
+    );
+    let mut plan = plan_from_street(layout, name);
+    let flux = eulumdat::emergency::luminaire_flux_lm(ldt);
+    if mf < 0.999 && flux > 0.0 {
+        plan.photometries.push(PlanPhotometry {
+            name: format!("{} × MF {mf:.2}", ldt.luminaire_name.trim()),
+            ldt: eulumdat::emergency::at_flux(ldt, mf * flux).to_ldt(),
+        });
+        for luminaire in &mut plan.luminaires {
+            luminaire.photometry = 1;
+        }
+        plan.note = Some(format!(
+            "Maintained values (MF {mf:.2}), like the Street designer."
+        ));
+    }
+    plan
+}
+
+/// [`scene_plan`] from the intent's argument (`{layout, mf}`).
+pub fn scene_plan_of(
+    arg: &serde_json::Value,
+    ldt: &eulumdat::Eulumdat,
+) -> Option<eulumdat_scene::scene::ScenePlan> {
+    let layout: eulumdat::street::StreetLayout =
+        serde_json::from_value(arg.get("layout")?.clone()).ok()?;
+    let mf = arg
+        .get("mf")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(1.0)
+        .clamp(0.1, 1.0);
+    Some(scene_plan(&layout, mf, ldt))
+}
+
 #[cfg(test)]
 mod tests;

@@ -852,7 +852,7 @@
       "save_scene": "💾 Guardar en el proyecto",
       "scene_name": "Nombre de la escena",
       "scene_saved": "Guardada en «{project}»; los cambios se guardan automáticamente.",
-      "scene_unsaved": "Guardada en este navegador; guárdela para incluirla en el archivo del proyecto.",
+      "scene_unsaved": "Aún no se ha guardado en el proyecto; guárdela para incluirla en el archivo del proyecto.",
       "sensor_volume_3d": "Mostrar el volumen de detección en 3D",
       "em_title": "🚨 Alumbrado de emergencia",
       "em_mode": "Modo de emergencia (fallo de red)",

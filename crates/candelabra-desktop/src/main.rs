@@ -132,7 +132,8 @@ impl Options {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
         env.today = date_of(secs.div_euclid(86_400));
-        env
+        // the Light scene is this shell's own (its tracer on the app's GPU)
+        env.with_caps(&[eulumdat_app::screens::interior::CAP_LIGHT_SCENE])
     }
 }
 
@@ -281,6 +282,8 @@ impl Shell {
             [r.config.width, r.config.height],
         );
         r.gpu.queue.present(texture);
+        // the Light scene traces a pass (the next frame shows it)
+        self.app.trace(&r.gpu, &mut r.painter);
         r.frames += 1;
     }
 }
@@ -440,6 +443,8 @@ fn main() {
                         app.run_effects(ui.ctx());
                     }
                 });
+                let (gpu, painter) = screen.gpu_painter();
+                app.trace(gpu, painter);
             };
             // frames until the screen and the app have nothing in the making
             let settle = |screen: &mut OffScreen, app: &mut DesktopApp| {

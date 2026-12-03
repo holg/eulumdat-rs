@@ -128,6 +128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let route = shell.route, let store = shell.store(for: route) {
                 print("screen \(route): \(store.nodeCount) nodes, unknown kinds \(store.unknownKinds)")
             }
+            // (a Metal layer is not in a picture of the view: its state is said)
+            if let scene = shell.lightScene {
+                print("light scene: \(scene.session.statusLine()), panel \(scene.panel.nodeCount) nodes")
+            }
             if let path = options.shot, let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
                 hosting.cacheDisplay(in: hosting.bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {

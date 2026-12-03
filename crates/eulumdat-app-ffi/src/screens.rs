@@ -241,6 +241,21 @@ impl ScreenSession {
         }
     }
 
+    /// Read the model from a host in Rust.
+    pub(crate) fn read<S: Screen, R>(&self, read: impl FnOnce(&S) -> R) -> Option<R> {
+        self.read_env(|m: &S, _| read(m))
+    }
+
+    /// Read the model and the screen's environment from a host in Rust.
+    pub(crate) fn read_env<S: Screen, R>(&self, read: impl FnOnce(&S, &Env) -> R) -> Option<R> {
+        let inner = self.inner.lock().unwrap();
+        inner
+            .session
+            .as_any()
+            .downcast_ref::<Session<S>>()
+            .map(|s| read(s.model(), s.env()))
+    }
+
     /// Read the model from a host in Rust (the tests do).
     #[cfg(test)]
     pub(crate) fn model<S: Screen, R>(&self, read: impl FnOnce(&S) -> R) -> Option<R> {
@@ -255,6 +270,29 @@ impl ScreenSession {
 
 #[uniffi::export]
 impl ScreenSession {
+    /// The plan a designer's screen asks the Light scene to show
+    /// (`intent`: `open_light_scene` or `open_floor_scene` with its
+    /// argument as JSON): a `ScenePlan` as JSON for
+    /// [`crate::light_scene::LightSceneSession::set_plan`]; `None` when
+    /// this screen has none.
+    pub fn scene_plan(&self, intent: String, arg: String) -> Option<String> {
+        use eulumdat_app::screens::interior::InteriorDesigner;
+        use eulumdat_app::screens::street::StreetDesigner;
+        let plan = if intent == "open_floor_scene" {
+            self.read_env(|m: &InteriorDesigner, env| m.floor.scene_plan(env))
+                .flatten()
+        } else if let Some(plan) = self.read(|m: &InteriorDesigner| m.scene_plan()) {
+            plan
+        } else if self.read(|_: &StreetDesigner| ()).is_some() {
+            let arg: serde_json::Value = serde_json::from_str(&arg).ok()?;
+            let ldt = app().luminaire()?.ldt;
+            eulumdat_app::screens::street::scene_plan_of(&arg, &ldt)
+        } else {
+            None
+        }?;
+        serde_json::to_string(&plan).ok()
+    }
+
     /// The screen's route id (`"light-scene-panel"` …).
     pub fn route(&self) -> String {
         self.inner.lock().unwrap().session.route().to_string()
@@ -626,6 +664,25 @@ mod tests {
         let changed = ids(&diagrams.take_changes());
         assert!(changed.iter().any(|id| id == "diagram"), "{changed:?}");
         assert!(app_open_file("notes.txt".into(), b"hello".to_vec()).is_err());
+    }
+
+    #[test]
+    fn a_designers_design_goes_to_the_light_scene() {
+        let env = r#"{"lang":"en","caps":["light_scene"]}"#.to_string();
+        let road = include_bytes!("../../eulumdat-scene/samples/road_luminaire.ldt");
+        app_open_file("road.ldt".into(), road.to_vec()).unwrap();
+        let interior = open_screen("interior".into(), env.clone(), String::new()).unwrap();
+        let plan = interior
+            .scene_plan("open_light_scene".into(), "null".into())
+            .expect("the room as a plan");
+        let scene = crate::light_scene::LightSceneSession::new();
+        assert!(scene.set_plan(plan).is_ok());
+        assert!(scene.set_plan("{".into()).is_err());
+        // a screen without a design has none
+        let diagrams = open_screen("diagrams".into(), env, String::new()).unwrap();
+        assert!(diagrams
+            .scene_plan("open_light_scene".into(), "null".into())
+            .is_none());
     }
 
     struct Count(AtomicU32);

@@ -13,6 +13,25 @@ public enum JSON: Equatable, Sendable {
     case array([JSON])
     case object([String: JSON])
 
+    /// The value as `JSONSerialization` takes it.
+    public var foundation: Any {
+        switch self {
+        case .null: return NSNull()
+        case .bool(let b): return b
+        case .number(let n): return n
+        case .string(let s): return s
+        case .array(let a): return a.map(\.foundation)
+        case .object(let o): return o.mapValues(\.foundation)
+        }
+    }
+
+    /// The value as JSON text (what Rust reads back).
+    public var text: String {
+        guard let data = try? JSONSerialization.data(withJSONObject: foundation, options: [.fragmentsAllowed]),
+              let text = String(data: data, encoding: .utf8) else { return "null" }
+        return text
+    }
+
     /// JSON text as a value; nil when it is none.
     public static func parse(_ text: String) -> JSON? {
         (try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])).map(JSON.init(read:))

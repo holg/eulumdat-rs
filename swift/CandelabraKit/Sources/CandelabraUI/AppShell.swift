@@ -71,6 +71,10 @@ public final class AppShell {
     @ObservationIgnored private var links: [String: String] = [:]
     @ObservationIgnored private let kept: KeptValues
     @ObservationIgnored private let developer: Bool
+    /// The Light scene while it is shown: its tracer and its panel.
+    @ObservationIgnored public private(set) var lightScene: (session: LightSceneSession, panel: ScreenStore)?
+    /// A designer's plan for the Light scene, taken when it opens.
+    @ObservationIgnored private var pendingPlan: String?
 
     /// `lang`: the language asked for; else the one kept, else the system's.
     /// `projects`: where the user's projects are kept (`nil`: the app's
@@ -88,6 +92,8 @@ public final class AppShell {
         var caps: [String] = []
         #if os(macOS)
         caps.append("menu_bar")
+        // the Light scene is the shell's own (the tracer on Metal)
+        caps.append("light_scene")
         #endif
         env = ScreenEnv(
             lang: lang ?? stored["language"] ?? ScreenEnv.systemLanguage,
@@ -166,6 +172,32 @@ public final class AppShell {
 
     public var tools: [Tool] { groups.flatMap(\.tools) }
 
+    /// The Light scene's tracer and panel, made when it is first shown (the
+    /// link it was asked with, a designer's plan).
+    public func lightSceneParts() -> (session: LightSceneSession, panel: ScreenStore)? {
+        if let open = lightScene { return open }
+        let session = LightSceneSession()
+        _ = session.useAppLuminaire()
+        if let link = links["light-scene"], !link.isEmpty {
+            _ = session.applyLink(query: link)
+        }
+        var env = env
+        env.stored = kept.all
+        guard let panel = try? session.panel(env: env.json) else { return nil }
+        if let plan = pendingPlan {
+            try? session.setPlan(json: plan)
+            pendingPlan = nil
+        }
+        let store = ScreenStore(session: panel)
+        store.kept = kept
+        store.onEffect = { [weak self, weak store] effect in
+            guard let self, let store else { return }
+            self.answer(effect, of: store)
+        }
+        lightScene = (session, store)
+        return lightScene
+    }
+
     /// The screen of a tool, opened when it is first shown and kept.
     public func store(for route: String) -> ScreenStore? {
         if let open = stores[route] { return open }
@@ -187,6 +219,15 @@ public final class AppShell {
     /// top panel's appearance, language and menus.
     private func answer(_ effect: ShellEffect, of store: ScreenStore) {
         switch effect.fx {
+        // a designer's design in the Light scene
+        case "intent" where effect.intent == "open_light_scene" || effect.intent == "open_floor_scene":
+            if let plan = store.scenePlan(effect) {
+                pendingPlan = plan
+                lightScene = nil
+                go("light-scene")
+            }
+        case "intent" where effect.intent == "back_to_designer":
+            go(effect.arg.string == "street" ? "street" : "interior")
         case "intent" where store === bar:
             switch effect.intent {
             case "set_theme": setTheme(effect.arg.string("theme"))
@@ -217,6 +258,15 @@ public final class AppShell {
 
     /// Show a tool, in the state of a link (its screen is opened anew then).
     public func go(_ route: String, link: String = "") {
+        if route == "light-scene" {
+            // the Light scene is made anew for another link or a plan
+            if !link.isEmpty {
+                links[route] = link
+                lightScene = nil
+            }
+            self.route = route
+            return
+        }
         if !link.isEmpty || stores[route] == nil {
             stores[route]?.close()
             stores[route] = nil
@@ -273,7 +323,7 @@ public final class AppShell {
     }
 
     private var allStores: [ScreenStore] {
-        Array(stores.values) + (bar.map { [$0] } ?? [])
+        Array(stores.values) + (bar.map { [$0] } ?? []) + (lightScene.map { [$0.panel] } ?? [])
     }
 }
 
@@ -345,6 +395,22 @@ public struct AppShellView: View {
             // "Interior designer", "Compare sensors" were cut)
             .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
         } detail: {
+            #if os(macOS)
+            if shell.route == "light-scene", let parts = shell.lightSceneParts() {
+                LightSceneToolView(session: parts.session, panel: parts.panel)
+                    .background(.background)
+                    .id(ObjectIdentifier(parts.session))
+            } else {
+                screen
+            }
+            #else
+            screen
+            #endif
+        }
+    }
+
+    @ViewBuilder private var screen: some View {
+        Group {
             if let route = shell.route, let store = shell.store(for: route) {
                 ScrollView {
                     ScreenView(store: store, viewport: viewport).padding(16)

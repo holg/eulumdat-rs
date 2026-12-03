@@ -55,6 +55,32 @@ impl Painter {
         }
     }
 
+    /// A texture of the app's own (the Light scene's picture) for egui to
+    /// draw.
+    pub fn register_texture(
+        &mut self,
+        device: &wgpu::Device,
+        view: &wgpu::TextureView,
+    ) -> egui::TextureId {
+        self.renderer
+            .register_native_texture(device, view, wgpu::FilterMode::Linear)
+    }
+
+    /// Another texture of the app's own under the same id (a new size).
+    pub fn update_texture(
+        &mut self,
+        device: &wgpu::Device,
+        view: &wgpu::TextureView,
+        id: egui::TextureId,
+    ) {
+        self.renderer.update_egui_texture_from_wgpu_texture(
+            device,
+            view,
+            wgpu::FilterMode::Linear,
+            id,
+        );
+    }
+
     /// Draw one pass of egui into `view` (`size` in pixels).
     pub fn paint(
         &mut self,
@@ -184,6 +210,11 @@ impl OffScreen {
 
     pub fn ctx(&self) -> &egui::Context {
         &self.ctx
+    }
+
+    /// The GPU and the painter (the app's own drawing on them).
+    pub fn gpu_painter(&mut self) -> (&Gpu, &mut Painter) {
+        (&self.gpu, &mut self.painter)
     }
 
     /// One frame of `content` (a sixtieth of a second after the last).

@@ -225,6 +225,13 @@ public final class ScreenStore {
         }
     }
 
+    /// The plan a designer's intent asks the Light scene to show
+    /// (`open_light_scene`, `open_floor_scene`), as JSON for
+    /// `LightSceneSession.setPlan`; nil when the screen has none.
+    public func scenePlan(_ effect: ShellEffect) -> String? {
+        session.scenePlan(intent: effect.intent, arg: effect.arg.text)
+    }
+
     /// The screen's enabled file pickers, by id (scripted runs).
     public var filePickers: [String] {
         boxes.values.filter { $0.node.kind == .filePick && $0.node.enabled }.map(\.node.id).sorted()

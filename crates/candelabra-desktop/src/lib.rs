@@ -7,6 +7,7 @@
 //! - [`paint`]: egui drawn with wgpu, into the window or into a picture.
 
 pub mod app;
+pub mod light_scene;
 pub mod paint;
 pub mod screen;
 

@@ -852,7 +852,7 @@
       "save_scene": "💾 Salva nel progetto",
       "scene_name": "Nome della scena",
       "scene_saved": "Salvata in «{project}»; le modifiche vengono salvate automaticamente.",
-      "scene_unsaved": "Conservata in questo browser; salvala per inserirla nel file di progetto.",
+      "scene_unsaved": "Non ancora salvata nel progetto; salvala per inserirla nel file di progetto.",
       "sensor_volume_3d": "Mostra il volume di rilevamento in 3D",
       "em_title": "🚨 Illuminazione di emergenza",
       "em_mode": "Modalità emergenza (mancanza rete)",
