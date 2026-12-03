@@ -505,8 +505,14 @@ if [[ "$BUILD_BEVY" == "true" ]]; then
 
         if command -v bevy &> /dev/null; then
             echo "  Using bevy-cli..."
+            # The last run's output goes first: when bevy-cli fails, the check
+            # below must not find it and take it for this run's.
+            rm -f "$BEVY_OUTPUT/${BEVY_BINARY}.js" "$BEVY_OUTPUT/${BEVY_BINARY}_bg.wasm"
+            # bevy-cli runs the `wasm-bindgen` it finds on PATH: the one of
+            # Cargo.lock's version first (another version refuses the file).
             # Answer 'n' to wasm-opt install prompt - we run wasm-opt ourselves afterwards
-            echo "n" | bevy build --release --bin "$BEVY_BINARY" $FEATURE_FLAG web || true
+            echo "n" | PATH="$(dirname "$WASM_BINDGEN"):$PATH" \
+                bevy build --release --bin "$BEVY_BINARY" $FEATURE_FLAG web || true
 
             if [[ ! -f "$BEVY_OUTPUT/${BEVY_BINARY}.js" ]]; then
                 echo "  bevy-cli didn't produce output, falling back to cargo..."
