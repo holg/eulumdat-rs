@@ -372,13 +372,23 @@ impl ZonalSvg {
             y_floor - y_workplane
         ));
 
-        // Horizontal lines
-        for (y, label, dash) in [
+        // Horizontal lines. A plane that lies on the ceiling or on the floor
+        // (surface-mounted luminaires, a workplane at 0) is that surface:
+        // its own line and label would be printed over the surface's.
+        let levels = [
             (y_ceiling, "Ceiling", false),
-            (y_luminaire, "Luminaire plane", true),
+            (y_luminaire, "Luminaires", true),
             (y_workplane, "Workplane", true),
             (y_floor, "Floor", false),
-        ] {
+        ];
+        for (y, label, dash) in levels {
+            if dash
+                && levels
+                    .iter()
+                    .any(|(other, _, dashed)| !dashed && (other - y).abs() < 9.0)
+            {
+                continue;
+            }
             let sw = if dash { "1" } else { "2" };
             let da = if dash {
                 r#" stroke-dasharray="6,3""#
@@ -886,4 +896,45 @@ fn parse_first_point(path: &str) -> Option<(f64, f64)> {
     let x: f64 = coords.next()?.parse().ok()?;
     let y: f64 = coords.next().or_else(|| parts.next())?.parse().ok()?;
     Some((x, y))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::zonal::{compute_cavity_ratios, Reflectances};
+
+    fn labels(svg: &str) -> Vec<&str> {
+        ["Ceiling", "Luminaires", "Workplane", "Floor"]
+            .into_iter()
+            .filter(|label| svg.contains(&format!(">{label}</text>")))
+            .collect()
+    }
+
+    /// A plane on the ceiling or on the floor is that surface: the section
+    /// names each level once (the labels were printed over each other).
+    #[test]
+    fn the_section_names_each_level_once() {
+        let reflectances = Reflectances::new(0.7, 0.5, 0.2);
+        let section = |workplane: f64, suspension: f64| {
+            let room = Room::new(10.0, 8.0, 3.0, workplane, suspension);
+            let cavity = compute_cavity_ratios(&room, &reflectances);
+            ZonalSvg::section_view(&room, &cavity, &SvgTheme::light(), UnitSystem::default())
+        };
+        // pendants over desks: four levels
+        assert_eq!(
+            labels(&section(0.8, 0.5)),
+            ["Ceiling", "Luminaires", "Workplane", "Floor"]
+        );
+        // surface mounted: the luminaires' plane is the ceiling
+        assert_eq!(
+            labels(&section(0.8, 0.0)),
+            ["Ceiling", "Workplane", "Floor"]
+        );
+        // a corridor, measured on the floor
+        assert_eq!(
+            labels(&section(0.0, 0.3)),
+            ["Ceiling", "Luminaires", "Floor"]
+        );
+        assert_eq!(labels(&section(0.0, 0.0)), ["Ceiling", "Floor"]);
+    }
 }

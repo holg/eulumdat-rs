@@ -62,7 +62,7 @@ restricted-weightings = ["eulumdat-spectrum/restricted-weightings"]
 vendor-templates = ["eulumdat-wasm-templates/vendor-templates"]
 # "IFC model" export in the Interior designer (bimifc-writer 0.3;
 # build-wasm-split.sh turns it on).
-ifc-export = ["eulumdat-ifc/export", "dep:uuid"]
+ifc-export = ["eulumdat-ifc/export", "eulumdat-app/ifc-export", "dep:uuid"]
 # Note: the historical `bevy-viewer` feature is gone. The 3D viewer
 # now lives in eulumdat-bevy and is lazy-loaded as a separate WASM
 # bundle via build-wasm-split.sh (see crates/eulumdat-bevy and the

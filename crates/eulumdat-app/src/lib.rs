@@ -23,6 +23,7 @@
 pub mod app;
 pub mod emergency_plan;
 pub mod goniometer;
+pub mod interior_design;
 pub mod library;
 pub mod observer;
 pub mod project;

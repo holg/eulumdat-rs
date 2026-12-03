@@ -15,11 +15,12 @@ use wasm_bindgen::JsCast;
 
 use crate::i18n::use_locale;
 use crate::screen::{web_env, ScreenHandle};
-use eulumdat_app::emergency_plan::{self, EmLuminaire, EmResult, EmSettings, EmTool, RouteDraft};
+use eulumdat_app::emergency_plan::{self, EmLuminaire, EmResult, EmSettings, EmTool};
+use eulumdat_app::interior_design::DesignParts;
 use eulumdat_app::screens::emergency_planning::EmSite;
 use eulumdat_app::screens::interior_plan::{self, InteriorPlan, Mark};
 use eulumdat_app::screens::sensor_planning::Site;
-use eulumdat_app::sensor_plan::{self, SensorEnergy, SensorPlan, Settings};
+use eulumdat_app::sensor_plan::{SensorEnergy, SensorPlan, Settings};
 use eulumdat_app::ui::Effect as ShellEffect;
 
 use super::plan_drag::Moves;
@@ -202,48 +203,6 @@ async fn compile_typst_to_pdf(typst_source: &str) -> Result<Vec<u8>, String> {
         }
         Err(e) => Err(format!("{:?}", e)),
     }
-}
-
-/// The emergency-lighting part of a PDF (Typst): the plan with routes and
-/// luminaires, the floor in emergency mode and the rows of the chosen
-/// standard. Starts with a page break.
-fn emergency_typst(
-    er: &EmResult,
-    routes: &[RouteDraft],
-    room: &Room,
-    layout: &eulumdat::zonal::LuminaireLayout,
-    theme: &SvgTheme,
-    u: eulumdat::UnitSystem,
-    floor: &Room,
-) -> String {
-    let svg = ZonalSvg::room_plan_with_overlay(room, layout, theme, u, &|ox, oy, s| {
-        emergency_plan::overlay(Some(er), routes, &[], ox, oy, s, false)
-    });
-    // the floor in emergency mode, normal lighting off
-    let g = emergency_plan::floor(er, &room_polygon(floor));
-    let floor_svg = ZonalSvg::room_plan_styled(
-        room,
-        layout,
-        theme,
-        u,
-        &|ox, oy, s| {
-            let mut o =
-                emergency_plan::floor_svg(&g, &emergency_plan::floor_bands(&er.limits), ox, oy, s);
-            o.push_str(&emergency_plan::overlay(
-                Some(er),
-                routes,
-                &[],
-                ox,
-                oy,
-                s,
-                false,
-            ));
-            o
-        },
-        None,
-        er.source.which != EmLuminaire::Room,
-    );
-    emergency_plan::typst_section(er, &svg, Some((&floor_svg, &g)))
 }
 
 /// The room's floor outline (the drawn shape, else the rectangle).
@@ -997,308 +956,47 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     });
     // ─── Open the plan in the Light scene ─────────────────────────────────
     let open_light_scene = use_context::<super::app::OpenLightScene>();
-    // The design as an IFC4 model (feature `ifc-export`): room, luminaires
-    // with their LDT (emergency luminaires as a second type) and exits.
-    #[cfg(feature = "ifc-export")]
-    let export_ifc = move || {
-        use eulumdat_ifc::export::{room_to_ifc, ExportOptions, ExportPhotometry};
-        use eulumdat_ifc::{PlanLuminaire, PlanOpening, RoomPlan};
-        let (l, w, h) = (
+    // The design as it stands, for what it is handed on as (the report, the
+    // Light scene's plan, an IFC model: `eulumdat_app::interior_design`).
+    let design_now = move || {
+        let room = Room::new(
             room_length.get_untracked(),
             room_width.get_untracked(),
             room_height.get_untracked(),
-        );
-        let outline =
-            shape_m_untracked().unwrap_or_else(|| vec![(0.0, 0.0), (l, 0.0), (l, w), (0.0, w)]);
-        let area = Room::new(l, w, h, 0.0, 0.0)
-            .with_outline(shape_m_untracked())
-            .area();
-        let ldt = ldc.get_untracked();
-        let lum_name = {
-            let n = ldt.luminaire_name.trim();
-            if n.is_empty() {
-                "Luminaire".to_string()
-            } else {
-                n.to_string()
-            }
-        };
-        let z = (h - suspension_length.get_untracked()).max(0.0);
-        let mut luminaires: Vec<PlanLuminaire> = result
-            .with_untracked(|r| r.layout.positions())
-            .into_iter()
-            .map(|(x, y)| PlanLuminaire {
-                x,
-                y,
-                z,
-                rotation_deg: 0.0,
-                photometry: Some(0),
-                name: lum_name.clone(),
-                emergency: false,
-            })
-            .collect();
-        let mut photometries = vec![ExportPhotometry {
-            name: lum_name,
-            ldt: ldt.to_ldt(),
-        }];
-        if let Some(r) = em_result
-            .get_untracked()
-            .filter(|r| r.source.which != EmLuminaire::Room)
-        {
-            let mf = r.report.settings.maintenance_factor;
-            photometries.push(ExportPhotometry {
-                name: format!("{} (emergency)", r.source.name),
-                ldt: eulumdat::emergency::at_flux(&r.source.ldt, mf * r.source.flux).to_ldt(),
-            });
-            let ez = r.source.height.min(h);
-            luminaires.extend(r.positions.iter().map(|&(x, y, rot)| PlanLuminaire {
-                x,
-                y,
-                z: ez,
-                rotation_deg: rot,
-                photometry: Some(1),
-                name: format!("{} (emergency)", r.source.name),
-                emergency: true,
-            }));
-        }
-        let doors: Vec<PlanOpening> = em_state
-            .with_untracked(|s| s.points.clone())
-            .iter()
-            .filter(|p| p.kind == eulumdat::emergency::EmphasisKind::Exit)
-            .enumerate()
-            .map(|(i, p)| PlanOpening {
-                x: p.x,
-                y: p.y,
-                width: 1.0,
-                height: 2.1,
-                sill: 0.0,
-                fire_exit: true,
-                exit: true,
-                name: format!("Exit {}", i + 1),
-            })
-            .collect();
-        let name = room_preset.get_untracked().label().to_string();
-        let plan = RoomPlan {
-            name: name.clone(),
-            length: l,
-            width: w,
-            height: h,
-            area,
-            outline,
-            luminaires,
-            doors,
-            windows: Vec::new(),
-            origin: [0.0; 3],
-        };
-        let ifc = room_to_ifc(
-            &plan,
-            &photometries,
-            &ExportOptions {
-                project: name.clone(),
-                ..ExportOptions::default()
-            },
-        );
-        let file: String = name
-            .chars()
-            .map(|c| {
-                if c.is_alphanumeric() {
-                    c.to_ascii_lowercase()
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        super::file_handler::download_file(&format!("{file}.ifc"), &ifc, "application/x-step");
-    };
-
-    let make_plan = move || {
-        use eulumdat_scene::glam::{Vec2, Vec3};
-        use eulumdat_scene::scene::{
-            LampRole, PlanEmergency, PlanLuminaire, PlanPhotometry, PlanPoint, ScenePlan,
-        };
-        let l = room_length.get_untracked() as f32;
-        let w = room_width.get_untracked() as f32;
-        let h = room_height.get_untracked() as f32;
-        let sus = suspension_length.get_untracked() as f32;
-        // luminous face below the ceiling (clear of it when surface mounted)
-        let y = (h - sus).min(h - 0.12);
-        // emergency lighting: in emergency mode the normal luminaires go
-        // off, the emergency ones (type 1) light; the room's own luminaires
-        // as "combined" at their emergency share
-        let em = em_result.get_untracked();
-        let room_mode = em
-            .as_ref()
-            .is_some_and(|r| r.source.which == EmLuminaire::Room);
-        // the scene shows the emergency light with the plan's maintenance
-        // factor, like the EN 1838 check
-        let mf = em
-            .as_ref()
-            .map_or(1.0, |r| r.report.settings.maintenance_factor);
-        let normal_role = match em.as_ref() {
-            Some(r) if room_mode => LampRole::Combined {
-                emergency: (mf * r.source.flux / r.source.own_flux.max(1e-9)) as f32,
-            },
-            _ => LampRole::Normal,
-        };
-        let mut luminaires: Vec<PlanLuminaire> = result
-            .with_untracked(|r| r.layout.positions())
-            .into_iter()
-            .map(|(x, z)| PlanLuminaire {
-                position: Vec3::new(x as f32, y, z as f32),
-                rotation_deg: 0.0,
-                tilt_deg: 0.0,
-                pole: None,
-                pendant: sus > 0.02,
-                photometry: 0,
-                role: normal_role,
-            })
-            .collect();
-        let mut photometries = Vec::new();
-        if let Some(r) = em.as_ref().filter(|_| !room_mode) {
-            let ldt = eulumdat::emergency::at_flux(&r.source.ldt, mf * r.source.flux);
-            photometries.push(PlanPhotometry {
-                name: format!(
-                    "{} (emergency, {:.0} lm × MF {mf:.2})",
-                    r.source.name, r.source.flux
-                ),
-                ldt: ldt.to_ldt(),
-            });
-            // emergency luminaires sit at their mounting height (surface)
-            let ey = (r.source.height as f32 - 0.05).min(h - 0.05);
-            luminaires.extend(r.positions.iter().map(|&(x, z, rot)| PlanLuminaire {
-                position: Vec3::new(x as f32, ey, z as f32),
-                rotation_deg: rot as f32,
-                tilt_deg: 0.0,
-                pole: None,
-                pendant: false,
-                photometry: 1,
-                role: LampRole::Emergency,
-            }));
-        }
-        let planned = em_state.get_untracked();
-        let emergency_mode = em.is_some() && planned.show;
-        // what the chosen standard requires, for the check in the scene
-        let em_standard = em.as_ref().map(|r| {
-            use eulumdat::emergency::PlaceCategory as P;
-            let l = &r.limits;
-            let finite = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
-            let rl = l.route_limits(P::EscapeCorridor);
-            let al = l.area_limits(planned.open_place);
-            eulumdat_scene::scene::EmStandard {
-                name: l.name.clone(),
-                route_centre_lx: rl.centre_min_lx as f32,
-                route_band_lx: rl.band_min_lx as f32,
-                route_ratio: finite(rl.max_ratio),
-                route_avg_lx: rl.avg_min_lx as f32,
-                route_band_share: rl.band_share as f32,
-                route_edge_max_m: if rl.edge_max_m.is_finite() {
-                    rl.edge_max_m as f32
-                } else {
-                    0.0
-                },
-                ratio_over_band: rl.ratio_over_band,
-                area_avg_lx: al.avg_min_lx as f32,
-                stairs_lx: l.route_limits(P::StairsOrRefuge).band_min_lx as f32,
-                area_lx: al.min_lx as f32,
-                area_ratio: finite(al.max_ratio),
-                area_border_m: al.border_m as f32,
-                vertical_lx: if l.checks_emphasis() {
-                    l.emphasis_min_vertical_lx as f32
-                } else {
-                    0.0
-                },
-                lux_max: emergency_plan::floor_bands(l)[5] as f32,
-            }
-        });
-        let emergency = em.as_ref().map(|r| PlanEmergency {
-            route_stairs: planned
-                .routes
-                .iter()
-                .map(|rt| rt.place == eulumdat::emergency::PlaceCategory::StairsOrRefuge)
-                .collect(),
-            standard: em_standard.clone().unwrap_or_default(),
-            routes: planned
-                .routes
-                .iter()
-                .map(|rt| {
-                    (
-                        rt.path
-                            .iter()
-                            .map(|&(x, y)| Vec2::new(x as f32, y as f32))
-                            .collect(),
-                        rt.width as f32,
-                    )
-                })
-                .collect(),
-            open_area: planned.open_area.then(|| {
-                room_polygon(&floor.get_untracked())
-                    .iter()
-                    .map(|&(x, y)| Vec2::new(x as f32, y as f32))
-                    .collect()
+            workplane_height.get_untracked(),
+            suspension_length.get_untracked(),
+        )
+        .with_outline(shape_m_untracked());
+        DesignParts {
+            name: room_preset.get_untracked().label().to_string(),
+            ldt: ldc.get_untracked(),
+            room,
+            reflectances: Reflectances::new(
+                rho_ceiling.get_untracked(),
+                rho_wall.get_untracked(),
+                rho_floor.get_untracked(),
+            ),
+            llf: LightLossFactor::new(
+                lld.get_untracked(),
+                ldd.get_untracked(),
+                bf.get_untracked(),
+                rsdd.get_untracked(),
+            ),
+            result: result.get_untracked(),
+            cu: cu_table.get_untracked(),
+            units: units.get_untracked(),
+            sensors: sensor_plan.get_untracked().map(|plan| {
+                let energy = sensor_energy.get_untracked();
+                (plan, energy, sensor_show_all.get_untracked())
             }),
-            points: planned
-                .points
-                .iter()
-                .zip(r.report.points.iter())
-                .map(|(p, res)| PlanPoint {
-                    position: Vec2::new(p.x as f32, p.y as f32),
-                    height: r.report.settings.emphasis_height_m as f32,
-                    facing_deg: p.facing as f32,
-                    symbol: emergency_plan::kind_icon(p.kind).to_string(),
-                    vertical: res.vertical_lx.is_some(),
-                })
-                .collect(),
-        });
-        let sensors = sensor_plan.with_untracked(|p| {
-            p.as_ref()
-                .map(|p| {
-                    p.cov
-                        .positions
-                        .iter()
-                        .map(|s| Vec2::new(s.x as f32, s.y as f32))
-                        .collect()
-                })
-                .unwrap_or_default()
-        });
-        let name = match shape_m_untracked() {
-            Some(o) => {
-                let a = Room::new(l as f64, w as f64, 3.0, 0.8, 0.0)
-                    .with_outline(Some(o))
-                    .area();
-                format!("{} {a:.1} m²", room_preset.get_untracked().label())
-            }
-            None => format!("{} {l:.1} × {w:.1} m", room_preset.get_untracked().label()),
-        };
-        ScenePlan {
-            name,
-            indoor: true,
-            outline: match shape_m_untracked() {
-                Some(o) => o
-                    .iter()
-                    .map(|&(x, y)| Vec2::new(x as f32, y as f32))
-                    .collect(),
-                None => vec![
-                    Vec2::new(0.0, 0.0),
-                    Vec2::new(l, 0.0),
-                    Vec2::new(l, w),
-                    Vec2::new(0.0, w),
-                ],
-            },
-            height: h,
-            reflectances: [
-                rho_ceiling.get_untracked() as f32,
-                rho_wall.get_untracked() as f32,
-                rho_floor.get_untracked() as f32,
-            ],
-            plane: workplane_height.get_untracked() as f32,
-            luminaires,
-            sensors,
-            sensor_height: h,
-            note: None,
-            photometries,
-            emergency,
-            emergency_mode,
-            street: false,
-            floor: None,
+            emergency: em_result
+                .get_untracked()
+                .map(|result| (result, em_state.get_untracked())),
+            observer: obs_report
+                .get_untracked()
+                .then(|| observer_cmp.get_untracked())
+                .flatten()
+                .map(|c| (c, locale.get_untracked().ui.observer.clone())),
         }
     };
 
@@ -1786,7 +1484,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                         {open_light_scene.map(|open| view! {
                             <button class="zonal-share-btn zonal-light-scene-btn"
                                 title=move || locale.get().ui.light_scene.open_in_light_scene_tip.clone()
-                                on:click=move |_| open.0.run(make_plan())
+                                on:click=move |_| open.0.run(design_now().design().scene_plan())
                             >{move || locale.get().ui.light_scene.open_in_light_scene.clone()}</button>
                         })}
                         {
@@ -1795,7 +1493,10 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                 view! {
                                     <button class="zonal-share-btn"
                                         title=move || locale.get().zonal_designer.ifc.export_ifc_tip.clone()
-                                        on:click=move |_| export_ifc()
+                                        on:click=move |_| {
+                                            let (file, ifc) = design_now().design().ifc();
+                                            super::file_handler::download_file(&file, &ifc, "application/x-step");
+                                        }
                                     >{move || locale.get().zonal_designer.ifc.export_ifc.clone()}</button>
                                 }
                             }
@@ -1820,158 +1521,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                         <button class="zonal-export-btn"
                             disabled=move || pdf_exporting.get()
                             on:click=move |_| {
-                                let ldt_val = ldc.get();
-                                let u = units.get();
-                                let r = result.get();
-                                let ct = cu_table.get();
-
-                                let room = Room::new(
-                                    room_length.get(), room_width.get(), room_height.get(),
-                                    workplane_height.get(), suspension_length.get(),
-                                ).with_outline(shape_m());
-
-                                let theme = SvgTheme::light();
-
-                                let plan_svg = ZonalSvg::room_plan(&room, &r.layout, &theme, u);
-                                let section_svg = ZonalSvg::section_view(&room, &r.cavity, &theme, u);
-                                let cu_svg = ZonalSvg::cu_table_svg(&ct, r.cavity.rcr, r.cavity.rho_cc_eff, rho_wall.get(), &theme);
-
-                                let name = if ldt_val.luminaire_name.is_empty() {
-                                    "Luminaire"
-                                } else {
-                                    &ldt_val.luminaire_name
-                                };
-
-                                let escape = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-
-                                let mut typ = String::from(
-                                    "#set page(paper: \"a4\", margin: 1.5cm)\n\
-                                     #set text(font: \"Helvetica\", size: 10pt)\n\n\
-                                     = Interior Lighting Design Report\n\
-                                     === Zonal Cavity Method\n\n"
-                                );
-
-                                let info = luminaire_info.get();
-                                typ.push_str(&format!("*Luminaire:* {name}\n\n"));
-                                typ.push_str(&format!("*Lumens:* {:.0} lm  |  *Power:* {:.1} W  |  *DFF:* {:.1}%  |  *S/MH:* {:.2}\n\n", info.1, info.2, info.3, r.spacing_criterion));
-
-                                typ.push_str("== Room Parameters\n\n");
-                                typ.push_str("#table(\n  columns: 6,\n  align: center,\n");
-                                typ.push_str(&format!(
-                                    "  [Length], [*{:.1} m*], [Width], [*{:.1} m*], [Height], [*{:.1} m*],\n",
-                                    room.length, room.width, room.height
-                                ));
-                                typ.push_str(&format!(
-                                    "  [Workplane], [*{:.2} m*], [Suspension], [*{:.2} m*], [Area], [*{:.1} m#super[2]*],\n)\n\n",
-                                    room.workplane_height, room.suspension_length, room.area()
-                                ));
-                                if let Some(o) = room.outline.as_ref() {
-                                    typ.push_str(&format!(
-                                        "Room outline with {} corners, {:.1} m of walls; length and width are its bounds.\n\n",
-                                        o.len(),
-                                        room.perimeter()
-                                    ));
-                                }
-
-                                typ.push_str("#table(\n  columns: 6,\n  align: center,\n");
-                                typ.push_str(&format!(
-                                    "  [Ceiling], [*{:.0}%*], [Wall], [*{:.0}%*], [Floor], [*{:.0}%*],\n",
-                                    rho_ceiling.get() * 100.0, rho_wall.get() * 100.0, rho_floor.get() * 100.0
-                                ));
-                                typ.push_str(&format!(
-                                    "  [LLD], [*{:.0}%*], [LDD], [*{:.0}%*], [Total LLF], [*{:.3}*],\n)\n\n",
-                                    lld.get() * 100.0, ldd.get() * 100.0, r.llf_total
-                                ));
-
-                                typ.push_str("== Cavity Analysis\n\n");
-                                typ.push_str("#table(\n  columns: 6,\n  align: center,\n");
-                                typ.push_str(&format!(
-                                    "  [RCR], [*{:.2}*], [CCR], [*{:.2}*], [FCR], [*{:.2}*],\n",
-                                    r.cavity.rcr, r.cavity.ccr, r.cavity.fcr
-                                ));
-                                typ.push_str(&format!(
-                                    "  [ρ#sub[cc,eff]], [*{:.0}%*], [ρ#sub[fc,eff]], [*{:.0}%*], [CU], [*{:.1}%*],\n)\n\n",
-                                    r.cavity.rho_cc_eff * 100.0, r.cavity.rho_fc_eff * 100.0, r.cu * 100.0
-                                ));
-
-                                typ.push_str("== Results\n\n");
-                                typ.push_str("#table(\n  columns: 6,\n  align: center,\n");
-                                let arrangement = if r.layout.is_moved() {
-                                    "moved by hand".to_string()
-                                } else {
-                                    format!("{}×{}", r.layout.rows, r.layout.cols)
-                                };
-                                typ.push_str(&format!(
-                                    "  [Luminaires], [*{} ({})*], [Target], [*{:.0} lux*], [Achieved], [*{:.0} lux*],\n",
-                                    r.layout.count, arrangement, r.target_illuminance, r.achieved_illuminance
-                                ));
-                                let spacing_status = if r.layout.is_moved() {
-                                    "grid moved by hand"
-                                } else if r.layout.spacing_ok {
-                                    "OK"
-                                } else {
-                                    "EXCEEDS"
-                                };
-                                typ.push_str(&format!(
-                                    "  [LPD], [*{:.1} W/m#super[2]*], [S/MH], [*{:.2} × {:.2}*], [Spacing], [*{}*],\n)\n\n",
-                                    r.lpd, r.layout.s_mh_x, r.layout.s_mh_y, spacing_status
-                                ));
-
-                                typ.push_str("== Room Plan\n\n");
-                                typ.push_str(&format!(
-                                    "#align(center)[#image(bytes(\"{}\"), width: 90%)]\n\n",
-                                    escape(&plan_svg)
-                                ));
-
-                                typ.push_str("== Cavity Section\n\n");
-                                typ.push_str(&format!(
-                                    "#align(center)[#image(bytes(\"{}\"), width: 80%)]\n\n",
-                                    escape(&section_svg)
-                                ));
-
-                                if let Some(ppb) = &r.ppb {
-                                    let heatmap_svg = ZonalSvg::illuminance_view(ppb, &room, &theme, u);
-                                    typ.push_str("#pagebreak()\n\n");
-                                    typ.push_str("== Illuminance Heatmap (Point-by-Point)\n\n");
-                                    typ.push_str("#table(\n  columns: 6,\n  align: center,\n");
-                                    typ.push_str(&format!(
-                                        "  [Min], [*{:.0} lux*], [Avg], [*{:.0} lux*], [Max], [*{:.0} lux*],\n",
-                                        ppb.min_lux, ppb.avg_lux, ppb.max_lux
-                                    ));
-                                    typ.push_str(&format!(
-                                        "  [U#sub[0] (min/avg)], [*{:.3}*], [U#sub[d] (min/max)], [*{:.3}*], [], [],\n)\n\n",
-                                        ppb.uniformity_min_avg, ppb.uniformity_min_max
-                                    ));
-                                    typ.push_str(&format!(
-                                        "#align(center)[#image(bytes(\"{}\"), width: 95%)]\n\n",
-                                        escape(&heatmap_svg)
-                                    ));
-                                }
-
-                                if let Some(p) = sensor_plan.get_untracked() {
-                                    let svg = ZonalSvg::room_plan_with_overlay(
-                                        &room, &r.layout, &theme, u,
-                                        &|ox, oy, s| p.overlay(ox, oy, s, sensor_show_all.get_untracked()),
-                                    );
-                                    let e = sensor_energy.get_untracked();
-                                    typ.push_str(&sensor_plan::typst_section(&p, e.as_ref(), &svg));
-                                }
-                                if let Some(er) = em_result.get_untracked() {
-                                    let routes = em_state.with_untracked(|s| s.routes.clone());
-                                    typ.push_str(&emergency_typst(&er, &routes, &room, &r.layout, &theme, u, &floor.get_untracked()));
-                                }
-                                if obs_report.get_untracked() {
-                                    if let Some(c) = observer_cmp.get_untracked() {
-                                        typ.push_str(&eulumdat_app::observer::interior_typst(&c, &locale.get_untracked().ui.observer));
-                                    }
-                                }
-
-                                typ.push_str("#pagebreak()\n\n");
-                                typ.push_str("== Coefficient of Utilization Table\n\n");
-                                typ.push_str(&format!(
-                                    "#align(center)[#image(bytes(\"{}\"), width: 100%)]\n\n",
-                                    escape(&cu_svg)
-                                ));
+                                let typ = design_now().design().report();
 
                                 set_pdf_exporting.set(true);
                                 wasm_bindgen_futures::spawn_local(async move {
@@ -2003,22 +1553,8 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                             <button class="zonal-export-btn"
                                 disabled=move || pdf_exporting.get()
                                 on:click=move |_| {
-                                    let Some(er) = em_result.get_untracked() else { return; };
-                                    let u = units.get_untracked();
-                                    let r = result.get_untracked();
-                                    let room = Room::new(
-                                        room_length.get_untracked(), room_width.get_untracked(), room_height.get_untracked(),
-                                        workplane_height.get_untracked(), suspension_length.get_untracked(),
-                                    ).with_outline(shape_m());
-                                    let theme = SvgTheme::light();
-                                    let routes = em_state.with_untracked(|s| s.routes.clone());
-                                    let typ = emergency_plan::report_typst(
-                                        &er,
-                                        &room,
-                                        &emergency_typst(&er, &routes, &room, &r.layout, &theme, u, &floor.get_untracked()),
-                                    );
+                                    let Some((file, typ)) = design_now().design().emergency_report() else { return; };
                                     set_pdf_exporting.set(true);
-                                    let file = format!("emergency_lighting_{}", er.limits.id);
                                     wasm_bindgen_futures::spawn_local(async move {
                                         match compile_typst_to_pdf(&typ).await {
                                             Ok(pdf_bytes) => {

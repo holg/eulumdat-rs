@@ -15,6 +15,10 @@ categories = ["science"]
 # the repository's docs/SPDs and not part of the published crate, which
 # offers the synthetic demo LED instead. Our own builds turn it on.
 vendor-spectra = []
+# An interior design as an IFC model (`interior_design::InteriorDesign::ifc`):
+# needs bimifc-writer 0.3 (spaces and light fixtures), which our own builds
+# take from the sibling checkout.
+ifc-export = ["eulumdat-ifc/export"]
 
 [dependencies]
 base64.workspace = true
