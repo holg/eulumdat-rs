@@ -91,7 +91,7 @@ pub fn doc_of(env: &Env) -> Arc<Mutex<GldfDoc>> {
 }
 
 /// The pages: key and gldf.icu's string for its title.
-pub const PAGES: [(&str, &str); 15] = [
+pub const PAGES: [(&str, &str); 19] = [
     ("overview", "gldf.nav.overview"),
     ("header", "gldf.nav.header"),
     ("identity", "gldf.identity.title"),
@@ -106,6 +106,10 @@ pub const PAGES: [(&str, &str); 15] = [
     ("marketing", "gldf.marketing.title"),
     ("geometry", "gldf.geometries.title"),
     ("pictures", "gldf.pictures.title"),
+    ("mountings", "gldf.mountings.title"),
+    ("emergency", "gldf.emergency.title"),
+    ("sensors", "gldf.nav.sensors"),
+    ("spectra", "gldf.spectra.title"),
     ("validation", "gldf.nav.validation"),
 ];
 
@@ -682,6 +686,10 @@ impl Screen for GldfEditor {
             "marketing" => self.marketing_page(ui, env),
             "geometry" => self.geometry_page(ui, env),
             "pictures" => self.pictures_page(ui, env),
+            "mountings" => self.mountings_page(ui, env),
+            "emergency" => self.emergency_page(ui, env),
+            "sensors" => self.sensors_page(ui, env),
+            "spectra" => self.spectra_page(ui, env),
             _ => self.overview(ui, &lang),
         })
         .on_change(|m, key, _| m.page = key.to_string());

@@ -64,6 +64,26 @@ fn number_field(
         });
 }
 
+/// One of the schema's values (or none): a choice, so what is saved is
+/// valid; a value the file had that is not in the list is offered too.
+fn listed_field(
+    ui: &mut Ui<'_, GldfEditor>,
+    id: &str,
+    label: String,
+    value: Option<&String>,
+    values: &[&str],
+    none: &str,
+    make: impl Fn(Option<String>) -> GldfAction + Send + 'static,
+) {
+    let mut options = vec![Opt::new("", none)];
+    options.extend(values.iter().map(|v| Opt::new(*v, *v)));
+    if let Some(v) = value.filter(|v| !v.is_empty() && !values.contains(&v.as_str())) {
+        options.push(Opt::new(v, format!("{v} ⚠")));
+    }
+    ui.choice(id, label, value.map_or("", |v| v.as_str()), options)
+        .on_change(move |m, key, _| m.apply(make((!key.is_empty()).then(|| key.to_string()))));
+}
+
 /// A text in the chosen language: what other languages say is the hint.
 fn locale_field(
     ui: &mut Ui<'_, GldfEditor>,
@@ -663,6 +683,23 @@ impl GldfEditor {
                                         rated_luminous_flux: v.map_or(0, |v| v.round() as i32),
                                     },
                                 );
+                                use gldf_rs::validation::xsd_enums::EMERGENCY_BEHAVIOURS;
+                                let id = eid.clone();
+                                listed_field(
+                                    ui,
+                                    "emergency",
+                                    g("gldf.emitters.emergency_label", lang),
+                                    f.emergency_behaviour.as_ref(),
+                                    EMERGENCY_BEHAVIOURS,
+                                    &g("gldf.common.none", lang),
+                                    move |behaviour| {
+                                        GldfAction::SetFixedLightEmitterEmergencyBehaviour {
+                                            emitter_id: id.clone(),
+                                            index: k,
+                                            behaviour,
+                                        }
+                                    },
+                                );
                             })
                             .id("fields");
                         });
@@ -963,20 +1000,26 @@ impl GldfEditor {
         };
         ui.hint(g("gldf.electrical.description", lang)).id("about");
         ui.grid(220.0, |ui| {
+            use gldf_rs::validation::xsd_enums::{ELECTRICAL_SAFETY_CLASSES, IP_CODES};
+            let none = g("gldf.common.none", lang);
             let s = scope;
-            option_field(
+            listed_field(
                 ui,
                 "safety_class",
                 g("gldf.electrical.safety_class", lang),
                 e.electrical_safety_class.as_ref(),
+                ELECTRICAL_SAFETY_CLASSES,
+                &none,
                 move |v| GldfAction::SetElectricalSafetyClass(s, v),
             );
             let s = scope;
-            option_field(
+            listed_field(
                 ui,
                 "ip_code",
                 g("gldf.electrical.ip_code", lang),
                 e.ingress_protection_ip_code.as_ref(),
+                IP_CODES,
+                &none,
                 move |v| GldfAction::SetIngressProtectionIPCode(s, v),
             );
             let s = scope;
@@ -1028,16 +1071,26 @@ impl GldfEditor {
         let size = mech.product_size.clone();
         ui.hint(g("gldf.mechanical.description", lang)).id("about");
         ui.grid(200.0, |ui| {
+            use gldf_rs::validation::xsd_enums::{IK_RATINGS, PRODUCT_FORMS};
+            let none = g("gldf.common.none", lang);
             let s = scope;
-            option_field(ui, "ik", "IK".into(), mech.ik_rating.as_ref(), move |v| {
-                GldfAction::SetMechanicalIKRating(s, v)
-            });
+            listed_field(
+                ui,
+                "ik",
+                "IK".into(),
+                mech.ik_rating.as_ref(),
+                IK_RATINGS,
+                &none,
+                move |v| GldfAction::SetMechanicalIKRating(s, v),
+            );
             let s = scope;
-            option_field(
+            listed_field(
                 ui,
                 "form",
                 g("gldf.common.type", lang),
                 mech.product_form.as_ref(),
+                PRODUCT_FORMS,
+                &none,
                 move |v| GldfAction::SetMechanicalProductForm(s, v),
             );
             let s = scope;
@@ -1117,6 +1170,24 @@ impl GldfEditor {
                 } else {
                     &self.new_label
                 };
+                if part == "labels" {
+                    use gldf_rs::validation::xsd_enums::LABELS;
+                    let s = scope;
+                    let mut options = vec![Opt::new("", g("gldf.labels.add_canonical", lang))];
+                    options.extend(
+                        LABELS
+                            .iter()
+                            .filter(|l| !items.iter().any(|i| i == *l))
+                            .map(|l| Opt::new(*l, *l)),
+                    );
+                    ui.choice("new", g("gldf.common.add", lang), "", options)
+                        .on_change(move |m, key, _| {
+                            if !key.is_empty() {
+                                m.apply(GldfAction::AddLabel(s, key.to_string()));
+                            }
+                        });
+                    return;
+                }
                 ui.row(|ui| {
                     ui.text("new", g("gldf.common.value", lang), draft)
                         .on_change(move |m, text, _| {
@@ -1796,5 +1867,624 @@ impl GldfEditor {
                 ui.hint(&env.locale.ui.gldf.files_hint).id("no_images");
             }
         }
+    }
+
+    pub(super) fn mountings_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        use gldf_rs::gldf::{
+            FreeStanding, Mountings, Pendant, PoleIntegrated, PoleTop, Recessed, SurfaceMounted,
+            Wall, WorkingPlane,
+        };
+        let lang = env.lang.as_str();
+        let scope = self.scope_choice(ui, env);
+        let Some(i) = Self::scope_index(&scope) else {
+            ui.hint(g("gldf.mountings.description", lang)).id("about");
+            return;
+        };
+        let m = {
+            let doc = self.doc();
+            doc.state
+                .product
+                .product_definitions
+                .variants
+                .as_ref()
+                .and_then(|v| v.variant.get(i))
+                .and_then(|v| v.mountings.clone())
+                .unwrap_or_default()
+        };
+        ui.hint(g("gldf.mountings.description", lang)).id("about");
+        // every change replaces the variant's mountings (none left: none)
+        fn set(m: &mut GldfEditor, i: usize, mountings: Mountings) {
+            let empty = mountings.ceiling.is_none()
+                && mountings.wall.is_none()
+                && mountings.working_plane.is_none()
+                && mountings.ground.is_none();
+            m.apply(GldfAction::SetVariantMountings {
+                index: i,
+                payload: (!empty).then(|| Box::new(mountings)),
+            });
+        }
+        let recessed = |depth: i32| Recessed {
+            recessed_depth: depth,
+            rectangular_cutout: None,
+            circular_cutout: None,
+        };
+        let mm = |v: Option<i32>| number_text(v.map(f64::from));
+        let ceiling = m.ceiling.clone().unwrap_or_default();
+        let wall = m.wall.clone();
+        let ground = m.ground.clone().unwrap_or_default();
+
+        ui.section("ceiling", g("gldf.mountings.ceiling", lang), |ui| {
+            let base = m.clone();
+            ui.toggle(
+                "recessed",
+                g("gldf.mountings.recessed", lang),
+                ceiling.recessed.is_some(),
+            )
+            .on_change(move |e, on, _| {
+                let mut n = base.clone();
+                let mut c = n.ceiling.clone().unwrap_or_default();
+                c.recessed = on.then(|| recessed(100));
+                n.ceiling = Some(c);
+                tidy(&mut n);
+                set(e, i, n);
+            });
+            if let Some(r) = &ceiling.recessed {
+                let base = m.clone();
+                ui.text(
+                    "recessed_depth",
+                    g("gldf.mountings.depth_mm", lang),
+                    &mm(Some(r.recessed_depth)),
+                )
+                .on_change(move |e, t, _| {
+                    if let Some(v) = parse_number(t) {
+                        let mut n = base.clone();
+                        if let Some(r) = n.ceiling.as_mut().and_then(|c| c.recessed.as_mut()) {
+                            r.recessed_depth = v.round() as i32;
+                        }
+                        set(e, i, n);
+                    }
+                });
+            }
+            let base = m.clone();
+            ui.toggle(
+                "surface",
+                g("gldf.mountings.surface_mounted", lang),
+                ceiling.surface_mounted.is_some(),
+            )
+            .on_change(move |e, on, _| {
+                let mut n = base.clone();
+                let mut c = n.ceiling.clone().unwrap_or_default();
+                c.surface_mounted = on.then_some(SurfaceMounted {});
+                n.ceiling = Some(c);
+                tidy(&mut n);
+                set(e, i, n);
+            });
+            let base = m.clone();
+            ui.toggle(
+                "pendant",
+                g("gldf.mountings.pendant", lang),
+                ceiling.pendant.is_some(),
+            )
+            .on_change(move |e, on, _| {
+                let mut n = base.clone();
+                let mut c = n.ceiling.clone().unwrap_or_default();
+                c.pendant = on.then_some(Pendant {
+                    pendant_length: 1000,
+                });
+                n.ceiling = Some(c);
+                tidy(&mut n);
+                set(e, i, n);
+            });
+            if let Some(p) = &ceiling.pendant {
+                let base = m.clone();
+                ui.text(
+                    "pendant_length",
+                    g("gldf.mountings.length_mm", lang),
+                    &mm(Some(p.pendant_length)),
+                )
+                .on_change(move |e, t, _| {
+                    if let Some(v) = parse_number(t) {
+                        let mut n = base.clone();
+                        if let Some(p) = n.ceiling.as_mut().and_then(|c| c.pendant.as_mut()) {
+                            p.pendant_length = v.round() as i32;
+                        }
+                        set(e, i, n);
+                    }
+                });
+            }
+        });
+
+        ui.section("wall", g("gldf.mountings.wall", lang), |ui| {
+            let base = m.clone();
+            ui.toggle("on", g("gldf.mountings.wall", lang), wall.is_some())
+                .on_change(move |e, on, _| {
+                    let mut n = base.clone();
+                    n.wall = on.then_some(Wall {
+                        mounting_height: 2500,
+                        recessed: None,
+                        surface_mounted: Some(SurfaceMounted {}),
+                    });
+                    set(e, i, n);
+                });
+            if let Some(w) = &wall {
+                let base = m.clone();
+                ui.text(
+                    "height",
+                    g("gldf.mountings.mounting_height_mm", lang),
+                    &mm(Some(w.mounting_height)),
+                )
+                .on_change(move |e, t, _| {
+                    if let Some(v) = parse_number(t) {
+                        let mut n = base.clone();
+                        if let Some(w) = n.wall.as_mut() {
+                            w.mounting_height = v.round() as i32;
+                        }
+                        set(e, i, n);
+                    }
+                });
+                let base = m.clone();
+                ui.toggle(
+                    "recessed",
+                    g("gldf.mountings.recessed", lang),
+                    w.recessed.is_some(),
+                )
+                .on_change(move |e, on, _| {
+                    let mut n = base.clone();
+                    if let Some(w) = n.wall.as_mut() {
+                        w.recessed = on.then(|| recessed(100));
+                        w.surface_mounted = (!on).then_some(SurfaceMounted {});
+                    }
+                    set(e, i, n);
+                });
+            }
+        });
+
+        ui.section("ground", g("gldf.mountings.ground", lang), |ui| {
+            let base = m.clone();
+            ui.toggle(
+                "pole_top",
+                g("gldf.mountings.pole_top", lang),
+                ground.pole_top.is_some(),
+            )
+            .on_change(move |e, on, _| {
+                let mut n = base.clone();
+                let mut gr = n.ground.clone().unwrap_or_default();
+                gr.pole_top = on.then_some(PoleTop {
+                    pole_height: Some(6000),
+                    pole_height_element: None,
+                });
+                n.ground = Some(gr);
+                tidy(&mut n);
+                set(e, i, n);
+            });
+            if let Some(p) = &ground.pole_top {
+                let base = m.clone();
+                ui.text(
+                    "pole_height",
+                    g("gldf.mountings.pole_height_mm", lang),
+                    &mm(p.pole_height),
+                )
+                .on_change(move |e, t, _| {
+                    let mut n = base.clone();
+                    if let Some(p) = n.ground.as_mut().and_then(|g| g.pole_top.as_mut()) {
+                        p.pole_height = parse_number(t).map(|v| v.round() as i32);
+                    }
+                    set(e, i, n);
+                });
+            }
+            let base = m.clone();
+            ui.toggle(
+                "pole_integrated",
+                g("gldf.mountings.pole_integrated", lang),
+                ground.pole_integrated.is_some(),
+            )
+            .on_change(move |e, on, _| {
+                let mut n = base.clone();
+                let mut gr = n.ground.clone().unwrap_or_default();
+                gr.pole_integrated = on.then_some(PoleIntegrated {
+                    pole_height: Some(1000),
+                    pole_height_element: None,
+                });
+                n.ground = Some(gr);
+                tidy(&mut n);
+                set(e, i, n);
+            });
+            let base = m.clone();
+            ui.toggle(
+                "free_standing",
+                g("gldf.mountings.free_standing", lang),
+                ground.free_standing.is_some(),
+            )
+            .on_change(move |e, on, _| {
+                let mut n = base.clone();
+                let mut gr = n.ground.clone().unwrap_or_default();
+                gr.free_standing = on.then_some(FreeStanding {});
+                n.ground = Some(gr);
+                tidy(&mut n);
+                set(e, i, n);
+            });
+            let base = m.clone();
+            ui.toggle(
+                "recessed",
+                g("gldf.mountings.recessed", lang),
+                ground.recessed.is_some(),
+            )
+            .on_change(move |e, on, _| {
+                let mut n = base.clone();
+                let mut gr = n.ground.clone().unwrap_or_default();
+                gr.recessed = on.then(|| recessed(100));
+                n.ground = Some(gr);
+                tidy(&mut n);
+                set(e, i, n);
+            });
+        });
+
+        let base = m.clone();
+        ui.toggle(
+            "working_plane",
+            g("gldf.mountings.working_plane", lang),
+            m.working_plane.is_some(),
+        )
+        .help(g("gldf.mountings.working_plane_hint", lang))
+        .on_change(move |e, on, _| {
+            let mut n = base.clone();
+            n.working_plane = on.then_some(WorkingPlane {
+                free_standing: Some(FreeStanding {}),
+            });
+            set(e, i, n);
+        });
+    }
+
+    pub(super) fn emergency_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        use gldf_rs::validation::xsd_enums::EMERGENCY_LIGHTING_TYPES;
+        let lang = env.lang.as_str();
+        let scope = self.scope_choice(ui, env);
+        let emergency = {
+            let doc = self.doc();
+            attributes(&doc.state.product, Self::scope_index(&scope))
+                .and_then(|a| a.emergency.clone())
+                .unwrap_or_default()
+        };
+        ui.hint(g("gldf.emergency.description", lang)).id("about");
+        let none = g("gldf.common.none", lang);
+        let mut types = vec![Opt::new("", &none)];
+        types.extend(EMERGENCY_LIGHTING_TYPES.iter().map(|t| Opt::new(*t, *t)));
+        ui.choice(
+            "type",
+            g("gldf.emergency.title", lang),
+            emergency
+                .dedicated_emergency_lighting_type
+                .as_deref()
+                .unwrap_or(""),
+            types,
+        )
+        .on_change(move |m, key, _| {
+            m.apply(GldfAction::SetDedicatedEmergencyLightingType(
+                scope,
+                (!key.is_empty()).then(|| key.to_string()),
+            ))
+        });
+        // the rated flux after so many hours in emergency mode
+        let rows = emergency
+            .duration_time_and_flux
+            .map(|d| d.flux)
+            .unwrap_or_default();
+        ui.list("flux", |ui| {
+            for (i, f) in rows.iter().enumerate() {
+                ui.item(&format!("f{i}"), |ui| {
+                    let (hours, flux) = (f.hours, f.value);
+                    ui.text("hours", "h", &hours.to_string())
+                        .on_change(move |m, t, _| {
+                            if let Some(h) = parse_number(t) {
+                                m.apply(GldfAction::UpdateEmergencyFlux {
+                                    scope,
+                                    index: i,
+                                    hours: h.round() as i32,
+                                    flux,
+                                })
+                            }
+                        });
+                    ui.text("lm", "lm", &flux.to_string())
+                        .on_change(move |m, t, _| {
+                            if let Some(v) = parse_number(t) {
+                                m.apply(GldfAction::UpdateEmergencyFlux {
+                                    scope,
+                                    index: i,
+                                    hours,
+                                    flux: v.round() as i32,
+                                })
+                            }
+                        });
+                    ui.button("remove", g("gldf.common.remove", lang))
+                        .on_press(move |m, _| {
+                            m.apply(GldfAction::RemoveEmergencyFlux { scope, index: i })
+                        });
+                })
+                .wrap();
+            }
+        })
+        .fact("rows", rows.len());
+        ui.button("add", g("gldf.common.add", lang))
+            .on_press(move |m, _| m.apply(GldfAction::AddEmergencyFlux(scope)));
+    }
+
+    pub(super) fn sensors_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        use gldf_rs::validation::xsd_enums::{
+            DETECTION_METHODS, DETECTOR_CHARACTERISTICS, DETECTOR_TYPES,
+        };
+        let lang = env.lang.as_str();
+        let t = &env.locale.ui.gldf;
+        let (sensors, files) = {
+            let doc = self.doc();
+            let gd = &doc.state.product.general_definitions;
+            (
+                gd.sensors
+                    .as_ref()
+                    .map(|s| s.sensor.clone())
+                    .unwrap_or_default(),
+                gd.files
+                    .file
+                    .iter()
+                    .filter(|f| f.content_type.starts_with("sensor/"))
+                    .map(|f| (f.id.clone(), f.file_name.clone()))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        ui.hint(g("gldf.sensors.description", lang)).id("about");
+        if sensors.is_empty() {
+            ui.hint(g("gldf.sensors.empty", lang)).id("empty");
+        }
+        let none = g("gldf.sensors.sensor_file_none", lang);
+        let mut file_opts = vec![Opt::new("", &none)];
+        file_opts.extend(
+            files
+                .iter()
+                .map(|(id, name)| Opt::new(id, format!("{name} ({id})"))),
+        );
+        let opts = |list: &[&str]| list.iter().map(|v| Opt::new(*v, *v)).collect::<Vec<_>>();
+        ui.list("list", |ui| {
+            for (i, s) in sensors.iter().enumerate() {
+                ui.item(&format!("s_{}", key_part(&s.id)), |ui| {
+                    ui.label(&s.id).id("id");
+                    let file = s
+                        .sensor_file_reference
+                        .as_ref()
+                        .map(|r| r.file_id.clone())
+                        .unwrap_or_default();
+                    ui.choice(
+                        "file",
+                        g("gldf.sensors.sensor_file_label", lang),
+                        &file,
+                        file_opts.clone(),
+                    )
+                    .on_change(move |m, key, _| {
+                        m.apply(GldfAction::SetSensorFileId {
+                            index: i,
+                            file_id: (!key.is_empty()).then(|| key.to_string()),
+                        })
+                    });
+                    let types = s
+                        .detector_types
+                        .as_ref()
+                        .map(|d| d.detector_type.clone())
+                        .unwrap_or_default();
+                    ui.choice_multi(
+                        "types",
+                        g("gldf.sensors.detector_type", lang),
+                        types,
+                        opts(DETECTOR_TYPES),
+                    )
+                    .on_change_multi(move |m, keys, _| {
+                        m.apply(GldfAction::SetSensorDetectorTypes {
+                            index: i,
+                            values: keys.to_vec(),
+                        })
+                    });
+                    let methods = s
+                        .detection_methods
+                        .as_ref()
+                        .map(|d| d.detection_method.clone())
+                        .unwrap_or_default();
+                    ui.choice_multi(
+                        "methods",
+                        g("gldf.sensors.detection_method", lang),
+                        methods,
+                        opts(DETECTION_METHODS),
+                    )
+                    .on_change_multi(move |m, keys, _| {
+                        m.apply(GldfAction::SetSensorDetectionMethods {
+                            index: i,
+                            values: keys.to_vec(),
+                        })
+                    });
+                    let shapes = s
+                        .detector_characteristics
+                        .as_ref()
+                        .map(|d| d.detector_characteristic.clone())
+                        .unwrap_or_default();
+                    ui.choice_multi(
+                        "characteristics",
+                        g("gldf.sensors.detector_characteristic", lang),
+                        shapes,
+                        opts(DETECTOR_CHARACTERISTICS),
+                    )
+                    .on_change_multi(move |m, keys, _| {
+                        m.apply(GldfAction::SetSensorDetectorCharacteristics {
+                            index: i,
+                            values: keys.to_vec(),
+                        })
+                    });
+                    ui.row(|ui| {
+                        if !file.is_empty() {
+                            let name = files
+                                .iter()
+                                .find(|(id, _)| *id == file)
+                                .map(|(_, n)| n.clone())
+                                .unwrap_or_default();
+                            let fid = file.clone();
+                            // the sensor in Candelabra's sensor tool
+                            ui.button("open_in_app", &t.open_in_app)
+                                .on_press(move |m, cx| {
+                                    let bytes = m.doc().state.embedded_files.get(&fid).cloned();
+                                    if let Some(bytes) = bytes {
+                                        match cx.env.app.open_file(&name, &bytes) {
+                                            Ok(_) => cx.effect(Effect::Navigate {
+                                                route: "sensors".into(),
+                                                link: Vec::new(),
+                                            }),
+                                            Err(e) => m.notice = Some((Tone::Error, e)),
+                                        }
+                                    }
+                                });
+                        }
+                        ui.button("remove", g("gldf.common.remove", lang))
+                            .confirm(g("gldf.sensors.remove_confirm", lang))
+                            .on_press(move |m, _| m.apply(GldfAction::RemoveSensor { index: i }));
+                    })
+                    .wrap()
+                    .id("actions");
+                })
+                .vertical();
+            }
+        })
+        .fact("sensors", sensors.len())
+        .hook("gldf-sensors");
+        ui.button("add", g("gldf.sensors.add", lang))
+            .on_press(|m, _| m.apply(GldfAction::AddSensor));
+    }
+
+    pub(super) fn spectra_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let lang = env.lang.as_str();
+        let t = &env.locale.ui.gldf;
+        let (spectra, sources, files, text_lang) = {
+            let doc = self.doc();
+            let gd = &doc.state.product.general_definitions;
+            (
+                gd.spectrums
+                    .as_ref()
+                    .map(|s| s.spectrum.clone())
+                    .unwrap_or_default(),
+                gd.light_sources.clone().unwrap_or_default(),
+                gd.files
+                    .file
+                    .iter()
+                    .map(|f| (f.id.clone(), f.file_name.clone()))
+                    .collect::<Vec<_>>(),
+                doc.state.active_language.clone(),
+            )
+        };
+        ui.hint(g("gldf.spectra.description", lang)).id("about");
+        if spectra.is_empty() {
+            ui.hint(g("gldf.spectra.empty", lang)).id("empty");
+        }
+        ui.list("list", |ui| {
+            for s in &spectra {
+                ui.item(&format!("s_{}", key_part(&s.id)), |ui| {
+                    let file = s
+                        .spectrum_file_reference
+                        .as_ref()
+                        .map(|r| r.file_id.clone());
+                    let name = file
+                        .as_ref()
+                        .and_then(|id| files.iter().find(|(f, _)| f == id))
+                        .map(|(_, n)| n.clone())
+                        .unwrap_or_default();
+                    let points = if s.intensity.is_empty() {
+                        name.clone()
+                    } else {
+                        format!("{} nm", s.intensity.len())
+                    };
+                    ui.label(format!("{} · {points}", s.id)).id("id");
+                    if let Some(fid) = file {
+                        // the spectrum on the luminaire in work (Spectral, Spectrum Lab …)
+                        ui.button("attach", &t.open_in_app).on_press(move |m, cx| {
+                            let bytes = m.doc().state.embedded_files.get(&fid).cloned();
+                            if let Some(bytes) = bytes {
+                                let text = String::from_utf8_lossy(&bytes).into_owned();
+                                match cx.env.app.attach_spectrum(&name, &text) {
+                                    Ok(()) => cx.effect(Effect::Navigate {
+                                        route: "spectral".into(),
+                                        link: Vec::new(),
+                                    }),
+                                    Err(e) => m.notice = Some((Tone::Error, e)),
+                                }
+                            }
+                        });
+                    }
+                })
+                .wrap();
+            }
+        })
+        .fact("spectra", spectra.len())
+        .hook("gldf-spectra");
+        // which spectrum each light source has
+        if spectra.is_empty()
+            || sources.fixed_light_source.is_empty() && sources.changeable_light_source.is_empty()
+        {
+            return;
+        }
+        let none = g("gldf.common.none", lang);
+        let mut opts = vec![Opt::new("", &none)];
+        opts.extend(spectra.iter().map(|s| Opt::new(&s.id, &s.id)));
+        let rows: Vec<(String, String, String)> = sources
+            .fixed_light_source
+            .iter()
+            .map(|s| {
+                (
+                    s.id.clone(),
+                    text_in(Some(&s.name), &text_lang),
+                    s.spectrum_reference
+                        .as_ref()
+                        .map(|r| r.spectrum_id.clone())
+                        .unwrap_or_default(),
+                )
+            })
+            .chain(sources.changeable_light_source.iter().map(|s| {
+                (
+                    s.id.clone(),
+                    text_in(Some(&s.name), &text_lang),
+                    s.spectrum_reference
+                        .as_ref()
+                        .map(|r| r.spectrum_id.clone())
+                        .unwrap_or_default(),
+                )
+            }))
+            .collect();
+        ui.section("sources", g("gldf.nav.light_sources", lang), |ui| {
+            for (k, (id, name, chosen)) in rows.iter().enumerate() {
+                let label = if name.is_empty() {
+                    id.clone()
+                } else {
+                    format!("{name} ({id})")
+                };
+                let id = id.clone();
+                ui.choice(&format!("ls{k}"), label, chosen, opts.clone())
+                    .on_change(move |m, key, _| {
+                        m.apply(GldfAction::SetLightSourceSpectrum {
+                            light_source_id: id.clone(),
+                            spectrum_id: (!key.is_empty()).then(|| key.to_string()),
+                        })
+                    });
+            }
+        });
+    }
+}
+
+/// A ceiling or ground mounting without any kind is none.
+fn tidy(m: &mut gldf_rs::gldf::Mountings) {
+    if m.ceiling
+        .as_ref()
+        .is_some_and(|c| c.recessed.is_none() && c.surface_mounted.is_none() && c.pendant.is_none())
+    {
+        m.ceiling = None;
+    }
+    if m.ground.as_ref().is_some_and(|g| {
+        g.pole_top.is_none()
+            && g.pole_integrated.is_none()
+            && g.free_standing.is_none()
+            && g.surface_mounted.is_none()
+            && g.recessed.is_none()
+    }) {
+        m.ground = None;
     }
 }

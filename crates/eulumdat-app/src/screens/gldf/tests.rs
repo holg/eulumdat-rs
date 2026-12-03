@@ -144,6 +144,89 @@ fn a_product_from_the_luminaire_in_work() {
         .and_then(|g| g.simple_geometry_reference);
     assert_eq!(bound.map(|b| b.geometry_id), Some(simple[0].id.clone()));
 
+    // labels from the schema's list
+    tab(&mut s, "applications");
+    s.dispatch(UiEvent::change("page/labels/new", Value::Text("CE".into())));
+    let labels = attributes(&s.model().doc().state.product, None)
+        .and_then(|a| a.marketing.clone())
+        .and_then(|m| m.labels)
+        .map(|l| l.label)
+        .unwrap_or_default();
+    assert_eq!(labels, vec!["CE".to_string()]);
+
+    // the first variant: recessed in the ceiling, 100 mm deep
+    tab(&mut s, "mountings");
+    s.dispatch(UiEvent::change("page/scope", Value::Text("v0".into())));
+    s.dispatch(UiEvent::change("page/ceiling/recessed", Value::Bool(true)));
+    let mountings = s
+        .model()
+        .doc()
+        .state
+        .product
+        .product_definitions
+        .variants
+        .as_ref()
+        .unwrap()
+        .variant[0]
+        .mountings
+        .clone()
+        .expect("mountings");
+    assert_eq!(
+        mountings
+            .ceiling
+            .and_then(|c| c.recessed)
+            .map(|r| r.recessed_depth),
+        Some(100)
+    );
+    s.dispatch(UiEvent::change("page/scope", Value::Text("product".into())));
+
+    // emergency: a dedicated type and 3 h at 120 lm
+    tab(&mut s, "emergency");
+    s.dispatch(UiEvent::press("page/add"));
+    set(&mut s, "page/flux/f0/hours", "3");
+    set(&mut s, "page/flux/f0/lm", "120");
+    let rows = attributes(&s.model().doc().state.product, None)
+        .and_then(|a| a.emergency.clone())
+        .and_then(|e| e.duration_time_and_flux)
+        .map(|d| d.flux)
+        .unwrap_or_default();
+    assert_eq!(
+        rows.iter().map(|f| (f.hours, f.value)).collect::<Vec<_>>(),
+        vec![(3, 120)]
+    );
+
+    // a sensor: a presence detector
+    tab(&mut s, "sensors");
+    s.dispatch(UiEvent::press("page/add"));
+    let item = s
+        .table()
+        .nodes
+        .iter()
+        .find(|n| n.id.starts_with("page/list/s_") && n.id.ends_with("/types"))
+        .map(|n| n.id.clone())
+        .expect("the sensor's detector types");
+    s.dispatch(UiEvent::change(
+        &item,
+        Value::List(vec!["Presence Detector".into()]),
+    ));
+    let sensors = s
+        .model()
+        .doc()
+        .state
+        .product
+        .general_definitions
+        .sensors
+        .clone()
+        .unwrap()
+        .sensor;
+    assert_eq!(
+        sensors[0]
+            .detector_types
+            .as_ref()
+            .map(|d| d.detector_type.clone()),
+        Some(vec!["Presence Detector".to_string()])
+    );
+
     // every page draws without problems
     for (page, _) in PAGES {
         tab(&mut s, page);

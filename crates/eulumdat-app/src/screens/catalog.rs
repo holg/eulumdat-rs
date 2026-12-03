@@ -326,7 +326,8 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
     #[cfg(feature = "gldf")]
     tools.push(tool(
         "gldf",
-        &t.ui.gldf.title,
+        // (the title carries its icon on the screen itself)
+        t.ui.gldf.title.trim_start_matches('📦').trim(),
         "📦",
         Group::Luminaire,
         &t.ui.gldf.about,
@@ -336,7 +337,7 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
     #[cfg(feature = "lisp")]
     tools.push(tool(
         "lisp-console",
-        &t.ui.lisp.title,
+        t.ui.lisp.title.trim_start_matches('λ').trim(),
         "λ",
         Group::Tools,
         &t.ui.lisp.about,
