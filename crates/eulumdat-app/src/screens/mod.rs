@@ -89,6 +89,7 @@ pub mod skyglow;
 pub mod spectral;
 pub mod spectrum_lab;
 pub mod street;
+pub mod tm25;
 pub mod validation;
 pub mod weighting;
 pub mod welcome;
@@ -129,6 +130,7 @@ pub const ROUTES: &[&str] = &[
     light_scene::LightScenePanel::ROUTE,
     globe::GlobePanel::ROUTE,
     skyglow::SkyglowPanel::ROUTE,
+    tm25::Tm25Panel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
     sensor_planning::SensorPlanning::ROUTE,
@@ -179,6 +181,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         }
         globe::GlobePanel::ROUTE => Some(boxed::<globe::GlobePanel>(env, link)),
         skyglow::SkyglowPanel::ROUTE => Some(boxed::<skyglow::SkyglowPanel>(env, link)),
+        tm25::Tm25Panel::ROUTE => Some(boxed::<tm25::Tm25Panel>(env, link)),
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         sensor_compare::SensorCompare::ROUTE => {
             Some(boxed::<sensor_compare::SensorCompare>(env, link))

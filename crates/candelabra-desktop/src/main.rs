@@ -139,6 +139,7 @@ impl Options {
             eulumdat_app::screens::globe::CAP_GLOBE,
             eulumdat_app::screens::light_scene::CAP_PLACE_PICKER,
             eulumdat_app::screens::skyglow::CAP_SKYGLOW,
+            eulumdat_app::screens::tm25::CAP_TM25,
         ])
     }
 }
@@ -190,6 +191,8 @@ struct BevyWindow {
     wanted: candelabra_desktop::skyglow::Wanted,
     /// The pointer's last place (logical points), for the drag's motion.
     pointer: Option<(f64, f64)>,
+    /// Frames since the app last looked at the tool's state.
+    frames_since_follow: u32,
 }
 
 impl BevyWindow {
@@ -198,7 +201,7 @@ impl BevyWindow {
         wanted: candelabra_desktop::skyglow::Wanted,
     ) -> Result<Self, String> {
         let attributes = Window::default_attributes()
-            .with_title(wanted.title.clone())
+            .with_title(wanted.title().to_string())
             .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 760.0));
         let window = Arc::new(
             event_loop
@@ -206,20 +209,30 @@ impl BevyWindow {
                 .map_err(|e| e.to_string())?,
         );
         let size = window.inner_size();
+        use candelabra_desktop::skyglow::Wanted;
         let options = eulumdat_bevy::host::HostOptions {
-            assets: wanted.assets.clone(),
+            assets: match &wanted {
+                Wanted::Skyglow { assets, .. } => assets.clone(),
+                Wanted::Tm25 { .. } => None,
+            },
             ..Default::default()
         };
-        let scene = wanted.scene.clone();
+        let tool = wanted.clone();
         let hosted = eulumdat_bevy::host::HostedApp::for_window(
             window.clone(),
             (size.width, size.height, window.scale_factor() as f32),
             &options,
-            move |app| {
-                app.add_plugins(eulumdat_bevy::skyglow::SkyglowPlugin {
-                    scene: Some(scene),
-                    ..Default::default()
-                });
+            move |app| match tool {
+                Wanted::Skyglow { scene, .. } => {
+                    app.add_plugins(eulumdat_bevy::skyglow::SkyglowPlugin {
+                        scene: Some(scene),
+                        ..Default::default()
+                    });
+                }
+                Wanted::Tm25 { path, .. } => {
+                    app.add_plugins(eulumdat_bevy::tm25::Tm25ViewerPlugin)
+                        .insert_resource(eulumdat_bevy::tm25::Tm25StartFile(Some(path)));
+                }
             },
         )?;
         window.request_redraw();
@@ -228,6 +241,7 @@ impl BevyWindow {
             hosted,
             wanted,
             pointer: None,
+            frames_since_follow: 0,
         })
     }
 
@@ -240,6 +254,7 @@ impl BevyWindow {
             }
             WindowEvent::RedrawRequested => {
                 self.hosted.frame();
+                self.frames_since_follow += 1;
                 // a check: one frame saved (`CANDELABRA_BEVY_SHOT=out.png`)
                 if self.hosted.frames == 240 {
                     if let Some(path) = std::env::var_os("CANDELABRA_BEVY_SHOT") {
@@ -455,6 +470,16 @@ impl ApplicationHandler for Shell {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // the tool hears of its window's app a few times a second (the
+        // TM-25 viewer's state into its panel, the panel's settings into it)
+        if let Some(b) = self.bevy.as_mut().filter(|b| b.frames_since_follow >= 10) {
+            b.frames_since_follow = 0;
+            if self.app.follow_bevy(&mut b.hosted) {
+                if let Some(r) = &self.running {
+                    r.window.request_redraw();
+                }
+            }
+        }
         // the Bevy tool's window: opened, changed or closed as the app wants
         let wanted = self.app.bevy_wanted();
         if self.bevy.as_ref().map(|b| &b.wanted) != wanted.as_ref() {
@@ -483,6 +508,9 @@ impl ApplicationHandler for Shell {
                     size.height,
                     self.app.screen().map_or(0, |s| s.node_count())
                 );
+                if let Some(line) = self.app.tool_report() {
+                    println!("{line}");
+                }
                 event_loop.exit();
                 return;
             }

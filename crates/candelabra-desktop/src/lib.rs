@@ -12,6 +12,7 @@ pub mod light_scene;
 pub mod paint;
 pub mod screen;
 pub mod skyglow;
+pub mod tm25;
 
 /// Characters the app's texts use that egui's own fonts lack and that
 /// belong to no script the system's fonts are looked up by: marks, arrows,

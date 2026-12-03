@@ -53,11 +53,16 @@ impl Group {
 pub const LIGHT_SCENE: &str = "light-scene";
 
 /// Tools a shell draws itself (no shared screen of that route).
-pub const SHELL_ROUTES: [&str; 3] = [LIGHT_SCENE, GLOBE, SKYGLOW];
+pub const SHELL_ROUTES: [&str; 4] = [LIGHT_SCENE, GLOBE, SKYGLOW, TM25];
 
 /// The Skyglow demo: run by the shell (eulumdat-bevy in a view of its own),
 /// the shared panel ([`super::skyglow::SkyglowPanel`]) beside it.
 pub const SKYGLOW: &str = "skyglow";
+
+/// The TM-25 ray viewer (what tm25.eu shows): run by the shell (eulumdat-bevy
+/// in a view of its own), the shared panel ([`super::tm25::Tm25Panel`])
+/// beside it.
+pub const TM25: &str = "tm25";
 
 /// The capability a shell route needs (a shell without it has no such tool).
 pub fn shell_capability(route: &str) -> Option<&'static str> {
@@ -65,6 +70,7 @@ pub fn shell_capability(route: &str) -> Option<&'static str> {
         LIGHT_SCENE => Some(super::interior::CAP_LIGHT_SCENE),
         GLOBE => Some(super::globe::CAP_GLOBE),
         SKYGLOW => Some(super::skyglow::CAP_SKYGLOW),
+        TM25 => Some(super::tm25::CAP_TM25),
         _ => None,
     }
 }
@@ -292,6 +298,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            TM25,
+            &words.get("a4_3"),
+            "✨",
+            Group::Tools,
+            &words.get("a4_3s"),
+            false,
+        ),
+        tool(
             "chart-digitizer",
             &f.digitizer_title,
             "🖼",
@@ -360,9 +374,10 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 17] = [
+        const PARTS: [&str; 18] = [
             "app-bar",
             "skyglow-panel",
+            "tm25-panel",
             "globe-panel",
             // (the digitizer's first prototype: kept for its tests)
             "picture-colours",

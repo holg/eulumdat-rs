@@ -140,6 +140,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let panel = shell.skyglowStore {
                 print("skyglow: scene \(shell.skyglowScene), panel \(panel.nodeCount) nodes")
             }
+            if let panel = shell.tm25Store {
+                let info = panel.node("info")?.facts ?? [:]
+                let file = panel.node("file")?.p.string("text") ?? "no file"
+                let flux = panel.node("info/flux")?.p.string("text") ?? ""
+                let files = ["save_ldt", "save_ies", "save_atla", "save_spd", "save_ray"]
+                    .filter { panel.node("files/\($0)") != nil }
+                print("tm25: \(file), \(info["rays"] ?? "0") rays, \(info["kept"] ?? "0") kept, \(flux), files \(files)")
+            }
             if let path = options.shot, let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
                 hosting.cacheDisplay(in: hosting.bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {

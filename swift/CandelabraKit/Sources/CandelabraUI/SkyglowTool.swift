@@ -36,13 +36,23 @@ func webKeyCode(_ event: NSEvent) -> String? {
 /// A Bevy app of eulumdat-bevy in the app's window.
 public final class BevyHostView: NSView {
     private let make: (UInt64, UInt32, UInt32, Float) throws -> BevyView
+    private let onMake: ((BevyView) -> Void)?
+    private let onFrame: ((BevyView, Int) -> Void)?
     private(set) var bevy: BevyView?
     private var link: CADisplayLink?
     private var tracking: NSTrackingArea?
 
-    /// `make`: the Bevy app for the view (pointer, pixels, scale).
-    public init(make: @escaping (UInt64, UInt32, UInt32, Float) throws -> BevyView) {
+    /// `make`: the Bevy app for the view (pointer, pixels, scale);
+    /// `onMake`: told the app once it runs; `onFrame`: after each frame
+    /// (with the frame's number).
+    public init(
+        make: @escaping (UInt64, UInt32, UInt32, Float) throws -> BevyView,
+        onMake: ((BevyView) -> Void)? = nil,
+        onFrame: ((BevyView, Int) -> Void)? = nil
+    ) {
         self.make = make
+        self.onMake = onMake
+        self.onFrame = onFrame
         super.init(frame: .zero)
         wantsLayer = true
         layerContentsRedrawPolicy = .never
@@ -71,6 +81,7 @@ public final class BevyHostView: NSView {
         let (w, h, s) = pixels
         let ptr = UInt64(UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque()))
         bevy = try? make(ptr, w, h, s)
+        if let bevy { onMake?(bevy) }
         let link = displayLink(target: self, selector: #selector(tick(_:)))
         link.add(to: .main, forMode: .common)
         self.link = link
@@ -104,6 +115,7 @@ public final class BevyHostView: NSView {
     @objc func tick(_ link: CADisplayLink) {
         bevy?.frame()
         frames += 1
+        if let bevy { onFrame?(bevy, frames) }
         // a check: one frame saved (`CANDELABRA_BEVY_SHOT=out.png`)
         if frames == 240, let path = ProcessInfo.processInfo.environment["CANDELABRA_BEVY_SHOT"] {
             bevy?.screenshot(path: path)
@@ -153,8 +165,12 @@ public final class BevyHostView: NSView {
 
 struct BevyPicture: NSViewRepresentable {
     let make: (UInt64, UInt32, UInt32, Float) throws -> BevyView
+    var onMake: ((BevyView) -> Void)? = nil
+    var onFrame: ((BevyView, Int) -> Void)? = nil
 
-    func makeNSView(context: Context) -> BevyHostView { BevyHostView(make: make) }
+    func makeNSView(context: Context) -> BevyHostView {
+        BevyHostView(make: make, onMake: onMake, onFrame: onFrame)
+    }
     func updateNSView(_ view: BevyHostView, context: Context) {}
     static func dismantleNSView(_ view: BevyHostView, coordinator: ()) { view.stop() }
 }

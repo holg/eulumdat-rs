@@ -20,6 +20,9 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use serde::{Deserialize, Serialize};
 
+mod host;
+pub use host::{host_file, host_state, set_settings, HostState};
+
 use crate::photometric::{
     photometric_solid_material, photometric_solid_mesh, PhotometricData, PhotometricMeshResolution,
 };
@@ -410,6 +413,8 @@ struct LoadChannel {
     progress: Option<(u64, u64)>,
     error: Option<String>,
     poll_timer: f32,
+    /// The name of the file being read or shown (native loads).
+    file: Option<String>,
 }
 
 #[derive(Resource, Default)]
@@ -418,6 +423,10 @@ pub struct Tm25Data {
     dirty: bool,
     /// Last irradiance grid, republished with the status.
     pub irradiance: Option<IrradianceGrid>,
+    /// Files loaded and changes of the status (a file, a new irradiance
+    /// grid), counted for a host ([`host_state`]).
+    loads: u64,
+    changes: u64,
 }
 
 #[derive(Resource, Default)]
@@ -490,6 +499,7 @@ impl Plugin for Tm25ViewerPlugin {
                 progress: None,
                 error: None,
                 poll_timer: 0.0,
+                file: None,
             })
             .init_resource::<Tm25StartFile>()
             .insert_resource(ClearColor(Color::srgb(0.05, 0.06, 0.08)))
@@ -620,6 +630,9 @@ fn file_name_of(path: &str) -> String {
 #[cfg(not(target_arch = "wasm32"))]
 fn spawn_native_load(path: String, chan: &mut LoadChannel) {
     let tx = chan.tx.clone();
+    chan.file = std::path::Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned());
     chan.busy = true;
     chan.error = None;
     chan.progress = Some((0, 0));
@@ -808,6 +821,8 @@ fn receive_loads(
                 data.irradiance = None;
                 data.loaded = Some(*l);
                 data.dirty = true;
+                data.loads += 1;
+                data.changes += 1;
                 chan.busy = false;
                 chan.progress = None;
                 chan.error = None;
@@ -1344,6 +1359,7 @@ fn rebuild_scene(
         publish_status(&status_json(l, plane.as_ref()));
     }
     data.irradiance = plane.clone();
+    data.changes += 1;
     let Some(l) = data.loaded.as_ref() else {
         return;
     };

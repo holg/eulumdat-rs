@@ -60,6 +60,9 @@ pub struct DesktopApp {
     /// The Skyglow demo's panel, when it is the tool shown (the demo runs
     /// in a window of the event loop's).
     pub skyglow: Option<crate::skyglow::SkyglowTool>,
+    /// The TM-25 viewer's panel, when it is the tool shown (the viewer runs
+    /// in a window of the event loop's).
+    pub tm25: Option<crate::tm25::Tm25Tool>,
     /// The tool that asked for a place, put aside while the globe picks
     /// one (its state kept as it was).
     parked: Option<Parked>,
@@ -115,6 +118,7 @@ impl DesktopApp {
             plan: None,
             globe: None,
             skyglow: None,
+            tm25: None,
             parked: None,
         }
     }
@@ -130,7 +134,17 @@ impl DesktopApp {
     pub fn open(&mut self, route: &str, link: &LinkPairs) -> bool {
         self.globe = None;
         self.skyglow = None;
+        self.tm25 = None;
         self.parked = None;
+        // the TM-25 viewer is the shell's own (its window, the panel here)
+        if route == eulumdat_app::screens::catalog::TM25 {
+            self.screen = None;
+            self.light = None;
+            let mut tool = crate::tm25::Tm25Tool::new(&self.env, link);
+            tool.save_dir = self.save_dir.clone();
+            self.tm25 = Some(tool);
+            return true;
+        }
         // the Skyglow demo is the shell's own (its window, the panel here)
         if route == eulumdat_app::screens::catalog::SKYGLOW {
             self.screen = None;
@@ -210,6 +224,9 @@ impl DesktopApp {
         if let Some(skyglow) = &mut self.skyglow {
             skyglow.set_env(self.env.clone());
         }
+        if let Some(tm25) = &mut self.tm25 {
+            tm25.set_env(self.env.clone());
+        }
     }
 
     /// The Bevy demo the event loop is to run in its own window (the
@@ -218,6 +235,7 @@ impl DesktopApp {
         self.skyglow
             .as_ref()
             .and_then(crate::skyglow::SkyglowTool::wanted)
+            .or_else(|| self.tm25.as_ref().and_then(crate::tm25::Tm25Tool::wanted))
     }
 
     /// The user closed the demo's window.
@@ -225,6 +243,61 @@ impl DesktopApp {
         if let Some(skyglow) = &mut self.skyglow {
             skyglow.window_closed();
         }
+        if let Some(tm25) = &mut self.tm25 {
+            tm25.window_closed();
+        }
+    }
+
+    /// A line on what a tool the shell draws itself has (timed runs print
+    /// it: a check without looking at the window).
+    pub fn tool_report(&self) -> Option<String> {
+        let tm25 = self.tm25.as_ref()?;
+        tm25.panel
+            .model(|m: &eulumdat_app::screens::tm25::Tm25Panel| {
+                let info = m.info.as_ref().map_or("not read".to_string(), |i| {
+                    format!(
+                        "{} rays, {} kept, {:.3} {}, spectrum {}",
+                        i.rays,
+                        i.kept,
+                        i.flux,
+                        i.unit,
+                        if i.spectrum.is_empty() {
+                            "none"
+                        } else {
+                            &i.spectrum
+                        }
+                    )
+                });
+                let files = m.exports.as_ref().map_or(String::new(), |e| {
+                    format!(
+                        ", files: ldt {} B, ies {} B, atla {} B{}{}",
+                        e.ldt.len(),
+                        e.ies.len(),
+                        e.atla_xml.len(),
+                        if e.spd.is_some() { ", spd" } else { "" },
+                        if e.lighttools {
+                            ", LightTools .ray"
+                        } else {
+                            ""
+                        }
+                    )
+                });
+                format!(
+                    "tm25: {} · {info}{files}{}",
+                    m.file.as_deref().unwrap_or("no file"),
+                    if m.error.is_empty() {
+                        String::new()
+                    } else {
+                        format!(" · error {}", m.error)
+                    }
+                )
+            })
+    }
+
+    /// The tool of the Bevy window follows its app (the TM-25 viewer's
+    /// state into the panel). Whether the main window should draw again.
+    pub fn follow_bevy(&mut self, hosted: &mut eulumdat_bevy::host::HostedApp) -> bool {
+        self.tm25.as_mut().is_some_and(|tool| tool.follow(hosted))
     }
 
     /// A tool asked for a place: it is put aside, the globe picks one.
@@ -390,6 +463,7 @@ impl DesktopApp {
                     .truncate(),
                 );
                 let current = match (&self.light, &self.globe, &self.skyglow) {
+                    _ if self.tm25.is_some() => Some(eulumdat_app::screens::catalog::TM25),
                     (_, _, Some(_)) => Some(eulumdat_app::screens::catalog::SKYGLOW),
                     (_, Some(_), None) => Some(eulumdat_app::screens::catalog::GLOBE),
                     (Some(_), None, None) => Some(eulumdat_app::screens::catalog::LIGHT_SCENE),
@@ -452,6 +526,10 @@ impl DesktopApp {
     pub fn content(&mut self, ui: &mut egui::Ui) {
         if let Some(skyglow) = &mut self.skyglow {
             skyglow.show(ui);
+            return;
+        }
+        if let Some(tm25) = &mut self.tm25 {
+            tm25.show(ui);
             return;
         }
         if let Some(globe) = &mut self.globe {
@@ -517,6 +595,19 @@ impl DesktopApp {
             };
             if slot.is_none() {
                 *slot = Some(screen);
+            }
+        }
+        // the TM-25 panel's files and navigation, answered as a screen's
+        if let Some(mut tool) = self.tm25.take() {
+            for effect in std::mem::take(&mut tool.pending) {
+                if let Some(Asked::Go(route, link)) =
+                    self.answer(effect, &mut tool.panel, false, ctx)
+                {
+                    go = Some((route, link));
+                }
+            }
+            if self.tm25.is_none() {
+                self.tm25 = Some(tool);
             }
         }
         if let Some(code) = language {

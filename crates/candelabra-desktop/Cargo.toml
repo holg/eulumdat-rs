@@ -23,7 +23,7 @@ vendor-spectra = ["eulumdat-app/vendor-spectra"]
 # the globe of geodb-rs (places, time zones, the globe drawn on our device)
 candelabra-globe = { path = "../candelabra-globe" }
 # the Bevy demos (Skyglow) in a window of the app's own event loop
-eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["host", "post-process", "bevy-ui"] }
+eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["host", "post-process", "bevy-ui", "tm25"] }
 # egui without eframe: the window (winit) and the GPU (wgpu, the workspace's
 # version) are the app's own, so the Light scene can draw on the same device
 egui = { version = "0.38", features = ["default_fonts"] }

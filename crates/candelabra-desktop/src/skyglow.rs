@@ -39,12 +39,26 @@ fn available(folder: Option<&std::path::Path>) -> Vec<String> {
         .collect()
 }
 
-/// What the app's event loop is asked to run in the demo's window.
+/// What the app's event loop is asked to run in a Bevy tool's window.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Wanted {
-    pub scene: String,
-    pub assets: Option<String>,
-    pub title: String,
+pub enum Wanted {
+    /// The Skyglow demo with a scene (its files in `assets`).
+    Skyglow {
+        scene: String,
+        assets: Option<String>,
+        title: String,
+    },
+    /// The TM-25 viewer with a ray file.
+    Tm25 { path: String, title: String },
+}
+
+impl Wanted {
+    /// The window's title.
+    pub fn title(&self) -> &str {
+        match self {
+            Self::Skyglow { title, .. } | Self::Tm25 { title, .. } => title,
+        }
+    }
 }
 
 /// The Skyglow tool: its panel and the demo it wants shown.
@@ -84,7 +98,7 @@ impl SkyglowTool {
         }
         let scene = self.panel.model(|m: &SkyglowPanel| m.scene.clone())?;
         let words = eulumdat_app::screens::welcome::Words::of(&self.env.lang);
-        Some(Wanted {
+        Some(Wanted::Skyglow {
             title: format!(
                 "Candelabra · {} · {}",
                 words.get("a3_4"),

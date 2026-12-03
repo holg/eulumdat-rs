@@ -9,6 +9,9 @@ use crate::ui::LinkPairs;
 /// The website the web app and the landing page live on.
 pub const SITE: &str = "https://candelabra.eu/";
 
+/// The TM-25 viewer's site (the same build's viewer, under its own name).
+const TM25_SITE: &str = "https://tm25.eu";
+
 /// Where a link goes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -107,8 +110,8 @@ pub fn in_app(href: &str, env: &crate::ui::Env) -> Option<Target> {
 }
 
 /// Where `href` goes in a shell (`env`): as [`target`], and a tool the
-/// shell draws itself (the Light scene, the globe, the Skyglow demo) on the
-/// web where it cannot.
+/// shell draws itself (the Light scene, the globe, the Skyglow demo, the
+/// TM-25 viewer) on the web where it cannot.
 pub fn target_for(href: &str, env: &crate::ui::Env) -> Target {
     let target = target(href);
     match &target {
@@ -117,7 +120,11 @@ pub fn target_for(href: &str, env: &crate::ui::Env) -> Target {
                 .is_some_and(|cap| !env.has(cap)) =>
         {
             let href = href.trim().replace("&amp;", "&");
-            Target::Web(format!("{SITE}{}", href.trim_start_matches('/')))
+            if href.starts_with("http://") || href.starts_with("https://") {
+                Target::Web(href)
+            } else {
+                Target::Web(format!("{SITE}{}", href.trim_start_matches('/')))
+            }
         }
         _ => target,
     }
@@ -128,6 +135,14 @@ pub fn target_for(href: &str, env: &crate::ui::Env) -> Target {
 pub fn target(href: &str) -> Target {
     let href = href.trim().replace("&amp;", "&");
     let web = || Target::Web(format!("{SITE}{}", href.trim_start_matches('/')));
+    // tm25.eu is the TM-25 viewer of this build: in the app where it runs
+    if href == TM25_SITE || href.starts_with(&format!("{TM25_SITE}/")) || href == "app/?wasm=tm25" {
+        return Target::Screen {
+            route: crate::screens::catalog::TM25.into(),
+            link: Vec::new(),
+            sample: None,
+        };
+    }
     if href.starts_with("http://") || href.starts_with("https://") {
         return Target::Web(href);
     }
@@ -356,8 +371,25 @@ mod tests {
             target("https://gldf.icu"),
             Target::Web("https://gldf.icu".into())
         );
-        // the TM-25 viewer is not here yet
-        assert!(matches!(target("app/?wasm=tm25"), Target::Web(_)));
+    }
+
+    /// The TM-25 viewer (tm25.eu and the web app's `?wasm=tm25`) is a tool
+    /// of the shells that run it; elsewhere tm25.eu stays a link to that site.
+    #[test]
+    fn the_tm25_viewer() {
+        assert_eq!(target("app/?wasm=tm25"), screen("tm25", &[], None));
+        assert_eq!(target("https://tm25.eu"), screen("tm25", &[], None));
+        let plain = crate::ui::Env::new("en");
+        assert_eq!(
+            in_app("https://tm25.eu", &plain),
+            Some(Target::Web("https://tm25.eu".into()))
+        );
+        assert!(in_app("app/?wasm=tm25", &plain).is_none());
+        let with = crate::ui::Env::new("en").with_caps(&[crate::screens::tm25::CAP_TM25]);
+        assert_eq!(
+            in_app("https://tm25.eu", &with),
+            Some(screen("tm25", &[], None))
+        );
     }
 
     /// The Skyglow demo and its castle's credits are a tool of the shells

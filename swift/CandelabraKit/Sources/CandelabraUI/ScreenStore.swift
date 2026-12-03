@@ -132,6 +132,10 @@ public final class ScreenStore {
     public var exporting: FileToExport?
     /// Files the screen asks the user for: `ScreenView` shows the dialog.
     public var picking: FilesToPick?
+    /// A shell's own question in this screen's file dialog (a tool the
+    /// shell draws, such as the TM-25 viewer, reading a file by its path):
+    /// the next picked file goes there instead of to the screen.
+    @ObservationIgnored public var pickedHere: ((URL) -> Void)?
     @ObservationIgnored private var asked = 0
     /// Counts pictures made (views waiting for one read it).
     public private(set) var imageGeneration = 0
@@ -309,6 +313,11 @@ public final class ScreenStore {
     /// token; its bytes go to the screen when it asks for them
     /// (`read_file`).
     public func picked(_ node: String, url: URL) {
+        if let take = pickedHere {
+            pickedHere = nil
+            take(url)
+            return
+        }
         let token = url.absoluteString
         files[token] = url
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0

@@ -609,6 +609,8 @@ pub struct UiLocale {
     pub globe: UiGlobe,
     #[serde(default)]
     pub skyglow: UiSkyglow,
+    #[serde(default)]
+    pub tm25: UiTm25,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6614,6 +6616,107 @@ impl Default for UiSkyglow {
             photo: s("Photo"),
             author: s("Author"),
             licence: s("Licence"),
+        }
+    }
+}
+
+/// The TM-25 ray viewer in the native apps (`ui.tm25`): its panel; every
+/// missing field falls back to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiTm25 {
+    pub open: String,
+    pub loading: String,
+    pub error: String,
+    pub none: String,
+    pub rays: String,
+    pub flux: String,
+    pub spectrum: String,
+    pub no_spectrum: String,
+    pub display: String,
+    pub count: String,
+    pub length: String,
+    pub point: String,
+    pub show_rays: String,
+    pub show_points: String,
+    pub show_solid: String,
+    pub colour: String,
+    pub by_gamma: String,
+    pub by_height: String,
+    pub by_flux: String,
+    pub by_spectrum: String,
+    pub reset: String,
+    pub camera: String,
+    pub camera_on: String,
+    pub cone: String,
+    pub pixel: String,
+    pub plane: String,
+    pub plane_on: String,
+    pub plane_z: String,
+    pub plane_size: String,
+    pub cells: String,
+    pub files: String,
+    pub save_ldt: String,
+    pub save_ies: String,
+    pub save_atla: String,
+    pub save_spd: String,
+    pub save_sre: String,
+    pub save_quality: String,
+    pub save_ray: String,
+    pub save_ray_sampled: String,
+    pub use_luminaire: String,
+    pub lamp_lumens: String,
+    pub window_note: String,
+    pub open_window: String,
+}
+
+impl Default for UiTm25 {
+    fn default() -> Self {
+        let s = |v: &str| v.to_string();
+        Self {
+            open: s("📂 Open a ray file…"),
+            loading: s("Reading the rays…"),
+            error: s("The file could not be read: {error}"),
+            none: s("Open a TM-25 or LightTools ray file (.TM25RAY, .ray); the rays are read on this device."),
+            rays: s("{rays} rays, {kept} of them shown and analysed"),
+            flux: s("Total flux: {flux} {unit}"),
+            spectrum: s("Spectrum: {range}"),
+            no_spectrum: s("No spectrum in the file"),
+            display: s("Display"),
+            count: s("Rays drawn"),
+            length: s("Ray length (mm)"),
+            point: s("Start point size (mm)"),
+            show_rays: s("Rays"),
+            show_points: s("Start points"),
+            show_solid: s("Far-field solid"),
+            colour: s("Colour by"),
+            by_gamma: s("Angle γ"),
+            by_height: s("Start height"),
+            by_flux: s("Flux"),
+            by_spectrum: s("Spectrum"),
+            reset: s("Reset the camera"),
+            camera: s("Camera view"),
+            camera_on: s("Rays heading for the camera"),
+            cone: s("Acceptance cone (°)"),
+            pixel: s("Luminance pixel (mm)"),
+            plane: s("Target plane"),
+            plane_on: s("Irradiance on a plane"),
+            plane_z: s("Distance (mm)"),
+            plane_size: s("Half width (mm, 0 = automatic)"),
+            cells: s("Cells per side"),
+            files: s("Files"),
+            save_ldt: s("EULUMDAT .ldt"),
+            save_ies: s("IES .ies"),
+            save_atla: s("ATLA .xml"),
+            save_spd: s("Spectrum .spd"),
+            save_sre: s("LightTools .sre"),
+            save_quality: s("Quality report .txt"),
+            save_ray: s("LightTools .ray (rays kept)"),
+            save_ray_sampled: s("LightTools .ray, a wavelength per ray"),
+            use_luminaire: s("💡 Use as the luminaire"),
+            lamp_lumens: s("Lamp flux"),
+            window_note: s("The viewer runs in a window of its own."),
+            open_window: s("Open the viewer's window"),
         }
     }
 }

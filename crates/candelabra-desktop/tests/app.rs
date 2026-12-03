@@ -260,3 +260,90 @@ fn a_place_picked_on_the_globe() {
     assert_eq!(label, "🇦🇺 Sydney, Australia");
     assert_eq!(hour, 21.0);
 }
+
+/// The TM-25 viewer: a ray file named in the link asks the event loop for
+/// the viewer's window; what the viewer read comes into the panel (given by
+/// hand here: no window in a test), its files are saved, and its far field
+/// becomes the luminaire every tool works on.
+#[test]
+fn the_tm25_viewer_s_panel() {
+    use candelabra_desktop::skyglow::Wanted;
+    use eulumdat_app::screens::tm25::{Tm25Panel, ViewerState};
+    let rays = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../eulumdat-wasm/checks/fixtures/two_colours.TM25RAY"
+    );
+    let dir = folder("app-tm25");
+    let env = Env::new("en").with_caps(&[eulumdat_app::screens::tm25::CAP_TM25]);
+    let mut app = DesktopApp::new(env);
+    app.save_dir = Some(dir.clone());
+    // the tool is in the navigation (the shell runs the viewer)
+    assert!(app.tools().iter().any(|t| t.route == "tm25"));
+    app.open("tm25", &vec![("file".into(), rays.into())]);
+    match app.bevy_wanted() {
+        Some(Wanted::Tm25 { path, title }) => {
+            assert_eq!(path, rays);
+            assert!(title.contains("two_colours.TM25RAY"), "{title}");
+        }
+        other => panic!("{other:?}"),
+    }
+    let mut h = harness(app);
+    h.get_by_label("two_colours.TM25RAY");
+    h.get_by_label_contains("Reading the rays");
+    // read (what the viewer would say)
+    let ldt = SAMPLES[0].3.to_string();
+    {
+        let tool = h.state_mut().tm25.as_mut().unwrap();
+        tool.panel.update::<Tm25Panel>(|m| {
+            m.take_viewer(ViewerState {
+                file: Some("two_colours.TM25RAY".into()),
+                status: Some(
+                    serde_json::json!({
+                        "rays": 2000, "kept": 2000, "flux_kind": "Radiometric",
+                        "radiant_flux_w": 1.0
+                    })
+                    .to_string(),
+                ),
+                exports: Some(
+                    serde_json::json!({
+                        "name": "two_colours", "lamp_lumens": 300.0, "ldt": ldt,
+                        "ies": "IESNA:LM-63-2019", "atla_xml": "", "quality_txt": "ok"
+                    })
+                    .to_string(),
+                ),
+                ..Default::default()
+            });
+        });
+    }
+    h.run_steps(3);
+    h.get_by_label("2000 rays, 2000 of them shown and analysed");
+    h.get_by_role_and_label(Role::Button, "EULUMDAT .ldt")
+        .click();
+    h.run_steps(3);
+    assert_eq!(
+        std::fs::read_to_string(dir.join("two_colours.ldt")).unwrap(),
+        SAMPLES[0].3
+    );
+    // the far field as the luminaire (an ATLA document, as the viewer
+    // writes it): the diagrams show it, the viewer's window closes
+    let (_, title, _, xml) = SAMPLES
+        .iter()
+        .find(|s| s.2.ends_with(".xml"))
+        .expect("an ATLA sample");
+    {
+        let tool = h.state_mut().tm25.as_mut().unwrap();
+        tool.panel.update::<Tm25Panel>(|m| {
+            if let Some(e) = &mut m.exports {
+                e.atla_xml = xml.to_string();
+            }
+        });
+    }
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "💡 Use as the luminaire")
+        .click();
+    h.run_steps(5);
+    assert_eq!(route(&h), "diagrams");
+    assert!(h.state().tm25.is_none());
+    assert!(h.state().bevy_wanted().is_none());
+    let _ = title;
+}
