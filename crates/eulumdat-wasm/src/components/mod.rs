@@ -27,6 +27,6 @@ pub mod tm25_mix;
 pub mod tm25_viewer;
 mod zonal_designer;
 mod zonal_emergency;
-mod zonal_sensors;
+pub(crate) mod zonal_sensors;
 
 pub use app::App;

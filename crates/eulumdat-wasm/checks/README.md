@@ -11,6 +11,7 @@ to a native renderer.
 |---|---|
 | `gallery.py` | every node kind of the protocol and every service of the shell (`?screen=gallery`) |
 | `picture.py` | a picked file, work beside the UI, a box dragged on a picture, the text recognition |
+| `sensor_plan.py` | the designers' sensor planning: the Interior classroom (3 × 3 sensors, 98 %, 11 % saved), a grid of the planner's, no sensors, the settings in the designer's link and back; the Outdoor designer's sensor on every pole and its height; the planning alone in process and through JSON |
 | `sensors.py` | the Sensors screen, alone and in the editor; its PDF report |
 | `intensity.py` | the intensity table: cells edited in place (in the editor through the app's shared state), 1 752 cells |
 | `diagrams.py` | the luminaire's diagrams and its validation: the editor's tabs, the File menu's export, the dashboard's cards and zoom overlay |

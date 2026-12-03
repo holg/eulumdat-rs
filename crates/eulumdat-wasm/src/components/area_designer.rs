@@ -8,15 +8,17 @@ use eulumdat::area::{
 };
 use eulumdat::diagram::SvgTheme;
 use eulumdat::scene3d::{build_exterior_scene, fit_scale, render_scene_svg, CameraPreset};
-use eulumdat::sensor::coverage::{overlay_svg_xy, CoverageRoom};
+use eulumdat::sensor::coverage::overlay_svg_xy;
 use eulumdat::Eulumdat;
 use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 
-use super::plan_drag::{self, MoveWhat, Moves};
-use super::zonal_sensors::{self, fill, CoreSensor, SensorPlanState, SensorResults, SensorSidebar};
+use super::plan_drag::{self, MoveWhat};
+use super::zonal_sensors::fill;
 use crate::i18n::use_locale;
+use eulumdat_app::screens::sensor_planning::Site;
+use eulumdat_app::sensor_plan::{SensorEnergy, SensorPlan, Settings};
 
 #[wasm_bindgen]
 extern "C" {
@@ -473,60 +475,47 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         }
     };
 
-    // --- Motion detectors (link keys s*, `sh` = sensor height) ---
-    let sensors = SensorPlanState::outdoor_from_link(url_get);
+    // --- Motion detectors (link keys s*, `sh` = sensor height): the shared
+    // planning fragment makes the plan for the area below ---
     let sensor_height =
         RwSignal::new(url_f64("sh", defaults.mounting_height.min(6.0)).clamp(1.0, 30.0));
     // What a drag on the plan moves (poles or sensors), the sensor dragged.
     let move_what = RwSignal::new(MoveWhat::Luminaires);
     let sensor_drag = RwSignal::new(None::<usize>);
-    let sensor_core = Memo::new(move |_| {
-        zonal_sensors::chosen_data(&sensors)
-            .map(|(name, d)| (name, CoreSensor(std::sync::Arc::new(d.to_core()))))
-    });
-    let sensor_cut = Memo::new(move |_| {
-        let (name, core) = sensor_core.get()?;
-        let cut = zonal_sensors::cut(&sensors, &core, sensor_height.get(), 0.0);
-        Some((name, core, cut))
-    });
-    // Everything at the ground; the area's bounding rectangle from (0, 0).
-    let sensor_room = Memo::new(move |_| CoverageRoom {
-        length: area_width.get(),
-        width: area_depth.get(),
-        mount_height: sensor_height.get(),
-        walk_plane: 0.0,
-        presence_plane: 0.0,
-        margin: 0.0,
-    });
-    let sensor_placed = Memo::new(move |_| {
-        let (_, _, cut) = sensor_cut.get()?;
-        let poly = custom_polygon.get();
-        let inside = |x: f64, y: f64| poly.as_ref().is_none_or(|p| p.contains(x, y));
-        Some(zonal_sensors::place(
-            &sensors,
-            &cut.0,
-            &sensor_room.get(),
-            &inside,
-            || poles.with(|v| v.iter().map(|p| (p.x, p.y)).collect()),
-        ))
-    });
-    let sensor_plan = Memo::new(move |_| {
-        let (name, core, cut) = sensor_cut.get()?;
-        let placed = sensor_placed.get()?;
-        let poly = custom_polygon.get();
-        let inside = |x: f64, y: f64| poly.as_ref().is_none_or(|p| p.contains(x, y));
-        Some(zonal_sensors::finish(
-            &sensors,
-            &placed,
-            &core,
-            &cut.0,
-            &sensor_room.get(),
-            &inside,
-            name,
-        ))
-    });
+    let sensor_plan = RwSignal::new(None::<std::sync::Arc<SensorPlan>>);
     // No energy estimate outdoors.
-    let no_energy = Memo::new(|_| None);
+    let no_energy = RwSignal::new(None::<SensorEnergy>);
+    let sensor_link = RwSignal::new(None::<String>);
+    let sensor_show_all = RwSignal::new(false);
+    // Everything at the ground; the area's bounding rectangle from (0, 0).
+    let sensor_site = Memo::new(move |_| {
+        Some(Site {
+            length: area_width.get(),
+            width: area_depth.get(),
+            mount: sensor_height.get(),
+            workplane: 0.0,
+            outline: custom_polygon
+                .get()
+                .map(|p| std::sync::Arc::new(p.vertices.clone())),
+            luminaires: std::sync::Arc::new(poles.with(|v| v.iter().map(|p| (p.x, p.y)).collect())),
+            power_w: 0.0,
+        })
+    });
+    let sensors = StoredValue::new(crate::shell::sensor_planner(
+        crate::shell::SensorPlanLinks {
+            settings: {
+                let mut settings = Settings::outdoor();
+                settings.take_link(url_get);
+                settings
+            },
+            site: sensor_site.into(),
+            plan: sensor_plan,
+            energy: no_energy,
+            link: sensor_link,
+            show_all: sensor_show_all,
+            height: Some(sensor_height),
+        },
+    ));
     // Moves made for another layout (another count or placement) are not
     // applied; they are kept, so a link opened before its luminaire has
     // loaded (another grid at first) still shows them.
@@ -618,7 +607,7 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             poles: poles.get(),
             polygon: custom_polygon.get(),
         });
-        let hash = match sensors.link_query() {
+        let hash = match sensor_link.get() {
             Some(q) => format!("{hash}&{q}&sh={:.1}", sensor_height.get()),
             None => hash,
         };
@@ -769,7 +758,7 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             pole_list.iter().map(|p| (p.id, p.x, p.y)).collect();
 
         // Detection areas of the motion detectors, under the poles.
-        let show_all = sensors.show_all.get();
+        let show_all = sensor_show_all.get();
         let overlay = |ox: f64, oy: f64, sx: f64, sy: f64| {
             sensor_plan.with(|p| {
                 p.as_ref()
@@ -1018,11 +1007,7 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             let Some((wx, wy)) = screen_to_world_from_event(&ev) else {
                 return;
             };
-            if let Some(key) =
-                sensor_plan.with_untracked(|p| p.as_ref().map(|p| p.move_key.clone()))
-            {
-                sensors.moves.update(|m| m.set(&key, i, wx, wy));
-            }
+            sensors.with_value(|planner| planner.moved(i, wx, wy));
             return;
         }
         if !dragging.get() {
@@ -2283,7 +2268,7 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                         }}
                     </div>
                     // Motion detectors
-                    <SensorSidebar state=sensors plan=sensor_plan height=sensor_height/>
+                    {sensors.with_value(|planner| planner.view())}
                     // Site map (OpenStreetMap)
                     <super::site_map::SiteMapSidebar state=site_map
                         on_pick=Callback::new(move |p: super::location_picker::PickedPlace| moon.place.set(Some(p))) />
@@ -2329,14 +2314,14 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                     let n = sensor_plan.with(|p| p.as_ref().map(|p| p.moved).unwrap_or(0));
                                     (n > 0).then(|| view! {
                                         <span class="zonal-move-count">{move || fill(&locale.get().zonal_designer.sensors.moved, &[("n", n.to_string())])}</span>
-                                        <button class="zonal-move-btn" on:click=move |_| sensors.moves.set(Moves::default())>
+                                        <button class="zonal-move-btn" on:click=move |_| sensors.with_value(|planner| planner.reset_moves())>
                                             {move || format!("↺ {}", locale.get().zonal_designer.sensors.reset_moved)}
                                         </button>
                                     })
                                 }}
                             </div>
                         })}
-                        <SensorResults plan=sensor_plan energy=no_energy show_all=sensors.show_all outdoor=true/>
+                        {crate::shell::sensor_plan_results(sensor_plan, no_energy.into(), sensor_show_all, true)}
                     </div>
 
                     // ISO view + stats + export

@@ -26,6 +26,7 @@ pub mod library;
 pub mod observer;
 pub mod project;
 pub mod screens;
+pub mod sensor_plan;
 pub mod sensors;
 pub mod sky_viz;
 pub mod spectral;

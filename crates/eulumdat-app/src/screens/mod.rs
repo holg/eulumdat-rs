@@ -26,6 +26,9 @@
 //!   size and the results).
 //! - [`interior_observer`]: what an interior design means under the CIE
 //!   10° observer (a fragment under the designer's results).
+//! - [`sensor_planning`]: detectors planned in a room or on an open area:
+//!   the settings (they make the plan) and the results, two fragments of
+//!   the designers.
 //! - [`picture`]: a chart picture's curves by their colours (the first
 //!   slice of the chart digitizer: a file by token, jobs, a box dragged).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
@@ -53,6 +56,7 @@ pub mod luminaire;
 pub mod picture;
 pub mod ppfd;
 pub mod sensor_compare;
+pub mod sensor_planning;
 pub mod sensors;
 pub mod spectral;
 pub mod spectrum_lab;
@@ -95,6 +99,8 @@ pub const ROUTES: &[&str] = &[
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
+    sensor_planning::SensorPlanning::ROUTE,
+    sensor_planning::SensorPlanResults::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
     interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
@@ -127,6 +133,12 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         sensor_compare::SensorCompare::ROUTE => {
             Some(boxed::<sensor_compare::SensorCompare>(env, link))
+        }
+        sensor_planning::SensorPlanning::ROUTE => {
+            Some(boxed::<sensor_planning::SensorPlanning>(env, link))
+        }
+        sensor_planning::SensorPlanResults::ROUTE => {
+            Some(boxed::<sensor_planning::SensorPlanResults>(env, link))
         }
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
         interior_observer::InteriorObserver::ROUTE => {

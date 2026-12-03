@@ -15,18 +15,16 @@ use wasm_bindgen::JsCast;
 
 use crate::i18n::use_locale;
 use crate::screen::{web_env, ScreenHandle};
-use eulumdat::sensor::coverage::CoverageRoom;
 use eulumdat_app::screens::interior_plan::{self, InteriorPlan, Mark};
+use eulumdat_app::screens::sensor_planning::Site;
+use eulumdat_app::sensor_plan::{self, SensorEnergy, SensorPlan, Settings};
 use eulumdat_app::ui::Effect as ShellEffect;
 
 use super::plan_drag::Moves;
 use super::zonal_emergency::{
     self, EmTool, EmergencyResults, EmergencySidebar, EmergencyState, PointDraft,
 };
-use super::zonal_sensors::{
-    self, fill, motion_for_preset, space_for_preset, CoreSensor, SensorPlanState, SensorResults,
-    SensorSidebar,
-};
+use super::zonal_sensors::fill;
 
 /// Room outline from the link (`u,v;u,v;…`, corners relative to the
 /// room's bounds 0..1).
@@ -302,8 +300,28 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         signal(url_f64("sus", default_room.suspension_length));
     let (target_illuminance, set_target_illuminance) =
         signal(url_f64("target", init_room_preset.target_lux()));
-    // Presence sensors (share-link keys s*).
-    let sensors = SensorPlanState::from_link(url_get, init_room_preset);
+    // Presence sensors (share-link keys s*): the shared planning fragment
+    // makes the plan from the room below and writes it into these.
+    let sensor_plan = RwSignal::new(None::<std::sync::Arc<SensorPlan>>);
+    let sensor_energy = RwSignal::new(None::<SensorEnergy>);
+    let sensor_link = RwSignal::new(None::<String>);
+    let sensor_show_all = RwSignal::new(false);
+    let sensor_site = RwSignal::new(None::<Site>);
+    let sensors = StoredValue::new(crate::shell::sensor_planner(
+        crate::shell::SensorPlanLinks {
+            settings: {
+                let mut settings = Settings::indoor(init_room_preset);
+                settings.take_link(url_get);
+                settings
+            },
+            site: sensor_site.into(),
+            plan: sensor_plan,
+            energy: sensor_energy,
+            link: sensor_link,
+            show_all: sensor_show_all,
+            height: None,
+        },
+    ));
     // Emergency lighting, EN 1838 (share-link keys em*).
     let emergency = EmergencyState::from_link(url_get);
     // Luminaires moved by hand on the plan (link key `lmove`), for the grid
@@ -459,7 +477,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             target_lpd.get(),
             &view_tab.get(),
         );
-        let mut hash = match sensors.link_query() {
+        let mut hash = match sensor_link.get() {
             Some(q) => format!("{hash}&{q}"),
             None => hash,
         };
@@ -572,8 +590,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         set_workplane_height.set(room.workplane_height);
         set_suspension_length.set(room.suspension_length);
         set_target_illuminance.set(preset.target_lux());
-        sensors.space.set(space_for_preset(preset));
-        sensors.motion.set(motion_for_preset(preset));
+        sensors.with_value(|planner| planner.preset(preset));
     };
 
     // ─── Apply reflectance preset ───────────────────────────────────────
@@ -676,53 +693,23 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     });
 
     // ─── Presence sensors: layout, coverage, EN 15193-1 ─────────────────
-    let sensor_core = Memo::new(move |_| {
-        zonal_sensors::chosen_data(&sensors)
-            .map(|(name, d)| (name, CoreSensor(std::sync::Arc::new(d.to_core()))))
-    });
-    let sensor_cut = Memo::new(move |_| {
-        let (name, core) = sensor_core.get()?;
-        let cut = zonal_sensors::cut(&sensors, &core, room_height.get(), workplane_height.get());
-        Some((name, core, cut))
-    });
-    let sensor_room = Memo::new(move |_| CoverageRoom {
-        length: room_length.get(),
-        width: room_width.get(),
-        mount_height: room_height.get(),
-        walk_plane: 0.0,
-        presence_plane: workplane_height.get(),
-        margin: sensors.margin.get(),
-    });
-    // Placement apart from the hand moves: dragging a sensor does not
-    // rerun the automatic placement.
     // the floor of a shaped room (always true for a rectangle)
     let floor = Memo::new(move |_| {
         Room::new(room_length.get(), room_width.get(), 3.0, 0.8, 0.0).with_outline(shape_m())
     });
-    let sensor_placed = Memo::new(move |_| {
-        let (_, _, cut) = sensor_cut.get()?;
-        let f = floor.get();
-        Some(zonal_sensors::place(
-            &sensors,
-            &cut.0,
-            &sensor_room.get(),
-            &|x, y| f.contains(x, y),
-            || result.with(|r| r.layout.positions()),
-        ))
-    });
-    let sensor_plan = Memo::new(move |_| {
-        let (name, core, cut) = sensor_cut.get()?;
-        let placed = sensor_placed.get()?;
-        let f = floor.get();
-        Some(zonal_sensors::finish(
-            &sensors,
-            &placed,
-            &core,
-            &cut.0,
-            &sensor_room.get(),
-            &|x, y| f.contains(x, y),
-            name,
-        ))
+    // (the shared planning places the sensors and says what they detect)
+    Effect::new(move |_| {
+        let luminaires = result.with(|r| r.layout.positions());
+        let power = luminaire_info.with(|i| i.2) * result.with(|r| r.layout.count as f64);
+        sensor_site.set(Some(Site {
+            length: room_length.get(),
+            width: room_width.get(),
+            mount: room_height.get(),
+            workplane: workplane_height.get(),
+            outline: shape_m().map(std::sync::Arc::new),
+            luminaires: std::sync::Arc::new(luminaires),
+            power_w: power,
+        }));
     });
     // Emergency lighting: the luminaire and its spacing (the search runs
     // only when they change), then the check of routes / areas / points.
@@ -844,7 +831,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                     f.scale,
                 ));
             }
-            let show_all = sensors.show_all.get();
+            let show_all = sensor_show_all.get();
             let mut marks = Vec::new();
             let mut marks_moved = 0;
             sensor_plan.with(|p| {
@@ -1033,11 +1020,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 let i = i as usize;
                 match arg.get("kind").and_then(|k| k.as_str()) {
                     Some(interior_plan::SENSORS) => {
-                        if let Some(key) =
-                            sensor_plan.with_untracked(|p| p.as_ref().map(|p| p.move_key.clone()))
-                        {
-                            sensors.moves.update(|m| m.set(&key, i, x, y));
-                        }
+                        sensors.with_value(|planner| planner.moved(i, x, y));
                     }
                     Some(interior_plan::EMERGENCY) => {
                         if let Some(key) =
@@ -1050,20 +1033,12 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 }
             }
             interior_plan::intent::RESET_MARKS => {
-                sensors.moves.set(Moves::default());
+                sensors.with_value(|planner| planner.reset_moves());
                 emergency.moves.set(Moves::default());
             }
             _ => {}
         }
     });
-    let sensor_energy = Memo::new(move |_| {
-        let power = luminaire_info.with(|i| i.2) * result.with(|r| r.layout.count as f64);
-        sensor_plan.with(|p| {
-            p.as_ref()
-                .map(|p| zonal_sensors::compute_energy(&sensors, p, power))
-        })
-    });
-
     // ─── Open the plan in the Light scene ─────────────────────────────────
     let open_light_scene = use_context::<super::app::OpenLightScene>();
     // The design as an IFC4 model (feature `ifc-export`): room, luminaires
@@ -1804,7 +1779,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                     </div>
 
                     // Presence sensors
-                    <SensorSidebar state=sensors plan=sensor_plan/>
+                    {sensors.with_value(|planner| planner.view())}
 
                     // Emergency lighting (EN 1838)
                     <EmergencySidebar
@@ -2028,10 +2003,10 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                 if let Some(p) = sensor_plan.get_untracked() {
                                     let svg = ZonalSvg::room_plan_with_overlay(
                                         &room, &r.layout, &theme, u,
-                                        &|ox, oy, s| p.overlay(ox, oy, s, sensors.show_all.get_untracked()),
+                                        &|ox, oy, s| p.overlay(ox, oy, s, sensor_show_all.get_untracked()),
                                     );
                                     let e = sensor_energy.get_untracked();
-                                    typ.push_str(&zonal_sensors::typst_section(&p, e.as_ref(), &svg));
+                                    typ.push_str(&sensor_plan::typst_section(&p, e.as_ref(), &svg));
                                 }
                                 if let Some(er) = em_result.get_untracked() {
                                     let routes = emergency.routes.get_untracked();
@@ -2209,7 +2184,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                 </tr>
                             </table>
                         })}
-                        <SensorResults plan=sensor_plan energy=sensor_energy show_all=sensors.show_all/>
+                        {crate::shell::sensor_plan_results(sensor_plan, sensor_energy.into(), sensor_show_all, false)}
                         <EmergencyResults result=em_result/>
                         {crate::shell::interior_observer(observer_links)}
                     </div>

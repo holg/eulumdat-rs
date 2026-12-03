@@ -3126,103 +3126,15 @@ textarea::placeholder {
     margin-bottom: 10px;
 }
 
-.zonal-sensors-hint,
-.zonal-sensors-method {
+.zonal-sensors-hint {
     font-size: 0.75rem;
     color: var(--text-secondary);
     margin: 4px 0 6px;
     line-height: 1.35;
 }
 
-.zonal-sensors-method {
-    color: var(--text-muted);
-    font-size: 0.7rem;
-    margin-top: 8px;
-}
-
-.zonal-sensors-ok,
-.zonal-sensors-warn {
-    font-size: 0.75rem;
-    margin: 4px 0;
-    line-height: 1.35;
-}
-
-.zonal-sensors-ok {
-    color: var(--success-color, #16a34a);
-}
-
-.zonal-sensors-warn {
-    color: var(--warning-color, #d97706);
-}
-
-.zonal-sensors-sub {
-    font-size: 0.8rem;
-    font-weight: 600;
-    margin: 10px 0 6px;
-    color: var(--text-primary);
-}
-
-.zonal-sensors-select {
-    max-width: 100%;
-    min-width: 0;
-    flex: 1;
-}
-
-.zonal-sensors .zonal-share-btn {
-    margin: 2px 0 6px;
-}
-
-.zonal-sensors-results {
-    margin-top: 10px;
-}
-
 .zonal-sensors-h {
     margin-top: 10px;
-}
-
-.zonal-sensors-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 14px;
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    margin: 6px 0 4px;
-}
-
-.zonal-sensors-swatch {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border-radius: 3px;
-    margin-right: 5px;
-    vertical-align: -2px;
-}
-
-.zonal-sensors-dashed {
-    border: 1.5px dashed #64748b;
-    background: transparent;
-}
-
-.zonal-sensors-mark {
-    border: 2px solid #7c3aed;
-    border-radius: 50%;
-    background: #ffffff;
-}
-
-.zonal-sensors-planned td:first-child {
-    font-weight: 600;
-}
-
-.zonal-sensors-conditions {
-    list-style: none;
-    padding: 0;
-    margin: 4px 0;
-    font-size: 0.78rem;
-    color: var(--text-primary);
-}
-
-.zonal-sensors-conditions li {
-    margin: 2px 0;
 }
 
 /* ============================================================================
@@ -5160,4 +5072,33 @@ button.ui-section-head {
 
 .street-page [data-node="tree/class"] {
     max-width: 260px;
+}
+
+/* the designers' sensor planning: shared fragments in the sidebar and under
+   the plan (shell::sensor_planner, shell::sensor_plan_results) */
+.sensor-planning,
+.sensor-plan-results {
+    font-size: 12px;
+}
+
+.sensor-planning .ui-choice-menu,
+.sensor-planning .ui-number-field {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 3px;
+}
+
+.sensor-planning .ui-choice-menu > .ui-control-label,
+.sensor-planning .ui-number-field > .ui-control-label {
+    width: auto;
+}
+
+.sensor-plan-results {
+    margin-top: 10px;
+}
+
+.sensor-plan-results .ui-table th,
+.sensor-plan-results .ui-table td {
+    padding: 2px 12px 2px 0;
 }
