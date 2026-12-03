@@ -458,7 +458,12 @@ mod tests {
                 );
                 assert!(open(tool.route, env.clone(), &Vec::new()).is_some());
             }
-            routes.extend(PARTS);
+            // (the GLDF 3D panel is a screen only where gldf-rs is built in)
+            routes.extend(
+                PARTS
+                    .iter()
+                    .filter(|p| cfg!(feature = "gldf") || **p != "gldf-3d-panel"),
+            );
             routes.sort_unstable();
             let mut all = ROUTES.to_vec();
             all.sort_unstable();

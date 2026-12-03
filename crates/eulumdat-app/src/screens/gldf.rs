@@ -20,6 +20,7 @@ use gldf_rs_editor::{GldfAction, GldfState};
 
 use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};
 
+mod builder;
 mod more;
 mod pages;
 mod viewer;
@@ -50,6 +51,8 @@ enum Purpose {
     Open,
     /// A file to take into the product.
     Add,
+    /// A file for the builder.
+    Builder(builder::Slot),
 }
 
 /// The editor screen: a view of the app's [`GldfDoc`] and what is being
@@ -92,6 +95,13 @@ pub struct GldfEditor {
     pub model_shown: String,
     /// The Raw Data page shows product.xml (else the JSON model).
     pub raw_xml: bool,
+    /// gldf.icu's export options: DIALux-compatible spectra, spectra
+    /// inlined into product.xml, photometry and spectrum merged into TM-33.
+    pub export_dialux: bool,
+    pub export_inline: bool,
+    pub export_tm33: bool,
+    /// gldf.icu's builder, while it is shown.
+    pub builder: Option<builder::Builder>,
 }
 
 /// Where the app keeps its GLDF document.
@@ -250,7 +260,7 @@ pub fn doc_of(env: &Env) -> Arc<Mutex<GldfDoc>> {
 }
 
 /// The pages: key and gldf.icu's string for its title.
-pub const PAGES: [(&str, &str); 26] = [
+pub const PAGES: [(&str, &str); 27] = [
     ("overview", "gldf.nav.overview"),
     ("header", "gldf.nav.header"),
     ("identity", "gldf.identity.title"),
@@ -278,6 +288,7 @@ pub const PAGES: [(&str, &str); 26] = [
     ("statistics", "gldf.nav.statistics"),
     ("raw", "gldf.nav.raw_data"),
     ("validation", "gldf.nav.validation"),
+    ("export", "gldf.export.title"),
 ];
 
 /// gldf.icu's wording of `key` in the screen's language (gldf-rs-i18n has
@@ -406,6 +417,10 @@ impl GldfEditor {
             viewer_file: String::new(),
             model_shown: String::new(),
             raw_xml: false,
+            export_dialux: false,
+            export_inline: false,
+            export_tm33: false,
+            builder: None,
         }
     }
 
@@ -630,6 +645,9 @@ impl GldfEditor {
                 .on_file(|m, file, cx| m.picked(file.name, file.token, cx));
             ui.button("new_empty", &t.new_empty)
                 .on_press(|m, cx| m.new_empty(cx));
+            ui.button("builder", &t.builder)
+                .help(&t.b_about)
+                .on_press(|m, cx| m.builder = Some(builder::Builder::of(cx.env)));
             if open {
                 ui.button("save", &t.save)
                     .primary()
@@ -810,6 +828,7 @@ impl Screen for GldfEditor {
             return;
         }
         match purpose {
+            Purpose::Builder(slot) => self.builder_file(slot, file, bytes),
             Purpose::Open => self.open_bytes(&file, bytes, cx),
             Purpose::Add => {
                 if !self.doc().open {
@@ -835,6 +854,10 @@ impl Screen for GldfEditor {
         self.toolbar(ui, env);
         if let Some((tone, text)) = &self.notice {
             ui.notice("notice", text).tone(*tone);
+        }
+        if let Some(b) = &self.builder {
+            self.builder_view(ui, env, b);
+            return;
         }
         if !self.doc().open {
             ui.hint(&t.nothing).id("nothing");
@@ -877,6 +900,7 @@ impl Screen for GldfEditor {
             "linkage" => self.linkage_page(ui, env),
             "statistics" => self.statistics_page(ui, env),
             "raw" => self.raw_page(ui, env),
+            "export" => self.export_page(ui, env),
             _ => self.overview(ui, &lang),
         })
         .on_change(|m, key, _| m.page = key.to_string());

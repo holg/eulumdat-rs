@@ -6,7 +6,7 @@ use gldf_rs::gldf::general_definitions::lightsources::FixedLightSource;
 use gldf_rs_editor::{GldfAction, Scope};
 
 use super::{attributes, g, key_part, number_text, text_elsewhere, text_in, with_text, GldfEditor};
-use crate::ui::{fill, parse_number, Effect, Env, Opt, Resource, Tone, Ui};
+use crate::ui::{fill, key_of, parse_number, Effect, Env, Opt, Resource, Tone, Ui};
 
 /// A file's size for people: "12.3 kB".
 pub(super) fn size_text(n: usize) -> String {
@@ -513,6 +513,7 @@ impl GldfEditor {
         let lang = env.lang.as_str();
         let t = &env.locale.ui.gldf;
         let doc = self.doc();
+        let rev = doc.rev;
         let text_lang = doc.state.active_language.clone();
         let sources = doc
             .state
@@ -545,6 +546,7 @@ impl GldfEditor {
                         colour_fields(ui, &s.id, &colour, env);
                     })
                     .id("fields");
+                    source_exports(ui, &s.id, &s.name, rev, env);
                     let id = s.id.clone();
                     ui.button("remove", g("gldf.common.remove", lang))
                         .confirm(g("gldf.common.confirm_remove", lang))
@@ -2710,4 +2712,65 @@ fn colour_fields(
             value: v,
         },
     );
+}
+
+/// A light source's photometry (with its own values laid over) as LDT, IES
+/// or TM-33, as gldf.icu exports it.
+fn source_exports(
+    ui: &mut Ui<'_, GldfEditor>,
+    source: &str,
+    name: &gldf_rs::gldf::LocaleFoo,
+    rev: u64,
+    env: &Env,
+) {
+    use gldf_rs::export::lightsource::{export_ies, export_ldt, export_tm33_xml};
+    let base = {
+        let text = text_in(Some(name), &env.lang);
+        let text = if text.is_empty() {
+            source.to_string()
+        } else {
+            text
+        };
+        text.chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>()
+    };
+    let formats: [(&str, &str, &str); 3] = [
+        ("ldt", "LDT", "ldt"),
+        ("ies", "IES", "ies"),
+        ("tm33", "TM-33", "xml"),
+    ];
+    ui.row(|ui| {
+        for (key, label, ending) in formats {
+            let id = source.to_string();
+            let file = ui.resource(&format!("{key}_file"), key_of(&(rev, key)), move |m, _| {
+                let doc = m.doc();
+                let (p, files) = (&doc.state.product, &doc.state.embedded_files);
+                let made = match key {
+                    "ldt" => export_ldt(p, files, &id),
+                    "ies" => export_ies(p, files, &id),
+                    _ => export_tm33_xml(p, files, &id),
+                };
+                let text = made.unwrap_or_else(|e| format!("error: {e}"));
+                Resource::bytes("text/plain", text.into_bytes())
+            });
+            let file_name = format!("{base}.{ending}");
+            ui.button(&format!("export_{key}"), format!("⬇ {label}"))
+                .on_press(move |_, cx| {
+                    cx.effect(Effect::SaveFile {
+                        name: file_name.clone(),
+                        mime: "text/plain".into(),
+                        resource: file.id.clone(),
+                    })
+                });
+        }
+    })
+    .wrap()
+    .id("exports");
 }

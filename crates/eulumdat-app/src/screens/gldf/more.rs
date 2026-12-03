@@ -393,18 +393,16 @@ impl GldfEditor {
             )
         };
         let none = g("gldf.common.none", lang);
-        let fixed_label = g("gldf.equipment.edit.ls_kind.fixed", lang);
-        let changeable_label = g("gldf.equipment.edit.ls_kind.changeable", lang);
+        // (the schema lets an Equipment refer to changeable sources only:
+        // KeyRef Equipment-LightSource)
         let mut source_opts = vec![Opt::new("", &none)];
-        source_opts.extend(fixed.iter().map(|s| Opt::new(s, s).group(&fixed_label)));
-        source_opts.extend(
-            changeable
-                .iter()
-                .map(|s| Opt::new(s, s).group(&changeable_label)),
-        );
+        source_opts.extend(changeable.iter().map(|s| Opt::new(s, s)));
         let mut gear_opts = vec![Opt::new("", &none)];
         gear_opts.extend(gears.iter().map(|c| Opt::new(c, c)));
         ui.hint(g("gldf.equipment.description", lang)).id("about");
+        if changeable.is_empty() {
+            ui.hint(&t.equipment_changeable).id("changeable_only");
+        }
         if items.is_empty() {
             ui.hint(g("gldf.equipment.empty", lang)).id("empty");
         }
@@ -888,19 +886,163 @@ impl GldfEditor {
                 g("gldf.toolbar.export_json", lang),
             )
         };
-        ui.resource("raw_file", key_of(&(rev, xml)), move |_, _| {
+        let file = ui.resource("raw_file", key_of(&(rev, xml)), move |_, _| {
             Resource::bytes(mime, text.as_bytes().to_vec())
         });
         ui.button("save_raw", label).on_press(move |_, cx| {
             cx.effect(Effect::SaveFile {
                 name: name.into(),
                 mime: mime.into(),
-                resource: "raw_file".into(),
+                resource: file.id.clone(),
             })
         });
         ui.mono(shown)
             .id("text")
             .hook("gldf-raw")
             .fact("chars", total);
+    }
+
+    pub(super) fn export_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let lang = env.lang.as_str();
+        let t = &env.locale.ui.gldf;
+        ui.hint(g("gldf.export.subtitle", lang)).id("about");
+        let (dialux, inline, tm33) = (self.export_dialux, self.export_inline, self.export_tm33);
+        ui.toggle("dialux", g("gldf.export.dialux.label", lang), dialux)
+            .help(g("gldf.export.dialux.hint", lang))
+            .on_change(|m, on, _| m.export_dialux = on);
+        ui.hint(g("gldf.export.dialux.hint", lang))
+            .id("dialux_hint");
+        ui.toggle("inline", g("gldf.export.inline_spec.label", lang), inline)
+            .on_change(|m, on, _| m.export_inline = on);
+        ui.hint(g("gldf.export.inline_spec.hint", lang))
+            .id("inline_hint");
+        ui.toggle("tm33", g("gldf.export.tm33.label", lang), tm33)
+            .on_change(|m, on, _| m.export_tm33 = on);
+        ui.hint(g("gldf.export.tm33.hint", lang)).id("tm33_hint");
+        let (rev, name) = {
+            let doc = self.doc();
+            (doc.rev, doc.name.clone())
+        };
+        let base = name
+            .trim_end_matches(".gldf")
+            .trim_end_matches(".GLDF")
+            .to_string();
+        let base = if base.is_empty() {
+            "product".to_string()
+        } else {
+            base
+        };
+        // the product with the options (made when it is asked for)
+        let options = gldf_rs::editable::ExportOptions {
+            dialux_compat: dialux,
+            inline_spectrum: inline,
+            merge_into_tm33: tm33,
+        };
+        let file = ui.resource(
+            "export_gldf",
+            key_of(&(rev, dialux, inline, tm33)),
+            move |m, _| {
+                let bytes = m
+                    .doc()
+                    .state
+                    .save_to_buf_with_options(&options)
+                    .unwrap_or_default();
+                Resource::bytes("application/zip", bytes)
+            },
+        );
+        let gldf_name = format!("{base}.gldf");
+        ui.button("save", g("gldf.toolbar.export_gldf", lang))
+            .primary()
+            .on_press(move |_, cx| {
+                cx.effect(Effect::SaveFile {
+                    name: gldf_name.clone(),
+                    mime: "application/zip".into(),
+                    resource: file.id.clone(),
+                })
+            });
+
+        // what DIALux would refuse or flag
+        let hints = {
+            let doc = self.doc();
+            gldf_rs::dialux_compat::dialux_compat_check(
+                &doc.state.product,
+                &doc.state.embedded_files,
+            )
+        };
+        ui.section("dialux_check", &t.dialux, |ui| {
+            if hints.is_empty() {
+                ui.notice("ok", &t.dialux_ok).tone(Tone::Good);
+            }
+            let rows: Vec<Row> = hints
+                .iter()
+                .enumerate()
+                .map(|(i, h)| match h {
+                    gldf_rs::dialux_compat::DialuxCompatHint::SpectrumHasComments {
+                        spectrum_id,
+                        file_name,
+                        ..
+                    } => Row::new(
+                        format!("h{i}"),
+                        vec![
+                            spectrum_id.clone(),
+                            fill(&t.dialux_comments, &[("{file}", file_name.clone())]),
+                        ],
+                    )
+                    .tone(Tone::Error),
+                    gldf_rs::dialux_compat::DialuxCompatHint::SpectrumOutOfRange {
+                        spectrum_id,
+                        wavelengths_nm,
+                        ..
+                    } => Row::new(
+                        format!("h{i}"),
+                        vec![
+                            spectrum_id.clone(),
+                            fill(
+                                &t.dialux_range,
+                                &[(
+                                    "{nm}",
+                                    wavelengths_nm
+                                        .iter()
+                                        .take(8)
+                                        .map(|w| w.to_string())
+                                        .collect::<Vec<_>>()
+                                        .join(", "),
+                                )],
+                            ),
+                        ],
+                    )
+                    .tone(Tone::Warning),
+                })
+                .collect();
+            if !rows.is_empty() {
+                let columns = vec![
+                    Column::new("spectrum", g("gldf.spectra.title", lang)),
+                    Column::new("finding", g("gldf.common.value", lang)),
+                ];
+                ui.table("hints", columns, rows);
+            }
+        })
+        .hook("gldf-dialux")
+        .fact("hints", hints.len());
+
+        // the product as an IFC model (a BIM tool's luminaire)
+        let ifc = ui.resource("export_ifc", rev, |m, _| {
+            let text = m
+                .doc()
+                .state
+                .export_ifc()
+                .unwrap_or_else(|e| format!("error: {e}"));
+            Resource::bytes("application/x-step", text.into_bytes())
+        });
+        let ifc_name = format!("{base}.ifc");
+        ui.button("ifc", g("gldf.toolbar.export_ifc", lang))
+            .help(g("gldf.toolbar.export_ifc_tooltip", lang))
+            .on_press(move |_, cx| {
+                cx.effect(Effect::SaveFile {
+                    name: ifc_name.clone(),
+                    mime: "application/x-step".into(),
+                    resource: ifc.id.clone(),
+                })
+            });
     }
 }

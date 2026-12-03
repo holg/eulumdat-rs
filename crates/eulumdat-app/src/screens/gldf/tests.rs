@@ -450,16 +450,20 @@ fn control_gear_equipment_properties_and_links() {
         .map(|r| r.control_gear_id);
     assert_eq!(bound.as_deref(), Some("driver-1"));
 
-    // an equipment of the light source and the control gear
-    tab(&mut s, "equipment");
-    s.dispatch(UiEvent::press("page/add"));
+    // an equipment of a changeable light source (the schema's rule) and
+    // the control gear
+    tab(&mut s, "sources");
+    set(&mut s, "page/new_name", "LED module");
+    s.dispatch(UiEvent::press("page/add_changeable"));
     let source_id = product(&s)
         .general_definitions
         .light_sources
         .unwrap()
-        .fixed_light_source[0]
+        .changeable_light_source[0]
         .id
         .clone();
+    tab(&mut s, "equipment");
+    s.dispatch(UiEvent::press("page/add"));
     let source = node(&s, "page/list/e_", "/source");
     s.dispatch(UiEvent::change(&source, Value::Text(source_id.clone())));
     let gear = node(&s, "page/list/e_", "/gear");
@@ -659,4 +663,146 @@ fn the_3d_model_and_the_file_viewer() {
             s.table().problems()
         );
     }
+}
+
+/// Every file a press saves can be fetched by the name the effect gives.
+fn saved(s: &mut Session<GldfEditor>, button: &str) -> (String, Vec<u8>) {
+    s.take_effects();
+    s.dispatch(UiEvent::press(button));
+    let effects = s.take_effects();
+    let Some(Effect::SaveFile { name, resource, .. }) = effects
+        .iter()
+        .find(|e| matches!(e, Effect::SaveFile { .. }))
+        .cloned()
+    else {
+        panic!("{button}: {effects:?}")
+    };
+    let bytes = match s.resource(&resource) {
+        Some(Resource::Bytes { bytes, .. }) => bytes,
+        Some(Resource::Text { text, .. }) => text.into_bytes(),
+        other => panic!("{button}: resource {resource} is {other:?}"),
+    };
+    (name, bytes)
+}
+
+#[test]
+fn exports_of_the_product() {
+    let app = with_road();
+    let mut s = editor(&app);
+    s.dispatch(UiEvent::press("new_from"));
+
+    // the raw model and the export page's files
+    tab(&mut s, "raw");
+    let (name, json) = saved(&mut s, "page/save_raw");
+    assert_eq!(name, "product.json");
+    assert!(json.starts_with(b"{"));
+    tab(&mut s, "export");
+    assert!(s.table().get("page/dialux_check").is_some());
+    s.dispatch(UiEvent::change("page/dialux", Value::Bool(true)));
+    s.dispatch(UiEvent::change("page/tm33", Value::Bool(true)));
+    let (name, gldf) = saved(&mut s, "page/save");
+    assert!(name.ends_with(".gldf"), "{name}");
+    let back = gldf_rs::EditableGldf::from_buf(gldf).expect("a GLDF again");
+    assert!(!back.product.general_definitions.files.file.is_empty());
+    let (name, ifc) = saved(&mut s, "page/ifc");
+    assert!(name.ends_with(".ifc"), "{name}");
+    assert!(
+        String::from_utf8_lossy(&ifc).starts_with("ISO-10303-21"),
+        "{}",
+        String::from_utf8_lossy(&ifc[..60.min(ifc.len())])
+    );
+
+    // a light source's photometry as LDT and IES
+    tab(&mut s, "sources");
+    let button = node(&s, "page/fixed/s_", "/export_ldt");
+    let (name, ldt) = saved(&mut s, &button);
+    assert!(name.ends_with(".ldt"), "{name}");
+    let ldt = String::from_utf8_lossy(&ldt).to_string();
+    assert!(
+        eulumdat::Eulumdat::parse(&ldt).is_ok(),
+        "{}",
+        &ldt[..80.min(ldt.len())]
+    );
+    let button = node(&s, "page/fixed/s_", "/export_ies");
+    let (_, ies) = saved(&mut s, &button);
+    assert!(String::from_utf8_lossy(&ies).starts_with("IES"));
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}
+
+#[test]
+fn a_product_from_the_builder() {
+    let app = with_road();
+    let mut s = editor(&app);
+    s.dispatch(UiEvent::press("builder"));
+    assert!(s.model().builder.is_some());
+    assert!(
+        s.table().get("b_photometry/photometry_file").is_some(),
+        "the luminaire in work"
+    );
+    set(&mut s, "b_header/author", "Ada");
+    set(&mut s, "b_variant/variant", "Road 33");
+    s.dispatch(UiEvent::change(
+        "b_mounting/mounting",
+        Value::Text("ceiling/pendant".into()),
+    ));
+    set(&mut s, "b_mounting/pendant", "500");
+    s.dispatch(UiEvent::change("b_driver/driver", Value::Bool(true)));
+    set(&mut s, "b_driver/driver_name", "Driver 1");
+    s.dispatch(UiEvent::change("b_driver/dimmable", Value::Bool(true)));
+    // an emergency photometry, as a picked file brings it
+    let projector = include_bytes!("../../../../eulumdat-scene/samples/projector.ldt").to_vec();
+    s.update(|m, _| m.builder_file(builder::Slot::Emergency, "projector.ldt".into(), projector));
+    assert!(s.table().get("b_more/emergency_file").is_some());
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+
+    s.dispatch(UiEvent::press("make"));
+    assert!(s.model().builder.is_none());
+    let doc = s.model().doc().state.clone();
+    let gd = &doc.product.general_definitions;
+    assert_eq!(
+        gd.photometries.as_ref().map_or(0, |p| p.photometry.len()),
+        2,
+        "main and emergency"
+    );
+    assert_eq!(gd.emitters.as_ref().map_or(0, |e| e.emitter.len()), 1);
+    assert_eq!(
+        gd.control_gears
+            .as_ref()
+            .map_or(0, |c| c.control_gear.len()),
+        1
+    );
+    assert_eq!(doc.product.header.author, "Ada");
+    let variants = doc
+        .product
+        .product_definitions
+        .variants
+        .clone()
+        .unwrap()
+        .variant;
+    assert_eq!(text_in(variants[0].name.as_ref(), "en"), "Road 33");
+    let pendant = variants[0]
+        .mountings
+        .as_ref()
+        .and_then(|m| m.ceiling.as_ref())
+        .and_then(|c| c.pendant.as_ref())
+        .map(|p| p.pendant_length);
+    assert_eq!(pendant, Some(500));
+    // as gldf.icu checks it: no errors against the rc-4 schema
+    tab(&mut s, "validation");
+    let report = &s.model().report.as_ref().unwrap().2;
+    let errors: Vec<_> = report
+        .errors
+        .iter()
+        .chain(report.xsd.iter())
+        .map(|r| format!("{}: {}", r.location, r.message))
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
 }

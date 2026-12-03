@@ -23,7 +23,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `goniometer` | Virtual Goniophotometer | 29 | button, choice, file_pick, label, progress, screen, section, split, stack, value | – |
 | `street` | Street Lighting Designer | 34 | button, choice, label, number, screen, section, stack | – |
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
-| `globe-panel` | 🌍 Globe | 6 | label, progress, screen, text | – |
+| `globe-panel` | 🌍 Globe | 11 | label, progress, screen, section, text, toggle | – |
 | `skyglow-panel` | 🌌 Skyglow | 10 | choice, label, screen, section, table | – |
 | `tm25-panel` | ✨ TM-25 ray files | 6 | button, label, screen, stack | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
@@ -46,7 +46,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `quiz` | Photometric Knowledge Quiz | 11 | button, choice, label, number, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
 | `welcome` | Candelabra | 303 | button, label, screen, section, stack, toggle | – |
-| `overview` | Overview | 44 | button, card, label, screen, section, stack, table, value | – |
+| `overview` | Overview | 51 | button, card, label, screen, section, stack, table, value | – |
 | `projects` | Projects on this device | 7 | button, file_pick, label, screen, stack, table | – |
 | `project-editor` | ✎ Edit project… | 3 | button, label, screen | – |
 
