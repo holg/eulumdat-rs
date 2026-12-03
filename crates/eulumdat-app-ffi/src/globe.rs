@@ -163,11 +163,13 @@ impl GlobeSession {
             .copied()
             .find(|f| f.is_srgb())
             .unwrap_or(caps.formats[0]);
+        let side = device.limits().max_texture_dimension_2d;
+        let (width, height) = (width.clamp(1, side), height.clamp(1, side));
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
-            width: width.max(1),
-            height: height.max(1),
+            width,
+            height,
             present_mode: wgpu::PresentMode::Fifo,
             alpha_mode: caps.alpha_modes[0],
             view_formats: vec![],
@@ -177,7 +179,7 @@ impl GlobeSession {
         surface.configure(&device, &config);
         let name = adapter.get_info().name;
         let mut s = self.state.lock().unwrap();
-        s.size = (width.max(1), height.max(1), scale.max(0.5));
+        s.size = (width, height, scale.max(0.5));
         // a globe made on another device does not draw here
         s.host.globe = None;
         s.gpu = Some(Gpu {
@@ -193,10 +195,17 @@ impl GlobeSession {
     /// The layer's new size in pixels.
     pub fn resize(&self, width: u32, height: u32, scale: f32) {
         let mut s = self.state.lock().unwrap();
-        s.size = (width.max(1), height.max(1), scale.max(0.5));
+        // (held to the GPU's largest texture: a layout that ran away asked
+        // for billions of pixels)
+        let side = s
+            .gpu
+            .as_ref()
+            .map_or(16384, |g| g.device.limits().max_texture_dimension_2d);
+        let (width, height) = (width.clamp(1, side), height.clamp(1, side));
+        s.size = (width, height, scale.max(0.5));
         if let Some(g) = s.gpu.as_mut() {
-            g.config.width = width.max(1);
-            g.config.height = height.max(1);
+            g.config.width = width;
+            g.config.height = height;
             g.surface.configure(&g.device, &g.config);
         }
         s.dirty = true;

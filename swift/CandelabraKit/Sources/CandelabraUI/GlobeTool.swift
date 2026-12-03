@@ -34,9 +34,15 @@ public final class GlobeMetalView: NSView {
         return layer
     }
 
+    /// The layer's size in pixels, held to what a GPU texture can be (a
+    /// runaway layout made it billions wide: the conversion trapped).
     private var pixelSize: (UInt32, UInt32, Float) {
         let scale = window?.backingScaleFactor ?? 2
-        return (UInt32(max(bounds.width, 1) * scale), UInt32(max(bounds.height, 1) * scale), Float(scale))
+        let side = { (points: CGFloat) -> UInt32 in
+            let pixels = (max(points, 1) * scale).rounded()
+            return pixels.isFinite ? UInt32(min(pixels, 16384)) : 1
+        }
+        return (side(bounds.width), side(bounds.height), Float(scale))
     }
 
     public override func viewDidMoveToWindow() {
@@ -120,24 +126,31 @@ struct GlobePicture: NSViewRepresentable {
     }
 }
 
-/// The leading cities' names over the picture.
+/// The leading cities' names over the picture, drawn into the size the
+/// picture has: they never size anything. (They were views placed by
+/// alignment guides in a stack beside the picture: the stack grew to hold
+/// them, the picture with it, the names moved out further, and the size
+/// ran away until the layer could not be made.)
 struct GlobeLabels: View {
     let session: GlobeSession
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30)) { _ in
-            ZStack(alignment: .topLeading) {
-                ForEach(Array(session.labels().enumerated()), id: \.offset) { _, label in
-                    Text(label.text)
-                        .font(.system(size: 12))
-                        .foregroundStyle(Color(red: 1, green: 0.925, blue: 0.784))
-                        .shadow(color: .black.opacity(0.8), radius: 1, x: 1, y: 1)
-                        .fixedSize()
-                        .alignmentGuide(.leading) { _ in -CGFloat(label.x) - 7 }
-                        .alignmentGuide(.top) { d in -CGFloat(label.y) + d.height / 2 }
+            Canvas { context, size in
+                for label in session.labels() {
+                    let at = CGPoint(x: CGFloat(label.x) + 7, y: CGFloat(label.y))
+                    guard at.x < size.width, at.y > 0, at.y < size.height else { continue }
+                    var shadow = context
+                    shadow.opacity = 0.8
+                    shadow.draw(
+                        Text(label.text).font(.system(size: 12)).foregroundStyle(.black),
+                        at: CGPoint(x: at.x + 1, y: at.y + 1), anchor: .leading)
+                    context.draw(
+                        Text(label.text).font(.system(size: 12))
+                            .foregroundStyle(Color(red: 1, green: 0.925, blue: 0.784)),
+                        at: at, anchor: .leading)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .allowsHitTesting(false)
     }
@@ -155,11 +168,9 @@ public struct GlobeToolView: View {
 
     public var body: some View {
         HStack(spacing: 0) {
-            ZStack {
-                GlobePicture(session: session)
-                GlobeLabels(session: session)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            GlobePicture(session: session)
+                .overlay { GlobeLabels(session: session) }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(red: 0.016, green: 0.024, blue: 0.055))
             .accessibilityIdentifier("globe-picture")
             Divider()
