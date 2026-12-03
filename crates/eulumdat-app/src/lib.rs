@@ -21,6 +21,7 @@
 //!   draw it.
 
 pub mod app;
+pub mod goniometer;
 pub mod library;
 pub mod observer;
 pub mod project;

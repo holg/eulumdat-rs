@@ -28,6 +28,8 @@ eulumdat-goniosim = { workspace = true }
 eulumdat-i18n = { workspace = true }
 eulumdat-scene = { workspace = true }
 eulumdat-spectrum = { workspace = true }
+# ray files (IES TM-25, LightTools) as a near-field source of the goniometer
+eulumdat-tm25 = { workspace = true }
 # the reports' Typst source (compiled by the shell: Typst in Rust natively,
 # its wasm build on the web)
 eulumdat-typst = { workspace = true }

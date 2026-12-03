@@ -4746,6 +4746,7 @@ dependencies = [
  "eulumdat-i18n",
  "eulumdat-scene",
  "eulumdat-spectrum",
+ "eulumdat-tm25",
  "eulumdat-typst",
  "image",
  "miniz_oxide",

@@ -106,12 +106,17 @@ struct ProgressNode: View {
     var body: some View {
         HStack(spacing: 8) {
             if let fraction = node.p.double("fraction") {
+                // (a bar one can read in a row beside buttons, where a
+                // layout would give it its smallest width)
                 ProgressView(value: min(max(fraction, 0), 1))
+                    .frame(minWidth: 120, idealWidth: 220, maxWidth: 420)
             } else {
                 ProgressView()
             }
             if !node.p.string("text").isEmpty {
+                // (its text whole: "12,500 / 1,000,000")
                 Text(node.p.string("text")).font(.footnote).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
             }
             if node.p.bool("cancellable") {
                 Button {

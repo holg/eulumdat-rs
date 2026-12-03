@@ -92,7 +92,7 @@ fn restash_bytes(key: &str, bytes: &[u8]) {
 /// `LIGHTTOOLS_SAMPLED_STASH_KEY`), then put it back.
 fn download_lighttools(key: &'static str, filename: String) {
     wasm_bindgen_futures::spawn_local(async move {
-        match super::goniosim::take_tm25_stash(key).await {
+        match crate::shell::take_tm25_stash(key).await {
             Some(bytes) => {
                 super::file_handler::download_bytes(&filename, &bytes, "application/octet-stream");
                 restash_bytes(key, &bytes);
@@ -625,7 +625,7 @@ pub fn Tm25Viewer() -> impl IntoView {
                     let n_dl = name.clone();
                     let dl = move |content: Option<String>, ext: &'static str| {
                         let name = n_dl.clone();
-                        move |_| if let Some(c) = &content { super::goniosim::download_string(c, &format!("{name}.{ext}")); }
+                        move |_| if let Some(c) = &content { super::file_handler::download_file(&format!("{name}.{ext}"), c, "application/octet-stream"); }
                     };
                     let (n_editor, ldt_editor) = (name.clone(), ldt.clone());
                     let open_in_editor = move |_| {

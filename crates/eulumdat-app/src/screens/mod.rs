@@ -12,6 +12,8 @@
 //! - [`compare`]: it and a second luminaire side by side, the numbers that
 //!   differ, a report.
 //! - [`validation`]: what is wrong or missing in its data.
+//! - [`goniometer`]: it traced photon by photon, bare or behind a cover:
+//!   the light distribution (and the spectrum) that comes out.
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
 //! - [`sensors`]: presence and motion detectors (plan, diagrams, ranges).
@@ -40,6 +42,7 @@ pub mod data;
 pub mod daylight;
 pub mod diagrams;
 pub mod gallery;
+pub mod goniometer;
 pub mod intensity;
 pub mod interior_observer;
 pub mod interior_plan;
@@ -84,6 +87,7 @@ pub const ROUTES: &[&str] = &[
     spectral::Spectral::ROUTE,
     weighting::Weighting::ROUTE,
     spectrum_lab::SpectrumLab::ROUTE,
+    goniometer::Goniometer::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
@@ -111,6 +115,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         spectral::Spectral::ROUTE => Some(boxed::<spectral::Spectral>(env, link)),
         weighting::Weighting::ROUTE => Some(boxed::<weighting::Weighting>(env, link)),
         spectrum_lab::SpectrumLab::ROUTE => Some(boxed::<spectrum_lab::SpectrumLab>(env, link)),
+        goniometer::Goniometer::ROUTE => Some(boxed::<goniometer::Goniometer>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }

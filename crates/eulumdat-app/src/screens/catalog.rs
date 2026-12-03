@@ -146,6 +146,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            "goniometer",
+            &f.gonio_title,
+            "🔬",
+            Group::Analysis,
+            &f.gonio_desc,
+            true,
+        ),
+        tool(
             "compare",
             &t.ui.tabs.compare,
             // (with the emoji selector: a plain arrow is drawn in the text's

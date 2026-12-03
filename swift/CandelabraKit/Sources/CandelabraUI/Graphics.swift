@@ -144,6 +144,8 @@ struct GraphicNode: View {
 
     /// The part of the world that is shown (nil: all of it).
     @State private var camera: CGRect?
+    /// The pointer is on the picture (macOS).
+    @State private var pointerOn = false
     /// The handle the user holds and where they have it (world).
     @State private var held: (id: String, at: CGPoint)?
     /// What the drag in progress is.
@@ -188,10 +190,17 @@ struct GraphicNode: View {
             .contentShape(Rectangle())
             .modifier(Pointer(on: model.interactive && node.enabled, drag: dragGesture(model, geo.size), pinch: pinchGesture(model), double: doubleTap(model, geo.size)))
         }
-        // (on the picture itself, not on the room left beside it)
+        // (on the picture itself, not on the room left beside it; where
+        // there is a pointer, only while it is on the picture or the picture
+        // is zoomed: they hide nothing of a picture one only looks at)
         .overlay(alignment: .topTrailing) {
-            if model.hasCamera && node.enabled { zoomButtons(model) }
+            if model.hasCamera && node.enabled {
+                zoomButtons(model).opacity(toolsShown(model) ? 1 : 0)
+            }
         }
+        #if os(macOS)
+        .onHover { pointerOn = $0 }
+        #endif
         .aspectRatio(model.world.width / model.world.height, contentMode: .fit)
         .frame(maxHeight: limit > 0 ? limit : nil)
         .accessibilityLabel(node.p.string("alt"))
@@ -304,6 +313,16 @@ struct GraphicNode: View {
                 layer.draw(Image(decorative: picture, scale: 1), in: CGRect(x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y))
             }
         }
+    }
+
+    /// The zoom buttons are drawn (they are there to be pressed either way).
+    private func toolsShown(_ model: GraphicModel) -> Bool {
+        #if os(macOS)
+        let view = cameraView(camera, in: model.world)
+        return pointerOn || view.width < model.world.width * 0.999
+        #else
+        return true
+        #endif
     }
 
     private func zoomButtons(_ model: GraphicModel) -> some View {

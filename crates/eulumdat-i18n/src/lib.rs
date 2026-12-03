@@ -2480,11 +2480,68 @@ impl Default for GoniosimSpectral {
     }
 }
 
+/// The goniometer's own labels beside its diagrams (`goniosim.view`): the
+/// engine, the views, a ray file as the source; every missing field falls
+/// back to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GoniosimView {
+    pub engine: String,
+    pub diagram: String,
+    pub render: String,
+    pub camera: String,
+    pub cam_corner: String,
+    pub cam_top: String,
+    pub cam_floor: String,
+    pub cam_close: String,
+    pub render_hint: String,
+    pub rays_title: String,
+    pub rays_open: String,
+    pub rays_info: String,
+    pub rays_radiometric: String,
+    pub rays_photometric: String,
+    pub rays_note: String,
+    pub rays_remove: String,
+    pub gpu_failed: String,
+    pub sample: String,
+    pub returned: String,
+    pub filter_unused: String,
+}
+
+impl Default for GoniosimView {
+    fn default() -> Self {
+        Self {
+            engine: "Engine".into(),
+            diagram: "Diagram".into(),
+            render: "Rendering".into(),
+            camera: "Camera".into(),
+            cam_corner: "Corner".into(),
+            cam_top: "Top".into(),
+            cam_floor: "Floor".into(),
+            cam_close: "Close".into(),
+            render_hint: "Trace with the GPU to render the room.".into(),
+            rays_title: "Ray file (near field)".into(),
+            rays_open: "Open a ray file…".into(),
+            rays_info: "{total} rays in the file · replaying {n} · {lm} lm · {kind}".into(),
+            rays_radiometric: "radiometric".into(),
+            rays_photometric: "photometric".into(),
+            rays_note: "Photons replay the file's rays (flux weighted) from their real start points; a cover sees the emitting area.".into(),
+            rays_remove: "Use the luminaire again".into(),
+            gpu_failed: "The GPU could not trace; the CPU was used.".into(),
+            sample: "Sample".into(),
+            returned: "Back into the luminaire".into(),
+            filter_unused: "This luminaire has no spectrum: the curve has nothing to act on and is ignored.".into(),
+        }
+    }
+}
+
 /// Translations for the virtual goniophotometer / simulation UI.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct GoniosimLocale {
     #[serde(default)]
     pub spectral: GoniosimSpectral,
+    #[serde(default)]
+    pub view: GoniosimView,
     #[serde(default = "default_goniosim_title")]
     pub title: String,
     #[serde(default = "default_goniosim_subtitle")]
@@ -3869,7 +3926,7 @@ mod tests {
         let en = raw_locale("en");
         // (block path, keys that must differ from English, (key, placeholder))
         type Block<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a str)]);
-        let blocks: [Block; 13] = [
+        let blocks: [Block; 14] = [
             (
                 "dashboard.project_editor",
                 &[
@@ -4272,6 +4329,33 @@ mod tests {
                     ("attached_local", "{file}"),
                     ("failed", "{error}"),
                     ("lab_luminaire", "{name}"),
+                ],
+            ),
+            (
+                "goniosim.view",
+                &[
+                    "engine",
+                    "diagram",
+                    "camera",
+                    "cam_corner",
+                    "cam_top",
+                    "cam_floor",
+                    "cam_close",
+                    "render_hint",
+                    "rays_title",
+                    "rays_open",
+                    "rays_note",
+                    "rays_remove",
+                    "gpu_failed",
+                    "sample",
+                    "returned",
+                    "filter_unused",
+                ],
+                &[
+                    ("rays_info", "{total}"),
+                    ("rays_info", "{n}"),
+                    ("rays_info", "{lm}"),
+                    ("rays_info", "{kind}"),
                 ],
             ),
             (

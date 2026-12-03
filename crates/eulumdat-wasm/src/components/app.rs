@@ -38,7 +38,6 @@ use eulumdat_i18n::Locale;
 use super::area_designer::AreaDesigner;
 use super::bevy_scene::BevySceneViewer;
 use super::dashboard::{Dashboard, Feature};
-use super::goniosim::GonioSimDemo;
 use super::greenhouse_demo::GreenhouseDemo;
 use super::rt_scene::RtSceneViewer;
 use super::sensor_view::{
@@ -520,6 +519,8 @@ fn link_key_tab(key: &str) -> Option<Tab> {
             Some(Tab::Spectral)
         }
         "spd" => Some(Tab::SpectrumDemoTab),
+        // the goniophotometer's cover, photon count and view
+        "cover" | "photons" | "gdiagram" => Some(Tab::GonioSimTab),
         // the Daylight & Sky screen's place and moment
         "skyplace" | "skylat" | "skylon" | "skyutc" | "skydst" | "skyname" | "skydate"
         | "skytime" | "skyscene" => Some(Tab::DaylightSkyTab),
@@ -854,7 +855,7 @@ pub fn App() -> impl IntoView {
             return view! { <SkyglowDemo /> }.into_any();
         }
         if demo == "goniosim" {
-            return view! { <GonioSimDemo /> }.into_any();
+            return crate::shell::goniometer_page();
         }
         if demo == "greenhouse_demo" || demo == "greenhouse" {
             return view! { <GreenhouseDemo /> }.into_any();
@@ -3038,11 +3039,7 @@ pub fn App() -> impl IntoView {
                                         <super::floor_view::InteriorTab ldc=ldc />
                                     </div>
                                 }.into_any(),
-                                Tab::GonioSimTab => view! {
-                                    <GonioSimDemo ldc=ldc spectrum=Signal::derive(move || {
-                                        atla_doc.get().emitters.iter().find_map(|e| e.spectral_distribution.clone())
-                                    }) />
-                                }.into_any(),
+                                Tab::GonioSimTab => crate::shell::goniometer_tab(),
                                 Tab::SpectrumDemoTab => crate::shell::spectrum_lab_page(),
                                 Tab::DaylightSkyTab => crate::shell::daylight_page(),
                                 Tab::SensorTab => view! {

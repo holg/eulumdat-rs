@@ -241,7 +241,10 @@ A picture in a world of its own (`world`, y down) with things drawn over it.
   wheel, buttons; the plain wheel too when `wheel` is set, else it scrolls
   the page) and move the zoomed picture by dragging empty space, unless
   the screen claims drags. The camera stays inside the world. With
-  `pan_zoom` the screen is told (`camera`).
+  `pan_zoom` the screen is told (`camera`). The zoom buttons lie over a
+  corner of the picture: where there is a pointer they are drawn only
+  while it is on the picture or the picture is zoomed (a picture one only
+  looks at is not covered); with touch they are always drawn.
 - `height`: the height in points to aim for (0: from the width and the
   world's shape). `cursor`: the pointer to show (`crosshair` …), where
   there is one.

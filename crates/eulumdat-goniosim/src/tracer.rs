@@ -305,6 +305,44 @@ impl TraceRun {
         }
     }
 
+    /// Trace `n` more photons on every core (the `parallel` feature; else,
+    /// and for small `n`, as [`Self::run`]): a part per thread, each with
+    /// its own random sequence drawn from this run's, merged into this one.
+    /// A host that shows a trace building up calls this batch by batch.
+    pub fn run_all_cores(&mut self, scene: &Scene, config: &TracerConfig, n: u64) {
+        #[cfg(feature = "parallel")]
+        {
+            use rand::Rng;
+            use rayon::prelude::*;
+            let threads = rayon::current_num_threads().max(1) as u64;
+            if threads > 1 && n >= 2_000 * threads {
+                assert!(
+                    !scene.sources.is_empty(),
+                    "Scene must have at least one source"
+                );
+                let seeds: Vec<u64> = (0..threads).map(|_| self.rng.random()).collect();
+                let (each, rest) = (n / threads, n % threads);
+                let parts: Vec<TraceRun> = seeds
+                    .into_par_iter()
+                    .enumerate()
+                    .map(|(i, seed)| {
+                        let mut part = TraceRun::with_seed(scene, config, seed, false);
+                        // (several sources: each part starts with another)
+                        part.sent = i as u64;
+                        part.run(scene, config, each + u64::from((i as u64) < rest));
+                        part.sent -= i as u64;
+                        part
+                    })
+                    .collect();
+                for part in parts {
+                    self.merge(part);
+                }
+                return;
+            }
+        }
+        self.run(scene, config, n);
+    }
+
     /// Add another run of the same scene (parallel reduction).
     pub fn merge(&mut self, other: TraceRun) {
         self.detector.merge(&other.detector);

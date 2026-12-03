@@ -61,6 +61,9 @@ fn zoomed(world: [f64; 4], view: [f64; 4], u: f64, v: f64, factor: f64) -> Optio
 }
 
 /// A small button drawn over the picture (it takes no room in the layout).
+/// It is there to be pressed whether it is `shown` or not: it is drawn
+/// while the pointer is on the picture or the picture is zoomed, so that
+/// it hides nothing of a picture one only looks at.
 fn tool(
     ui: &mut egui::Ui,
     rect: Rect,
@@ -68,6 +71,7 @@ fn tool(
     sign: &str,
     name: &str,
     enabled: bool,
+    shown: bool,
 ) -> bool {
     let sense = if enabled {
         Sense::click()
@@ -76,6 +80,9 @@ fn tool(
     };
     let response = ui.interact(rect, id, sense);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
+    if !shown {
+        return response.clicked();
+    }
     let visuals = ui.style().interact(&response);
     let (fill, ink) = if enabled {
         (visuals.weak_bg_fill, visuals.text_color())
@@ -517,9 +524,11 @@ impl Walk<'_> {
             }
         }
 
-        // the zoom buttons, over the picture's corner
+        // the zoom buttons, over the picture's corner (drawn while the
+        // pointer is on the picture, or while it is zoomed)
         if has_camera {
             let close = view[2] < world[2] * 0.999;
+            let shown = close || ui.rect_contains_pointer(rect);
             let tools = [
                 ("in", "+", "Zoom in", true),
                 ("out", "−", "Zoom out", close),
@@ -530,7 +539,7 @@ impl Walk<'_> {
                     egui::pos2(rect.right() - 6.0 - (3 - i) as f32 * 24.0, rect.top() + 6.0);
                 let button = Rect::from_min_size(corner, egui::vec2(22.0, 20.0));
                 let id = ui.scope_id().with(("camera", key));
-                if tool(ui, button, id, sign, name, enabled) {
+                if tool(ui, button, id, sign, name, enabled, shown) {
                     state.view = match key {
                         "in" => zoomed(world, view, 0.5, 0.5, 1.0 / ZOOM_STEP),
                         "out" => zoomed(world, view, 0.5, 0.5, ZOOM_STEP),

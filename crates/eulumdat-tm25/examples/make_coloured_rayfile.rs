@@ -5,8 +5,10 @@
 //! power per ray. Our own numbers, not a product.
 //!
 //! ```text
-//! cargo run -p eulumdat-tm25 --example make_coloured_rayfile -- out.TM25RAY
+//! cargo run -p eulumdat-tm25 --example make_coloured_rayfile -- out.TM25RAY [rays]
 //! ```
+//!
+//! 40 000 rays unless a number is given (a small file for a test: 2000).
 
 use eulumdat_tm25::{to_bytes, Header, KnownDataFlags, Ray, SpectralId};
 
@@ -23,7 +25,10 @@ fn main() {
     h.text.raw[0] = "two-colour test emitter (synthetic)".into();
     h.text.raw[1] = "eulumdat-rs".into();
 
-    let n = 40_000usize;
+    let n = std::env::args()
+        .nth(2)
+        .and_then(|n| n.parse::<usize>().ok())
+        .unwrap_or(40_000);
     let mut seed = 0x9E37_79B9_7F4A_7C15u64;
     let mut next = move || {
         seed ^= seed << 13;

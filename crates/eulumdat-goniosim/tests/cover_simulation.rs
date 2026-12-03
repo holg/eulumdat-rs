@@ -195,3 +195,28 @@ fn clear_pane_matches_the_datasheet_at_normal_incidence() {
         assert!(r1 < 1e-12 && (t1 - 0.7).abs() < 1e-9, "{cos}: {r1} {t1}");
     }
 }
+
+/// A trace built up batch by batch on every core (what a host showing the
+/// result grow does) is the same luminaire as the one-call trace.
+#[test]
+fn batches_on_every_core_build_the_same_luminaire() {
+    use eulumdat_goniosim::{detector_steps, simulation_result, Simulation, TraceRun};
+    let ldt = template("fluorescent_luminaire.ldt");
+    let sim = Simulation::new(&ldt);
+    let scene = sim.scene();
+    let config = sim.config(2_000_000, 7);
+    let mut run = TraceRun::new(&scene, &config);
+    for _ in 0..8 {
+        run.run_all_cores(&scene, &config, 250_000);
+    }
+    // (a batch too small to share out is traced as it is)
+    run.run_all_cores(&scene, &config, 100);
+    assert_eq!(run.stats.photons_traced, 2_000_100);
+    let (c, g) = detector_steps(&ldt);
+    let traced = simulation_result(&ldt, run.snapshot(), c, g);
+    assert!((traced.transmitted - 1.0).abs() < 1e-9);
+    let f = flux(&traced.ldt) / flux(&ldt);
+    assert!((f - 1.0).abs() < 0.02, "flux ratio {f:.4}");
+    let d = c0_deviation(&ldt, &traced.ldt);
+    assert!(d < 0.06, "C0 curve off by up to {:.1} %", d * 100.0);
+}

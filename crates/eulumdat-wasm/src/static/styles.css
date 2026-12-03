@@ -5351,3 +5351,60 @@ button.ui-section-head {
     padding: 4px 8px;
     border-bottom: 1px solid var(--border);
 }
+
+/* the virtual goniophotometer: a shared screen as the editor's tab and as
+   a page by itself (shell::goniometer_tab, shell::goniometer_page) */
+.goniometer-page {
+    font-size: 13px;
+    padding: 12px 20px 24px;
+}
+
+.goniometer-page > .ui-root > .ui-n {
+    margin-bottom: 10px;
+}
+
+/* (a choice that wraps to a row of its own keeps its size) */
+.goniometer-page [data-node="photons"] .ui-option,
+.goniometer-page [data-node="diagram"] .ui-option,
+.goniometer-page [data-node="camera"] .ui-option {
+    flex: 0 1 auto;
+}
+
+.goniometer-page .gonio-progress {
+    flex: 1 1 220px;
+    max-width: 460px;
+}
+
+/* the original and the traced distribution share the width, up to a size
+   one still takes in at a glance */
+.goniometer-page [data-node="pictures"] {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+    max-width: 1140px;
+}
+
+.goniometer-page [data-node="simulated/render"] .ui-graphic-stage {
+    border-radius: 6px;
+}
+
+.goniometer-page [data-node="spectral/dose/zones"] th,
+.goniometer-page [data-node="spectral/dose/zones"] td {
+    padding: 2px 10px 2px 0;
+}
+
+.goniometer-alone .shell-screen {
+    max-width: 1500px;
+}
+
+.goniometer-alone-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    max-width: 1500px;
+    margin: 0 auto 10px;
+}
+
+.goniometer-alone-note {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
