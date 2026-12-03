@@ -148,6 +148,15 @@ impl NaturalLight {
 impl Screen for NaturalLight {
     const ROUTE: &'static str = "natural-light";
 
+    /// A place the shell's globe gave (`data` named `place`).
+    fn data(&mut self, name: &str, data: &serde_json::Value, _cx: &mut Cx<'_, Self>) {
+        if name == "place" {
+            if let Ok(place) = serde_json::from_value::<Place>(data.clone()) {
+                self.set_place(place);
+            }
+        }
+    }
+
     fn open(_env: &Env, _link: &LinkPairs) -> Self {
         Self::new(false, None)
     }

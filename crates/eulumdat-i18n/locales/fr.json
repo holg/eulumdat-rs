@@ -1480,6 +1480,42 @@
       "demo_documents": "Documents TM-33 / ATLA",
       "demo_bim": "Avec données BIM (TM-32-24)",
       "demo_tests": "Fichiers de test"
+    },
+    "globe": {
+      "title": "Globe",
+      "about": "Le monde sur le globe de geodb-rs : cherchez une ville, une région ou un pays, ou faites tourner et zoomez le globe ; les villes autour du centre de la vue sont listées avec leur fuseau horaire.",
+      "search": "Chercher un lieu",
+      "search_hint": "Ville, région ou pays",
+      "found": "Trouvés",
+      "none_found": "Rien trouvé.",
+      "around": "Autour du centre de la vue",
+      "centre": "Centre de la vue : {lat}, {lon} · {alt} au-dessus du sol",
+      "preparing": "Préparation du globe…",
+      "zone": "Fuseau horaire {zone} : UTC{offset}, {dst}",
+      "dst_eu": "heure d'été comme en Europe",
+      "dst_us": "heure d'été comme en Amérique du Nord",
+      "dst_south": "heure d'été de l'hémisphère sud",
+      "dst_none": "pas d'heure d'été",
+      "daylight": "☀️ Ciel diurne ici",
+      "use_place": "✓ Utiliser ce lieu",
+      "asking": "{tool} demande un lieu",
+      "credits": "Globe : geodb-rs · villes : dr5hn countries-states-cities database (CC BY 4.0) · côtes : Natural Earth"
+    },
+    "skyglow": {
+      "scene": "Scène",
+      "urban": "Rue urbaine",
+      "sponza": "Atrium de Sponza",
+      "bistro": "Bistro (extérieur)",
+      "vischering": "Burg Vischering",
+      "keys_title": "Touches",
+      "keys": "Espace : éclairage polluant ↔ défilé · W A S D, flèches : se déplacer et regarder · Q / E : monter / descendre · glisser à droite : regarder · molette : zoom · R : vue initiale · P : solides photométriques · 1–4 : scènes · Z : pont-levis (Burg Vischering) · [ ] : part vers le haut % · - = : intensité · 9 0 : brume",
+      "missing": "Pas sur cet appareil (fichiers de scène absents) : {scenes}",
+      "credits": "Crédits de la scène Burg Vischering",
+      "photo": "Photo",
+      "author": "Auteur",
+      "licence": "Licence",
+      "window_note": "La démo s'ouvre dans sa propre fenêtre.",
+      "open_window": "Ouvrir la fenêtre de la démo"
     }
   },
   "report": {

@@ -15,6 +15,7 @@ pub use eulumdat_ffi;
 
 pub mod bevy_view;
 pub mod error;
+pub mod globe;
 pub mod job;
 pub mod light_scene;
 pub mod luminaire;

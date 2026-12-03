@@ -1,11 +1,9 @@
-//! The Bevy apps inside the native app's own view (spike S1): the same
-//! plugins as the web bundles (here the TM-25 ray viewer), no winit
-//! (eulumdat-bevy without its `winit` feature). The
-//! app hands over its `UIView` / `NSView` (backed by a `CAMetalLayer`);
-//! Bevy renders into it like into a winit window, and the app drives it:
-//! one [`BevyView::frame`] per display refresh, touches as mouse messages
-//! (the viewers already read mouse input: left drag orbit, right drag pan,
-//! wheel zoom).
+//! The Bevy apps inside the native app's own view: the same plugins as the
+//! web bundles (the TM-25 ray viewer, the Skyglow demo), hosted by
+//! `eulumdat_bevy::host` (no winit). The app hands over its `UIView` /
+//! `NSView` (backed by a `CAMetalLayer`); Bevy renders into it like into a
+//! winit window, and the app drives it: one [`BevyView::frame`] per display
+//! refresh, the pointer, buttons, wheel and keys as Bevy's own messages.
 //!
 //! A Bevy `App` belongs to the thread that made it (non-send resources), so
 //! the apps live in a thread-local table and every call must come from that
@@ -20,17 +18,7 @@ use std::sync::Arc;
 use std::thread::ThreadId;
 use std::time::Instant;
 
-use bevy::app::{PluginsState, TerminalCtrlCHandlerPlugin};
-use bevy::input::mouse::{MouseButtonInput, MouseMotion, MouseScrollUnit, MouseWheel};
-use bevy::input::touch::TouchPhase;
-use bevy::input::ButtonState;
-use bevy::log::LogPlugin;
-use bevy::prelude::*;
-use bevy::render::RenderPlugin;
-use bevy::window::{
-    ExitCondition, PrimaryWindow, RawHandleWrapper, RawHandleWrapperHolder, WindowResolution,
-    WindowWrapper,
-};
+use eulumdat_bevy::host::{App, HostOptions, HostedApp, WindowHandles};
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawDisplayHandle,
     RawWindowHandle, WindowHandle,
@@ -73,33 +61,8 @@ impl HasDisplayHandle for HostView {
     }
 }
 
-/// Puts the view on the primary window before the renderer starts (it reads
-/// the handle once, while its plugin is added), as winit does for a window.
-struct HostWindowPlugin(RawHandleWrapper);
-
-impl Plugin for HostWindowPlugin {
-    fn build(&self, app: &mut App) {
-        let world = app.world_mut();
-        let mut q =
-            world.query_filtered::<(Entity, &RawHandleWrapperHolder), With<PrimaryWindow>>();
-        let Ok((entity, holder)) = q.single(world) else {
-            return;
-        };
-        let holder = holder.clone();
-        *holder.0.lock().unwrap() = Some(self.0.clone());
-        world.entity_mut(entity).insert(self.0.clone());
-    }
-}
-
-struct Hosted {
-    app: App,
-    window: Entity,
-    frames: u64,
-    last_frame_ms: f64,
-}
-
 thread_local! {
-    static APPS: RefCell<HashMap<u64, Hosted>> = RefCell::new(HashMap::new());
+    static APPS: RefCell<HashMap<u64, HostedApp>> = RefCell::new(HashMap::new());
 }
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 /// Bevy's log subscriber is global: only the first app installs it.
@@ -113,17 +76,56 @@ pub struct BevyView {
 }
 
 impl BevyView {
-    fn with<R>(&self, f: impl FnOnce(&mut Hosted) -> R) -> Option<R> {
+    fn with<R>(&self, f: impl FnOnce(&mut HostedApp) -> R) -> Option<R> {
         if std::thread::current().id() != self.thread {
             eprintln!("BevyView used from another thread than the one that made it");
             return None;
         }
         APPS.with(|apps| apps.borrow_mut().get_mut(&self.id).map(f))
     }
+}
 
-    fn input(&self, f: impl FnOnce(&mut World, Entity)) {
-        self.with(|h| f(h.app.world_mut(), h.window));
-    }
+/// A Bevy app in the view at `view` (the options as for [`BevyView::tm25`]).
+fn host(
+    view: u64,
+    (width, height, scale): (u32, u32, f32),
+    options: &str,
+    assets: Option<String>,
+    add: impl FnOnce(&mut App),
+) -> Result<Arc<BevyView>, CandelabraError> {
+    let opt = |k: &str| options.split(',').any(|o| o.trim() == k);
+    let (width, height, scale) = if opt("half") {
+        (width / 2, height / 2, scale / 2.0)
+    } else {
+        (width, height, scale)
+    };
+    let ptr = NonNull::new(view as usize as *mut c_void).ok_or(CandelabraError::InvalidInput {
+        field: "view".into(),
+        message: "null".into(),
+    })?;
+    let handle =
+        WindowHandles::new(&bevy::window::WindowWrapper::new(HostView(ptr))).map_err(|e| {
+            CandelabraError::Internal {
+                message: format!("view handle: {e}"),
+            }
+        })?;
+    let options = HostOptions {
+        assets,
+        webgpu: opt("webgpu"),
+        limits: without_culling_limits(),
+        no_gpu_preprocessing: opt("nogpupre"),
+        msaa_off: opt("msaa0"),
+        // (a log subscriber is global: the first app's)
+        log: !LOG_INSTALLED.swap(true, Ordering::SeqCst),
+    };
+    let hosted = HostedApp::new(handle, (width, height, scale), &options, add)
+        .map_err(|message| CandelabraError::Internal { message })?;
+    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+    APPS.with(|apps| apps.borrow_mut().insert(id, hosted));
+    Ok(Arc::new(BevyView {
+        id,
+        thread: std::thread::current().id(),
+    }))
 }
 
 #[uniffi::export]
@@ -145,198 +147,83 @@ impl BevyView {
         path: String,
         options: String,
     ) -> Result<Arc<Self>, CandelabraError> {
-        let opt = |k: &str| options.split(',').any(|o| o.trim() == k);
-        let (width, height, scale) = if opt("half") {
-            (width / 2, height / 2, scale / 2.0)
-        } else {
-            (width, height, scale)
-        };
-        let ptr =
-            NonNull::new(view as usize as *mut c_void).ok_or(CandelabraError::InvalidInput {
-                field: "view".into(),
-                message: "null".into(),
-            })?;
-        let wrapper = RawHandleWrapper::new(&WindowWrapper::new(HostView(ptr))).map_err(|e| {
-            CandelabraError::Internal {
-                message: format!("view handle: {e}"),
-            }
-        })?;
-        let mut resolution = WindowResolution::new(width.max(1), height.max(1));
-        resolution.set_scale_factor(scale.max(0.5));
-        let window = Window {
-            resolution,
-            present_mode: bevy::window::PresentMode::Fifo,
-            ..default()
-        };
-        let mut plugins = DefaultPlugins
-            .build()
-            .disable::<TerminalCtrlCHandlerPlugin>()
-            .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>()
-            .set(WindowPlugin {
-                primary_window: Some(window),
-                exit_condition: ExitCondition::DontExit,
-                close_when_requested: false,
-                ..default()
-            })
-            .add_before::<RenderPlugin>(HostWindowPlugin(wrapper));
-        let mut wgpu_settings = bevy::render::settings::WgpuSettings::default();
-        let mut custom = false;
-        if opt("webgpu") {
-            wgpu_settings.priority = bevy::render::settings::WgpuSettingsPriority::WebGPU;
-            custom = true;
-        }
-        if let Some(limits) = without_culling_limits() {
-            wgpu_settings.constrained_limits = Some(limits);
-            custom = true;
-        }
-        if custom {
-            plugins = plugins.set(RenderPlugin {
-                render_creation: wgpu_settings.into(),
-                ..default()
+        host(view, (width, height, scale), &options, None, move |app| {
+            app.add_plugins(eulumdat_bevy::tm25::Tm25ViewerPlugin)
+                .insert_resource(eulumdat_bevy::tm25::Tm25StartFile(Some(path)));
+        })
+    }
+
+    /// The Skyglow demo in the view at `view` (as [`BevyView::tm25`]):
+    /// `scene` = `sponza`, `bistro`, `vischering` or the urban street;
+    /// `assets` = the folder with its scene files (Vischering.glb …; empty:
+    /// Bevy's own lookup). `options` as for the TM-25 viewer, and
+    /// `preserved`: start in the preserved-darkness mode.
+    #[uniffi::constructor]
+    pub fn skyglow(
+        view: u64,
+        width: u32,
+        height: u32,
+        scale: f32,
+        scene: String,
+        assets: String,
+        options: String,
+    ) -> Result<Arc<Self>, CandelabraError> {
+        let preserved = options.split(',').any(|o| o.trim() == "preserved");
+        let assets = (!assets.is_empty()).then_some(assets);
+        host(view, (width, height, scale), &options, assets, move |app| {
+            app.add_plugins(eulumdat_bevy::skyglow::SkyglowPlugin {
+                scene: (!scene.is_empty()).then_some(scene),
+                preserved,
+                ..Default::default()
             });
-        }
-        if opt("nogpupre") {
-            plugins = plugins.set(bevy::pbr::PbrPlugin {
-                use_gpu_instance_buffer_builder: false,
-                ..default()
-            });
-        }
-        if LOG_INSTALLED.swap(true, Ordering::SeqCst) {
-            plugins = plugins.disable::<LogPlugin>();
-        } else {
-            plugins = plugins.set(LogPlugin {
-                filter: "wgpu=warn,naga=warn".into(),
-                // iOS logs only to os_log: stderr too, so a console run
-                // (devicectl --console, Xcode) shows Bevy's and wgpu's errors
-                custom_layer: |_| {
-                    #[cfg(target_os = "ios")]
-                    {
-                        use bevy::log::tracing_subscriber::Layer;
-                        Some(
-                            bevy::log::tracing_subscriber::fmt::layer()
-                                .with_ansi(false)
-                                .with_writer(std::io::stderr)
-                                .boxed(),
-                        )
-                    }
-                    #[cfg(not(target_os = "ios"))]
-                    None
-                },
-                ..default()
-            });
-        }
-        let mut app = App::new();
-        app.add_plugins(plugins)
-            .add_plugins(eulumdat_bevy::tm25::Tm25ViewerPlugin)
-            .insert_resource(eulumdat_bevy::tm25::Tm25StartFile(Some(path)));
-        if opt("msaa0") {
-            app.add_systems(Update, msaa_off);
-        }
-        // the renderer comes up asynchronously
-        while app.plugins_state() == PluginsState::Adding {
-            bevy::tasks::tick_global_task_pools_on_main_thread();
-        }
-        app.finish();
-        app.cleanup();
-        let window = {
-            let world = app.world_mut();
-            let mut q = world.query_filtered::<Entity, With<PrimaryWindow>>();
-            q.single(world).map_err(|e| CandelabraError::Internal {
-                message: format!("no window: {e}"),
-            })?
-        };
-        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
-        APPS.with(|apps| {
-            apps.borrow_mut().insert(
-                id,
-                Hosted {
-                    app,
-                    window,
-                    frames: 0,
-                    last_frame_ms: 0.0,
-                },
-            )
-        });
-        Ok(Arc::new(Self {
-            id,
-            thread: std::thread::current().id(),
-        }))
+        })
     }
 
     /// One display refresh: run the app once (update, render, present).
     pub fn frame(&self) {
-        self.with(|h| {
-            let t = Instant::now();
-            h.app.update();
-            h.frames += 1;
-            h.last_frame_ms = t.elapsed().as_secs_f64() * 1000.0;
-        });
+        self.with(HostedApp::frame);
     }
 
     /// The view's new size in pixels.
     pub fn resize(&self, width: u32, height: u32, scale: f32) {
-        self.input(|world, window| {
-            if let Some(mut w) = world.get_mut::<Window>(window) {
-                w.resolution.set_scale_factor(scale.max(0.5));
-                w.resolution
-                    .set_physical_resolution(width.max(1), height.max(1));
-            }
-        });
+        self.with(|h| h.resize(width, height, scale));
     }
 
     /// A drag starts: `button` 0 = orbit (one finger), 1 = pan (two).
     pub fn drag_begin(&self, button: u8) {
-        self.input(|world, window| {
-            world.write_message(MouseButtonInput {
-                button: mouse_button(button),
-                state: ButtonState::Pressed,
-                window,
-            });
-        });
+        self.with(|h| h.button(button, true));
     }
 
     /// The drag moved by `dx`, `dy` points.
     pub fn drag(&self, dx: f32, dy: f32) {
-        self.input(|world, _| {
-            world.write_message(MouseMotion {
-                delta: Vec2::new(dx, dy),
-            });
-        });
+        self.with(|h| h.motion(dx, dy));
     }
 
     /// The drag ended.
     pub fn drag_end(&self, button: u8) {
-        self.input(|world, window| {
-            world.write_message(MouseButtonInput {
-                button: mouse_button(button),
-                state: ButtonState::Released,
-                window,
-            });
-        });
+        self.with(|h| h.button(button, false));
     }
 
     /// Pinch / scroll: `amount` > 0 moves closer (in wheel lines).
     pub fn zoom(&self, amount: f32) {
-        self.input(|world, window| {
-            world.write_message(MouseWheel {
-                unit: MouseScrollUnit::Line,
-                x: 0.0,
-                y: amount,
-                window,
-                phase: TouchPhase::Moved,
-            });
-        });
+        self.with(|h| h.wheel(amount));
+    }
+
+    /// The pointer is at (x, y) points from the top left (bevy_ui's buttons
+    /// and sliders follow it).
+    pub fn pointer(&self, x: f32, y: f32) {
+        self.with(|h| h.pointer(x, y));
+    }
+
+    /// A key went down or up: `code` as the web names it (`KeyW`, `Space`,
+    /// `ArrowUp`, `Digit1`, `BracketLeft`, `Minus`, `Equal` …).
+    pub fn key(&self, code: String, pressed: bool) {
+        self.with(|h| h.key(&code, pressed));
     }
 
     /// Save the next frame as a PNG at `path` (written a few frames later).
     pub fn screenshot(&self, path: String) {
-        self.with(|h| {
-            use bevy::render::view::screenshot::{save_to_disk, Screenshot};
-            h.app
-                .world_mut()
-                .spawn(Screenshot::primary_window())
-                .observe(save_to_disk(path));
-        });
+        self.with(|h| h.screenshot(path));
     }
 
     /// Frames run and the last one's time.
@@ -393,16 +280,35 @@ fn without_culling_limits() -> Option<wgpu::Limits> {
         .clone()
 }
 
-fn msaa_off(mut commands: Commands, cameras: Query<Entity, Added<Camera>>) {
-    for c in &cameras {
-        commands.entity(c).insert(bevy::render::view::Msaa::Off);
-    }
+/// The scenes of the Skyglow demo whose files are in `assets` (the urban
+/// street needs none).
+#[uniffi::export]
+pub fn skyglow_scenes(assets: String) -> Vec<String> {
+    use eulumdat_app::screens::skyglow::{scene_files, SCENES};
+    let folder = std::path::Path::new(&assets);
+    SCENES
+        .iter()
+        .filter(|s| scene_files(s).iter().all(|f| folder.join(f).is_file()))
+        .map(|s| s.to_string())
+        .collect()
 }
 
-fn mouse_button(b: u8) -> MouseButton {
-    match b {
-        0 => MouseButton::Left,
-        1 => MouseButton::Right,
-        _ => MouseButton::Middle,
+/// The Skyglow demo's panel (`skyglow-panel`) in the state of `link`
+/// (`scene=…`, `credits=1`), offering the scenes whose files are in
+/// `assets`. `env` as for [`crate::screens::ScreenSession::set_env`].
+#[uniffi::export]
+pub fn skyglow_panel(
+    env: String,
+    link: String,
+    assets: String,
+) -> Result<Arc<crate::screens::ScreenSession>, CandelabraError> {
+    use eulumdat_app::screens::skyglow::SkyglowPanel;
+    use eulumdat_app::ui::Screen;
+    let env = crate::screens::env_from_json(&env)?;
+    let mut model = SkyglowPanel::open(&env, &eulumdat_app::links::pairs(&link));
+    model.available = skyglow_scenes(assets);
+    if !model.available.contains(&model.scene) {
+        model.scene = "urban".into();
     }
+    Ok(crate::screens::ScreenSession::with_model(env, model))
 }

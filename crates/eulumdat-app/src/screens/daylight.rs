@@ -406,6 +406,15 @@ impl DaylightSky {
 impl Screen for DaylightSky {
     const ROUTE: &'static str = "daylight-sky";
 
+    /// A place the shell's globe gave (`data` named `place`).
+    fn data(&mut self, name: &str, data: &serde_json::Value, _cx: &mut Cx<'_, Self>) {
+        if name == "place" {
+            if let Ok(place) = serde_json::from_value::<Place>(data.clone()) {
+                self.set_place(place);
+            }
+        }
+    }
+
     fn open(env: &Env, link: &LinkPairs) -> Self {
         Self::from_link(env, link)
     }

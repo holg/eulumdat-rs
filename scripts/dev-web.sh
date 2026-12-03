@@ -35,7 +35,7 @@ cargo build --profile "$PROFILE" --target wasm32-unknown-unknown -p eulumdat-was
 
 OUT="${TARGET_DIR:?}/dev-web-bindgen"
 rm -rf "${OUT:?}"
-wasm-bindgen --target web --no-typescript --out-dir "$OUT" --out-name eulumdat-wasm \
+"$("$ROOT/scripts/wasm-bindgen-cli.sh")" --target web --no-typescript --out-dir "$OUT" --out-name eulumdat-wasm \
   "$TARGET_DIR/wasm32-unknown-unknown/$PROFILE/eulumdat-wasm.wasm"
 
 # the file names index.html asks for (hashes of the last full build)

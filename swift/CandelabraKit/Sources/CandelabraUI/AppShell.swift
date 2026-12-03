@@ -75,6 +75,15 @@ public final class AppShell {
     @ObservationIgnored public private(set) var lightScene: (session: LightSceneSession, panel: ScreenStore)?
     /// A designer's plan for the Light scene, taken when it opens.
     @ObservationIgnored private var pendingPlan: String?
+    /// The globe while it is shown: its renderer and its panel.
+    @ObservationIgnored public private(set) var globe: (session: GlobeSession, panel: ScreenStore)?
+    /// The tool that asked the globe for a place: its route and screen
+    /// (kept as it is meanwhile), and its name.
+    @ObservationIgnored private var asker: (route: String, store: ScreenStore, title: String)?
+    /// The Skyglow demo's panel while it is shown.
+    @ObservationIgnored public private(set) var skyglowStore: ScreenStore?
+    /// The Skyglow demo's scene (another one starts the demo again).
+    public private(set) var skyglowScene = "urban"
 
     /// `lang`: the language asked for; else the one kept, else the system's.
     /// `projects`: where the user's projects are kept (`nil`: the app's
@@ -92,8 +101,12 @@ public final class AppShell {
         var caps: [String] = []
         #if os(macOS)
         caps.append("menu_bar")
-        // the Light scene is the shell's own (the tracer on Metal)
+        // the Light scene and the globe are the shell's own (on Metal); the
+        // globe picks the places tools ask for
         caps.append("light_scene")
+        caps.append("globe")
+        caps.append("place_picker")
+        caps.append("skyglow")
         #endif
         env = ScreenEnv(
             lang: lang ?? stored["language"] ?? ScreenEnv.systemLanguage,
@@ -198,6 +211,78 @@ public final class AppShell {
         return lightScene
     }
 
+    /// The globe's renderer and panel, made when it is first shown (to pick
+    /// a place when a tool asked for one).
+    public func globeParts() -> (session: GlobeSession, panel: ScreenStore)? {
+        if let open = globe { return open }
+        let session = GlobeSession()
+        var env = env
+        env.stored = kept.all
+        guard let panel = try? session.panel(env: env.json, asking: asker?.title) else { return nil }
+        let store = ScreenStore(session: panel)
+        store.kept = kept
+        store.onEffect = { [weak self, weak store] effect in
+            guard let self, let store else { return }
+            self.answer(effect, of: store)
+        }
+        globe = (session, store)
+        return globe
+    }
+
+    /// The folder with the Skyglow demo's scene files: `CANDELABRA_BEVY_ASSETS`,
+    /// the app's resources, else the repository's (a build from the
+    /// source); empty when none is there.
+    public nonisolated static var bevyAssets: String {
+        var folders: [URL] = []
+        if let env = ProcessInfo.processInfo.environment["CANDELABRA_BEVY_ASSETS"] {
+            folders.append(URL(fileURLWithPath: env))
+        }
+        if let resources = Bundle.main.resourceURL {
+            folders.append(resources.appendingPathComponent("bevy-assets"))
+        }
+        // swift/CandelabraKit/Sources/CandelabraUI/AppShell.swift → the repository
+        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        folders.append(repo.appendingPathComponent("crates/eulumdat-bevy/assets"))
+        return folders.first { FileManager.default.fileExists(atPath: $0.path) }?.path ?? ""
+    }
+
+    /// The Skyglow demo's panel, made when it is first shown (the link it
+    /// was asked with: a scene, the credits).
+    public func skyglowParts() -> ScreenStore? {
+        if let open = skyglowStore { return open }
+        var env = env
+        env.stored = kept.all
+        guard let session = try? skyglowPanel(env: env.json, link: links["skyglow"] ?? "", assets: Self.bevyAssets)
+        else { return nil }
+        let store = ScreenStore(session: session)
+        store.kept = kept
+        store.onEffect = { [weak self, weak store] effect in
+            guard let self, let store else { return }
+            self.answer(effect, of: store)
+        }
+        skyglowStore = store
+        // (the panel's scene: one whose files are here)
+        let scene = store.node("scene")?.p.string("value") ?? ""
+        skyglowScene = scene.isEmpty ? "urban" : scene
+        return store
+    }
+
+    /// Back to the tool that asked the globe, with the place when one was
+    /// chosen.
+    private func back(with place: JSON?) {
+        guard let asker else {
+            return
+        }
+        self.asker = nil
+        globe = nil
+        if let place {
+            asker.store.tell("place", place)
+        }
+        route = asker.route
+    }
+
     /// The screen of a tool, opened when it is first shown and kept.
     public func store(for route: String) -> ScreenStore? {
         if let open = stores[route] { return open }
@@ -228,6 +313,19 @@ public final class AppShell {
             }
         case "intent" where effect.intent == "back_to_designer":
             go(effect.arg.string == "street" ? "street" : "interior")
+        // a tool asks for a place: the globe picks it (the tool stays as it is)
+        case "intent" where effect.intent == "pick_place" || effect.intent == "pick_site":
+            let from = lightScene?.panel === store ? "light-scene" : (route ?? "")
+            let title = tools.first { $0.route == from }?.title ?? from
+            asker = (from, store, title)
+            globe = nil
+            route = "globe"
+        case "intent" where effect.intent == "skyglow_scene":
+            skyglowScene = effect.arg.string("scene")
+        case "intent" where effect.intent == "globe_use":
+            back(with: effect.arg["place"])
+        case "intent" where effect.intent == "globe_cancel":
+            back(with: nil)
         case "intent" where store === bar:
             switch effect.intent {
             case "set_theme": setTheme(effect.arg.string("theme"))
@@ -258,6 +356,24 @@ public final class AppShell {
 
     /// Show a tool, in the state of a link (its screen is opened anew then).
     public func go(_ route: String, link: String = "") {
+        if route == "skyglow" {
+            // another link (a scene, the credits): the panel anew
+            if !link.isEmpty {
+                links[route] = link
+                skyglowStore = nil
+            }
+            self.route = route
+            return
+        }
+        if route == "globe" {
+            // the globe for itself (not for a tool that asked)
+            if asker != nil {
+                asker = nil
+                globe = nil
+            }
+            self.route = route
+            return
+        }
         if route == "light-scene" {
             // the Light scene is made anew for another link or a plan
             if !link.isEmpty {
@@ -324,6 +440,7 @@ public final class AppShell {
 
     private var allStores: [ScreenStore] {
         Array(stores.values) + (bar.map { [$0] } ?? []) + (lightScene.map { [$0.panel] } ?? [])
+            + (globe.map { [$0.panel] } ?? []) + (skyglowStore.map { [$0] } ?? [])
     }
 }
 
@@ -398,6 +515,13 @@ public struct AppShellView: View {
             #if os(macOS)
             if shell.route == "light-scene", let parts = shell.lightSceneParts() {
                 LightSceneToolView(session: parts.session, panel: parts.panel)
+                    .background(.background)
+                    .id(ObjectIdentifier(parts.session))
+            } else if shell.route == "skyglow", let panel = shell.skyglowParts() {
+                SkyglowToolView(panel: panel, scene: shell.skyglowScene, assets: AppShell.bevyAssets)
+                    .background(.background)
+            } else if shell.route == "globe", let parts = shell.globeParts() {
+                GlobeToolView(session: parts.session, panel: parts.panel)
                     .background(.background)
                     .id(ObjectIdentifier(parts.session))
             } else {

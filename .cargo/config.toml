@@ -18,8 +18,8 @@ include = [{ path = "local-siblings.toml", optional = true }]
 # SIMD (wasm simd128, in every browser with WebGPU): the text recognition's
 # rten kernels and the other number crunching run several times faster.
 # web_sys_unstable_apis: wgpu 30 (Bevy 0.20) uses `web_sys::VideoFrame`,
-# which web-sys 0.3.91 (paired with the pinned wasm-bindgen 0.2.114 and its
-# CLI) still keeps behind this cfg.
+# which web-sys kept behind this cfg (0.3.91 with wasm-bindgen 0.2.114; the
+# pin is 0.2.129 / web-sys 0.3.106 since 2026-12-03).
 rustflags = [
   "-C",
   "link-arg=--initial-memory=268435456",

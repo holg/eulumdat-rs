@@ -53,7 +53,25 @@ impl Group {
 pub const LIGHT_SCENE: &str = "light-scene";
 
 /// Tools a shell draws itself (no shared screen of that route).
-pub const SHELL_ROUTES: [&str; 1] = [LIGHT_SCENE];
+pub const SHELL_ROUTES: [&str; 3] = [LIGHT_SCENE, GLOBE, SKYGLOW];
+
+/// The Skyglow demo: run by the shell (eulumdat-bevy in a view of its own),
+/// the shared panel ([`super::skyglow::SkyglowPanel`]) beside it.
+pub const SKYGLOW: &str = "skyglow";
+
+/// The capability a shell route needs (a shell without it has no such tool).
+pub fn shell_capability(route: &str) -> Option<&'static str> {
+    match route {
+        LIGHT_SCENE => Some(super::interior::CAP_LIGHT_SCENE),
+        GLOBE => Some(super::globe::CAP_GLOBE),
+        SKYGLOW => Some(super::skyglow::CAP_SKYGLOW),
+        _ => None,
+    }
+}
+
+/// The globe of geodb-rs: drawn by the shell (its own wgpu view), the shared
+/// panel ([`super::globe::GlobePanel`]) beside it.
+pub const GLOBE: &str = "globe";
 
 /// One tool: a screen a shell can open by its route.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -76,6 +94,8 @@ pub struct Tool {
 pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
     let t = &env.locale;
     let f = &t.dashboard.features;
+    // (the Help's words: the Skyglow demo is named there)
+    let words = super::welcome::Words::of(&env.lang);
     let tool = |route, title: &str, icon, group, about: &str, needs_luminaire| Tool {
         route,
         title: title.to_string(),
@@ -256,6 +276,22 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            GLOBE,
+            &t.ui.globe.title,
+            "🌍",
+            Group::Design,
+            &t.ui.globe.about,
+            false,
+        ),
+        tool(
+            SKYGLOW,
+            &words.get("a3_4"),
+            "🌌",
+            Group::Tools,
+            &words.get("a3_4s"),
+            false,
+        ),
+        tool(
             "chart-digitizer",
             &f.digitizer_title,
             "🖼",
@@ -274,9 +310,8 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
     ];
     // the Light scene is drawn by the shell itself (an engine of its own,
     // the shared panel beside it): only where the shell can
-    if !env.has(super::interior::CAP_LIGHT_SCENE) {
-        tools.retain(|t| t.route != LIGHT_SCENE);
-    }
+    // the shell's own tools only where the shell has them
+    tools.retain(|t| shell_capability(t.route).is_none_or(|cap| env.has(cap)));
     if developer {
         tools.push(tool(
             "gallery",
@@ -325,8 +360,10 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 15] = [
+        const PARTS: [&str; 17] = [
             "app-bar",
+            "skyglow-panel",
+            "globe-panel",
             // (the digitizer's first prototype: kept for its tests)
             "picture-colours",
             "floor",

@@ -59,6 +59,8 @@ pub struct LightSceneTool {
     sensors_told: Vec<String>,
     /// The panel's sensor choice the viewer has.
     sensor_of: Option<String>,
+    /// The panel asked for a place (the moon's): the app opens the globe.
+    pub wants_place: bool,
 }
 
 impl LightSceneTool {
@@ -94,6 +96,7 @@ impl LightSceneTool {
             doc_id: format!("{:x}", eulumdat_app::projects::now() as u64),
             sensors_told: Vec::new(),
             sensor_of: None,
+            wants_place: false,
         };
         tool.follow_app(&env.app);
         tool
@@ -185,6 +188,7 @@ impl LightSceneTool {
                         eulumdat_app::screens::sensors::add_demo_sensors(app);
                     }
                     intent::SAVE_SCENE => self.save(app),
+                    intent::PICK_PLACE => self.wants_place = true,
                     intent::BACK_TO_DESIGNER => {
                         let route = match arg.as_str() {
                             Some("street") => "street",

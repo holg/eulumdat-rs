@@ -17,6 +17,9 @@ set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+# the wasm-bindgen CLI of Cargo.lock's version (installed under target/tools
+# when the one on PATH is another; see scripts/wasm-bindgen-cli.sh)
+WASM_BINDGEN="$("$SCRIPT_DIR/wasm-bindgen-cli.sh")"
 CONFIG_FILE="$SCRIPT_DIR/build-config.toml"
 
 # =============================================================================
@@ -508,14 +511,14 @@ if [[ "$BUILD_BEVY" == "true" ]]; then
             if [[ ! -f "$BEVY_OUTPUT/${BEVY_BINARY}.js" ]]; then
                 echo "  bevy-cli didn't produce output, falling back to cargo..."
                 cargo build --release --bin "$BEVY_BINARY" $FEATURE_FLAG --target wasm32-unknown-unknown
-                wasm-bindgen --out-dir "$BEVY_OUTPUT" --target web \
+                "$WASM_BINDGEN" --out-dir "$BEVY_OUTPUT" --target web \
                     "$ROOT_DIR/target/wasm32-unknown-unknown/release/${BEVY_BINARY}.wasm"
             fi
         else
             echo "  bevy-cli not found, using cargo + wasm-bindgen..."
             cargo build --release --bin "$BEVY_BINARY" $FEATURE_FLAG --target wasm32-unknown-unknown
             mkdir -p "$BEVY_OUTPUT"
-            wasm-bindgen --out-dir "$BEVY_OUTPUT" --target web \
+            "$WASM_BINDGEN" --out-dir "$BEVY_OUTPUT" --target web \
                 "$ROOT_DIR/target/wasm32-unknown-unknown/release/${BEVY_BINARY}.wasm"
         fi
 
@@ -581,7 +584,7 @@ if [[ "$BUILD_SKYGLOW" == "true" ]]; then
             -p eulumdat-bevy
 
         mkdir -p "$SKYGLOW_BINDGEN_OUTPUT"
-        wasm-bindgen --out-dir "$SKYGLOW_BINDGEN_OUTPUT" --target web \
+        "$WASM_BINDGEN" --out-dir "$SKYGLOW_BINDGEN_OUTPUT" --target web \
             "$SKYGLOW_OUTPUT/${SKYGLOW_BINARY}.wasm"
 
         if command -v wasm-opt &> /dev/null && [[ -f "$SKYGLOW_BINDGEN_OUTPUT/${SKYGLOW_BINARY}_bg.wasm" ]]; then
@@ -608,7 +611,7 @@ if [[ "$BUILD_SKYGLOW" == "true" ]]; then
             -p eulumdat-bevy
 
         mkdir -p "$SKYGLOW_WEBGL2_BINDGEN_OUTPUT"
-        wasm-bindgen --out-dir "$SKYGLOW_WEBGL2_BINDGEN_OUTPUT" --target web \
+        "$WASM_BINDGEN" --out-dir "$SKYGLOW_WEBGL2_BINDGEN_OUTPUT" --target web \
             "$SKYGLOW_WEBGL2_OUTPUT/${SKYGLOW_BINARY}.wasm"
 
         if command -v wasm-opt &> /dev/null && [[ -f "$SKYGLOW_WEBGL2_BINDGEN_OUTPUT/${SKYGLOW_BINARY}_bg.wasm" ]]; then
@@ -660,7 +663,7 @@ if [[ "$BUILD_GREENHOUSE" == "true" ]]; then
             -p eulumdat-bevy
 
         mkdir -p "$GREENHOUSE_BINDGEN_OUTPUT"
-        wasm-bindgen --out-dir "$GREENHOUSE_BINDGEN_OUTPUT" --target web \
+        "$WASM_BINDGEN" --out-dir "$GREENHOUSE_BINDGEN_OUTPUT" --target web \
             "$GREENHOUSE_OUTPUT/${GREENHOUSE_BINARY}.wasm"
 
         if command -v wasm-opt &> /dev/null && [[ -f "$GREENHOUSE_BINDGEN_OUTPUT/${GREENHOUSE_BINARY}_bg.wasm" ]]; then
@@ -706,7 +709,7 @@ if [[ "$BUILD_TM25" == "true" ]]; then
             -p eulumdat-bevy
 
         mkdir -p "$TM25_BINDGEN_OUTPUT"
-        wasm-bindgen --out-dir "$TM25_BINDGEN_OUTPUT" --target web \
+        "$WASM_BINDGEN" --out-dir "$TM25_BINDGEN_OUTPUT" --target web \
             "$TM25_OUTPUT/${TM25_BINARY}.wasm"
 
         if command -v wasm-opt &> /dev/null && [[ -f "$TM25_BINDGEN_OUTPUT/${TM25_BINARY}_bg.wasm" ]]; then
@@ -751,7 +754,7 @@ if [[ "$BUILD_RTV" == "true" ]]; then
             -p eulumdat-bevy
 
         mkdir -p "$RTV_BINDGEN_OUTPUT"
-        wasm-bindgen --out-dir "$RTV_BINDGEN_OUTPUT" --target web \
+        "$WASM_BINDGEN" --out-dir "$RTV_BINDGEN_OUTPUT" --target web \
             "$RTV_OUTPUT/${RTV_BINARY}.wasm"
 
         if command -v wasm-opt &> /dev/null && [[ -f "$RTV_BINDGEN_OUTPUT/${RTV_BINARY}_bg.wasm" ]]; then

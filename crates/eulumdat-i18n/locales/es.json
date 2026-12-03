@@ -1480,6 +1480,42 @@
       "demo_documents": "Documentos TM-33 / ATLA",
       "demo_bim": "Con datos BIM (TM-32-24)",
       "demo_tests": "Archivos de prueba"
+    },
+    "globe": {
+      "title": "Globo",
+      "about": "El mundo en el globo de geodb-rs: busque una ciudad, una región o un país, o gire y amplíe el globo; las ciudades alrededor del centro de la vista aparecen con su zona horaria.",
+      "search": "Buscar un lugar",
+      "search_hint": "Ciudad, región o país",
+      "found": "Encontrados",
+      "none_found": "No se encontró nada.",
+      "around": "Alrededor del centro de la vista",
+      "centre": "Centro de la vista: {lat}, {lon} · {alt} sobre el suelo",
+      "preparing": "Preparando el globo…",
+      "zone": "Zona horaria {zone}: UTC{offset}, {dst}",
+      "dst_eu": "horario de verano como en Europa",
+      "dst_us": "horario de verano como en Norteamérica",
+      "dst_south": "horario de verano del hemisferio sur",
+      "dst_none": "sin horario de verano",
+      "daylight": "☀️ Cielo diurno aquí",
+      "use_place": "✓ Usar este lugar",
+      "asking": "{tool} pide un lugar",
+      "credits": "Globo: geodb-rs · ciudades: dr5hn countries-states-cities database (CC BY 4.0) · costas: Natural Earth"
+    },
+    "skyglow": {
+      "scene": "Escena",
+      "urban": "Calle urbana",
+      "sponza": "Atrio de Sponza",
+      "bistro": "Bistró (exterior)",
+      "vischering": "Burg Vischering",
+      "keys_title": "Teclas",
+      "keys": "Espacio: alumbrado contaminante ↔ apantallado · W A S D, flechas: mover y mirar · Q / E: subir / bajar · arrastrar con el botón derecho: mirar · rueda: zoom · R: vista inicial · P: sólidos fotométricos · 1–4: escenas · Z: puente levadizo (Burg Vischering) · [ ]: % hacia arriba · - =: intensidad · 9 0: bruma",
+      "missing": "No está en este dispositivo (faltan archivos de escena): {scenes}",
+      "credits": "Créditos de la escena Burg Vischering",
+      "photo": "Foto",
+      "author": "Autor",
+      "licence": "Licencia",
+      "window_note": "La demostración se abre en una ventana propia.",
+      "open_window": "Abrir la ventana de la demostración"
     }
   },
   "report": {

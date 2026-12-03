@@ -96,6 +96,10 @@ bevy-ui = [
 # Implicitly disabled in WebGL2 builds — Bloom needs storage textures.
 post-process = ["bevy/bevy_post_process"]
 
+# A Bevy app of this crate in a host application's window or view (the
+# native Candelabra apps): src/host.rs.
+host = ["dep:raw-window-handle"]
+
 # Enable native egui settings panel (WIP — egui_panel module)
 egui-ui = []
 # TM-25 ray file viewer plugin (src/tm25). Pulls the reader crate and the
@@ -106,6 +110,8 @@ tm25 = ["dep:eulumdat-tm25", "wasm-sync"]
 rt-viewer = ["bevy-ui", "wasm-sync", "dep:bytemuck"]
 
 [dependencies]
+# the host app's window (feature `host`)
+raw-window-handle = { version = "0.6", optional = true }
 # Published Bevy 0.19 — the shadow-field PRs (`shadow_maps_enabled`
 # et al.) staged on the holg/bevy `photometric_proposal` fork landed
 # upstream in 0.19, so the fork is retired. Crate is publishable again
@@ -173,7 +179,7 @@ bevy = { version = "0.20", default-features = false, features = [
 getrandom = { version = "0.3", features = ["wasm_js"] }
 js-sys = { version = "0.3", optional = true }
 # Optional WASM dependencies - only needed for standalone/wasm-sync
-wasm-bindgen = { version = "=0.2.114", optional = true }
+wasm-bindgen = { version = "=0.2.129", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
 web-sys = { version = "0.3", features = ["Window", "Storage", "Blob", "File"], optional = true }
 

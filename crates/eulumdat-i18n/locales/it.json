@@ -1480,6 +1480,42 @@
       "demo_documents": "Documenti TM-33 / ATLA",
       "demo_bim": "Con dati BIM (TM-32-24)",
       "demo_tests": "File di prova"
+    },
+    "globe": {
+      "title": "Globo",
+      "about": "Il mondo sul globo di geodb-rs: cercate una città, una regione o un paese, oppure ruotate e ingrandite il globo; le città intorno al centro della vista sono elencate con il loro fuso orario.",
+      "search": "Cerca un luogo",
+      "search_hint": "Città, regione o paese",
+      "found": "Trovati",
+      "none_found": "Nessun risultato.",
+      "around": "Intorno al centro della vista",
+      "centre": "Centro della vista: {lat}, {lon} · {alt} sopra il suolo",
+      "preparing": "Preparazione del globo…",
+      "zone": "Fuso orario {zone}: UTC{offset}, {dst}",
+      "dst_eu": "ora legale come in Europa",
+      "dst_us": "ora legale come in Nord America",
+      "dst_south": "ora legale dell'emisfero australe",
+      "dst_none": "senza ora legale",
+      "daylight": "☀️ Cielo diurno qui",
+      "use_place": "✓ Usa questo luogo",
+      "asking": "{tool} chiede un luogo",
+      "credits": "Globo: geodb-rs · città: dr5hn countries-states-cities database (CC BY 4.0) · coste: Natural Earth"
+    },
+    "skyglow": {
+      "scene": "Scena",
+      "urban": "Strada urbana",
+      "sponza": "Atrio di Sponza",
+      "bistro": "Bistrot (esterno)",
+      "vischering": "Burg Vischering",
+      "keys_title": "Tasti",
+      "keys": "Spazio: illuminazione inquinante ↔ schermata · W A S D, frecce: muoversi e guardare · Q / E: su / giù · trascinare col destro: guardare · rotella: zoom · R: vista iniziale · P: solidi fotometrici · 1–4: scene · Z: ponte levatoio (Burg Vischering) · [ ]: % verso l'alto · - =: intensità · 9 0: foschia",
+      "missing": "Non su questo dispositivo (mancano i file della scena): {scenes}",
+      "credits": "Crediti della scena Burg Vischering",
+      "photo": "Foto",
+      "author": "Autore",
+      "licence": "Licenza",
+      "window_note": "La demo si apre in una finestra propria.",
+      "open_window": "Apri la finestra della demo"
     }
   },
   "report": {

@@ -1480,6 +1480,42 @@
       "demo_documents": "TM-33 / ATLA documents",
       "demo_bim": "With BIM data (TM-32-24)",
       "demo_tests": "Test files"
+    },
+    "globe": {
+      "title": "Globe",
+      "about": "The world on the globe of geodb-rs: search a city, a region or a country, or drag and zoom the globe; the cities around the centre of view are listed with their time zones.",
+      "search": "Search a place",
+      "search_hint": "City, region or country",
+      "found": "Found",
+      "none_found": "Nothing found.",
+      "around": "Around the centre of view",
+      "centre": "Centre of view: {lat}, {lon} · {alt} above the ground",
+      "preparing": "Preparing the globe…",
+      "zone": "Time zone {zone}: UTC{offset}, {dst}",
+      "dst_eu": "summer time as in Europe",
+      "dst_us": "daylight saving time as in North America",
+      "dst_south": "summer time of the southern hemisphere",
+      "dst_none": "no daylight saving time",
+      "daylight": "☀️ Daylight sky here",
+      "use_place": "✓ Use this place",
+      "asking": "{tool} asks for a place",
+      "credits": "Globe: geodb-rs · cities: dr5hn countries-states-cities database (CC BY 4.0) · coastlines: Natural Earth"
+    },
+    "skyglow": {
+      "scene": "Scene",
+      "urban": "Urban street",
+      "sponza": "Sponza atrium",
+      "bistro": "Bistro exterior",
+      "vischering": "Burg Vischering",
+      "keys_title": "Keys",
+      "keys": "Space: polluting ↔ shielded lighting · W A S D, arrows: move and look · Q / E: up / down · right drag: look · scroll: zoom · R: reset the view · P: photometric solids · 1–4: scenes · Z: drawbridge (Burg Vischering) · [ ]: uplight % · - =: intensity · 9 0: haze",
+      "missing": "Not on this device (scene files missing): {scenes}",
+      "credits": "Credits of the Burg Vischering scene",
+      "photo": "Photo",
+      "author": "Author",
+      "licence": "Licence",
+      "window_note": "The demo runs in a window of its own.",
+      "open_window": "Open the demo's window"
     }
   },
   "report": {

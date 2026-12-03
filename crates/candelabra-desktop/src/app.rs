@@ -55,6 +55,20 @@ pub struct DesktopApp {
     pub light: Option<crate::light_scene::LightSceneTool>,
     /// A designer's plan for the Light scene, taken when it opens.
     plan: Option<eulumdat_scene::scene::ScenePlan>,
+    /// The globe, when it is the tool shown (the shell draws it).
+    pub globe: Option<crate::globe::GlobeTool>,
+    /// The Skyglow demo's panel, when it is the tool shown (the demo runs
+    /// in a window of the event loop's).
+    pub skyglow: Option<crate::skyglow::SkyglowTool>,
+    /// The tool that asked for a place, put aside while the globe picks
+    /// one (its state kept as it was).
+    parked: Option<Parked>,
+}
+
+/// A tool put aside while the globe picks a place for it.
+struct Parked {
+    screen: Option<ScreenUi>,
+    light: Option<crate::light_scene::LightSceneTool>,
 }
 
 /// How long a passing message shows (s).
@@ -99,6 +113,9 @@ impl DesktopApp {
             link: Vec::new(),
             light: None,
             plan: None,
+            globe: None,
+            skyglow: None,
+            parked: None,
         }
     }
 
@@ -111,6 +128,23 @@ impl DesktopApp {
 
     /// Show the screen of `route`, in the state of a link.
     pub fn open(&mut self, route: &str, link: &LinkPairs) -> bool {
+        self.globe = None;
+        self.skyglow = None;
+        self.parked = None;
+        // the Skyglow demo is the shell's own (its window, the panel here)
+        if route == eulumdat_app::screens::catalog::SKYGLOW {
+            self.screen = None;
+            self.light = None;
+            self.skyglow = Some(crate::skyglow::SkyglowTool::new(&self.env, link));
+            return true;
+        }
+        // the globe is the shell's own
+        if route == eulumdat_app::screens::catalog::GLOBE {
+            self.screen = None;
+            self.light = None;
+            self.globe = Some(crate::globe::GlobeTool::new(&self.env, link, None));
+            return true;
+        }
         // the Light scene is the shell's own
         if route == eulumdat_app::screens::catalog::LIGHT_SCENE {
             self.screen = None;
@@ -166,6 +200,71 @@ impl DesktopApp {
         self.env.app.update(|s| s.projects.untitled = untitled);
         for screen in [&mut self.screen, &mut self.bar].into_iter().flatten() {
             screen.set_env(self.env.clone());
+        }
+        if let Some(light) = &mut self.light {
+            light.set_env(self.env.clone());
+        }
+        if let Some(globe) = &mut self.globe {
+            globe.set_env(self.env.clone());
+        }
+        if let Some(skyglow) = &mut self.skyglow {
+            skyglow.set_env(self.env.clone());
+        }
+    }
+
+    /// The Bevy demo the event loop is to run in its own window (the
+    /// Skyglow tool's, while it is shown).
+    pub fn bevy_wanted(&self) -> Option<crate::skyglow::Wanted> {
+        self.skyglow
+            .as_ref()
+            .and_then(crate::skyglow::SkyglowTool::wanted)
+    }
+
+    /// The user closed the demo's window.
+    pub fn bevy_window_closed(&mut self) {
+        if let Some(skyglow) = &mut self.skyglow {
+            skyglow.window_closed();
+        }
+    }
+
+    /// A tool asked for a place: it is put aside, the globe picks one.
+    fn ask_place(&mut self) {
+        let route = match (&self.light, &self.screen) {
+            (Some(_), _) => eulumdat_app::screens::catalog::LIGHT_SCENE.to_string(),
+            (None, Some(s)) => s.route().to_string(),
+            _ => return,
+        };
+        let title = self
+            .tools()
+            .into_iter()
+            .find(|t| t.route == route)
+            .map_or(route, |t| t.title);
+        self.parked = Some(Parked {
+            screen: self.screen.take(),
+            light: self.light.take(),
+        });
+        self.globe = Some(crate::globe::GlobeTool::new(
+            &self.env,
+            &Vec::new(),
+            Some(title),
+        ));
+    }
+
+    /// Back to the tool that asked, with the place when one was chosen.
+    fn back_with(&mut self, place: Option<eulumdat_app::screens::light_scene::Place>) {
+        self.globe = None;
+        let Some(parked) = self.parked.take() else {
+            return;
+        };
+        self.screen = parked.screen;
+        self.light = parked.light;
+        let Some(place) = place.and_then(|p| serde_json::to_value(p).ok()) else {
+            return;
+        };
+        if let Some(light) = &mut self.light {
+            light.panel.tell("place", place);
+        } else if let Some(screen) = &mut self.screen {
+            screen.tell("place", place);
         }
     }
 
@@ -227,6 +326,10 @@ impl DesktopApp {
     /// Reports are still being made.
     pub fn busy(&self) -> bool {
         !self.reports.is_empty()
+            || self
+                .globe
+                .as_ref()
+                .is_some_and(crate::globe::GlobeTool::busy)
     }
 
     /// The whole window: the top panel, the tools on the left, the screen
@@ -286,9 +389,11 @@ impl DesktopApp {
                     )
                     .truncate(),
                 );
-                let current = match &self.light {
-                    Some(_) => Some(eulumdat_app::screens::catalog::LIGHT_SCENE),
-                    None => self.screen.as_ref().map(ScreenUi::route),
+                let current = match (&self.light, &self.globe, &self.skyglow) {
+                    (_, _, Some(_)) => Some(eulumdat_app::screens::catalog::SKYGLOW),
+                    (_, Some(_), None) => Some(eulumdat_app::screens::catalog::GLOBE),
+                    (Some(_), None, None) => Some(eulumdat_app::screens::catalog::LIGHT_SCENE),
+                    (None, None, None) => self.screen.as_ref().map(ScreenUi::route),
                 };
                 for group in Group::ALL {
                     let of_group: Vec<&Tool> = tools.iter().filter(|t| t.group == group).collect();
@@ -345,9 +450,27 @@ impl DesktopApp {
 
     /// The screen alone (no list of tools), scrolled.
     pub fn content(&mut self, ui: &mut egui::Ui) {
+        if let Some(skyglow) = &mut self.skyglow {
+            skyglow.show(ui);
+            return;
+        }
+        if let Some(globe) = &mut self.globe {
+            match globe.show(ui) {
+                Some(crate::globe::Outcome::Go(route, link)) => {
+                    self.open(&route, &link);
+                }
+                Some(crate::globe::Outcome::Picked(place)) => self.back_with(Some(place)),
+                Some(crate::globe::Outcome::Cancelled) => self.back_with(None),
+                None => {}
+            }
+            return;
+        }
         if let Some(light) = &mut self.light {
             let app = self.env.app.clone();
-            if let Some((route, link)) = light.show(ui, &app) {
+            let go = light.show(ui, &app);
+            if std::mem::take(&mut light.wants_place) {
+                self.ask_place();
+            } else if let Some((route, link)) = go {
                 self.open(&route, &link);
             }
             return;
@@ -368,6 +491,7 @@ impl DesktopApp {
     pub fn run_effects(&mut self, ctx: &egui::Context) {
         let mut go: Option<(String, LinkPairs)> = None;
         let mut language: Option<String> = None;
+        let mut place = false;
         for of_bar in [true, false] {
             let slot = if of_bar {
                 &mut self.bar
@@ -381,6 +505,7 @@ impl DesktopApp {
                 match self.answer(effect, &mut screen, of_bar, ctx) {
                     Some(Asked::Go(route, link)) => go = Some((route, link)),
                     Some(Asked::Language(code)) => language = Some(code),
+                    Some(Asked::Place) => place = true,
                     None => {}
                 }
             }
@@ -396,6 +521,9 @@ impl DesktopApp {
         }
         if let Some(code) = language {
             self.set_language(&code);
+        }
+        if place {
+            self.ask_place();
         }
         if let Some((route, link)) = go {
             if !self.open(&route, &link) {
@@ -510,6 +638,8 @@ impl DesktopApp {
                         ));
                     }
                     intent::SET_LANGUAGE if of_bar => return Some(Asked::Language(text("lang"))),
+                    // a place from the globe (Daylight & Sky, the moon …)
+                    "pick_place" | "pick_site" if !of_bar => return Some(Asked::Place),
                     // a designer's design in the Light scene
                     "open_light_scene" | "open_floor_scene" => {
                         if let Some(plan) = self.scene_plan_of(&name, &arg, screen) {
@@ -554,6 +684,9 @@ impl DesktopApp {
     pub fn trace(&mut self, gpu: &crate::paint::Gpu, painter: &mut crate::paint::Painter) {
         if let Some(light) = &mut self.light {
             light.trace(gpu, painter);
+        }
+        if let Some(globe) = &mut self.globe {
+            globe.draw(gpu, painter);
         }
     }
 
@@ -603,6 +736,8 @@ impl DesktopApp {
 enum Asked {
     Go(String, LinkPairs),
     Language(String),
+    /// The screen asks for a place (the globe picks it).
+    Place,
 }
 
 /// The window's appearance for a kept setting.

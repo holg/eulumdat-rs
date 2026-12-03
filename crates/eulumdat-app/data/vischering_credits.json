@@ -1,0 +1,410 @@
+{
+ "about": [
+  "The Burg Vischering scene of the Skyglow demo (Lüdinghausen, Germany) is built from open data of Geobasis NRW: the 3D-Mesh 2024, the 3D measurement data (LiDAR) 2024 and the LoD2 building models, licensed under Datenlizenz Deutschland – Zero – 2.0.",
+  "The castle walls are textured with photographs projected onto the LoD2 building model. These façade textures are a derivative of the photos below and are shared under CC BY-SA 4.0; each photo keeps its own licence. Roof, paving and timber use CC0 materials from Poly Haven."
+ ],
+ "photos": [
+  {
+   "photo": "2012-04-08 Burg Vischering.JPG",
+   "url": "https://commons.wikimedia.org/wiki/File:2012-04-08_Burg_Vischering.JPG",
+   "author": "Bärbel Miemietz",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "2019 Burg Vischering Luedinghausen.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:2019_Burg_Vischering_Luedinghausen.jpg",
+   "author": "Stefan Oemisch",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering - Hauptburg msu-2022-5405-.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_-_Hauptburg_msu-2022-5405-.jpg",
+   "author": "Matthias Süßen",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering - panoramio (2).jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_-_panoramio_(2).jpg",
+   "author": "Helfmann",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Burg Vischering - panoramio (5).jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_-_panoramio_(5).jpg",
+   "author": "Helfmann",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Burg Vischering - panoramio (6).jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_-_panoramio_(6).jpg",
+   "author": "Helfmann",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Burg Vischering - panoramio (7).jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_-_panoramio_(7).jpg",
+   "author": "Helfmann",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Burg Vischering - panoramio (8).jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_-_panoramio_(8).jpg",
+   "author": "Helfmann",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Burg Vischering 02.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_02.jpg",
+   "author": "Kassander der Minoer at German Wikipedia",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Burg Vischering Hauptburg - 1.jpeg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_Hauptburg_-_1.jpeg",
+   "author": "Jörg Stoffel",
+   "licence": "CC BY 3.0"
+  },
+  {
+   "photo": "Burg Vischering Juni05 016.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_Juni05_016.jpg",
+   "author": "berndf",
+   "licence": "Public domain"
+  },
+  {
+   "photo": "Burg Vischering TC24322.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_TC24322.jpg",
+   "author": "Weisshorn",
+   "licence": "CC BY-SA 3.0 de"
+  },
+  {
+   "photo": "Burg Vischering bei Lüdinghausen, 3.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_bei_L%C3%BCdinghausen,_3.jpg",
+   "author": "Rainer Lippert",
+   "licence": "Public domain"
+  },
+  {
+   "photo": "Burg Vischering bei Lüdinghausen, 4.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_bei_L%C3%BCdinghausen,_4.jpg",
+   "author": "Rainer Lippert",
+   "licence": "Copyrighted free use"
+  },
+  {
+   "photo": "Burg Vischering bei Lüdinghausen-Edit(ws).jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_bei_L%C3%BCdinghausen-Edit(ws).jpg",
+   "author": "Fotograf: Rainer Lippert, Bildbearbeitung: Wladyslaw",
+   "licence": "Public domain"
+  },
+  {
+   "photo": "Burg Vischering bei Lüdinghausen.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_bei_L%C3%BCdinghausen.jpg",
+   "author": "Rainer Lippert",
+   "licence": "Public domain"
+  },
+  {
+   "photo": "Burg Vischering in Lüdinghausen.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_in_L%C3%BCdinghausen.jpg",
+   "author": "Stevepe81",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering nach Sonnenuntergang.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering_nach_Sonnenuntergang.jpg",
+   "author": "GZagatta",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering, Test.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering,_Test.jpg",
+   "author": "Rainer Lippert",
+   "licence": "Copyrighted free use"
+  },
+  {
+   "photo": "Burg Vischering-01-Kernburg.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering-01-Kernburg.jpg",
+   "author": "Muck",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering-02-Kernburg.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering-02-Kernburg.jpg",
+   "author": "Muck",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering-03-Auslucht.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering-03-Auslucht.jpg",
+   "author": "Muck",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering-Februar 2021 DSC8704.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering-Februar_2021_DSC8704.jpg",
+   "author": "Rainer Halama",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Burg Vischering-Februar 2021 DSC8707.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Burg_Vischering-Februar_2021_DSC8707.jpg",
+   "author": "Rainer Halama",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Luedinghausen Mon 12 Burg Vischering.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:Luedinghausen_Mon_12_Burg_Vischering.jpg",
+   "author": "W.Strickling",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen - Vischering Castle - 20200822124143.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_-_Vischering_Castle_-_20200822124143.jpg",
+   "author": "Rome1979",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen - Vischering Castle - 20200822130857.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_-_Vischering_Castle_-_20200822130857.jpg",
+   "author": "Rome1979",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen - Vischering Castle - 20200822131125.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_-_Vischering_Castle_-_20200822131125.jpg",
+   "author": "Rome1979",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 02.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_02.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 03.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_03.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 04.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_04.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 05.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_05.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 06.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_06.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 07.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_07.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 08.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_08.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 09.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_09.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 11.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_11.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 12.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_12.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 13.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_13.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen Burg Vischering 14.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen_Burg_Vischering_14.jpg",
+   "author": "Zairon",
+   "licence": "CC BY-SA 3.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2013 -- 0293.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2013_--_0293.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2013 -- 0335.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2013_--_0335.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 3012.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_3012.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 3024.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_3024.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5435.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5435.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5438-40.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5438-40.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5441-3.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5441-3.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5448.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5448.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5464.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5464.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5482.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5482.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5484.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5484.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5490.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5490.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2014 -- 5492.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2014_--_5492.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2019 -- 3664.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2019_--_3664.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2019 -- 3668.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2019_--_3668.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2019 -- 3674.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2019_--_3674.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2019 -- 3675.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2019_--_3675.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2019 -- 3686-90.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2019_--_3686-90.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2019 -- 3691-5.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2019_--_3691-5.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2021 -- 5228.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2021_--_5228.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering -- 2021 -- 5241-5.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering_--_2021_--_5241-5.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Burg Vischering, Hauptburg -- 2022 -- 9951.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Burg_Vischering,_Hauptburg_--_2022_--_9951.jpg",
+   "author": "Dietmar Rabich",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "Lüdinghausen, Germany - panoramio (15).jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:L%C3%BCdinghausen,_Germany_-_panoramio_(15).jpg",
+   "author": "Leo Schmitt",
+   "licence": "CC BY 3.0"
+  },
+  {
+   "photo": "WLM-DE-NW-2018-Lüdinghausen-Burg Vischering-9110.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:WLM-DE-NW-2018-L%C3%BCdinghausen-Burg_Vischering-9110.jpg",
+   "author": "Rainer Halama",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "WLM-DE-NW-2018-Lüdinghausen-Burg Vischering-9112.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:WLM-DE-NW-2018-L%C3%BCdinghausen-Burg_Vischering-9112.jpg",
+   "author": "Rainer Halama",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "WLM-DE-NW-2018-Lüdinghausen-Burg Vischering-9267.jpg",
+   "url": "https://commons.wikimedia.org/wiki/File:WLM-DE-NW-2018-L%C3%BCdinghausen-Burg_Vischering-9267.jpg",
+   "author": "Rainer Halama",
+   "licence": "CC BY-SA 4.0"
+  },
+  {
+   "photo": "reference photo of the start view",
+   "url": "",
+   "author": "own photo of the demo's author, used with permission",
+   "licence": "—"
+  }
+ ]
+}

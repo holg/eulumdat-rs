@@ -1480,6 +1480,42 @@
       "demo_documents": "TM-33-/ATLA-Dokumente",
       "demo_bim": "Mit BIM-Daten (TM-32-24)",
       "demo_tests": "Testdateien"
+    },
+    "globe": {
+      "title": "Globus",
+      "about": "Die Welt auf dem Globus von geodb-rs: Suchen Sie eine Stadt, eine Region oder ein Land, oder drehen und zoomen Sie den Globus; die Städte um die Bildmitte werden mit ihren Zeitzonen aufgeführt.",
+      "search": "Ort suchen",
+      "search_hint": "Stadt, Region oder Land",
+      "found": "Gefunden",
+      "none_found": "Nichts gefunden.",
+      "around": "Um die Bildmitte",
+      "centre": "Bildmitte: {lat}, {lon} · {alt} über dem Boden",
+      "preparing": "Der Globus wird vorbereitet…",
+      "zone": "Zeitzone {zone}: UTC{offset}, {dst}",
+      "dst_eu": "Sommerzeit wie in Europa",
+      "dst_us": "Sommerzeit wie in Nordamerika",
+      "dst_south": "Sommerzeit der Südhalbkugel",
+      "dst_none": "keine Sommerzeit",
+      "daylight": "☀️ Tageslichthimmel hier",
+      "use_place": "✓ Diesen Ort verwenden",
+      "asking": "{tool} fragt nach einem Ort",
+      "credits": "Globus: geodb-rs · Städte: dr5hn countries-states-cities database (CC BY 4.0) · Küstenlinien: Natural Earth"
+    },
+    "skyglow": {
+      "scene": "Szene",
+      "urban": "Straße in der Stadt",
+      "sponza": "Sponza-Atrium",
+      "bistro": "Bistro (außen)",
+      "vischering": "Burg Vischering",
+      "keys_title": "Tasten",
+      "keys": "Leertaste: blendende ↔ abgeschirmte Beleuchtung · W A S D, Pfeile: bewegen und umsehen · Q / E: hoch / runter · rechts ziehen: umsehen · Rad: zoomen · R: Ansicht zurücksetzen · P: Lichtstärkekörper · 1–4: Szenen · Z: Zugbrücke (Burg Vischering) · [ ]: Uplight-Anteil · - =: Intensität · 9 0: Dunst",
+      "missing": "Nicht auf diesem Gerät (Szenendateien fehlen): {scenes}",
+      "credits": "Bildnachweis der Szene Burg Vischering",
+      "photo": "Foto",
+      "author": "Urheber",
+      "licence": "Lizenz",
+      "window_note": "Die Demo läuft in einem eigenen Fenster.",
+      "open_window": "Fenster der Demo öffnen"
     }
   },
   "report": {

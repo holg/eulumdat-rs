@@ -1480,6 +1480,42 @@
       "demo_documents": "Documentos TM-33 / ATLA",
       "demo_bim": "Com dados BIM (TM-32-24)",
       "demo_tests": "Arquivos de teste"
+    },
+    "globe": {
+      "title": "Globo",
+      "about": "O mundo no globo do geodb-rs: procure uma cidade, uma região ou um país, ou gire e amplie o globo; as cidades ao redor do centro da vista aparecem com o seu fuso horário.",
+      "search": "Procurar um lugar",
+      "search_hint": "Cidade, região ou país",
+      "found": "Encontrados",
+      "none_found": "Nada encontrado.",
+      "around": "Ao redor do centro da vista",
+      "centre": "Centro da vista: {lat}, {lon} · {alt} acima do solo",
+      "preparing": "Preparando o globo…",
+      "zone": "Fuso horário {zone}: UTC{offset}, {dst}",
+      "dst_eu": "horário de verão como na Europa",
+      "dst_us": "horário de verão como na América do Norte",
+      "dst_south": "horário de verão do hemisfério sul",
+      "dst_none": "sem horário de verão",
+      "daylight": "☀️ Céu diurno aqui",
+      "use_place": "✓ Usar este lugar",
+      "asking": "{tool} pede um lugar",
+      "credits": "Globo: geodb-rs · cidades: dr5hn countries-states-cities database (CC BY 4.0) · litorais: Natural Earth"
+    },
+    "skyglow": {
+      "scene": "Cena",
+      "urban": "Rua urbana",
+      "sponza": "Átrio de Sponza",
+      "bistro": "Bistrô (exterior)",
+      "vischering": "Burg Vischering",
+      "keys_title": "Teclas",
+      "keys": "Espaço: iluminação poluente ↔ blindada · W A S D, setas: mover e olhar · Q / E: subir / descer · arrastar com o botão direito: olhar · roda: zoom · R: vista inicial · P: sólidos fotométricos · 1–4: cenas · Z: ponte levadiça (Burg Vischering) · [ ]: % para cima · - =: intensidade · 9 0: névoa",
+      "missing": "Não está neste dispositivo (faltam arquivos da cena): {scenes}",
+      "credits": "Créditos da cena Burg Vischering",
+      "photo": "Foto",
+      "author": "Autor",
+      "licence": "Licença",
+      "window_note": "A demonstração abre em uma janela própria.",
+      "open_window": "Abrir a janela da demonstração"
     }
   },
   "report": {

@@ -213,6 +213,14 @@ public final class ScreenStore {
         onReply?()
     }
 
+    /// Something from the shell for the screen itself (a `data` event to
+    /// its root): the place the globe picked, the answer to an effect.
+    public func tell(_ name: String, _ data: JSON) {
+        send { seq in
+            UIEvent.json(["seq": seq, "node": "root", "e": "data", "name": name, "data": data.foundation])
+        }
+    }
+
     /// An event as the protocol writes it (`{"node": …, "e": …}`), sent
     /// with the next sequence number (scripted runs).
     public func send(json text: String) {

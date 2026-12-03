@@ -95,6 +95,14 @@ pub mod viewer;
 #[cfg(feature = "tm25")]
 pub mod tm25;
 
+// The Skyglow demo as a plugin (its binary, the web bundle, host apps).
+#[cfg(feature = "post-process")]
+pub mod skyglow;
+
+// A Bevy app of this crate inside a host application's window or view.
+#[cfg(feature = "host")]
+pub mod host;
+
 /// Path-traced scene viewer (feature `rt-viewer`).
 #[cfg(feature = "rt-viewer")]
 pub mod rt;

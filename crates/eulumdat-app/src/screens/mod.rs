@@ -65,6 +65,7 @@ pub mod diagrams;
 pub mod emergency_planning;
 pub mod floor;
 pub mod gallery;
+pub mod globe;
 pub mod goniometer;
 pub mod ifc_room;
 pub mod intensity;
@@ -84,6 +85,7 @@ pub mod sensor_compare;
 pub mod sensor_planning;
 pub mod sensors;
 pub mod site_map;
+pub mod skyglow;
 pub mod spectral;
 pub mod spectrum_lab;
 pub mod street;
@@ -125,6 +127,8 @@ pub const ROUTES: &[&str] = &[
     goniometer::Goniometer::ROUTE,
     street::StreetDesigner::ROUTE,
     light_scene::LightScenePanel::ROUTE,
+    globe::GlobePanel::ROUTE,
+    skyglow::SkyglowPanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
     sensor_planning::SensorPlanning::ROUTE,
@@ -173,6 +177,8 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }
+        globe::GlobePanel::ROUTE => Some(boxed::<globe::GlobePanel>(env, link)),
+        skyglow::SkyglowPanel::ROUTE => Some(boxed::<skyglow::SkyglowPanel>(env, link)),
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         sensor_compare::SensorCompare::ROUTE => {
             Some(boxed::<sensor_compare::SensorCompare>(env, link))

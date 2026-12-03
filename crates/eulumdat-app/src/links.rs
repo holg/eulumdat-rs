@@ -107,13 +107,14 @@ pub fn in_app(href: &str, env: &crate::ui::Env) -> Option<Target> {
 }
 
 /// Where `href` goes in a shell (`env`): as [`target`], and a tool the
-/// shell draws itself (the Light scene) on the web where it cannot.
+/// shell draws itself (the Light scene, the globe, the Skyglow demo) on the
+/// web where it cannot.
 pub fn target_for(href: &str, env: &crate::ui::Env) -> Target {
     let target = target(href);
     match &target {
         Target::Screen { route, .. }
-            if crate::screens::catalog::SHELL_ROUTES.contains(&route.as_str())
-                && !env.has(crate::screens::interior::CAP_LIGHT_SCENE) =>
+            if crate::screens::catalog::shell_capability(route)
+                .is_some_and(|cap| !env.has(cap)) =>
         {
             let href = href.trim().replace("&amp;", "&");
             Target::Web(format!("{SITE}{}", href.trim_start_matches('/')))
@@ -130,6 +131,17 @@ pub fn target(href: &str) -> Target {
     if href.starts_with("http://") || href.starts_with("https://") {
         return Target::Web(href);
     }
+    // the credits of the Skyglow demo's castle: in its panel
+    if href == "vischering-credits.html" {
+        return Target::Screen {
+            route: "skyglow".into(),
+            link: vec![
+                ("scene".into(), "vischering".into()),
+                ("credits".into(), "1".into()),
+            ],
+            sample: None,
+        };
+    }
     let Some(rest) = href.strip_prefix("app/") else {
         return web();
     };
@@ -138,6 +150,13 @@ pub fn target(href: &str) -> Target {
         ("overview", Vec::new())
     } else if rest == "quiz.html" {
         ("quiz", Vec::new())
+    } else if let Some(query) = rest.strip_prefix("?wasm=skyglow_demo") {
+        // the Skyglow demo, its scene from the link
+        let link = pairs(query.trim_start_matches('&'))
+            .into_iter()
+            .filter(|(k, _)| k == "scene")
+            .collect();
+        ("skyglow", link)
     } else if let Some(query) = rest.strip_prefix("#interior?") {
         ("interior", pairs(query))
     } else if let Some(query) = rest.strip_prefix('#') {
@@ -333,15 +352,41 @@ mod tests {
             target("app/#tab=compare&sample=aec-maxwell-8-t4&compare=aec-maxwell-8-t4-iesna"),
             Target::Web(_)
         ));
-        assert!(matches!(target("app/?wasm=skyglow_demo"), Target::Web(_)));
         assert_eq!(
             target("https://gldf.icu"),
             Target::Web("https://gldf.icu".into())
         );
+        // the TM-25 viewer is not here yet
+        assert!(matches!(target("app/?wasm=tm25"), Target::Web(_)));
+    }
+
+    /// The Skyglow demo and its castle's credits are a tool of the shells
+    /// that run it; elsewhere they are not offered.
+    #[test]
+    fn the_skyglow_demo() {
+        assert_eq!(
+            target("app/?wasm=skyglow_demo&amp;scene=vischering"),
+            screen("skyglow", &[("scene", "vischering")], None)
+        );
+        assert_eq!(
+            target("app/?wasm=skyglow_demo"),
+            screen("skyglow", &[], None)
+        );
         assert_eq!(
             target("vischering-credits.html"),
-            Target::Web("https://candelabra.eu/vischering-credits.html".into())
+            screen(
+                "skyglow",
+                &[("scene", "vischering"), ("credits", "1")],
+                None
+            )
         );
+        let plain = crate::ui::Env::new("en");
+        assert!(in_app("app/?wasm=skyglow_demo", &plain).is_none());
+        let with = crate::ui::Env::new("en").with_caps(&[crate::screens::skyglow::CAP_SKYGLOW]);
+        assert!(matches!(
+            in_app("vischering-credits.html", &with),
+            Some(Target::Screen { .. })
+        ));
     }
 
     #[test]

@@ -132,8 +132,14 @@ impl Options {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
         env.today = date_of(secs.div_euclid(86_400));
-        // the Light scene is this shell's own (its tracer on the app's GPU)
-        env.with_caps(&[eulumdat_app::screens::interior::CAP_LIGHT_SCENE])
+        // the Light scene and the globe are this shell's own (on the app's
+        // GPU); the globe picks the places tools ask for
+        env.with_caps(&[
+            eulumdat_app::screens::interior::CAP_LIGHT_SCENE,
+            eulumdat_app::screens::globe::CAP_GLOBE,
+            eulumdat_app::screens::light_scene::CAP_PLACE_PICKER,
+            eulumdat_app::screens::skyglow::CAP_SKYGLOW,
+        ])
     }
 }
 
@@ -171,6 +177,114 @@ struct Shell {
     options: Options,
     app: DesktopApp,
     running: Option<Running>,
+    /// A Bevy tool's window (the Skyglow demo): its own surface, driven by
+    /// this loop.
+    bevy: Option<BevyWindow>,
+}
+
+/// A Bevy app of eulumdat-bevy in a window of this loop.
+struct BevyWindow {
+    window: Arc<Window>,
+    hosted: eulumdat_bevy::host::HostedApp,
+    /// What it runs (another wish opens another app).
+    wanted: candelabra_desktop::skyglow::Wanted,
+    /// The pointer's last place (logical points), for the drag's motion.
+    pointer: Option<(f64, f64)>,
+}
+
+impl BevyWindow {
+    fn open(
+        event_loop: &ActiveEventLoop,
+        wanted: candelabra_desktop::skyglow::Wanted,
+    ) -> Result<Self, String> {
+        let attributes = Window::default_attributes()
+            .with_title(wanted.title.clone())
+            .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 760.0));
+        let window = Arc::new(
+            event_loop
+                .create_window(attributes)
+                .map_err(|e| e.to_string())?,
+        );
+        let size = window.inner_size();
+        let options = eulumdat_bevy::host::HostOptions {
+            assets: wanted.assets.clone(),
+            ..Default::default()
+        };
+        let scene = wanted.scene.clone();
+        let hosted = eulumdat_bevy::host::HostedApp::for_window(
+            window.clone(),
+            (size.width, size.height, window.scale_factor() as f32),
+            &options,
+            move |app| {
+                app.add_plugins(eulumdat_bevy::skyglow::SkyglowPlugin {
+                    scene: Some(scene),
+                    ..Default::default()
+                });
+            },
+        )?;
+        window.request_redraw();
+        Ok(Self {
+            window,
+            hosted,
+            wanted,
+            pointer: None,
+        })
+    }
+
+    /// One of its window's events.
+    fn event(&mut self, event: &WindowEvent) {
+        let scale = self.window.scale_factor();
+        match event {
+            WindowEvent::Resized(size) => {
+                self.hosted.resize(size.width, size.height, scale as f32);
+            }
+            WindowEvent::RedrawRequested => {
+                self.hosted.frame();
+                // a check: one frame saved (`CANDELABRA_BEVY_SHOT=out.png`)
+                if self.hosted.frames == 240 {
+                    if let Some(path) = std::env::var_os("CANDELABRA_BEVY_SHOT") {
+                        self.hosted.screenshot(path.to_string_lossy().into_owned());
+                    }
+                }
+                self.window.request_redraw();
+            }
+            WindowEvent::CursorMoved { position, .. } => {
+                let at = (position.x / scale, position.y / scale);
+                if let Some((x, y)) = self.pointer {
+                    self.hosted.motion((at.0 - x) as f32, (at.1 - y) as f32);
+                }
+                self.pointer = Some(at);
+                self.hosted.pointer(at.0 as f32, at.1 as f32);
+            }
+            WindowEvent::CursorLeft { .. } => self.pointer = None,
+            WindowEvent::MouseInput { state, button, .. } => {
+                let button = match button {
+                    winit::event::MouseButton::Right => 1,
+                    winit::event::MouseButton::Middle => 2,
+                    _ => 0,
+                };
+                self.hosted
+                    .button(button, *state == winit::event::ElementState::Pressed);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let lines = match delta {
+                    winit::event::MouseScrollDelta::LineDelta(_, y) => *y,
+                    winit::event::MouseScrollDelta::PixelDelta(p) => (p.y / 20.0) as f32,
+                };
+                self.hosted.wheel(lines);
+            }
+            WindowEvent::KeyboardInput { event, .. } if !event.repeat => {
+                if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key {
+                    // (winit's names are the web's: KeyW, Digit1, Space …)
+                    self.hosted.key(
+                        &format!("{code:?}"),
+                        event.state == winit::event::ElementState::Pressed,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 impl Shell {
@@ -305,7 +419,20 @@ impl ApplicationHandler for Shell {
         }
     }
 
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        // the Bevy tool's window
+        if let Some(b) = self.bevy.as_mut().filter(|b| b.window.id() == id) {
+            if matches!(event, WindowEvent::CloseRequested) {
+                self.bevy = None;
+                self.app.bevy_window_closed();
+                if let Some(r) = &self.running {
+                    r.window.request_redraw();
+                }
+            } else {
+                b.event(&event);
+            }
+            return;
+        }
         let Some(r) = &mut self.running else {
             return;
         };
@@ -328,6 +455,17 @@ impl ApplicationHandler for Shell {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        // the Bevy tool's window: opened, changed or closed as the app wants
+        let wanted = self.app.bevy_wanted();
+        if self.bevy.as_ref().map(|b| &b.wanted) != wanted.as_ref() {
+            self.bevy = None;
+            if let Some(w) = wanted {
+                match BevyWindow::open(event_loop, w) {
+                    Ok(b) => self.bevy = Some(b),
+                    Err(e) => eprintln!("the demo's window: {e}"),
+                }
+            }
+        }
         let Some(r) = &mut self.running else {
             return;
         };
@@ -503,6 +641,7 @@ fn main() {
         options,
         app,
         running: None,
+        bevy: None,
     };
     if let Err(error) = event_loop.run_app(&mut shell) {
         eprintln!("{error}");

@@ -605,6 +605,10 @@ pub struct UiLocale {
     pub sensor_compare: UiSensorCompare,
     #[serde(default)]
     pub app_bar: UiAppBar,
+    #[serde(default)]
+    pub globe: UiGlobe,
+    #[serde(default)]
+    pub skyglow: UiSkyglow,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6516,6 +6520,102 @@ pub struct UiAppBar {
     pub mac_window: String,
     pub mac_minimize: String,
     pub mac_zoom: String,
+}
+
+/// The globe of the native apps (`ui.globe`): geodb-rs's globe with a panel
+/// to search places, list the cities around the centre and pick one; every
+/// missing field falls back to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiGlobe {
+    pub title: String,
+    pub about: String,
+    pub search: String,
+    pub search_hint: String,
+    pub found: String,
+    pub none_found: String,
+    pub around: String,
+    pub centre: String,
+    pub preparing: String,
+    pub zone: String,
+    pub dst_eu: String,
+    pub dst_us: String,
+    pub dst_south: String,
+    pub dst_none: String,
+    pub daylight: String,
+    pub use_place: String,
+    pub asking: String,
+    pub credits: String,
+}
+
+impl Default for UiGlobe {
+    fn default() -> Self {
+        let s = |v: &str| v.to_string();
+        Self {
+            title: s("Globe"),
+            about: s("The world on the globe of geodb-rs: search a city, a region or a country, or drag and zoom the globe; the cities around the centre of view are listed with their time zones."),
+            search: s("Search a place"),
+            search_hint: s("City, region or country"),
+            found: s("Found"),
+            none_found: s("Nothing found."),
+            around: s("Around the centre of view"),
+            centre: s("Centre of view: {lat}, {lon} · {alt} above the ground"),
+            preparing: s("Preparing the globe…"),
+            zone: s("Time zone {zone}: UTC{offset}, {dst}"),
+            dst_eu: s("summer time as in Europe"),
+            dst_us: s("daylight saving time as in North America"),
+            dst_south: s("summer time of the southern hemisphere"),
+            dst_none: s("no daylight saving time"),
+            daylight: s("☀️ Daylight sky here"),
+            use_place: s("✓ Use this place"),
+            asking: s("{tool} asks for a place"),
+            credits: s("Globe: geodb-rs · cities: dr5hn countries-states-cities database (CC BY 4.0) · coastlines: Natural Earth"),
+        }
+    }
+}
+
+/// The Skyglow demo in the native apps (`ui.skyglow`): its panel beside the
+/// scene; every missing field falls back to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiSkyglow {
+    /// (the desktop app: the demo has a window of its own)
+    pub window_note: String,
+    pub open_window: String,
+    pub scene: String,
+    pub urban: String,
+    pub sponza: String,
+    pub bistro: String,
+    pub vischering: String,
+    pub keys_title: String,
+    pub keys: String,
+    pub missing: String,
+    pub credits: String,
+    pub photo: String,
+    pub author: String,
+    pub licence: String,
+}
+
+impl Default for UiSkyglow {
+    fn default() -> Self {
+        let s = |v: &str| v.to_string();
+        Self {
+            window_note: s("The demo runs in a window of its own."),
+            open_window: s("Open the demo's window"),
+            scene: s("Scene"),
+            urban: s("Urban street"),
+            sponza: s("Sponza atrium"),
+            bistro: s("Bistro exterior"),
+            vischering: s("Burg Vischering"),
+            keys_title: s("Keys"),
+            keys: s("Space: polluting ↔ shielded lighting · W A S D, arrows: move and look · Q / E: up / down · right drag: look · scroll: zoom · R: reset the view · P: photometric solids · 1–4: scenes · Z: drawbridge (Burg Vischering) · [ ]: uplight % · - =: intensity · 9 0: haze"),
+            missing: s("Not on this device (scene files missing): {scenes}"),
+            credits: s("Credits of the Burg Vischering scene"),
+            photo: s("Photo"),
+            author: s("Author"),
+            licence: s("Licence"),
+        }
+    }
 }
 
 impl Default for UiAppBar {

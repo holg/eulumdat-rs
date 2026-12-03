@@ -32,16 +32,19 @@
 //!   analytic estimate is compared against, plus a daylight factor.
 //!
 //! Controls:
-//!   WASD / Q / E        — Move camera (Shift = faster)
-//!   Right-drag / Arrows — Look around
-//!   R                   — Reset camera
-//!   [ / ]               — Hour −/+ 30 min          , / .  — Month −/+
-//!   K                   — Clear ↔ overcast sky      G      — Cycle glazing
-//!   1 – 4               — Grow-light preset          0      — Grow lights off
-//!   - / =               — Dim −/+ 10 %
-//!   T                   — Toggle PPFD heat-map      L      — Toggle luminaire models
-//!   P                   — Toggle photometric solids
-//!   M                   — Run the spectral Monte Carlo trace
+//!
+//! ```text
+//! WASD / Q / E        — Move camera (Shift = faster)
+//! Right-drag / Arrows — Look around
+//! R                   — Reset camera
+//! [ / ]               — Hour −/+ 30 min          , / .  — Month −/+
+//! K                   — Clear ↔ overcast sky      G      — Cycle glazing
+//! 1 – 4               — Grow-light preset          0      — Grow lights off
+//! - / =               — Dim −/+ 10 %
+//! T                   — Toggle PPFD heat-map      L      — Toggle luminaire models
+//! P                   — Toggle photometric solids
+//! M                   — Run the spectral Monte Carlo trace
+//! ```
 //!
 //! Run:
 //!   cargo run --bin greenhouse-demo -p eulumdat-bevy --features post-process,bevy-ui --release
@@ -49,6 +52,9 @@
 //! WASM: built by `scripts/build-wasm-split.sh` as its own lazy bundle and
 //! opened from the editor with `?wasm=greenhouse_demo` (WebGPU only — the
 //! atmosphere and bloom passes need compute + storage textures).
+
+// (Bevy systems take what they read as arguments: many, with long types)
+#![allow(clippy::too_many_arguments, clippy::type_complexity)]
 
 use bevy::asset::RenderAssetUsages;
 use bevy::camera::{Exposure, Hdr};
@@ -352,7 +358,7 @@ impl LampData {
             .and_then(|e| e.spectral_distribution.as_ref())
             .map(|s| resample_1nm(&Spd::new(&s.wavelengths, &s.values)))
             .unwrap_or_else(|| eulumdat_spectrum::synth::synthesize(4000.0));
-        let mut lamp_flux_lm = ldt.total_luminous_flux();
+        let mut lamp_flux_lm = ldt.luminous_flux();
         if lamp_flux_lm <= 0.0 {
             lamp_flux_lm = emitter.and_then(|e| e.rated_lumens).unwrap_or(10_000.0);
         }

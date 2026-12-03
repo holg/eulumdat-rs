@@ -102,7 +102,7 @@ impl PlanInfo {
 }
 
 /// A place for sun and moon.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Place {
     /// As shown ("🇨🇭 Zürich, Switzerland").
     pub label: String,
@@ -191,6 +191,15 @@ impl LightScenePanel {
 
 impl Screen for LightScenePanel {
     const ROUTE: &'static str = "light-scene-panel";
+
+    /// A place the shell's globe gave (`data` named `place`).
+    fn data(&mut self, name: &str, data: &serde_json::Value, _cx: &mut crate::ui::Cx<'_, Self>) {
+        if name == "place" {
+            if let Ok(place) = serde_json::from_value::<Place>(data.clone()) {
+                self.set_place(place);
+            }
+        }
+    }
 
     fn open(_env: &Env, link: &LinkPairs) -> Self {
         let mut panel = Self::default();

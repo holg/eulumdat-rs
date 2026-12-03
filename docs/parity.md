@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (38)
+## Screens written once (40)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -23,6 +23,8 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `goniometer` | Virtual Goniophotometer | 29 | button, choice, file_pick, label, progress, screen, section, split, stack, value | – |
 | `street` | Street Lighting Designer | 34 | button, choice, label, number, screen, section, stack | – |
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
+| `globe-panel` | 🌍 Globe | 6 | label, progress, screen, text | – |
+| `skyglow-panel` | 🌌 Skyglow | 10 | choice, label, screen, section, table | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
 | `sensor-compare` | Compare sensors | 11 | button, choice, file_pick, label, notice, screen, stack | – |
 | `sensor-planning` | Presence sensors | 6 | button, choice, label, screen, section | – |

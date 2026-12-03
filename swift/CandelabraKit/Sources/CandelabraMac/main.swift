@@ -132,6 +132,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if let scene = shell.lightScene {
                 print("light scene: \(scene.session.statusLine()), panel \(scene.panel.nodeCount) nodes")
             }
+            if let globe = shell.globe {
+                let cities = globe.panel.node("around/list")?.facts["cities"] ?? "0"
+                let chosen = globe.panel.node("chosen/name")?.p.string("text") ?? ""
+                print("globe: \(cities) cities around, nearest \(chosen), panel \(globe.panel.nodeCount) nodes")
+            }
+            if let panel = shell.skyglowStore {
+                print("skyglow: scene \(shell.skyglowScene), panel \(panel.nodeCount) nodes")
+            }
             if let path = options.shot, let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
                 hosting.cacheDisplay(in: hosting.bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {

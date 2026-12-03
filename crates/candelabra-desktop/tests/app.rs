@@ -196,3 +196,67 @@ fn the_top_panel() {
     h.get_by_role_and_label(Role::Button, "Datei");
     assert_eq!(h.state().settings().language.as_deref(), Some("de"));
 }
+
+/// Daylight & Sky asks for a place: it is put aside, the globe picks one
+/// ("Use this place"), and it comes back with that place, its own state
+/// kept. (Without a GPU here the globe draws nothing: the cities around
+/// are given to its panel by hand.)
+#[test]
+fn a_place_picked_on_the_globe() {
+    use eulumdat_app::screens::daylight::DaylightSky;
+    use eulumdat_app::screens::globe::{GlobePanel, Spot};
+    let env = Env::new("en").with_caps(&[
+        eulumdat_app::screens::globe::CAP_GLOBE,
+        eulumdat_app::screens::light_scene::CAP_PLACE_PICKER,
+    ]);
+    let mut app = DesktopApp::new(env);
+    app.open("daylight-sky", &vec![("skytime".into(), "21".into())]);
+    let mut h = harness(app);
+    h.get_by_role_and_label(Role::Button, "🌍 Pick on the globe")
+        .click();
+    h.run_steps(4);
+    assert!(h.state().globe.is_some(), "the globe is shown");
+    h.get_by_label_contains("asks for a place");
+    {
+        let globe = h.state_mut().globe.as_mut().unwrap();
+        globe.panel.update::<GlobePanel>(|m| {
+            m.ready = true;
+            m.around = vec![Spot {
+                name: "Sydney".into(),
+                region: "New South Wales".into(),
+                country: "Australia".into(),
+                emoji: "🇦🇺".into(),
+                lat: -33.87,
+                lon: 151.21,
+                dist_km: 2.0,
+                timezone: "Australia/Sydney".into(),
+                utc: 10.0,
+                dst: "south".into(),
+            }];
+        });
+    }
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::Button, "✓ Use this place")
+        .click();
+    h.run_steps(4);
+    // back where it was asked, with the place and its own time of day
+    assert!(h.state().globe.is_none());
+    assert_eq!(route(&h), "daylight-sky");
+    let (label, hour) = h
+        .state()
+        .screen()
+        .and_then(|s| {
+            s.model(|m: &DaylightSky| {
+                (
+                    m.picked
+                        .as_ref()
+                        .map(|p| p.label.clone())
+                        .unwrap_or_default(),
+                    m.hour,
+                )
+            })
+        })
+        .expect("the daylight sky");
+    assert_eq!(label, "🇦🇺 Sydney, Australia");
+    assert_eq!(hour, 21.0);
+}

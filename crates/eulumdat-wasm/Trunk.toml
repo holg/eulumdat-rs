@@ -4,7 +4,7 @@ dist = "dist"
 public_url = "./"
 
 [tools]
-wasm_bindgen = "0.2.114"
+wasm_bindgen = "0.2.129"
 
 [watch]
 watch = ["src", "index.html"]

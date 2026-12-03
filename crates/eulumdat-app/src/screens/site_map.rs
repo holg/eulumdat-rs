@@ -214,6 +214,15 @@ impl SiteMapPart {
 impl Screen for SiteMapPart {
     const ROUTE: &'static str = "site-map";
 
+    /// A place the shell's globe gave (`data` named `place`): the site.
+    fn data(&mut self, name: &str, data: &serde_json::Value, _cx: &mut Cx<'_, Self>) {
+        if name == "place" {
+            if let Ok(place) = serde_json::from_value::<super::light_scene::Place>(data.clone()) {
+                self.set_site(place.lat, place.lon, Some(place.label));
+            }
+        }
+    }
+
     fn open(env: &Env, link: &LinkPairs) -> Self {
         let mut settings = SiteSettings::default();
         settings.take_stored(env);

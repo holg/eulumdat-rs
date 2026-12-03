@@ -50,14 +50,15 @@ def run(wire):
     check("show at start: off, kept", wait(p, "localStorage.getItem('eulumdat_welcome_at_start') === '0'", 4))
     p.ev(f"{N('at_start')}.querySelector('input').click()")
     check("on again: the key is gone", wait(p, "localStorage.getItem('eulumdat_welcome_at_start') === null", 4))
-    # what is not here yet opens the website
+    # what this shell does not have is mentioned, never linked to the website
     p.ev("window.__opened = []; window.open = (url) => { window.__opened.push(url); return null; }")
-    check("a Light scene example is marked as leaving", p.ev(TEXT("views/v0/open")).endswith("↗"), p.ev(TEXT("views/v0/open")))
-    press(p, "views/v0/open")
-    check("… and opens the website", wait(p, "window.__opened.length === 1 && window.__opened[0].startsWith('https://candelabra.eu/app/#tab=light-scene')", 4),
-          p.ev("JSON.stringify(window.__opened)"))
+    check("a Light scene example is not offered here", p.ev(f"!{N('views/v0/open')}"))
+    check("no button leads to candelabra.eu",
+          p.ev("[...document.querySelectorAll('[data-screen] button')].every(b => !(b.textContent || '').includes('candelabra.eu'))"))
     press(p, "family/eco_gldf/site")
     check("a sister site", wait(p, "window.__opened.includes('https://gldf.icu')", 4), p.ev("JSON.stringify(window.__opened)"))
+    check("… and only that", p.ev("window.__opened.every(u => !u.startsWith('https://candelabra.eu'))"),
+          p.ev("JSON.stringify(window.__opened)"))
     # an example of the app: its screen, after its luminaire
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
