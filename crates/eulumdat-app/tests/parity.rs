@@ -348,8 +348,22 @@ fn every_effect_is_declared_for_every_shell() {
     }
 }
 
+/// The page describes the default build. A workspace test run unifies the
+/// features the shells turn on (an IFC export button, the Help's pictures,
+/// the Demo's templates): the screens are then not the page's, and this
+/// comparison is left to `cargo test -p eulumdat-app`.
 #[test]
 fn the_page_is_what_the_code_says() {
+    if cfg!(any(
+        feature = "ifc-export",
+        feature = "welcome-pictures",
+        feature = "templates",
+        feature = "vendor-spectra",
+        feature = "gldf"
+    )) {
+        eprintln!("docs/parity.md describes the default build: compared without features only");
+        return;
+    }
     let path = repository().join("docs/parity.md");
     let now = page();
     if std::env::var("PARITY").is_ok_and(|v| v == "update") {
