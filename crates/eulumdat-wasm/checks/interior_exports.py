@@ -45,7 +45,7 @@ def saved(p, name):
 
 
 def press(p, text):
-    return p.ev(f"""(() => {{ const b = [...document.querySelectorAll('.zonal-sidebar button')].find(b => b.innerText.includes({json.dumps(text)}));
+    return p.ev(f"""(() => {{ const b = [...document.querySelectorAll('.interior-export button')].find(b => b.innerText.includes({json.dumps(text)}));
         if (!b) return false; b.click(); return true; }})()""")
 
 
@@ -82,7 +82,7 @@ def run():
         print("  (this build has no IFC export: the button is not offered)")
 
     # the Light scene's plan
-    opened = p.ev("(() => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.includes('Light scene') && b.innerText.includes('🎬')); if (!b) return false; b.click(); return true; })()")
+    opened = p.ev("(() => { const b = document.querySelector('.interior-open-scene [data-part=button]'); if (!b) return false; b.click(); return true; })()")
     check("the plan opens in the Light scene", opened and wait(p, "!!document.querySelector('.rt-scene')", 30))
     check("as the office's plan, with its emergency section and its sensors",
           wait(p, "!!document.querySelector('[data-screen=\"light-scene-panel\"] [data-node=\"emergency\"]')", 30)

@@ -21,6 +21,8 @@
 //! - [`sensors`]: presence and motion detectors (plan, diagrams, ranges).
 //! - [`intensity`]: a luminaire's intensity table, every value a cell to
 //!   edit (a fragment in the editor's Data tab).
+//! - [`interior`]: the Interior designer: a room lit by the zonal cavity
+//!   method, one screen made of the parts below.
 //! - [`interior_plan`]: the Interior designer's plan with luminaires to
 //!   drag (a fragment hosted in the designer; by itself with the room's
 //!   size and the results).
@@ -63,6 +65,7 @@ pub mod gallery;
 pub mod goniometer;
 pub mod ifc_room;
 pub mod intensity;
+pub mod interior;
 pub mod interior_observer;
 pub mod interior_plan;
 pub mod light_scene;
@@ -123,6 +126,7 @@ pub const ROUTES: &[&str] = &[
     natural_light::NaturalLight::ROUTE,
     natural_light::NaturalLightResults::ROUTE,
     site_map::SiteMapPart::ROUTE,
+    interior::InteriorDesigner::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
     interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
@@ -174,6 +178,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
             Some(boxed::<natural_light::NaturalLightResults>(env, link))
         }
         site_map::SiteMapPart::ROUTE => Some(boxed::<site_map::SiteMapPart>(env, link)),
+        interior::InteriorDesigner::ROUTE => Some(boxed::<interior::InteriorDesigner>(env, link)),
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
         interior_observer::InteriorObserver::ROUTE => {
             Some(boxed::<interior_observer::InteriorObserver>(env, link))

@@ -110,9 +110,14 @@ impl InteriorObserver {
     }
 
     /// The settings as link keys (`obsh`, `obsref`, `obsu0` when they are
-    /// not the usual ones, `obs=1` while open).
+    /// not the usual ones, `obs=1` while open), after the app's observer
+    /// (`observer=v10` when it is not the 2° one: a link that opens the
+    /// design opens with it).
     pub fn setting_pairs(&self) -> LinkPairs {
         let mut pairs = Vec::new();
+        if self.observer != Observer::V2 {
+            pairs.push(("observer".to_string(), self.observer.id().to_string()));
+        }
         if self.hours != DEFAULT_HOURS {
             pairs.push(("obsh".to_string(), format!("{:.0}", self.hours)));
         }

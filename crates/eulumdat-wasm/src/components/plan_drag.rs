@@ -15,7 +15,7 @@ pub enum MoveWhat {
     Emergency,
 }
 
-pub use eulumdat_app::sensor_plan::{nearest, Moves};
+pub use eulumdat_app::sensor_plan::nearest;
 
 /// The viewBox point under the pointer for the first `<svg>` in
 /// `container` (viewBox `w` × `h`, `preserveAspectRatio` "meet", the

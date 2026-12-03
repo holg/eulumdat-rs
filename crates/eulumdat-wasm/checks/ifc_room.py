@@ -30,14 +30,14 @@ def wait(p, js, secs=10):
     return False
 
 
-SIDE = ".ifc-room [data-screen=\"ifc-room\"]"
+SIDE = ".interior-designer [data-screen=\"interior\"]"
 ALONE = "[data-screen=\"ifc-room\"]"
 HASH = "decodeURIComponent(location.hash)"
-PLAN = "document.querySelector('[data-screen=\"interior-plan\"] [data-node=\"plan\"]')"
+PLAN = "document.querySelector('[data-screen=\"interior\"] [data-node=\"p/plan\"]')"
 
 
-def tools(p, root=SIDE):
-    N = lambda node: f"document.querySelector('{root} [data-node=\"{node}\"]')"
+def tools(p, root=SIDE, prefix=""):
+    N = lambda node: f"document.querySelector('{root} [data-node=\"{prefix}{node}\"]')"
     TEXT = lambda node: f"(({N(node)} || {{innerText: ''}}).innerText || '').trim()"
     FACT = lambda node, key: f"(({N(node)} || {{dataset: {{}}}}).dataset.{key} || '')"
 
@@ -46,7 +46,7 @@ def tools(p, root=SIDE):
 
     def pick(path):
         doc = p.send("DOM.getDocument", {"depth": -1, "pierce": True})
-        inp = p.send("DOM.querySelector", {"nodeId": doc["root"]["nodeId"], "selector": f'{root} [data-node="ifc/open"] input[type=file]'})
+        inp = p.send("DOM.querySelector", {"nodeId": doc["root"]["nodeId"], "selector": f'{root} [data-node="{prefix}ifc/open"] input[type=file]'})
         p.send("DOM.setFileInputFiles", {"files": [path], "nodeId": inp["nodeId"]})
 
     return N, TEXT, FACT, click, pick
@@ -65,7 +65,7 @@ def designer():
     print("== the Interior designer takes a room of a building model")
     p = browser.Page("wide", "en", viewport=(1500, 1500))
     p.open("/app/#interior?preset=2&sample=demo-led-3000k&sensor=none", settle=10)
-    N, TEXT, FACT, click, pick = tools(p)
+    N, TEXT, FACT, click, pick = tools(p, SIDE, "i/")
     check("the sidebar's section is the shared fragment", wait(p, f"!!{N('ifc/open')} && !!{N('ifc/intro')}", 40))
     check("nothing to choose before a file is opened", p.ev(f"!{N('ifc/room')} && !{N('ifc/apply')}"))
     pick(SAMPLE)
@@ -83,11 +83,11 @@ def designer():
     check("the plan draws the 60 luminaires", wait(p, f"!!{PLAN} && {PLAN}.dataset.luminaires === '60'", 20), p.ev(f"({PLAN} || {{dataset: {{}}}}).dataset.luminaires"))
     check("the model's photometry is the luminaire", wait(p, "document.body.innerText.includes('interior_sample · ')", 20))
     # the exits are points of the emergency planning
-    p.ev("document.querySelector('.emergency-planning [data-node=\"emergency/enable\"] input').click()")
+    p.ev("document.querySelector('.interior-designer [data-node=\"e/emergency/enable\"] input').click()")
     check("the exits are points of emphasis", wait(p, f"({HASH}.match(/emp=([^&]*)/) || ['', ''])[1].split('_').filter(s => s.startsWith('ex:')).length === 2", 20), p.ev(HASH)[-260:])
     shot(p, "taken")
     # taken again without the luminaires' places: the designer lays them out itself
-    N, TEXT, FACT, click, pick = tools(p)
+    N, TEXT, FACT, click, pick = tools(p, SIDE, "i/")
     click("ifc/use_luminaires", "input")
     click("ifc/apply")
     check("without the model's places the designer lays the luminaires out", wait(p, f"!{HASH}.includes('lfix=')", 10), p.ev(HASH)[-200:])

@@ -15,7 +15,6 @@ mod compare;
 mod daylight;
 mod emergency;
 mod goniometer;
-mod ifc;
 mod interior;
 mod luminaire;
 mod outdoor;
@@ -29,14 +28,10 @@ pub use app_bridge::{app, bridge};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};
 pub use daylight::daylight_page;
 pub(crate) use daylight::place_of;
-pub use emergency::{
-    emergency_legend, emergency_planner, emergency_results, emergency_standard, EmergencyLinks,
-    EmergencyPlanner,
-};
+pub use emergency::emergency_standard;
 pub(crate) use goniometer::take_tm25_stash;
 pub use goniometer::{goniometer_page, goniometer_tab};
-pub use ifc::ifc_room;
-pub use interior::{interior_observer, ObserverLinks};
+pub use interior::{interior_designer, set_interior_hash};
 pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,

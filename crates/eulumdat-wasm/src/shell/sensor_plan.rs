@@ -6,11 +6,8 @@
 
 use std::sync::Arc;
 
-use eulumdat::zonal::RoomPreset;
 use eulumdat_app::screens::sensor_planning::{intent, SensorPlanResults, SensorPlanning, Site};
-use eulumdat_app::sensor_plan::{
-    motion_for_preset, space_for_preset, Moves, SensorEnergy, SensorPlan, Settings,
-};
+use eulumdat_app::sensor_plan::{Moves, SensorEnergy, SensorPlan, Settings};
 use eulumdat_app::ui::Effect as ShellEffect;
 use leptos::prelude::*;
 
@@ -61,15 +58,6 @@ impl SensorPlanner {
     /// The sensors go back to where the layout puts them.
     pub fn reset_moves(&self) {
         self.screen.update(|m| m.s.moves = Moves::default());
-        (self.sync)();
-    }
-
-    /// Another kind of room: what is planned for and the space type follow.
-    pub fn preset(&self, preset: RoomPreset) {
-        self.screen.update(move |m| {
-            m.s.space = space_for_preset(preset);
-            m.s.motion = motion_for_preset(preset);
-        });
         (self.sync)();
     }
 }

@@ -34,17 +34,17 @@ def wait(p, js, secs=10):
     return False
 
 
-SIDE = ".emergency-planning [data-screen=\"emergency-planning\"]"
+SIDE = ".interior-designer [data-screen=\"interior\"]"
 ALONE = "[data-screen=\"emergency-planning\"]"
 CHECKS = "(document.querySelector('.emergency-results .emergency-checks') || {dataset: {}}).dataset"
 VERDICT = "(document.querySelector('.emergency-results .emergency-verdict') || {innerText: ''}).innerText"
 HASH = "decodeURIComponent(location.hash)"
-PLAN = "document.querySelector('[data-screen=\"interior-plan\"] [data-node=\"plan\"]')"
+PLAN = "document.querySelector('[data-screen=\"interior\"] [data-node=\"p/plan\"]')"
 STAGE = f"{PLAN}.querySelector('[data-part=graphic]')"
 
 
-def tools(p, root=SIDE):
-    N = lambda node: f"document.querySelector('{root} [data-node=\"{node}\"]')"
+def tools(p, root=SIDE, prefix=""):
+    N = lambda node: f"document.querySelector('{root} [data-node=\"{prefix}{node}\"]')"
     TEXT = lambda node: f"(({N(node)} || {{innerText: ''}}).innerText || '').trim()"
     VALUE = lambda node: f"(({N(node)} || document.createElement('i')).querySelector('select, input') || {{value: null}}).value"
 
@@ -107,9 +107,9 @@ def designer():
     print("== the Interior designer's emergency lighting: the landing page's office")
     p = browser.Page("wide", "en", viewport=(1500, 1500))
     p.open(LANDING, settle=10)
-    N, TEXT, VALUE, choose, typed, click = tools(p)
+    N, TEXT, VALUE, choose, typed, click = tools(p, SIDE, "e/")
     check("the sidebar's section is the shared fragment", wait(p, f"!!{N('emergency/standard')} && !!{N('emergency/luminaire')}", 40))
-    check("the rows under the plan too", wait(p, "!!document.querySelector('.emergency-results [data-screen=\"emergency-results\"] .emergency-checks')", 20))
+    check("the rows under the plan too", wait(p, "!!document.querySelector('.interior-designer .emergency-results .emergency-checks')", 20))
     check("11 luminaires meet every requirement of EN 1838:2013",
           wait(p, f"{CHECKS}.luminaires === '11' && {CHECKS}.pass === 'true' && {CHECKS}.standard === 'en1838'", 20),
           p.ev(f"JSON.stringify({CHECKS})"))
@@ -121,27 +121,27 @@ def designer():
         return [h.querySelectorAll('polygon[fill="#00924a"]').length, [...h.querySelectorAll('text')].filter(t => t.textContent === 'E').length]; }})()""")
     check("the plan draws the route's band and a square per luminaire", drawn == [1, 11], str(drawn))
     check("the link keeps the settings", wait(p, f"{HASH}.includes('em=1&eml=route&emstd=en1838&emr=19.50,3.75;5.00,3.75;5.00,14.50~2.00&emp=fe:15.00,7.40,270_')", 8), p.ev(HASH)[-260:])
-    check("the report of the emergency lighting alone is offered", p.ev("[...document.querySelectorAll('.zonal-export-btn')].some(b => b.innerText.includes('EN 1838:2013'))"))
+    check("the report of the emergency lighting alone is offered", p.ev("(document.querySelector('.interior-em-report') || {innerText: ''}).innerText.includes('EN 1838:2013')"))
     shot(p, "landing")
 
     # the emergency view: the floor in the emergency light and its legend
-    check("no legend while the plan shows normal lighting", p.ev("!document.querySelector('.emergency-legend [data-node=\"floor/bands\"]')"))
-    p.ev("[...document.querySelectorAll('.zonal-em-switch button')][1].click()")
-    check("emergency view: the floor map and its legend", wait(p, f"{PLAN}.querySelectorAll('.ui-graphic-base svg rect').length > 50 && !!document.querySelector('.emergency-legend [data-node=\"floor/bands\"] svg')", 10))
+    check("no legend while the plan shows normal lighting", p.ev("!document.querySelector('.emergency-legend [data-node=\"el/floor/bands\"]')"))
+    p.ev("document.querySelector('.interior-conditions [data-part=option][data-key=emergency]').click()")
+    check("emergency view: the floor map and its legend", wait(p, f"{PLAN}.querySelectorAll('.ui-graphic-base svg rect').length > 50 && !!document.querySelector('.emergency-legend [data-node=\"el/floor/bands\"] svg')", 10))
     legend = p.ev("(document.querySelector('.emergency-legend') || {innerText: ''}).innerText")
     check("the legend names the range and that the normal luminaires are off", "maintenance factor 0.80" in legend and "min" in legend and "off" in legend, legend)
-    bands = p.ev("(() => { const s = document.querySelector('.emergency-legend [data-node=\"floor/bands\"] svg'); return s ? [...s.querySelectorAll('text')].map(t => t.textContent) : []; })()")
+    bands = p.ev("(() => { const s = document.querySelector('.emergency-legend [data-node=\"el/floor/bands\"] svg'); return s ? [...s.querySelectorAll('text')].map(t => t.textContent) : []; })()")
     check("EN 1838's bands", bands == ["< 0.5", "0.5–1", "1–2", "2–3", "3–4", "4–5", "≥ 5 lx"], str(bands))
     check("the view is in the link", wait(p, f"{HASH}.includes('emview=1')", 6), p.ev(HASH)[-120:])
     shot(p, "emergency_view")
-    p.ev("[...document.querySelectorAll('.zonal-em-switch button')][0].click()")
-    check("back to normal lighting", wait(p, f"!{HASH}.includes('emview=1') && !document.querySelector('.emergency-legend [data-node=\"floor/bands\"]')", 6))
+    p.ev("document.querySelector('.interior-conditions [data-part=option][data-key=normal]').click()")
+    check("back to normal lighting", wait(p, f"!{HASH}.includes('emview=1') && !document.querySelector('.emergency-legend [data-node=\"el/floor/bands\"]')", 6))
 
     # another standard: its places, its rows
     choose("emergency/standard", "gb55037")
     check("GB 55037: its rows, a place for the route and for the room",
           wait(p, f"{CHECKS}.standard === 'gb55037' && !!{N('emergency/routes/r0/place')} && !!{N('emergency/room_place')}", 20), p.ev(f"JSON.stringify({CHECKS})"))
-    check("the title names the standard", "GB 55037" in p.ev("(document.querySelector('.emergency-results [data-node=\"emergency/title\"]') || {innerText: ''}).innerText"))
+    check("the title names the standard", "GB 55037" in p.ev("(document.querySelector('.emergency-results [data-node=\"er/emergency/title\"]') || {innerText: ''}).innerText"))
     choose("emergency/routes/r0/place", "stairs")
     check("stairs ask for more light: in the link and in the rows", wait(p, f"{HASH}.includes('~2.00~stairs') && document.querySelector('.emergency-results').innerText.includes('10 lx')", 20), p.ev(HASH)[-200:])
     choose("emergency/standard", "nfpa101")
@@ -203,22 +203,22 @@ def designer():
     wait(p, f"{HASH}.includes('emstd=gb55037')", 8)
     link = p.ev("location.hash")
     p.open("/app/" + link, settle=10)
-    N, TEXT, VALUE, choose, typed, click = tools(p)
+    N, TEXT, VALUE, choose, typed, click = tools(p, SIDE, "e/")
     check("a link brings the plan back", wait(p, f"{VALUE('emergency/standard')} === 'gb55037' && {CHECKS}.standard === 'gb55037' && {VALUE('emergency/routes/r0/place')} === 'stairs'", 40),
           p.ev(f"JSON.stringify([{VALUE('emergency/standard')}, {CHECKS}.standard])"))
 
     # the Light scene takes the plan with its emergency lighting
-    opened = p.ev("(() => { const b = [...document.querySelectorAll('button')].find(b => b.innerText.includes('Light scene') && b.innerText.includes('🎬')); if (!b) return false; b.click(); return true; })()")
+    opened = p.ev("(() => { const b = document.querySelector('.interior-open-scene [data-part=button]'); if (!b) return false; b.click(); return true; })()")
     check("the plan opens in the Light scene", opened and wait(p, "!!document.querySelector('.rt-scene')", 30))
     check("with its emergency section", wait(p, "!!document.querySelector('[data-screen=\"light-scene-panel\"] [data-node=\"emergency\"]')", 30))
 
     # planning off
     p.open(LANDING, settle=10)
-    N, TEXT, VALUE, choose, typed, click = tools(p)
+    N, TEXT, VALUE, choose, typed, click = tools(p, SIDE, "e/")
     wait(p, f"{CHECKS}.luminaires === '11'", 40)
     click("emergency/enable", "input")
     check("planning off: nothing under the plan, nothing in the link", wait(p, f"!document.querySelector('.emergency-results .emergency-checks') && !{HASH}.includes('em=1') && !{N('emergency/standard')}", 8), p.ev(HASH)[-120:])
-    check("and no switch of the view", p.ev("!document.querySelector('.zonal-em-switch')"))
+    check("and no switch of the view", p.ev("!document.querySelector('.interior-conditions')"))
     click("emergency/enable", "input")
     check("on again: the standard of the language", wait(p, f"!!{N('emergency/standard')} && {HASH}.includes('em=1')", 8))
     # German
@@ -234,7 +234,7 @@ def by_itself():
         print(f"== the planning by itself, {how}")
         p = browser.Page("wide", "en", viewport=(900, 1400))
         p.open(f"/app/?screen=emergency-planning{q}#l=10&w=8&h=3&em=1&emstd=en1838", settle=6)
-        N, TEXT, VALUE, choose, typed, click = tools(p, ALONE)
+        N, TEXT, VALUE, choose, typed, click = tools(p, ALONE, "")
         check("a link's room, the demo optic and what it reaches", wait(p, f"{TEXT('emergency/spacing_note')}.includes('3.0 m')", 40), p.ev(TEXT("emergency/spacing_note")))
         check("an open area of 80 m²", "80.0" in p.ev(TEXT("emergency/open_hint")), p.ev(TEXT("emergency/open_hint")))
         choose("emergency/standard", "gb55037")

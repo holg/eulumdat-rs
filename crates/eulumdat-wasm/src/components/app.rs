@@ -2239,7 +2239,7 @@ pub fn App() -> impl IntoView {
                 if active_tab.get_untracked() != Tab::ZonalDesignerTab {
                     set_active_tab.set(Tab::ZonalDesignerTab);
                 }
-                super::zonal_designer::set_hash("#interior?floor=1");
+                crate::shell::set_interior_hash("#interior?floor=1");
             }
             _ => {}
         }

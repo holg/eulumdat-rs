@@ -173,6 +173,24 @@ impl<M: ?Sized + 'static> Cx<'_, M> {
         self.cancelled.push(slot.to_string());
     }
 
+    /// Run something of a part of the model with the part's own context
+    /// (its `derive`, its `bytes`): the jobs it starts become jobs of the
+    /// whole (`part`: from this model to the part).
+    pub fn with_part<S: ?Sized + 'static, R>(
+        &mut self,
+        part: fn(&mut M) -> &mut S,
+        run: impl FnOnce(&mut Cx<'_, S>) -> R,
+    ) -> R {
+        let (result, spawned, cancelled) = {
+            let mut sub = self.scoped();
+            let result = run(&mut sub);
+            let (spawned, cancelled) = sub.take_jobs();
+            (result, spawned, cancelled)
+        };
+        self.lift(spawned, cancelled, Arc::new(part));
+        result
+    }
+
     /// Take over what a part's handlers asked for (`part`: from this model
     /// to the part).
     pub(crate) fn lift<S: ?Sized + 'static, G>(
@@ -198,6 +216,22 @@ impl<M: ?Sized> Cx<'_, M> {
     /// Ask the host of a fragment for something by name.
     pub fn intent(&mut self, name: &str) {
         self.effects.push(Effect::intent(name));
+    }
+
+    /// The intents of these names raised so far in this turn, taken away
+    /// (name and argument, in their order). A screen made of parts is its
+    /// parts' host: it answers what they ask for itself, in its `derive`,
+    /// and the shell never hears of it.
+    pub fn take_intents(&mut self, names: &[&str]) -> Vec<(String, serde_json::Value)> {
+        let mut taken = Vec::new();
+        self.effects.retain(|effect| match effect {
+            Effect::Intent { name, arg } if names.contains(&name.as_str()) => {
+                taken.push((name.clone(), arg.clone()));
+                false
+            }
+            _ => true,
+        });
+        taken
     }
 
     pub fn intent_with(&mut self, name: &str, arg: impl Into<serde_json::Value>) {

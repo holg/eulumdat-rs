@@ -27,10 +27,20 @@ def wait(p, js, secs=10):
     return False
 
 
-PLAN = "document.querySelector('[data-screen=\"interior-plan\"] [data-node=\"plan\"]')"
-STAGE = f"{PLAN}.querySelector('[data-part=graphic]')"
-H = lambda hid: f"{PLAN}.querySelector('[data-handle=\"{hid}\"]')"
-NODE = lambda node: f"document.querySelector('[data-screen=\"interior-plan\"] [data-node=\"{node}\"]')"
+def use(screen, prefix=""):
+    """Where the plan is looked for: by itself (`interior-plan`), or as the part `p` of the
+    Interior designer (`interior`)."""
+    global PLAN, STAGE, H, NODE
+    PLAN = f"document.querySelector('[data-screen=\"{screen}\"] [data-node=\"{prefix}plan\"]')"
+    STAGE = f"{PLAN}.querySelector('[data-part=graphic]')"
+    H = lambda hid: f"{PLAN}.querySelector('[data-handle=\"{hid}\"]')"
+    NODE = lambda node: f"document.querySelector('[data-screen=\"{screen}\"] [data-node=\"{prefix}{node}\"]')"
+
+
+use("interior-plan")
+# the Interior designer's own nodes
+D = lambda node: f"document.querySelector('[data-screen=\"interior\"] [data-node=\"{node}\"]')"
+RESULTS = "(document.querySelector('.interior-results') || {innerText: ''}).innerText"
 HASH = "decodeURIComponent(location.hash)"
 
 
@@ -108,6 +118,7 @@ def scroll_to_plan(p):
 
 def hosted():
     print("== in the Interior designer: luminaires")
+    use("interior", "p/")
     p = browser.Page("wide", "en")
     p.open("/app/#interior?preset=2&sample=demo-led-3000k&sensor=none", settle=10)
     check("the plan is the shared screen", wait(p, f"!!{PLAN} && !!{PLAN}.querySelector('.ui-graphic-base svg rect')", 30))
@@ -120,7 +131,7 @@ def hosted():
     room = rect(p, f"{PLAN}.querySelector('.ui-graphic-base svg rect[stroke-width=\"2\"]')")
     dot = centre(p, H("l0"))
     check("a luminaire lies inside the drawn room", room and room[0] < dot[0] < room[0] + room[2] and room[1] < dot[1] < room[1] + room[3], f"{room} {dot}")
-    check("the designer's table agrees", f"{count} (" in p.ev("document.querySelector('.zonal-stats-table').innerText"), p.ev("document.querySelector('.zonal-stats-table').innerText")[:80])
+    check("the designer's table agrees", f"{count} (" in p.ev(RESULTS), p.ev(RESULTS)[:80])
     scroll_to_plan(p)
     wait(p, f"{HASH}.includes('l=')", 5)
     learn_world(p)
@@ -134,7 +145,7 @@ def hosted():
     c1 = centre(p, H("l0"))
     check("it is drawn where it was dropped", abs(c1[0] - (c0[0] + per_m)) < 2 and abs(c1[1] - (c0[1] + 0.5 * per_m)) < 2, f"{c0} {c1}")
     check("by a metre and half a metre", bool(re.match(r"\d+x\d+:\d+~0:\d+\.\d\d:\d+\.\d\d$", moved)), moved)
-    check("the designer says it was moved by hand", "moved by hand" in p.ev("document.querySelector('.zonal-stats-table').innerText"))
+    check("the designer says it was moved by hand", "moved by hand" in p.ev(RESULTS))
     check("the move bar counts it", wait(p, f"({NODE('moved')} || {{innerText: ''}}).innerText.includes('1 moved')", 3))
     check("the grid's lines went with the move", p.ev(f"{PLAN}.querySelectorAll('.ui-graphic-base svg line').length") == 0)
     shot(p, "moved")
@@ -175,6 +186,7 @@ def hosted():
 
 def sensors_and_emergency():
     print("== sensors and emergency luminaires")
+    use("interior", "p/")
     p = browser.Page("wide", "en")
     p.open("/app/#interior?preset=2&sample=demo-led-3000k&sensor=demo0&em=1&eml=route&emstd=en1838", settle=12)
     check("the plan with the designer's layers", wait(p, f"!!{PLAN} && !!{PLAN}.querySelector('.ui-graphic-base svg')", 30))
@@ -203,10 +215,10 @@ def sensors_and_emergency():
     p.ev(f"{NODE('reset')}.querySelector('[data-part=button]').click()")
     check("reset puts all back", wait(p, f"!{HASH}.includes('smove=') && !{HASH}.includes('emmove=')", 4), p.ev(HASH))
     # the emergency view: the luminaires are rings, the floor is shown in the emergency light
-    p.ev("[...document.querySelectorAll('.zonal-em-switch button')][1].click()")
+    p.ev(f"{D('conditions')}.querySelector('[data-part=option][data-key=emergency]').click()")
     check("emergency view: the floor map under the plan", wait(p, f"{PLAN}.querySelectorAll('.ui-graphic-base svg rect').length > 50", 8),
           str(p.ev(f"{PLAN}.querySelectorAll('.ui-graphic-base svg rect').length")))
-    p.ev("[...document.querySelectorAll('.zonal-em-switch button')][0].click()")
+    p.ev(f"{D('conditions')}.querySelector('[data-part=option][data-key=normal]').click()")
     p.pump(0.5)
 
     print(" the designer's tools take the taps")
@@ -226,7 +238,7 @@ def sensors_and_emergency():
     check("two taps and a double tap make a route", wait(p, f"/emr=1\\.00,1\\.00;7\\.00,1\\.00~/.test({HASH})", 5), p.ev(HASH))
     check("the tool is off again", wait(p, f"{STAGE}.style.cursor !== 'crosshair'", 3))
     # the room's outline: corners by taps, closed on the first
-    started = p.ev("(() => { const b = [...document.querySelectorAll('.zonal-move-btn')].find(b => b.innerText.includes('✏️')); if (!b) return false; b.click(); return true; })()")
+    started = p.ev(f"(() => {{ const b = {D('room/outline')}; const e = b && b.querySelector('[data-part=button]'); if (!e) return false; e.click(); return true; }})()")
     check("the outline tool is there", started)
     scroll_to_plan(p)
     corners = [(0.0, 0.0), (10.0, 0.0), (10.0, 4.0), (5.0, 4.0), (5.0, 8.0), (0.0, 8.0)]
@@ -246,6 +258,7 @@ def sensors_and_emergency():
 
 def alone():
     print("== the screen by itself")
+    use("interior-plan")
     for q in ["", "&wire=1"]:
         p = browser.Page("wide", "en")
         p.open(f"/app/?screen=interior-plan{q}#l=12&w=8", settle=4)

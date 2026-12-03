@@ -1,10 +1,10 @@
 pub(crate) mod app;
 mod area_designer;
-mod bevy_scene;
+pub(crate) mod bevy_scene;
 mod dashboard;
 pub mod datasheet_view;
 pub mod file_handler;
-mod floor_view;
+pub(crate) mod floor_view;
 pub mod form;
 pub mod greenhouse_demo;
 pub mod ldc_digitize;
@@ -22,7 +22,6 @@ pub mod templates;
 pub mod theme;
 pub mod tm25_mix;
 pub mod tm25_viewer;
-mod zonal_designer;
 mod zonal_emergency;
 pub(crate) mod zonal_sensors;
 

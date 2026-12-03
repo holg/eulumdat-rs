@@ -172,7 +172,7 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
-            "interior-plan",
+            "interior",
             &f.interior_title,
             "🏠",
             Group::Design,
@@ -241,8 +241,9 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 10] = [
+        const PARTS: [&str; 11] = [
             "light-scene-panel",
+            "interior-plan",
             "interior-observer",
             "sensor-planning",
             "sensor-plan-results",

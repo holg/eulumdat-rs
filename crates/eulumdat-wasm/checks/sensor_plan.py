@@ -30,14 +30,16 @@ def wait(p, js, secs=10):
 
 
 SIDE = ".sensor-planning [data-screen=\"sensor-planning\"]"
+# (in the Interior designer the planning is the designer's part `s`)
+DESIGNER = ".interior-designer [data-screen=\"interior\"]"
 ALONE = "[data-screen=\"sensor-planning\"]"
 COVERAGE = "(document.querySelector('.sensor-plan-coverage') || {dataset: {}}).dataset"
 ENERGY = "(document.querySelector('.sensor-plan-energy') || {dataset: {}}).dataset"
 HASH = "location.hash"
 
 
-def tools(p, root=SIDE):
-    N = lambda node: f"document.querySelector('{root} [data-node=\"{node}\"]')"
+def tools(p, root=SIDE, prefix=""):
+    N = lambda node: f"document.querySelector('{root} [data-node=\"{prefix}{node}\"]')"
     TEXT = lambda node: f"(({N(node)} || {{innerText: ''}}).innerText || '').trim()"
     VALUE = lambda node: f"(({N(node)} || document.createElement('i')).querySelector('select, input') || {{value: null}}).value"
 
@@ -68,15 +70,15 @@ def interior():
     print("== the Interior designer's presence sensors")
     p = browser.Page("wide", "en", viewport=(1500, 1500))
     p.open("/app/#interior?preset=2&sample=demo-led-3000k&sensor=demo0", settle=10)
-    N, TEXT, VALUE, choose, typed, click = tools(p)
+    N, TEXT, VALUE, choose, typed, click = tools(p, DESIGNER, "s/")
     check("the sidebar's section is the shared fragment", wait(p, f"!!{N('sensors/sensor')} && !!{N('sensors/placement')}", 40))
-    check("the results under the plan too", wait(p, "!!document.querySelector('.sensor-plan-results [data-screen=\"sensor-plan-results\"] .sensor-plan-coverage')", 20))
+    check("the results under the plan too", wait(p, "!!document.querySelector('.interior-designer .sensor-plan-results .sensor-plan-coverage')", 20))
     check("the classroom: 3 × 3 sensors", wait(p, f"{COVERAGE}.sensors === '9'", 20) and "3 × 3" in p.ev(TEXT("sensors/auto")), p.ev(TEXT("sensors/auto")))
     covered = float(p.ev(f"{COVERAGE}.covered || '0'"))
     saving = float(p.ev(f"{ENERGY}.saving || '0'"))
     check("98 % of seated presence detected, 11 % saved", abs(covered - 98) < 0.6 and abs(saving - 11) < 0.6 and p.ev(f"{ENERGY}.credited") == "true", f"{covered} {saving}")
     check("planned for seated presence, in the ceiling", p.ev(VALUE("sensors/motion")) == "presence" and "3.00" in p.ev(TEXT("sensors/mounting")), p.ev(TEXT("sensors/mounting")))
-    drawn = p.ev("(() => { const h = document.querySelector('.zonal-plan-host'); return h ? [h.querySelectorAll('polygon').length, h.querySelectorAll('circle').length] : [0, 0]; })()")
+    drawn = p.ev("(() => { const h = document.querySelector('.interior-designer .zonal-plan'); return h ? [h.querySelectorAll('polygon').length, h.querySelectorAll('circle').length] : [0, 0]; })()")
     check("the plan draws nine footprints and the sensors", drawn[0] == 9 and drawn[1] >= 9, str(drawn))
     check("the designer's link has the settings", wait(p, f"{HASH}.includes('sensor=demo0') && {HASH}.includes('splace=auto') && {HASH}.includes('sspace=classroom')", 8), p.ev(HASH)[-160:])
     shot(p, "classroom")
@@ -89,14 +91,14 @@ def interior():
     check("two sensors are too few: no credit", wait(p, f"{COVERAGE}.sensors === '2' && {ENERGY}.credited === 'false'", 10), p.ev(f"JSON.stringify([{COVERAGE}.sensors, {ENERGY}.credited])"))
     check("the link follows", wait(p, f"{HASH}.includes('splace=grid') && {HASH}.includes('snx=2&sny=1')", 8), p.ev(HASH)[-160:])
     choose("sensors/control", "manual_on_off")
-    check("manual switching needs no detection", wait(p, f"{HASH}.includes('sctl=manual_on_off') && !document.querySelector('.sensor-plan-results [data-node=\"sensors/cond_hold\"]')", 8))
+    check("manual switching needs no detection", wait(p, f"{HASH}.includes('sctl=manual_on_off') && !document.querySelector('.sensor-plan-results [data-node$=\"sensors/cond_hold\"]')", 8))
     typed("sensors/hours", 4000)
     check("the hours in the link", wait(p, f"{HASH}.includes('shours=4000')", 8), p.ev(HASH)[-80:])
 
     # the link brings it all back
     link = p.ev(HASH)
     p.open("/app/" + link, settle=10)
-    N, TEXT, VALUE, choose, typed, click = tools(p)
+    N, TEXT, VALUE, choose, typed, click = tools(p, DESIGNER, "s/")
     check("a link brings the plan back", wait(p, f"{VALUE('sensors/placement')} === 'grid' && {COVERAGE}.sensors === '2' && {VALUE('sensors/control')} === 'manual_on_off'", 40),
           p.ev(f"JSON.stringify([{VALUE('sensors/placement')}, {COVERAGE}.sensors])"))
 
@@ -111,7 +113,7 @@ def interior():
     # a room of another kind is planned for what happens in it
     p = browser.Page("wide", "en", viewport=(1500, 1500))
     p.open("/app/#interior?preset=3&sample=demo-led-3000k&sensor=demo0", settle=10)
-    N, TEXT, VALUE, choose, typed, click = tools(p)
+    N, TEXT, VALUE, choose, typed, click = tools(p, DESIGNER, "s/")
     check("a corridor is planned for walking across", wait(p, f"{VALUE('sensors/motion')} === 'tangential' && {COVERAGE}.planned === 'tangential'", 40), p.ev(VALUE("sensors/motion")))
     # German
     p.ev("(() => { const s = [...document.querySelectorAll('header select, .app-header select')].find(s => [...s.options].some(o => o.value === 'de')); s.value = 'de'; s.dispatchEvent(new Event('change', {bubbles: true})); })()")

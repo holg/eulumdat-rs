@@ -27,12 +27,13 @@ def wait(p, js, secs=10):
     return False
 
 
-PAGE = ".interior-observer [data-screen=\"interior-observer\"]"
+# (in the Interior designer the comparison is the designer's part `o`)
+PAGE = ".interior-designer [data-screen=\"interior\"]"
 ALONE = "[data-screen=\"interior-observer\"]"
 
 
-def tools(p, root):
-    N = lambda node: f"document.querySelector('{root} [data-node=\"{node}\"]')"
+def tools(p, root, prefix=""):
+    N = lambda node: f"document.querySelector('{root} [data-node=\"{prefix}{node}\"]')"
 
     def text(node):
         return p.ev(f"(({N(node)} || {{innerText: ''}}).innerText || '').trim()")
@@ -71,7 +72,7 @@ def in_the_designer():
     print("== under the Interior designer's results")
     p = browser.Page("wide", "en", viewport=(1400, 1200))
     p.open("/app/#interior?preset=2&sample=demo-led-3000k&sensor=none&obs=1", settle=10)
-    N, text, rows, fact, type_in, choose, fold = tools(p, PAGE)
+    N, text, rows, fact, type_in, choose, fold = tools(p, PAGE, "o/")
     check("the panel is the shared screen, open as the link says", wait(p, f"!!{N('observer/scenarios')}", 40))
     check("the older panel is gone", not p.ev("!!document.querySelector('details.observer-panel, .observer-row, .observer-hours')"))
     r = rows()
@@ -108,8 +109,8 @@ def in_the_designer():
     wait(p, f"!{N('observer/em10')}", 6)
 
     # ---- the design changes: the comparison follows
-    p.ev("""(() => { const i = [...document.querySelectorAll('input[type=number]')].find(e => e.value === '500'); i.value = '300';
-        i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new Event('change', {bubbles: true})); })()""")
+    p.ev("""(() => { const i = document.querySelector('.interior-designer [data-node="room/target"] input'); i.focus(); i.value = '300';
+        i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new Event('change', {bubbles: true})); i.blur(); })()""")
     check("another target: another installation", wait(p, f"!{N('observer/baseline')}.innerText.includes('24 luminaires')", 8), text("observer/baseline"))
 
     # ---- folded: nothing drawn, the link says so; open again
@@ -124,7 +125,7 @@ def in_the_designer():
     # ---- a link's settings; a luminaire with a colour temperature only
     p = browser.Page("wide", "de", viewport=(1400, 1200))
     p.open("/app/#interior?preset=2&sample=fluorescent-luminaire&sensor=none&obs=1&obsh=3000&obsref=none", settle=10)
-    N, text, rows, fact, type_in, choose, fold = tools(p, PAGE)
+    N, text, rows, fact, type_in, choose, fold = tools(p, PAGE, "o/")
     check("a link's settings", wait(p, f"!!{N('observer/hours')}", 40) and p.ev(f"{N('observer/hours')}.querySelector('input').value") == "3000"
           and p.ev(f"{N('observer/reference')}.querySelector('select').value") == "none", p.ev("location.hash")[-80:])
     check("a spectrum made from the colour temperature is said to be one", wait(p, f"!!{N('observer/synthesized')} || !!{N('observer/none')}", 8),
@@ -137,7 +138,7 @@ def in_the_designer():
     # ---- closed from the start: there, folded, and quiet
     p = browser.Page("wide", "en", viewport=(1400, 1200))
     p.open("/app/#interior?preset=2&sample=demo-led-3000k&sensor=none", settle=10)
-    N, text, rows, fact, type_in, choose, fold = tools(p, PAGE)
+    N, text, rows, fact, type_in, choose, fold = tools(p, PAGE, "o/")
     check("without obs=1 the panel is folded", wait(p, f"!!{N('observer')}", 40) and not p.ev(f"!!{N('observer/scenarios')}"))
     fold()
     check("opened by hand", wait(p, f"!!{N('observer/scenarios')} && location.hash.includes('obs=1')", 8))

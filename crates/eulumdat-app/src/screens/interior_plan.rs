@@ -99,6 +99,9 @@ pub struct InteriorPlan {
     pub tool: bool,
     /// The outline a tool of the host is drawing (m).
     pub drawing: Vec<(f64, f64)>,
+    /// The host shows the point-by-point grid of the design (its heatmap,
+    /// its uniformity): the result has it.
+    pub point_by_point: bool,
     // ---- the user's
     /// What a drag moves: [`LUMINAIRES`] or a kind of the marks.
     pub moving: String,
@@ -119,6 +122,7 @@ impl Default for InteriorPlan {
             luminaires_off: false,
             tool: false,
             drawing: Vec::new(),
+            point_by_point: false,
             moving: LUMINAIRES.to_string(),
             computed: Computed::default(),
         }
@@ -174,6 +178,16 @@ impl InteriorPlan {
     /// The design as it stands (`None` without a luminaire).
     pub fn result(&self) -> Option<&ZonalResult> {
         self.computed.result.as_deref()
+    }
+
+    /// The design, to share with another part.
+    pub fn result_shared(&self) -> Option<Arc<ZonalResult>> {
+        self.computed.result.clone()
+    }
+
+    /// The luminaire's table of coefficients of utilisation.
+    pub fn cu(&self) -> Option<&Arc<CuTable>> {
+        self.computed.cu.as_ref().map(|(_, cu)| cu)
     }
 
     /// What a drag moves now: the kind asked for while there is something
@@ -235,8 +249,9 @@ impl InteriorPlan {
         };
         let p = &self.params;
         let llf = self.llf.clone().unwrap_or_else(|| p.llf());
-        // point by point when the screen shows its results itself
-        let ppb = !self.hosted;
+        // point by point when the screen shows its results itself, or its
+        // host shows them
+        let ppb = !self.hosted || self.point_by_point;
         let mode = match p.mode {
             SolveMode::TargetToCount => 0u8,
             SolveMode::CountToIlluminance => 1,

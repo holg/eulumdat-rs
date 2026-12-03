@@ -512,11 +512,11 @@ pub fn InteriorTab(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     let locale = use_locale();
     let t = move || locale.get().zonal_designer.floor.clone();
     let Some(fc) = floor_ctx() else {
-        return view! { <super::zonal_designer::ZonalDesigner ldc=ldc /> }.into_any();
+        return crate::shell::interior_designer(ldc);
     };
     let back = move |_| {
         fc.editing.set(None);
-        super::zonal_designer::set_hash("#interior?floor=1");
+        crate::shell::set_interior_hash("#interior?floor=1");
     };
     view! {
         <div class="interior-modes" style="display: flex; gap: 6px; align-items: center; margin: 0 0 8px; flex-wrap: wrap;">
@@ -546,8 +546,8 @@ pub fn InteriorTab(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             match (mode, editing) {
                 (InteriorMode::Floor, None) => view! { <FloorView ldc=ldc /> }.into_any(),
                 // keyed by the room: a new designer reads the room's link
-                (InteriorMode::Floor, Some(id)) => view! { <div data-room=id><super::zonal_designer::ZonalDesigner ldc=ldc /></div> }.into_any(),
-                (InteriorMode::Room, _) => view! { <super::zonal_designer::ZonalDesigner ldc=ldc /> }.into_any(),
+                (InteriorMode::Floor, Some(id)) => view! { <div data-room=id>{crate::shell::interior_designer(ldc)}</div> }.into_any(),
+                (InteriorMode::Room, _) => crate::shell::interior_designer(ldc),
             }
         }}
     }
@@ -2362,7 +2362,7 @@ fn FloorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             return;
         };
         // the designer reads its link when it starts
-        super::zonal_designer::set_hash(&format!("#interior?{}", r.design));
+        crate::shell::set_interior_hash(&format!("#interior?{}", r.design));
         if let (Some(item), Some(p), Some(open)) =
             (r.luminaire.clone(), projects, open_project_item)
         {
