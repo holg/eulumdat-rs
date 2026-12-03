@@ -1254,7 +1254,7 @@ pub fn check_row(
                 ("{name}", subject.clone()),
                 ("{h}", num(after)),
                 (
-                    "pct",
+                    "{pct}",
                     format!("{:.0}", rep.settings.end_output_share * 100.0),
                 ),
             ],
@@ -1641,6 +1641,46 @@ mod tests {
             );
             assert_eq!(ok, check.pass);
         }
+        // every standard's rows, in every language: no placeholder is left
+        // (a point of each kind, values at the end of the duration)
+        let mut seen = 0;
+        let outline = [(0.0, 0.0), (10.0, 0.0), (10.0, 8.0), (0.0, 8.0)];
+        for limits in Limits::all() {
+            let mut st = st.clone();
+            st.set_standard(&limits.id);
+            st.end_pct = 60.0;
+            st.points = POINT_KINDS
+                .iter()
+                .enumerate()
+                .map(|(i, kind)| PointDraft {
+                    kind: *kind,
+                    x: 0.1,
+                    y: 0.5 + i as f64,
+                    facing: 0.0,
+                })
+                .collect();
+            let Some(src) = source(&st, None, 3.0) else {
+                panic!("{}: the demo optic", limits.id);
+            };
+            let result = compute(&st, &src, &outline, &[]);
+            for lang in ["en", "de", "fr", "es", "it", "ru", "pt-BR", "zh"] {
+                let locale = eulumdat_i18n::Locale::for_code(lang);
+                let t = &locale.zonal_designer.emergency;
+                for check in &result.report.checks {
+                    let (what, value, required, _) =
+                        check_row(t, &result.report, &result.limits, check);
+                    for text in [&what, &value, &required] {
+                        assert!(
+                            !text.contains('{') && !text.contains('}'),
+                            "{} {lang}: {text}",
+                            limits.id
+                        );
+                    }
+                    seen += 1;
+                }
+            }
+        }
+        assert!(seen > 500, "{seen}");
     }
 
     #[test]
