@@ -1466,7 +1466,12 @@
       "mac_window": "Ventana",
       "mac_minimize": "Minimizar",
       "mac_zoom": "Zoom",
-      "show_at_start": "Mostrar esta página al iniciar la aplicación"
+      "show_at_start": "Mostrar esta página al iniciar la aplicación",
+      "overview": "Resumen",
+      "overview_tip": "Las herramientas y las luminarias de un vistazo",
+      "info_tip": "Los datos de la luminaria: nombres, dimensiones, juegos de lámparas, razones directas",
+      "intensity_tip": "Cada valor de intensidad de cada plano C, para leer y editar",
+      "ppfd_tip": "Flujo de fotones, PPFD según la distancia y haz de una luminaria de cultivo"
     }
   },
   "report": {

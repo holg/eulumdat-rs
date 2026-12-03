@@ -1466,7 +1466,12 @@
       "mac_window": "Window",
       "mac_minimize": "Minimize",
       "mac_zoom": "Zoom",
-      "show_at_start": "Show this page when the app starts"
+      "show_at_start": "Show this page when the app starts",
+      "overview": "Overview",
+      "overview_tip": "The tools and the luminaires at a glance",
+      "info_tip": "The luminaire's data: names, dimensions, lamp sets, direct ratios",
+      "intensity_tip": "Every intensity value of every C-plane, to read and to edit",
+      "ppfd_tip": "Photon flux, PPFD at distance and the beam of a grow light"
     }
   },
   "report": {

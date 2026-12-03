@@ -33,10 +33,9 @@ final class AppShellTests: XCTestCase {
         defer { forget() }
         let shell = AppShell(lang: "de", dark: false, kept: values)
         XCTAssertGreaterThanOrEqual(shell.tools.count, 7)
-        // the Help first, then the luminaire's tools
-        XCTAssertEqual(shell.tools.first?.route, "welcome")
+        // the Help and the overview first, then the luminaire's tools
+        XCTAssertEqual(shell.tools.prefix(3).map(\.route), ["welcome", "overview", "luminaire"])
         XCTAssertEqual(shell.groups.first?.title, "Start")
-        XCTAssertEqual(shell.tools.dropFirst().first?.route, "luminaire")
         XCTAssertEqual(shell.tools.first { $0.route == "diagrams" }?.title, "Diagramme")
         XCTAssertTrue(shell.tools.allSatisfy { !$0.title.isEmpty && !$0.about.isEmpty })
         // every tool is in a group with a heading, none is listed twice

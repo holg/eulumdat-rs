@@ -83,8 +83,36 @@ pub struct AppBar {
     observer: Observer,
 }
 
+/// A luminaire's report as Typst source: the photometric report, with the
+/// colour-quality chapter when it carries a spectrum.
+pub fn report_typst(l: &Luminaire) -> String {
+    let report = eulumdat_typst::generate_typst_with_files(
+        &l.ldt,
+        &eulumdat_typst::ReportOptions::default().sections,
+    )
+    .0;
+    let spectrum = l
+        .doc
+        .emitters
+        .iter()
+        .find_map(|e| e.spectral_distribution.as_ref());
+    match spectrum {
+        Some(spd) => {
+            let name = l
+                .doc
+                .header
+                .description
+                .clone()
+                .or_else(|| l.doc.header.catalog_number.clone())
+                .unwrap_or_default();
+            eulumdat_typst::append_colour_quality_chapter(&report, spd, &name)
+        }
+        None => report,
+    }
+}
+
 /// The luminaire's name for the menu: its own, else the file's.
-fn display_name(l: &Luminaire) -> String {
+pub fn display_name(l: &Luminaire) -> String {
     [l.ldt.luminaire_name.trim(), l.ldt.luminaire_number.trim()]
         .into_iter()
         .find(|s| !s.is_empty())
@@ -177,35 +205,12 @@ impl AppBar {
         }
     }
 
-    /// The luminaire's report as Typst source: the photometric report,
-    /// with the colour-quality chapter when it carries a spectrum.
+    /// The luminaire's report as Typst source ([`report_typst`]).
     pub fn report(&self) -> String {
-        let Some(l) = &self.luminaire else {
-            return String::new();
-        };
-        let report = eulumdat_typst::generate_typst_with_files(
-            &l.ldt,
-            &eulumdat_typst::ReportOptions::default().sections,
-        )
-        .0;
-        let spectrum = l
-            .doc
-            .emitters
-            .iter()
-            .find_map(|e| e.spectral_distribution.as_ref());
-        match spectrum {
-            Some(spd) => {
-                let name = l
-                    .doc
-                    .header
-                    .description
-                    .clone()
-                    .or_else(|| l.doc.header.catalog_number.clone())
-                    .unwrap_or_default();
-                eulumdat_typst::append_colour_quality_chapter(&report, spd, &name)
-            }
-            None => report,
-        }
+        self.luminaire
+            .as_ref()
+            .map(report_typst)
+            .unwrap_or_default()
     }
 
     /// A picked or dropped file: the shell is asked for its bytes.

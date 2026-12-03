@@ -571,7 +571,8 @@ mod tests {
             serde_json::from_str(&screen_catalog(env.clone(), false).unwrap()).unwrap();
         // the Help first, then the luminaire's tools; the shell's own titles
         assert_eq!(catalog["tools"][0]["route"], "welcome");
-        assert_eq!(catalog["tools"][1]["route"], "luminaire");
+        assert_eq!(catalog["tools"][1]["route"], "overview");
+        assert_eq!(catalog["tools"][2]["route"], "luminaire");
         assert!(catalog["groups"].as_array().unwrap().len() >= 4);
         assert_eq!(catalog["shell"]["quit"], "Quit Candelabra");
         let diagrams = open_screen("diagrams".into(), env.clone(), String::new()).unwrap();

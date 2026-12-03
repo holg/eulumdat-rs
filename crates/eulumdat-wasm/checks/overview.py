@@ -1,0 +1,68 @@
+"""The workbench's overview is the shared screen `overview` of eulumdat_app (the native apps'
+start page beside the Help; the web's dashboard is still its own): the luminaires at hand in a
+table (a row picked is every tool's luminaire, its diagrams drawn), sorted on request, what to
+do with it, the sensors and every tool as a card.
+
+    python3 crates/eulumdat-wasm/checks/overview.py
+"""
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import browser
+
+fails = []
+
+
+def check(what, ok, detail=""):
+    print(("  ok   " if ok else "  FAIL ") + what + (f"  [{detail}]" if detail and not ok else ""))
+    if not ok:
+        fails.append(what)
+
+
+def wait(p, js, secs=10):
+    for _ in range(int(secs * 5)):
+        p.pump(0.2)
+        if p.ev(js):
+            return True
+    return False
+
+
+ROOT = "[data-screen=\"overview\"]"
+N = lambda node: f"document.querySelector('{ROOT} [data-node=\"{node}\"]')"
+ROWS = f"[...{N('luminaires/table')}.querySelectorAll('tbody tr')]"
+
+
+def run(wire):
+    how = "through JSON" if wire else "in process"
+    print(f"== the overview, {how}")
+    p = browser.Page("wide", "en", viewport=(1400, 1100))
+    p.open(f"/app/?screen=overview{'&wire=1' if wire else ''}", settle=5)
+    check("it is the shared screen", wait(p, f"!!{N('guide/title')} && !!{N('luminaires/table')}", 30))
+    check("the samples are listed", wait(p, f"{ROWS}.length >= 8", 10), str(p.ev(f"{ROWS}.length")))
+    p.ev(f"(() => {{ const r = {ROWS}.find(r => r.dataset.key === 'sample:road-luminaire'); r.click(); }})()")
+    check("a row picked: its diagrams", wait(p, f"!!{N('luminaires/polar/card/diagram')} && !!{N('luminaires/polar/card/diagram')}.querySelector('svg')", 15))
+    check("… and the guide names it", wait(p, f"{N('guide/selected')}.innerText.includes('Road Runner')", 5), p.ev(f"{N('guide/selected')}.innerText"))
+    # sorted by the luminous flux, the brightest first
+    p.ev(f"(() => {{ const h = {N('luminaires/table')}.querySelector('[data-part=sort][data-key=lumens]'); if (h) {{ h.click(); }} }})()")
+    p.pump(0.5)
+    p.ev(f"(() => {{ const h = {N('luminaires/table')}.querySelector('[data-part=sort][data-key=lumens]'); if (h) {{ h.click(); }} }})()")
+    check("sorted by the luminous flux", wait(p, f"{ROWS}[0] && {ROWS}[0].dataset.key === 'sample:road-luminaire'", 5),
+          p.ev(f"JSON.stringify({ROWS}.slice(0, 3).map(r => r.dataset.key))"))
+    # a tool's card goes there
+    check("every tool as a card", p.ev(f"!!{N('tools_analysis/spectrum-lab')} && !!{N('tools_design/interior')}"))
+    p.ev(f"{N('tools_analysis/spectrum-lab')}.querySelector('[data-part=button], [data-part=card], button').click()")
+    check("a card opens its tool", wait(p, "location.search.includes('screen=spectrum-lab')", 10), p.ev("location.href"))
+    errors = p.page_errors()
+    check("no errors", not errors, str(errors[:3]))
+    p.close()
+
+
+if __name__ == "__main__":
+    run(False)
+    run(True)
+    print()
+    if fails:
+        print(f"FAILED: {len(fails)}")
+        for f in fails:
+            print("  -", f)
+        sys.exit(1)
+    print("ok: the overview as a shared screen")

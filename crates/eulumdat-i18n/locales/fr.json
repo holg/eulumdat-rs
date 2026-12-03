@@ -1466,7 +1466,12 @@
       "mac_window": "Fenêtre",
       "mac_minimize": "Placer dans le Dock",
       "mac_zoom": "Réduire/agrandir",
-      "show_at_start": "Afficher cette page au démarrage de l’application"
+      "show_at_start": "Afficher cette page au démarrage de l’application",
+      "overview": "Vue d’ensemble",
+      "overview_tip": "Les outils et les luminaires en un coup d’œil",
+      "info_tip": "Les données du luminaire : noms, dimensions, jeux de lampes, rapports directs",
+      "intensity_tip": "Chaque valeur d’intensité de chaque plan C, à lire et à modifier",
+      "ppfd_tip": "Flux de photons, PPFD selon la distance et faisceau d’un éclairage horticole"
     }
   },
   "report": {

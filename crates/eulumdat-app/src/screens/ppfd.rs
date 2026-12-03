@@ -36,7 +36,7 @@ fn labels(env: &Env) -> GreenhouseLabels {
 
 /// What the tool shows, in a line ("Greenhouse PPFD at Distance").
 pub fn about(env: &Env) -> String {
-    labels(env).title
+    env.locale.ui.app_bar.ppfd_tip.clone()
 }
 
 /// The screen's state.

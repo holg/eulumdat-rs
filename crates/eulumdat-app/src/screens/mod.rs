@@ -72,6 +72,7 @@ pub mod interior_plan;
 pub mod light_scene;
 pub mod luminaire;
 pub mod natural_light;
+pub mod overview;
 pub mod picture;
 pub mod ppfd;
 pub mod sensor_compare;
@@ -136,6 +137,7 @@ pub const ROUTES: &[&str] = &[
     picture::PictureColours::ROUTE,
     gallery::Gallery::ROUTE,
     welcome::Welcome::ROUTE,
+    overview::Overview::ROUTE,
 ];
 
 /// Open a screen by its route, in the state of a link.
@@ -192,6 +194,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         picture::PictureColours::ROUTE => Some(boxed::<picture::PictureColours>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
         welcome::Welcome::ROUTE => Some(boxed::<welcome::Welcome>(env, link)),
+        overview::Overview::ROUTE => Some(boxed::<overview::Overview>(env, link)),
         _ => None,
     }
 }

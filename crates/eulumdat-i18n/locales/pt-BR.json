@@ -1466,7 +1466,12 @@
       "mac_window": "Janela",
       "mac_minimize": "Minimizar",
       "mac_zoom": "Zoom",
-      "show_at_start": "Mostrar esta página ao iniciar o aplicativo"
+      "show_at_start": "Mostrar esta página ao iniciar o aplicativo",
+      "overview": "Visão geral",
+      "overview_tip": "As ferramentas e as luminárias num relance",
+      "info_tip": "Os dados da luminária: nomes, dimensões, conjuntos de lâmpadas, razões diretas",
+      "intensity_tip": "Cada valor de intensidade de cada plano C, para ler e editar",
+      "ppfd_tip": "Fluxo de fótons, PPFD conforme a distância e feixe de uma luminária de cultivo"
     }
   },
   "report": {

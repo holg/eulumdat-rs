@@ -1466,7 +1466,12 @@
       "mac_window": "Finestra",
       "mac_minimize": "Contrai",
       "mac_zoom": "Zoom",
-      "show_at_start": "Mostra questa pagina all’avvio dell’app"
+      "show_at_start": "Mostra questa pagina all’avvio dell’app",
+      "overview": "Panoramica",
+      "overview_tip": "Gli strumenti e gli apparecchi a colpo d’occhio",
+      "info_tip": "I dati dell’apparecchio: nomi, dimensioni, gruppi di lampade, rapporti diretti",
+      "intensity_tip": "Ogni valore di intensità di ogni piano C, da leggere e modificare",
+      "ppfd_tip": "Flusso di fotoni, PPFD alla distanza e fascio di una lampada per coltivazione"
     }
   },
   "report": {

@@ -71,12 +71,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for file in options.files where !shell.open(file: URL(fileURLWithPath: file)) {
             print("\(file): \(shell.note)")
         }
-        // a file alone: its diagrams; else the welcome page, unless the user
-        // turned that off
-        let start = options.files.isEmpty ? (shell.startsWithWelcome ? "welcome" : nil) : "diagrams"
-        if let route = options.route ?? start {
-            shell.go(route, link: options.link)
-        }
+        // a file alone: its diagrams; else the welcome page, or the overview
+        // when the user turned the welcome page off
+        let start = options.files.isEmpty ? (shell.startsWithWelcome ? "welcome" : "overview") : "diagrams"
+        shell.go(options.route ?? start, link: options.link)
         self.shell = shell
         let hosting = NSHostingView(rootView: AppShellView(shell: shell))
         hosting.frame = NSRect(x: 0, y: 0, width: options.width, height: options.height)

@@ -387,10 +387,12 @@ fn main() {
     let first = options.screen.clone().or_else(|| {
         if !options.files.is_empty() {
             Some("diagrams".to_string())
-        } else if options.shot.is_none() && app.settings().welcome_at_start {
+        } else if options.shot.is_some() {
+            None
+        } else if app.settings().welcome_at_start {
             Some("welcome".to_string())
         } else {
-            None
+            Some("overview".to_string())
         }
     });
     if let Some(route) = &first {

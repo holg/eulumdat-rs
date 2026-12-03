@@ -1466,7 +1466,12 @@
       "mac_window": "窗口",
       "mac_minimize": "最小化",
       "mac_zoom": "缩放",
-      "show_at_start": "启动应用时显示此页"
+      "show_at_start": "启动应用时显示此页",
+      "overview": "概览",
+      "overview_tip": "一眼看到所有工具和灯具",
+      "info_tip": "灯具数据：名称、尺寸、光源组、直接比",
+      "intensity_tip": "每个 C 平面的每个光强值，可查看和编辑",
+      "ppfd_tip": "补光灯的光子通量、随距离的 PPFD 和光束"
     }
   },
   "report": {

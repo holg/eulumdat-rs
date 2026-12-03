@@ -86,6 +86,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            "overview",
+            &t.ui.app_bar.overview,
+            "🏠",
+            Group::Start,
+            &t.ui.app_bar.overview_tip,
+            false,
+        ),
+        tool(
             "luminaire",
             &t.ui.header.file_menu.section_luminaire,
             "💡",
@@ -98,7 +106,7 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             &t.ui.tabs.info,
             "📋",
             Group::Luminaire,
-            &t.luminaire.summary.description,
+            &t.ui.app_bar.info_tip,
             true,
         ),
         tool(
@@ -106,7 +114,7 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             &t.ui.tabs.intensity,
             "🔢",
             Group::Luminaire,
-            &t.ui.data_table.copy_to_clipboard,
+            &t.ui.app_bar.intensity_tip,
             true,
         ),
         tool(
@@ -324,11 +332,13 @@ mod tests {
     #[test]
     fn the_catalogue_goes_over_the_wire() {
         let json = serde_json::to_value(catalog(&Env::new("en"), false)).unwrap();
-        // the app starts with its Help, then the luminaire's tools
+        // the app starts with its Help and the overview, then the
+        // luminaire's tools
         assert_eq!(json[0]["route"], "welcome");
         assert_eq!(json[0]["group"], "start");
-        assert_eq!(json[1]["route"], "luminaire");
-        assert_eq!(json[1]["group"], "luminaire");
-        assert_eq!(json[3]["needs_luminaire"], true);
+        assert_eq!(json[1]["route"], "overview");
+        assert_eq!(json[2]["route"], "luminaire");
+        assert_eq!(json[2]["group"], "luminaire");
+        assert_eq!(json[4]["needs_luminaire"], true);
     }
 }

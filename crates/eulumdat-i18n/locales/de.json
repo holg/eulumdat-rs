@@ -1466,7 +1466,12 @@
       "mac_window": "Fenster",
       "mac_minimize": "Im Dock ablegen",
       "mac_zoom": "Zoomen",
-      "show_at_start": "Diese Seite beim Start der App zeigen"
+      "show_at_start": "Diese Seite beim Start der App zeigen",
+      "overview": "Übersicht",
+      "overview_tip": "Die Werkzeuge und die Leuchten auf einen Blick",
+      "info_tip": "Die Daten der Leuchte: Namen, Abmessungen, Lampenbestückung, Raumwirkungsgrade",
+      "intensity_tip": "Jeder Lichtstärkewert jeder C-Ebene, zum Lesen und Bearbeiten",
+      "ppfd_tip": "Photonenstrom, PPFD über den Abstand und der Lichtkegel einer Pflanzenleuchte"
     }
   },
   "report": {

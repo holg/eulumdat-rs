@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (32)
+## Screens written once (33)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -39,9 +39,10 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `intensity-table` | Luminous Intensity (cd/klm) | 5 | button, label, screen, stack, table | – |
 | `picture-colours` | Spectrum from a chart | 4 | file_pick, label, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
-| `welcome` | Candelabra | 318 | button, label, screen, section, stack, toggle, value | – |
+| `welcome` | Candelabra | 320 | button, label, screen, section, stack, toggle | – |
+| `overview` | Overview | 43 | button, card, label, screen, section, stack, table, value | – |
 
-(As each opens without a link. 19 of the protocol's 24 node kinds are used by them.)
+(As each opens without a link. 20 of the protocol's 24 node kinds are used by them.)
 
 ## Renderers and shells
 
