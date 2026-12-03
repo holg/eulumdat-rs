@@ -3,7 +3,7 @@
 #
 # Excluded crates (always):
 #   - eulumdat-bevy, eulumdat-bevy-rt    git-dep on holg/bevy.git fork
-#   - eulumdat-dev-server, eulumdat-wasm-street, eulumdat-wasm-quiz,
+#   - eulumdat-dev-server, eulumdat-wasm-quiz,
 #     eulumdat-wasm-templates, eulumdat-harmonyos-ffi
 #     publish = false (internal tooling / WASM bundles)
 #

@@ -2577,8 +2577,8 @@
   "street": {
     "title": "Concepteur d'éclairage routier",
     "source": {
-      "using": "Luminaire depuis l'éditeur : ",
-      "hint_none": "Aucun luminaire chargé. Ouvrez-en un dans l'éditeur principal — il apparaîtra ici automatiquement.",
+      "using": "Luminaire : ",
+      "hint_none": "Pas encore de luminaire : ouvrez-en un, la rue en sera éclairée.",
       "live_updates": " — mise à jour en direct",
       "unnamed": "(sans nom)"
     },
@@ -2625,7 +2625,7 @@
       "required": "Requis",
       "achieved": "Atteint"
     },
-    "placeholder": "Chargez un luminaire dans l'éditeur principal — il apparaîtra ici pour la vue en plan et la conformité.",
+    "placeholder": "Ouvrez un luminaire pour voir le plan et les vérifications.",
     "standard_selector": {
       "legend": "Norme de référence",
       "rp8": "ANSI/IES RP-8 (États-Unis)",

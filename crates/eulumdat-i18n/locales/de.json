@@ -2577,8 +2577,8 @@
   "street": {
     "title": "Straßenbeleuchtungs-Designer",
     "source": {
-      "using": "Leuchte aus Editor: ",
-      "hint_none": "Noch keine Leuchte geladen. Öffne eine im Haupt-Editor – sie erscheint hier automatisch.",
+      "using": "Leuchte: ",
+      "hint_none": "Noch keine Leuchte: Öffne eine, dann wird die Straße damit beleuchtet.",
       "live_updates": " — live aktualisiert",
       "unnamed": "(ohne Namen)"
     },
@@ -2625,7 +2625,7 @@
       "required": "Anforderung",
       "achieved": "Erreicht"
     },
-    "placeholder": "Lade eine Leuchte im Haupt-Editor — sie erscheint hier automatisch für Draufsicht und Konformität.",
+    "placeholder": "Öffne eine Leuchte, um den Plan und die Prüfungen zu sehen.",
     "standard_selector": {
       "legend": "Maßgeblicher Standard",
       "rp8": "ANSI/IES RP-8 (USA)",

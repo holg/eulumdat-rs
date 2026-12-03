@@ -18,7 +18,7 @@ vendor-spectra = []
 
 [dependencies]
 base64.workspace = true
-eulumdat = { workspace = true, features = ["i18n"] }
+eulumdat = { workspace = true, features = ["i18n", "serde"] }
 # sun, moon and sky for a place and a moment
 eulumdat-daylight = { workspace = true }
 # the colours and curves of chart pictures

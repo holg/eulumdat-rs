@@ -3360,7 +3360,7 @@ pub struct StreetOptimizer {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct StreetSource {
-    /// e.g. "Using luminaire from editor: "
+    /// e.g. "Luminaire: " (the luminaire's name follows)
     pub using: String,
     /// Hint when no luminaire is loaded anywhere.
     pub hint_none: String,

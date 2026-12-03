@@ -18,6 +18,7 @@ mod interior;
 mod luminaire;
 mod spectral;
 mod spectrum_lab;
+mod street;
 mod weighting;
 
 pub use app_bridge::{app, bridge};
@@ -33,6 +34,7 @@ pub use luminaire::{
 };
 pub use spectral::{spectral_tab, SpectralViewRequest};
 pub use spectrum_lab::spectrum_lab_page;
+pub use street::street_tab;
 
 /// The link keys after `#` in the address bar (`#scene=office&mode=points`).
 pub fn hash_pairs() -> LinkPairs {

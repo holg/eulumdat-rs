@@ -2577,8 +2577,8 @@
   "street": {
     "title": "Progettista Illuminazione Stradale",
     "source": {
-      "using": "Apparecchio dall'editor: ",
-      "hint_none": "Nessun apparecchio caricato. Aprine uno nell'editor principale — comparirà qui automaticamente.",
+      "using": "Apparecchio: ",
+      "hint_none": "Ancora nessun apparecchio: aprine uno e la strada ne sarà illuminata.",
       "live_updates": " — aggiornamento in tempo reale",
       "unnamed": "(senza nome)"
     },
@@ -2625,7 +2625,7 @@
       "required": "Richiesto",
       "achieved": "Raggiunto"
     },
-    "placeholder": "Carica un apparecchio nell'editor principale — comparirà qui per pianta e conformità.",
+    "placeholder": "Apri un apparecchio per vedere la pianta e le verifiche.",
     "standard_selector": {
       "legend": "Norma di riferimento",
       "rp8": "ANSI/IES RP-8 (USA)",

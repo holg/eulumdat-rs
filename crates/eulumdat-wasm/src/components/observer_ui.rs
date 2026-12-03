@@ -5,23 +5,15 @@
 //! screens: `eulumdat_app::observer`).
 //!
 //! - Setting: context [`ObserverSetting`], link `observer=v10` (only written
-//!   when not the default), localStorage `eulumdat_observer` (the street
-//!   app reads it there too).
-//! - The editor luminaire's spectrum (the attached / ATLA spectrum, else
-//!   one synthesized from the colour temperature): its R, δΦv and CCT go
-//!   to localStorage `eulumdat_observer_luminaire` for the street app.
+//!   when not the default), localStorage `eulumdat_observer`.
 //! - Compliance checks never use the setting: they stay on V(λ).
 
 use crate::i18n::use_locale;
-use eulumdat::atla::LuminaireOpticalData;
-use eulumdat_app::observer::{cct_of, luminaire_spectrum};
-use eulumdat_spectrum::observer::{self, Observer};
+use eulumdat_spectrum::observer::Observer;
 use leptos::prelude::*;
 
 /// localStorage: the chosen observer (`v2` / `v10`).
 pub const STORAGE_KEY: &str = "eulumdat_observer";
-/// localStorage: the editor luminaire's R, δΦv and CCT, for the street app.
-pub const LUMINAIRE_KEY: &str = "eulumdat_observer_luminaire";
 /// The paper.
 pub const DOI_URL: &str = "https://doi.org/10.1038/s41598-026-79196-5";
 
@@ -60,32 +52,6 @@ pub fn use_observer() -> Signal<Observer> {
         Some(o) => Signal::derive(move || o.0.get()),
         None => Signal::derive(|| Observer::V2),
     }
-}
-
-/// Hand the observer data of the editor's luminaire to the street app
-/// (localStorage).
-pub fn provide_luminaire_spectrum(atla_doc: ReadSignal<LuminaireOpticalData>) {
-    let spectrum = Memo::new(move |_| luminaire_spectrum(&atla_doc.get()));
-    Effect::new(move |_| {
-        let Some(st) = storage() else {
-            return;
-        };
-        match spectrum.get() {
-            Some((spd, synth)) => {
-                let cct = synth.or_else(|| cct_of(&spd));
-                let json = serde_json::json!({
-                    "ratio": observer::ratio(&spd),
-                    "delta_phi": observer::delta_phi(&spd),
-                    "cct": cct,
-                    "synthesized": synth.is_some(),
-                });
-                let _ = st.set_item(LUMINAIRE_KEY, &json.to_string());
-            }
-            None => {
-                let _ = st.remove_item(LUMINAIRE_KEY);
-            }
-        }
-    });
 }
 
 /// "ⓘ": shows the method's citation with the DOI link.

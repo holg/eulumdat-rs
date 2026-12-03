@@ -23,11 +23,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The web crates' sources, relative to the workspace's `crates/`.
-const WEB_SOURCES: [&str; 3] = [
-    "eulumdat-wasm/src",
-    "eulumdat-wasm-street/src",
-    "eulumdat-wasm-quiz/src",
-];
+const WEB_SOURCES: [&str; 2] = ["eulumdat-wasm/src", "eulumdat-wasm-quiz/src"];
 
 /// Where Leptos views belong: the renderer of shared screens and the shell.
 const ALLOWED: [&str; 2] = ["eulumdat-wasm/src/screen/", "eulumdat-wasm/src/shell/"];

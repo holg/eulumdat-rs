@@ -2577,8 +2577,8 @@
   "street": {
     "title": "道路照明设计器",
     "source": {
-      "using": "编辑器加载的灯具: ",
-      "hint_none": "尚未加载灯具。请在主编辑器中打开一个 — 它将自动显示在此处。",
+      "using": "灯具：",
+      "hint_none": "尚无灯具：打开一个，道路即由它照明。",
       "live_updates": " — 实时更新",
       "unnamed": "(未命名)"
     },
@@ -2625,7 +2625,7 @@
       "required": "要求值",
       "achieved": "实际值"
     },
-    "placeholder": "在主编辑器中加载灯具 — 平面视图和合规性将自动显示。",
+    "placeholder": "打开灯具以查看平面图和检查结果。",
     "standard_selector": {
       "legend": "权威标准",
       "rp8": "ANSI/IES RP-8 (美国)",

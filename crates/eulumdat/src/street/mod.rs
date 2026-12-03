@@ -46,6 +46,6 @@ pub use optimize::{
     OptimizerBounds, OptimizerObjective,
 };
 pub use svg::{
-    layout_tradeoff_chart, plan_view_heatmap, FailureOverlay, LayoutTradeoffOptions,
-    PlanViewOptions, StreetTheme,
+    layout_tradeoff_chart, layout_tradeoff_marker_at, layout_tradeoff_markers, plan_view_heatmap,
+    FailureOverlay, LayoutTradeoffOptions, PlanViewOptions, StreetTheme,
 };

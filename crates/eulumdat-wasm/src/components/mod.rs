@@ -21,7 +21,6 @@ pub mod sensor_view;
 pub mod site_map;
 pub mod skyglow_demo;
 pub mod spd_digitize;
-pub mod street_launcher;
 pub mod templates;
 pub mod theme;
 pub mod tm25_mix;

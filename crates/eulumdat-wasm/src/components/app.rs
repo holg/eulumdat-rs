@@ -44,7 +44,6 @@ use super::sensor_view::{
     report_typst, RecognisedSensorLdt, SensorFile, SensorFiles, SensorUi, SensorView,
 };
 use super::skyglow_demo::SkyglowDemo;
-use super::street_launcher::StreetLauncher;
 use super::templates::ALL_TEMPLATES;
 use super::theme::{ThemeMode, ThemeProvider};
 use crate::shell::SpectralViewRequest;
@@ -965,15 +964,9 @@ pub fn App() -> impl IntoView {
         light_scene_plan.0.set(Some(std::sync::Arc::new(plan)));
     });
     provide_context(OpenLightScene(open_light_scene));
-    // The Street designer is its own bundle (no contexts): it hands its
-    // layout over through `window.candelabraOpenStreetScene(json)`.
-    register_street_scene_hook(open_light_scene, ldc);
-    // … and reads / writes its link keys (`standard`, `obs`) through
-    // `window.candelabraLinkGet / candelabraLinkSet`.
-    register_street_link_hooks(link_params);
     // Back from the Light scene to the designer a plan came from; the
     // Interior / Outdoor designers restore themselves from their link, the
-    // Street designer keeps its state in its own bundle.
+    // Street designer's tab shows the design as it was left.
     provide_context(OpenDesigner(Callback::new(move |designer: Designer| {
         if view_mode.get_untracked() != ViewMode::Editor {
             set_view_mode.set(ViewMode::Editor);
@@ -1074,7 +1067,6 @@ pub fn App() -> impl IntoView {
             .find(|(k, _)| k == "observer")
             .map(|(_, v)| v.clone())
     })));
-    super::observer_ui::provide_luminaire_spectrum(atla_doc);
     // A shared project (`#project=<payload>`): open it as a new project in
     // this browser, say so in the overview, and take the payload out of the
     // address bar so a reload does not open it again.
@@ -3045,19 +3037,7 @@ pub fn App() -> impl IntoView {
                                 Tab::SensorTab => view! {
                                     <SensorView ldc=ldc />
                                 }.into_any(),
-                                Tab::StreetDesignTab => view! {
-                                    <div class="street-design-tab">
-                                        <div class="diagram-header">
-                                            <span class="diagram-title">
-                                                {move || locale.get().ui.tabs.street_design.clone()}
-                                            </span>
-                                            <span class="text-muted">
-                                                "Multi-luminaire RP-8 / EN 13201 / CJJ 45 / MLO compliance"
-                                            </span>
-                                        </div>
-                                        <StreetLauncher />
-                                    </div>
-                                }.into_any(),
+                                Tab::StreetDesignTab => crate::shell::street_tab(),
                             }}
                         </div>
                     </div>
@@ -3380,100 +3360,6 @@ pub enum Designer {
     Interior,
     Outdoor,
     Street,
-}
-
-/// `window.candelabraOpenStreetScene(json)`: the Street designer bundle
-/// opens its layout (`{"layout": StreetLayout, "mf": 0.8}`) in the Light
-/// scene as a planned street, with the editor's luminaire at the same
-/// maintenance factor (so the values compare with the designer's).
-/// Link keys of the Street designer bundle: the start-up link's values go
-/// into the store (so the address bar keeps them), and the bundle reads and
-/// writes them through `window.candelabraLinkGet(key)` /
-/// `window.candelabraLinkSet(key, value | null)`.
-fn register_street_link_hooks(link_params: StoredValue<Vec<(String, String)>>) {
-    use wasm_bindgen::closure::Closure;
-    const KEYS: [&str; 2] = ["standard", "obs"];
-    link_params.with_value(|v| {
-        for (k, val) in v {
-            if KEYS.contains(&k.as_str()) {
-                crate::link_state::set(k, Some(val.clone()));
-            }
-        }
-    });
-    let get = Closure::<dyn Fn(String) -> Option<String>>::new(|key: String| {
-        crate::link_state::store().with_untracked(|v| {
-            v.iter()
-                .find(|(k, _)| *k == key)
-                .map(|(_, val)| val.clone())
-        })
-    });
-    let set =
-        Closure::<dyn Fn(String, Option<String>)>::new(|key: String, value: Option<String>| {
-            if KEYS.contains(&key.as_str()) {
-                crate::link_state::set(&key, value);
-            }
-        });
-    if let Some(w) = web_sys::window() {
-        let _ = js_sys::Reflect::set(&w, &"candelabraLinkGet".into(), get.as_ref());
-        let _ = js_sys::Reflect::set(&w, &"candelabraLinkSet".into(), set.as_ref());
-    }
-    get.forget();
-    set.forget();
-}
-
-fn register_street_scene_hook(
-    open: Callback<eulumdat_scene::scene::ScenePlan>,
-    ldc: ReadSignal<Eulumdat>,
-) {
-    use wasm_bindgen::closure::Closure;
-    let hook = Closure::<dyn Fn(String)>::new(move |json: String| {
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(&json) else {
-            web_sys::console::warn_1(&"[Street] unreadable layout".into());
-            return;
-        };
-        let Ok(layout) =
-            serde_json::from_value::<eulumdat::street::StreetLayout>(v["layout"].clone())
-        else {
-            web_sys::console::warn_1(&"[Street] unreadable layout".into());
-            return;
-        };
-        let mf = v["mf"].as_f64().unwrap_or(1.0).clamp(0.1, 1.0);
-        let arrangement = match layout.arrangement {
-            eulumdat::street::Arrangement::SingleSide => "single-sided",
-            eulumdat::street::Arrangement::Opposite => "opposite",
-            eulumdat::street::Arrangement::Staggered => "staggered",
-        };
-        let name = format!(
-            "{} × {:.1} m lanes · {:.0} m spacing · {arrangement}",
-            layout.num_lanes, layout.lane_width_m, layout.pole_spacing_m
-        );
-        let mut plan = eulumdat_scene::scene::plan_from_street(&layout, name);
-        // the designer's maintained values: the luminaire at MF × its flux
-        let ldt = ldc.get_untracked();
-        let flux = eulumdat::emergency::luminaire_flux_lm(&ldt);
-        if mf < 0.999 && flux > 0.0 {
-            plan.photometries
-                .push(eulumdat_scene::scene::PlanPhotometry {
-                    name: format!("{} × MF {mf:.2}", ldt.luminaire_name.trim()),
-                    ldt: eulumdat::emergency::at_flux(&ldt, mf * flux).to_ldt(),
-                });
-            for l in &mut plan.luminaires {
-                l.photometry = 1;
-            }
-            plan.note = Some(format!(
-                "Maintained values (MF {mf:.2}), like the Street designer."
-            ));
-        }
-        open.run(plan);
-    });
-    if let Some(w) = web_sys::window() {
-        let _ = js_sys::Reflect::set(
-            &w,
-            &wasm_bindgen::JsValue::from_str("candelabraOpenStreetScene"),
-            hook.as_ref(),
-        );
-    }
-    hook.forget();
 }
 
 /// lux → PPFD factor of the current spectrum (context for the Light scene).

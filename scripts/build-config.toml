@@ -15,7 +15,6 @@ display_name = "Eulumdat"
 wasm_crate = "crates/eulumdat-wasm"
 bevy_crate = "crates/eulumdat-bevy"
 bevy_output = "target/wasm32-unknown-unknown/web-release"
-street_crate = "crates/eulumdat-wasm-street"
 typst_source = "crates/eulumdat-wasm/src/static/typst"
 dist_output = "crates/eulumdat-wasm/dist"
 templates_crate = "crates/eulumdat-wasm-templates"
@@ -40,8 +39,6 @@ templates = true
 # re-enabled 2026-11-01 with the Burg Vischering scene (?scene=vischering;
 # needs crates/eulumdat-bevy/assets/Vischering.glb, see the demo source).
 skyglow = true
-# Street designer — lazy-loaded multi-luminaire compliance app
-street = true
 # Greenhouse demo — "Schweinestall → Gewächshaus" spectral daylight + LED showcase (WebGPU only)
 greenhouse = true
 # TM-25 ray file viewer — lazy-loaded (?wasm=tm25), WebGPU only
@@ -79,11 +76,6 @@ load_strategy = "on_demand"
 description = "Skyglow Darkness Preservation Demo"
 load_strategy = "on_demand"
 size_estimate = "~25MB compressed"
-
-[bundles.street]
-description = "Street Designer — multi-luminaire RP-8 / EN 13201 / CJJ 45 / MLO compliance"
-load_strategy = "on_demand"
-size_estimate = "~3MB compressed"
 
 [bundles.greenhouse]
 description = "Greenhouse Spectral Lab — daylight + spectral glazing + TM-33 grow lights + Monte Carlo (?wasm=greenhouse_demo)"

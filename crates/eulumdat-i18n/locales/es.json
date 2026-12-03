@@ -2577,8 +2577,8 @@
   "street": {
     "title": "Diseñador de Iluminación Vial",
     "source": {
-      "using": "Luminaria desde el editor: ",
-      "hint_none": "No hay luminaria cargada. Abre una en el editor principal — aparecerá aquí automáticamente.",
+      "using": "Luminaria: ",
+      "hint_none": "Aún no hay luminaria: abre una y la calle se iluminará con ella.",
       "live_updates": " — se actualiza en vivo",
       "unnamed": "(sin nombre)"
     },
@@ -2625,7 +2625,7 @@
       "required": "Requerido",
       "achieved": "Alcanzado"
     },
-    "placeholder": "Carga una luminaria en el editor principal — aparecerá aquí para vista en planta y cumplimiento.",
+    "placeholder": "Abre una luminaria para ver la planta y las comprobaciones.",
     "standard_selector": {
       "legend": "Norma autoritativa",
       "rp8": "ANSI/IES RP-8 (EE. UU.)",

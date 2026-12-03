@@ -566,39 +566,21 @@ pub fn layout_tradeoff_chart(
         return svg;
     }
 
-    // Plot box.
-    let margin_left = 60.0;
-    let margin_right = 24.0;
-    let margin_top = 28.0;
-    let margin_bottom = 56.0;
-    let plot_w = (svg_width - margin_left - margin_right).max(50.0);
-    let plot_h = (svg_height - margin_top - margin_bottom).max(50.0);
-
-    // Domain.
-    let mut x_min = f64::INFINITY;
-    let mut x_max = f64::NEG_INFINITY;
-    let mut y_min = f64::INFINITY;
-    let mut y_max = f64::NEG_INFINITY;
-    let mut flux_max = 0.0_f64;
-    for c in candidates {
-        x_min = x_min.min(c.poles_per_km);
-        x_max = x_max.max(c.poles_per_km);
-        y_min = y_min.min(c.design.avg_illuminance_lux);
-        y_max = y_max.max(c.design.avg_illuminance_lux);
-        flux_max = flux_max.max(c.flux_per_km);
-    }
-    // Add ~5% padding on each axis so markers don't touch the frame.
-    let x_pad = ((x_max - x_min) * 0.05).max(1.0);
-    let y_pad = ((y_max - y_min) * 0.05).max(0.5);
-    let x_lo = (x_min - x_pad).max(0.0);
-    let x_hi = x_max + x_pad;
-    let y_lo = (y_min - y_pad).max(0.0);
-    let y_hi = y_max + y_pad;
-
-    let to_x = |v: f64| -> f64 { margin_left + plot_w * ((v - x_lo) / (x_hi - x_lo).max(1e-9)) };
-    // SVG Y grows downward; flip so higher lux is higher on screen.
-    let to_y =
-        |v: f64| -> f64 { margin_top + plot_h * (1.0 - (v - y_lo) / (y_hi - y_lo).max(1e-9)) };
+    // Plot box and domain (shared with `layout_tradeoff_markers`).
+    let axes = TradeoffAxes::of(candidates, svg_width, svg_height);
+    let TradeoffAxes {
+        margin_left,
+        margin_top,
+        plot_w,
+        plot_h,
+        x_lo,
+        x_hi,
+        y_lo,
+        y_hi,
+        flux_max,
+    } = axes;
+    let to_x = |v: f64| -> f64 { axes.x(v) };
+    let to_y = |v: f64| -> f64 { axes.y(v) };
 
     // Plot frame.
     svg.push_str(&format!(
@@ -787,6 +769,119 @@ pub fn layout_tradeoff_chart(
 
     svg.push_str("</svg>");
     svg
+}
+
+/// The trade-off chart's plot box and the ranges of its axes: where a
+/// candidate is drawn.
+#[derive(Debug, Clone, Copy)]
+struct TradeoffAxes {
+    margin_left: f64,
+    margin_top: f64,
+    plot_w: f64,
+    plot_h: f64,
+    x_lo: f64,
+    x_hi: f64,
+    y_lo: f64,
+    y_hi: f64,
+    flux_max: f64,
+}
+
+impl TradeoffAxes {
+    fn of(candidates: &[OptimizationCandidate], svg_width: f64, svg_height: f64) -> Self {
+        // Plot box.
+        let margin_left = 60.0;
+        let margin_right = 24.0;
+        let margin_top = 28.0;
+        let margin_bottom = 56.0;
+        let plot_w = (svg_width - margin_left - margin_right).max(50.0);
+        let plot_h = (svg_height - margin_top - margin_bottom).max(50.0);
+
+        // Domain.
+        let mut x_min = f64::INFINITY;
+        let mut x_max = f64::NEG_INFINITY;
+        let mut y_min = f64::INFINITY;
+        let mut y_max = f64::NEG_INFINITY;
+        let mut flux_max = 0.0_f64;
+        for c in candidates {
+            x_min = x_min.min(c.poles_per_km);
+            x_max = x_max.max(c.poles_per_km);
+            y_min = y_min.min(c.design.avg_illuminance_lux);
+            y_max = y_max.max(c.design.avg_illuminance_lux);
+            flux_max = flux_max.max(c.flux_per_km);
+        }
+        // Add ~5% padding on each axis so markers don't touch the frame.
+        let x_pad = ((x_max - x_min) * 0.05).max(1.0);
+        let y_pad = ((y_max - y_min) * 0.05).max(0.5);
+        Self {
+            margin_left,
+            margin_top,
+            plot_w,
+            plot_h,
+            x_lo: (x_min - x_pad).max(0.0),
+            x_hi: x_max + x_pad,
+            y_lo: (y_min - y_pad).max(0.0),
+            y_hi: y_max + y_pad,
+            flux_max,
+        }
+    }
+
+    fn x(&self, poles_per_km: f64) -> f64 {
+        self.margin_left
+            + self.plot_w * ((poles_per_km - self.x_lo) / (self.x_hi - self.x_lo).max(1e-9))
+    }
+
+    /// (SVG y grows downward: more light is higher up.)
+    fn y(&self, lux: f64) -> f64 {
+        self.margin_top
+            + self.plot_h * (1.0 - (lux - self.y_lo) / (self.y_hi - self.y_lo).max(1e-9))
+    }
+}
+
+/// Where [`layout_tradeoff_chart`] draws each candidate: the centre and the
+/// radius of its marker, in the chart's own units. For a chart whose
+/// markers can be pressed without a browser's event delegation.
+pub fn layout_tradeoff_markers(
+    candidates: &[OptimizationCandidate],
+    svg_width: f64,
+    svg_height: f64,
+) -> Vec<(f64, f64, f64)> {
+    if candidates.is_empty() {
+        return Vec::new();
+    }
+    let axes = TradeoffAxes::of(candidates, svg_width, svg_height);
+    candidates
+        .iter()
+        .map(|c| {
+            (
+                axes.x(c.poles_per_km),
+                axes.y(c.design.avg_illuminance_lux),
+                tradeoff_marker_radius(c.flux_per_km, axes.flux_max),
+            )
+        })
+        .collect()
+}
+
+/// The candidate whose marker is at a point of the chart: the nearest
+/// within its marker and a finger's reach beyond it (6 units); of two as
+/// near, the one drawn later (it lies on top).
+pub fn layout_tradeoff_marker_at(
+    candidates: &[OptimizationCandidate],
+    svg_width: f64,
+    svg_height: f64,
+    x: f64,
+    y: f64,
+) -> Option<usize> {
+    layout_tradeoff_markers(candidates, svg_width, svg_height)
+        .into_iter()
+        .enumerate()
+        .map(|(i, (cx, cy, r))| (i, (x - cx).hypot(y - cy), r))
+        .filter(|(_, distance, r)| *distance <= r + 6.0)
+        .min_by(|a, b| {
+            a.1.partial_cmp(&b.1)
+                .unwrap_or(std::cmp::Ordering::Equal)
+                .then(b.0.cmp(&a.0))
+        })
+        .map(|(i, _, _)| i)
 }
 
 /// Marker radius scaled by flux/km; clamped so a single big-flux
@@ -1004,6 +1099,60 @@ mod tests {
             poles_per_km: p,
             flux_per_km: flux,
         }
+    }
+
+    /// The markers a press is matched against are the ones the chart draws.
+    #[test]
+    fn layout_tradeoff_markers_are_where_the_chart_draws_them() {
+        let candidate = |spacing: f64, lux: f64, flux: f64| OptimizationCandidate {
+            pole_spacing_m: spacing,
+            mounting_height_m: 10.0,
+            arrangement: Arrangement::Staggered,
+            design: crate::standards::DesignResult {
+                avg_illuminance_lux: lux,
+                min_illuminance_lux: lux * 0.4,
+                max_illuminance_lux: lux * 2.0,
+                avg_luminance_cd_m2: None,
+                uniformity_overall: 0.4,
+                uniformity_longitudinal: None,
+                threshold_increment_pct: None,
+            },
+            cost: 1000.0 / spacing,
+            poles_per_km: 1000.0 / spacing,
+            flux_per_km: flux,
+        };
+        let all = vec![
+            candidate(20.0, 30.0, 500_000.0),
+            candidate(30.0, 20.0, 330_000.0),
+            candidate(40.0, 15.0, 250_000.0),
+        ];
+        let svg = layout_tradeoff_chart(&all, &[0, 1, 2], 560.0, 340.0, Default::default());
+        let markers = layout_tradeoff_markers(&all, 560.0, 340.0);
+        assert_eq!(markers.len(), 3);
+        for (i, (x, y, r)) in markers.iter().enumerate() {
+            assert!(
+                svg.contains(&format!(r#"cx="{x:.1}" cy="{y:.1}" r="{r:.1}""#)),
+                "marker {i} at {x:.1}, {y:.1}"
+            );
+            assert_eq!(
+                layout_tradeoff_marker_at(&all, 560.0, 340.0, *x, *y),
+                Some(i)
+            );
+            // (a finger beside it still takes it)
+            assert_eq!(
+                layout_tradeoff_marker_at(&all, 560.0, 340.0, x + r + 3.0, *y),
+                Some(i)
+            );
+        }
+        assert_eq!(
+            layout_tradeoff_marker_at(&all, 560.0, 340.0, 5.0, 5.0),
+            None
+        );
+        assert!(layout_tradeoff_markers(&[], 560.0, 340.0).is_empty());
+        assert_eq!(
+            layout_tradeoff_marker_at(&[], 560.0, 340.0, 100.0, 100.0),
+            None
+        );
     }
 
     #[test]

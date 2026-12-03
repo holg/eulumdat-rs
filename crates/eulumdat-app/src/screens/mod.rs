@@ -16,6 +16,8 @@
 //!   the light distribution (and the spectrum) that comes out.
 //! - [`light_scene`]: the Light scene's control panel (a fragment hosted
 //!   next to the viewer).
+//! - [`street`]: a road lit by it: the standard of a region, the plan,
+//!   the checks, an optimizer, the exports.
 //! - [`sensors`]: presence and motion detectors (plan, diagrams, ranges).
 //! - [`intensity`]: a luminaire's intensity table, every value a cell to
 //!   edit (a fragment in the editor's Data tab).
@@ -54,6 +56,7 @@ pub mod sensor_compare;
 pub mod sensors;
 pub mod spectral;
 pub mod spectrum_lab;
+pub mod street;
 pub mod validation;
 pub mod weighting;
 
@@ -88,6 +91,7 @@ pub const ROUTES: &[&str] = &[
     weighting::Weighting::ROUTE,
     spectrum_lab::SpectrumLab::ROUTE,
     goniometer::Goniometer::ROUTE,
+    street::StreetDesigner::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
@@ -116,6 +120,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         weighting::Weighting::ROUTE => Some(boxed::<weighting::Weighting>(env, link)),
         spectrum_lab::SpectrumLab::ROUTE => Some(boxed::<spectrum_lab::SpectrumLab>(env, link)),
         goniometer::Goniometer::ROUTE => Some(boxed::<goniometer::Goniometer>(env, link)),
+        street::StreetDesigner::ROUTE => Some(boxed::<street::StreetDesigner>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }

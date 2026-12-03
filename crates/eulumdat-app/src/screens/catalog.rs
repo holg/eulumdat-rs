@@ -180,6 +180,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            "street",
+            &f.street_title,
+            "🛣",
+            Group::Design,
+            &f.street_desc,
+            true,
+        ),
+        tool(
             "sensors",
             &f.sensor_title,
             "📡",

@@ -2577,8 +2577,8 @@
   "street": {
     "title": "Street Lighting Designer",
     "source": {
-      "using": "Using luminaire from editor: ",
-      "hint_none": "No luminaire loaded yet. Open one in the main editor tab — it will appear here automatically.",
+      "using": "Luminaire: ",
+      "hint_none": "No luminaire yet: open one, and the street is lit with it.",
       "live_updates": " — live updates as you edit",
       "unnamed": "(unnamed)"
     },
@@ -2625,7 +2625,7 @@
       "required": "Required",
       "achieved": "Achieved"
     },
-    "placeholder": "Load a luminaire in the main editor tab — it will appear here automatically for plan view and compliance.",
+    "placeholder": "Open a luminaire to see the plan and the checks.",
     "standard_selector": {
       "legend": "Authoritative standard",
       "rp8": "ANSI/IES RP-8 (United States)",

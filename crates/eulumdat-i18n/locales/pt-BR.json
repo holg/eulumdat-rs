@@ -2577,8 +2577,8 @@
   "street": {
     "title": "Projetista de Iluminação Viária",
     "source": {
-      "using": "Luminária do editor: ",
-      "hint_none": "Nenhuma luminária carregada. Abra uma no editor principal — ela aparecerá aqui automaticamente.",
+      "using": "Luminária: ",
+      "hint_none": "Ainda sem luminária: abra uma e a rua será iluminada com ela.",
       "live_updates": " — atualiza em tempo real",
       "unnamed": "(sem nome)"
     },
@@ -2625,7 +2625,7 @@
       "required": "Requerido",
       "achieved": "Obtido"
     },
-    "placeholder": "Carregue uma luminária no editor principal — ela aparecerá aqui para vista em planta e conformidade.",
+    "placeholder": "Abra uma luminária para ver a planta e as verificações.",
     "standard_selector": {
       "legend": "Norma autoritativa",
       "rp8": "ANSI/IES RP-8 (EUA)",

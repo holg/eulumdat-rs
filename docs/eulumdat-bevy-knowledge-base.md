@@ -158,7 +158,7 @@ If asked **"why bother — Bevy already has lights?"**:
   **WELL Building** all reference photometric properties (uplight %,
   glare angle, U₀ uniformity). A photometric Bevy lets you author
   *and* validate against those standards in one tool. The street
-  designer (`crates/eulumdat-wasm-street`) does this against EN 13201,
+  designer (`crates/eulumdat-app/src/screens/street.rs`) does this against EN 13201,
   RP-8, CJJ 45, and MLO.
 - **Light pollution outreach**. The Skyglow demo is meant for IDA
   chapters, observatory partnerships (L'Observatoire de la Nuit),
