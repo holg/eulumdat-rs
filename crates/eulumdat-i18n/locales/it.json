@@ -1482,7 +1482,8 @@
       "demo_luminaires": "Apparecchi (EULUMDAT, IES)",
       "demo_documents": "Documenti TM-33 / ATLA",
       "demo_bim": "Con dati BIM (TM-32-24)",
-      "demo_tests": "File di prova"
+      "demo_tests": "File di prova",
+      "gldf": "GLDF (.gldf)"
     },
     "globe": {
       "title": "Globo",
@@ -2529,7 +2530,16 @@
       "doc_note": "I documenti restano in questo browser e viaggiano nel file di progetto, non nei link di condivisione.",
       "added": "Aggiunto: {names}",
       "digitize_ldc": "📐 Digitalizza una distribuzione luminosa…",
-      "floors": "Piani"
+      "floors": "Piani",
+      "copy_to": "📋 Copia in…",
+      "link_into": "🔗 Collega in…",
+      "to_new_project": "➕ Un nuovo progetto",
+      "linked_with": "🔗 Collegato con: {projects}",
+      "copied": "Copiato in «{project}».",
+      "linked": "Collegato in «{project}»: nome e spettro restano uguali in entrambi.",
+      "export_all": "⬇ Tutti i file (.zip)",
+      "export_all_hint": "Ogni file del progetto in uno zip: apparecchi (anche come GLDF), i loro spettri, sensori, documenti, scene, piani e il file del progetto.",
+      "gldf": "⬇ GLDF"
     }
   },
   "goniosim": {

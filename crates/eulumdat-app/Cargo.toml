@@ -23,6 +23,9 @@ ifc-export = ["eulumdat-ifc/export"]
 # has the landing page itself). Files of the repository (2.3 MB), not of the
 # published crate.
 welcome-pictures = []
+# GLDF containers of luminaires (gldf-rs, what gldf.icu makes): the native
+# apps; on the web gldf-rs brings web-sys, which the app core must not carry.
+gldf = ["dep:gldf-rs"]
 # Every template of the web editor's Demo project (eulumdat-wasm-templates,
 # 70 files, about 0.6 MB) in the Demo of the native apps. The web loads them
 # its own way and keeps this off.
@@ -51,6 +54,8 @@ eulumdat-tm25 = { workspace = true }
 # its wasm build on the web)
 eulumdat-typst = { workspace = true }
 eulumdat-wasm-templates = { path = "../eulumdat-wasm-templates", version = "0.8.1", default-features = false, optional = true }
+# GLDF containers of luminaires (what gldf.icu makes)
+gldf-rs = { version = "0.5.1", default-features = false, features = ["eulumdat"], optional = true }
 # pictures the user opens become pixels here, the same on every platform
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 miniz_oxide = "0.8"

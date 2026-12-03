@@ -68,7 +68,7 @@ EXE="candelabra"
 echo "▸ $NAME ($TARGET)"
 
 if $BUILD; then
-    cargo build --release --locked -p candelabra-desktop --target "$TARGET"
+    cargo build --release -p candelabra-desktop --target "$TARGET"
 fi
 BIN="$(cargo metadata --format-version 1 --no-deps | "$PY" -c 'import json,sys; print(json.load(sys.stdin)["target_directory"])')/$TARGET/release/$EXE"
 [[ -f "$BIN" ]] || { echo "no $BIN" >&2; exit 1; }

@@ -144,6 +144,10 @@ pub fn file_base(l: &Luminaire) -> String {
     }
 }
 
+/// The luminaire as a GLDF container (a resource of its own: bytes).
+#[cfg(feature = "gldf")]
+const FILE_GLDF: &str = "file_gldf";
+
 /// The formats File saves the luminaire in: menu key, resource, ending,
 /// media type.
 pub const FORMATS: [(&str, &str, &str, &str); 8] = [
@@ -209,6 +213,32 @@ impl AppBar {
         }
     }
 
+    /// The luminaire as a GLDF container (through its TM-33 document when
+    /// it holds what an LDT cannot: a spectrum, BIM data).
+    #[cfg(feature = "gldf")]
+    pub fn gldf(&self) -> Vec<u8> {
+        let Some(l) = &self.luminaire else {
+            return Vec::new();
+        };
+        let base = file_base(l);
+        let contents = tm33::contents(&l.doc);
+        if contents.spectrum || contents.bim {
+            let opts = tm33::WriteOptions {
+                today: None,
+                creator: None,
+            };
+            if let Ok(xml) = tm33::write_xml(&l.doc, &opts) {
+                if let Ok(bytes) =
+                    crate::gldf_export::luminaire_gldf(&format!("{base}.xml"), xml.as_bytes())
+                {
+                    return bytes;
+                }
+            }
+        }
+        crate::gldf_export::luminaire_gldf(&format!("{base}.ldt"), l.ldt.to_ldt().as_bytes())
+            .unwrap_or_default()
+    }
+
     /// The luminaire's report as Typst source ([`report_typst`]).
     pub fn report(&self) -> String {
         self.luminaire
@@ -272,6 +302,16 @@ impl AppBar {
                 url: SOURCE_URL.to_string(),
             }),
             "about" => self.about = true,
+            #[cfg(feature = "gldf")]
+            "gldf" => {
+                if let Some(l) = &self.luminaire {
+                    cx.effect(Effect::SaveFile {
+                        name: format!("{}.gldf", file_base(l)),
+                        mime: "application/zip".into(),
+                        resource: FILE_GLDF.into(),
+                    });
+                }
+            }
             format => {
                 let Some((_, resource, ending, mime)) = FORMATS.iter().find(|f| f.0 == format)
                 else {
@@ -499,6 +539,10 @@ impl Screen for AppBar {
                     .unwrap_or_default()
             }))
         });
+        #[cfg(feature = "gldf")]
+        ui.resource(FILE_GLDF, key_of(&rev), |m, _| {
+            Resource::bytes("application/zip", m.gldf())
+        });
         for (format, resource, _, _) in FORMATS {
             let key = key_of(&(rev, env.today.as_str()));
             ui.resource(resource, key, move |m, env| {
@@ -598,6 +642,8 @@ impl AppBar {
         }
         items.push(item("atla_xml", &format!("{} (XML)", fm.atla)));
         items.push(item("atla_json", &format!("{} (JSON)", fm.atla)));
+        #[cfg(feature = "gldf")]
+        items.push(item("gldf", &t.ui.app_bar.gldf));
         let report = if self.report_busy {
             Opt::new("report", &t.ui.header.generating_pdf)
                 .group(&group)

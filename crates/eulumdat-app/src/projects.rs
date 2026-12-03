@@ -435,8 +435,86 @@ impl Projects {
             .is_some_and(|p| p.rename_item(item, name));
         if renamed {
             self.touched(project);
+            for other in self.links_of(project, item) {
+                let done = self
+                    .list
+                    .iter_mut()
+                    .find(|p| p.id == other)
+                    .is_some_and(|p| p.rename_item(item, name));
+                if done {
+                    self.keep(&other);
+                }
+            }
         }
         renamed
+    }
+
+    /// The other projects in which item `item` of `project` is linked (its
+    /// ids; none when it is not linked there).
+    fn links_of(&self, project: &str, item: &str) -> Vec<String> {
+        let linked = self
+            .get(project)
+            .and_then(|p| p.items.iter().find(|i| i.id == item))
+            .is_some_and(|i| i.linked);
+        if !linked {
+            return Vec::new();
+        }
+        self.list
+            .iter()
+            .filter(|p| p.id != project && p.items.iter().any(|i| i.id == item && i.linked))
+            .map(|p| p.id.clone())
+            .collect()
+    }
+
+    /// The names of the other projects item `item` of `project` is linked in.
+    pub fn linked_in(&self, project: &str, item: &str) -> Vec<String> {
+        self.links_of(project, item)
+            .iter()
+            .filter_map(|id| self.get(id).map(|p| p.name.clone()))
+            .collect()
+    }
+
+    /// Item `item` of project `from` into project `to` (empty: a new
+    /// project, the one in use stays): a copy, its own from then on, or
+    /// linked (`link`): its name and attached spectrum stay the same in
+    /// every project it is linked in. The project it went to; `None` when
+    /// there is no such item, or `to` is `from` or the Demo.
+    pub fn share_item(&mut self, from: &str, item: &str, to: &str, link: bool) -> Option<String> {
+        let mut shared = self.get(from)?.items.iter().find(|i| i.id == item)?.clone();
+        if to == from || to == DEMO_ID {
+            return None;
+        }
+        let to = if to.is_empty() {
+            let untitled = self.untitled.clone();
+            self.create_beside(&untitled)
+        } else {
+            self.get(to)?;
+            to.to_string()
+        };
+        shared.linked = link;
+        shared.added_at = now();
+        if link {
+            if let Some(i) = self
+                .list
+                .iter_mut()
+                .find(|p| p.id == from)
+                .and_then(|p| p.items.iter_mut().find(|i| i.id == item))
+            {
+                i.linked = true;
+            }
+            self.keep(from);
+        }
+        self.add_to(&to, shared);
+        Some(to)
+    }
+
+    /// A new empty project beside the one in use (which stays). Its id.
+    fn create_beside(&mut self, name: &str) -> String {
+        let p = Project::new(name, now());
+        let id = p.id.clone();
+        self.list.insert(0, p);
+        self.keep(&id);
+        id
     }
 
     pub fn attach_spectrum(&mut self, project: &str, item: &str, name: &str, text: &str) -> bool {
@@ -455,6 +533,20 @@ impl Projects {
             });
         if attached {
             self.touched(project);
+            let spectrum = AttachedSpectrum {
+                name: name.to_string(),
+                text: text.to_string(),
+            };
+            for other in self.links_of(project, item) {
+                let done = self
+                    .list
+                    .iter_mut()
+                    .find(|p| p.id == other)
+                    .is_some_and(|p| p.attach_spectrum(item, spectrum.clone()));
+                if done {
+                    self.keep(&other);
+                }
+            }
         }
         attached
     }
@@ -467,6 +559,16 @@ impl Projects {
             .is_some_and(|p| p.detach_spectrum(item));
         if detached {
             self.touched(project);
+            for other in self.links_of(project, item) {
+                let done = self
+                    .list
+                    .iter_mut()
+                    .find(|p| p.id == other)
+                    .is_some_and(|p| p.detach_spectrum(item));
+                if done {
+                    self.keep(&other);
+                }
+            }
         }
         detached
     }

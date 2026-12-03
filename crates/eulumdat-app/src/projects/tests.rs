@@ -191,3 +191,62 @@ fn without_kept_projects_nothing_is_added() {
     app.open_file("road.ldt", road()).unwrap();
     assert!(app.read(|s| s.projects.list().is_empty()));
 }
+
+/// A luminaire copied into another project is that project's own from then
+/// on; linked, its name and spectrum stay the same in every project it is
+/// linked in. Into "a new project" the one in use stays.
+#[test]
+fn a_luminaire_copied_and_linked() {
+    let dir = folder("shared");
+    let mut p = Projects::kept_in(Arc::new(Folder::new(&dir)));
+    let office = p.create("Office");
+    let lum = item_of("road.ldt", road(), ItemKind::Luminaire);
+    let item = lum.id.clone();
+    p.add(lum);
+    let hall = p.create("Hall");
+    p.choose(&office);
+    // a copy: renamed there only
+    assert_eq!(
+        p.share_item(&office, &item, &hall, false),
+        Some(hall.clone())
+    );
+    assert!(p.rename_item(&hall, &item, "Road, hall"));
+    let name = |p: &Projects, project: &str| {
+        p.get(project)
+            .and_then(|x| x.items.iter().find(|i| i.id == item))
+            .map(|i| i.name.clone())
+    };
+    assert_eq!(name(&p, &office).as_deref(), Some("road.ldt"));
+    assert!(p.linked_in(&office, &item).is_empty());
+    // linked into a new project (the one in use stays): the same name and
+    // spectrum wherever it is linked
+    let new = p
+        .share_item(&office, &item, "", true)
+        .expect("a new project");
+    assert_eq!(p.current_id(), office);
+    assert_eq!(p.linked_in(&office, &item), vec![p.untitled.clone()]);
+    assert!(p.rename_item(&new, &item, "Road luminaire"));
+    assert_eq!(name(&p, &office).as_deref(), Some("Road luminaire"));
+    assert!(p.attach_spectrum(&office, &item, "led.spd", "380 0.1\n"));
+    let spectrum = p
+        .get(&new)
+        .and_then(|x| x.items.iter().find(|i| i.id == item))
+        .and_then(|i| i.spectrum.clone());
+    assert_eq!(spectrum.map(|s| s.name).as_deref(), Some("led.spd"));
+    // the copy in the hall is not linked: its own name and no spectrum
+    assert_eq!(name(&p, &hall).as_deref(), Some("Road, hall"));
+    assert!(p.detach_spectrum(&new, &item));
+    assert!(p
+        .get(&office)
+        .and_then(|x| x.items.iter().find(|i| i.id == item))
+        .is_some_and(|i| i.spectrum.is_none()));
+    // not into itself, not into the Demo
+    assert_eq!(p.share_item(&office, &item, &office, false), None);
+    assert_eq!(
+        p.share_item(&office, &item, crate::project::DEMO_ID, false),
+        None
+    );
+    // kept: the links are in the project files
+    let again = Projects::kept_in(Arc::new(Folder::new(&dir)));
+    assert_eq!(again.linked_in(&new, &item), vec!["Office".to_string()]);
+}

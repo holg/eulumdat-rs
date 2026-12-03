@@ -4775,6 +4775,7 @@ dependencies = [
  "eulumdat-tm25",
  "eulumdat-typst",
  "eulumdat-wasm-templates",
+ "gldf-rs",
  "image",
  "miniz_oxide",
  "serde",
@@ -5800,6 +5801,25 @@ dependencies = [
  "libm",
  "rand 0.10.1",
  "serde_core",
+]
+
+[[package]]
+name = "gldf-rs"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "54d143e6e8f775d3572b14484d17faeb776a3f6d0126f00e692c7062fccd5289"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "chrono",
+ "eulumdat",
+ "js-sys",
+ "quick-xml 0.37.5",
+ "regex",
+ "serde",
+ "serde_json",
+ "web-sys",
+ "zip 2.6.1",
 ]
 
 [[package]]

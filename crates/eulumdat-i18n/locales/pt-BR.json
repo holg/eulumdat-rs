@@ -1482,7 +1482,8 @@
       "demo_luminaires": "Luminárias (EULUMDAT, IES)",
       "demo_documents": "Documentos TM-33 / ATLA",
       "demo_bim": "Com dados BIM (TM-32-24)",
-      "demo_tests": "Arquivos de teste"
+      "demo_tests": "Arquivos de teste",
+      "gldf": "GLDF (.gldf)"
     },
     "globe": {
       "title": "Globo",
@@ -2529,7 +2530,16 @@
       "doc_note": "Os documentos ficam neste navegador e viajam no arquivo do projeto, não nos links de compartilhamento.",
       "added": "Adicionado: {names}",
       "digitize_ldc": "📐 Digitalizar uma distribuição luminosa…",
-      "floors": "Pavimentos"
+      "floors": "Pavimentos",
+      "copy_to": "📋 Copiar para…",
+      "link_into": "🔗 Vincular em…",
+      "to_new_project": "➕ Um projeto novo",
+      "linked_with": "🔗 Vinculado com: {projects}",
+      "copied": "Copiado para “{project}”.",
+      "linked": "Vinculado em “{project}”: o nome e o espectro ficam iguais nos dois.",
+      "export_all": "⬇ Todos os arquivos (.zip)",
+      "export_all_hint": "Cada arquivo do projeto em um zip: luminárias (também como GLDF), seus espectros, sensores, documentos, cenas, pavimentos e o arquivo do projeto.",
+      "gldf": "⬇ GLDF"
     }
   },
   "goniosim": {

@@ -6,7 +6,10 @@
 
 use crate::project::{ItemKind, ProjectItem, DEMO_ID};
 use crate::projects::{item_of, kind_of};
-use crate::ui::{fill, Cx, Effect, Env, LinkPairs, Screen, Tone, Ui};
+use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};
+
+/// The menu key of "a new project" (copy / link into one).
+const NEW_PROJECT: &str = "+new";
 
 /// What the editor adds: luminaires, sensors, documents.
 pub const ADDS: [&str; 9] = [
@@ -158,6 +161,35 @@ impl Screen for ProjectEditor {
                 let id = m.id(cx.env);
                 cx.env.app.update(|s| s.projects.rename(&id, name));
             });
+        // the whole project as files (one zip)
+        let (pid, zip_name) = (project.id.clone(), crate::project_files::zip_name(&project));
+        let zip = ui.resource(
+            "all_files",
+            key_of(&(
+                &project.id,
+                project.modified_at.to_bits(),
+                project.items.len(),
+            )),
+            move |_, env| {
+                let zip = env.app.read(|s| {
+                    s.projects
+                        .get(&pid)
+                        .map(crate::project_files::project_zip)
+                        .unwrap_or_default()
+                });
+                Resource::bytes("application/zip", zip)
+            },
+        );
+        ui.button("export_all", &pe.export_all)
+            .help(&pe.export_all_hint)
+            .hook("project-export-all")
+            .on_press(move |_, cx| {
+                cx.effect(Effect::SaveFile {
+                    name: zip_name.clone(),
+                    mime: "application/zip".into(),
+                    resource: zip.id.clone(),
+                })
+            });
         for (i, (text, tone)) in self.notes.iter().enumerate() {
             ui.notice(&format!("note{i}"), text).tone(*tone);
         }
@@ -188,6 +220,18 @@ impl Screen for ProjectEditor {
                 .collect()
         };
 
+        // the other projects of the user's, to copy or link into
+        let others: Vec<Opt> = env.app.read(|s| {
+            s.projects
+                .list()
+                .iter()
+                .filter(|p| p.id != project.id)
+                .map(|p| Opt::new(p.id.clone(), p.name.clone()))
+                .collect()
+        });
+        let mut targets = others;
+        targets.push(Opt::new(NEW_PROJECT, &pe.to_new_project));
+
         // ---- luminaires
         let luminaires = of(ItemKind::Luminaire);
         ui.section("luminaires", &pe.luminaires, |ui| {
@@ -211,6 +255,35 @@ impl Screen for ProjectEditor {
                             .as_ref()
                             .map_or_else(|| pe.no_spectrum.clone(), |s| s.name.clone());
                         ui.value("spectrum", &pe.col_spectrum, spectrum);
+                        let linked = env
+                            .app
+                            .read(|s| s.projects.linked_in(&project.id, &item.id));
+                        if !linked.is_empty() {
+                            ui.hint(fill(&pe.linked_with, &[("{projects}", linked.join(", "))]))
+                                .id("linked")
+                                .fact("projects", linked.len());
+                        }
+                        // the luminaire as a GLDF container (made when saved)
+                        #[cfg(feature = "gldf")]
+                        let gldf = {
+                            let file =
+                                crate::project_files::luminaire_name(&item.name, &item.content);
+                            let (name, content) =
+                                (crate::gldf_export::gldf_name(&file), item.content.clone());
+                            let res = ui.resource(
+                                "gldf",
+                                key_of(&(&item.id, item.content.len())),
+                                move |_, _| {
+                                    let bytes = crate::gldf_export::luminaire_gldf(
+                                        &file,
+                                        content.as_bytes(),
+                                    )
+                                    .unwrap_or_default();
+                                    Resource::bytes("application/zip", bytes)
+                                },
+                            );
+                            (name, res.id)
+                        };
                         ui.row(|ui| {
                             let open = item_id.clone();
                             ui.button("open", &pe.open)
@@ -248,6 +321,40 @@ impl Screen for ProjectEditor {
                                             s.projects.detach_spectrum(&project, &detach)
                                         });
                                     });
+                            }
+                            #[cfg(feature = "gldf")]
+                            ui.button("gldf", &pe.gldf).on_press(move |_, cx| {
+                                cx.effect(Effect::SaveFile {
+                                    name: gldf.0.clone(),
+                                    mime: "application/zip".into(),
+                                    resource: gldf.1.clone(),
+                                })
+                            });
+                            // into another project: a copy, or linked (shared)
+                            for (key, label, link) in
+                                [("copy", &pe.copy_to, false), ("link", &pe.link_into, true)]
+                            {
+                                let shared = item_id.clone();
+                                ui.button(key, label).menu(targets.clone()).on_item(
+                                    move |m, to, cx| {
+                                        let from = m.id(cx.env);
+                                        let to = if to == NEW_PROJECT { "" } else { to };
+                                        let went = cx.env.app.update(|s| {
+                                            s.projects.share_item(&from, &shared, to, link)
+                                        });
+                                        let Some(went) = went else {
+                                            return;
+                                        };
+                                        let name = cx.env.app.read(|s| {
+                                            s.projects.get(&went).map(|p| p.name.clone())
+                                        });
+                                        let pe = &cx.env.locale.dashboard.project_editor;
+                                        let said = if link { &pe.linked } else { &pe.copied };
+                                        let text =
+                                            fill(said, &[("{project}", name.unwrap_or_default())]);
+                                        m.note(text, Tone::Good);
+                                    },
+                                );
                             }
                             let remove = item_id.clone();
                             ui.button("remove", &pe.remove)

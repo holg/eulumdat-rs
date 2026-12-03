@@ -5892,6 +5892,15 @@ pub struct DashboardProjectEditor {
     pub doc_note: String,
     pub added: String,
     pub digitize_ldc: String,
+    pub copy_to: String,
+    pub link_into: String,
+    pub to_new_project: String,
+    pub linked_with: String,
+    pub copied: String,
+    pub linked: String,
+    pub export_all: String,
+    pub export_all_hint: String,
+    pub gldf: String,
 }
 
 impl Default for DashboardProjectEditor {
@@ -5932,6 +5941,15 @@ impl Default for DashboardProjectEditor {
             doc_note: "Documents stay in this browser and travel in the project file, not in share links.".into(),
             added: "Added: {names}".into(),
             digitize_ldc: "📐 Digitize a light distribution…".into(),
+            copy_to: "📋 Copy to…".into(),
+            link_into: "🔗 Link into…".into(),
+            to_new_project: "➕ A new project".into(),
+            linked_with: "🔗 Linked with: {projects}".into(),
+            copied: "Copied to “{project}”.".into(),
+            linked: "Linked into “{project}”: its name and spectrum stay the same in both.".into(),
+            export_all: "⬇ All files (.zip)".into(),
+            export_all_hint: "Every file of the project in one zip: luminaires (also as GLDF), their spectra, sensors, documents, scenes, floors, and the project file.".into(),
+            gldf: "⬇ GLDF".into(),
         }
     }
 }
@@ -6531,6 +6549,8 @@ pub struct UiAppBar {
     pub mac_window: String,
     pub mac_minimize: String,
     pub mac_zoom: String,
+    /// The File menu: the luminaire as a GLDF container.
+    pub gldf: String,
 }
 
 /// The globe of the native apps (`ui.globe`): geodb-rs's globe with a panel
@@ -6774,6 +6794,7 @@ impl Default for UiAppBar {
             mac_window: s("Window"),
             mac_minimize: s("Minimize"),
             mac_zoom: s("Zoom"),
+            gldf: "GLDF (.gldf)".into(),
         }
     }
 }

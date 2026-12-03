@@ -1482,7 +1482,8 @@
       "demo_luminaires": "灯具（EULUMDAT、IES）",
       "demo_documents": "TM-33 / ATLA 文档",
       "demo_bim": "带 BIM 数据（TM-32-24）",
-      "demo_tests": "测试文件"
+      "demo_tests": "测试文件",
+      "gldf": "GLDF（.gldf）"
     },
     "globe": {
       "title": "地球仪",
@@ -2529,7 +2530,16 @@
       "doc_note": "文档保存在此浏览器中，随项目文件传递，不包含在分享链接中。",
       "added": "已添加：{names}",
       "digitize_ldc": "📐 数字化配光…",
-      "floors": "楼层"
+      "floors": "楼层",
+      "copy_to": "📋 复制到…",
+      "link_into": "🔗 链接到…",
+      "to_new_project": "➕ 新项目",
+      "linked_with": "🔗 已链接：{projects}",
+      "copied": "已复制到“{project}”。",
+      "linked": "已链接到“{project}”：名称和光谱在两处保持一致。",
+      "export_all": "⬇ 全部文件（.zip）",
+      "export_all_hint": "项目的全部文件打包为一个 zip：灯具（另附 GLDF）、光谱、传感器、文档、场景、楼层和项目文件。",
+      "gldf": "⬇ GLDF"
     }
   },
   "goniosim": {

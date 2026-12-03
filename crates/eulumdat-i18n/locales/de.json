@@ -1482,7 +1482,8 @@
       "demo_luminaires": "Leuchten (EULUMDAT, IES)",
       "demo_documents": "TM-33-/ATLA-Dokumente",
       "demo_bim": "Mit BIM-Daten (TM-32-24)",
-      "demo_tests": "Testdateien"
+      "demo_tests": "Testdateien",
+      "gldf": "GLDF (.gldf)"
     },
     "globe": {
       "title": "Globus",
@@ -2529,7 +2530,16 @@
       "doc_note": "Dokumente bleiben in diesem Browser und reisen in der Projektdatei mit, nicht in Teilen-Links.",
       "added": "Hinzugefügt: {names}",
       "digitize_ldc": "📐 Lichtverteilung digitalisieren…",
-      "floors": "Geschosse"
+      "floors": "Geschosse",
+      "copy_to": "📋 Kopieren nach…",
+      "link_into": "🔗 Verknüpfen in…",
+      "to_new_project": "➕ Ein neues Projekt",
+      "linked_with": "🔗 Verknüpft mit: {projects}",
+      "copied": "Nach „{project}“ kopiert.",
+      "linked": "In „{project}“ verknüpft: Name und Spektrum bleiben in beiden gleich.",
+      "export_all": "⬇ Alle Dateien (.zip)",
+      "export_all_hint": "Jede Datei des Projekts in einer ZIP-Datei: Leuchten (auch als GLDF), ihre Spektren, Sensoren, Dokumente, Szenen, Geschosse und die Projektdatei.",
+      "gldf": "⬇ GLDF"
     }
   },
   "goniosim": {

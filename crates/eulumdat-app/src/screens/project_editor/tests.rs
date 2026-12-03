@@ -115,3 +115,92 @@ fn a_project_edited() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A luminaire copied and linked into other projects from the editor, saved
+/// as a GLDF, and the whole project saved as one zip.
+#[test]
+fn copy_link_gldf_and_everything() {
+    let dir = std::env::temp_dir().join(format!("candelabra-editor-share-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let app = AppCtx::new();
+    app.set_projects(Projects::kept_in(Arc::new(Folder::new(&dir))));
+    let hall = app.update(|a| a.projects.create("Hall"));
+    let office = app.update(|a| a.projects.create("Office"));
+    app.choose_project(&office);
+    let mut s = Session::<ProjectEditor>::open(Env::new("en").in_app(&app), &Vec::new());
+    let road = SAMPLES.iter().find(|x| x.0 == "road-luminaire").unwrap().3;
+    file(&mut s, "add/files", "road.ldt", road.as_bytes());
+    let item = app.read(|a| a.projects.current().unwrap().items[0].id.clone());
+    let row = format!("luminaires/items/{item}");
+    // the menus offer the other project and a new one
+    let menu = |s: &Session<ProjectEditor>, node: &str| match &s
+        .table()
+        .get(node)
+        .unwrap_or_else(|| panic!("{node}"))
+        .kind
+    {
+        crate::ui::Kind::Button(b) => b.menu.iter().map(|o| o.key.clone()).collect::<Vec<_>>(),
+        _ => panic!("{node}"),
+    };
+    let copy = menu(&s, &format!("{row}/copy"));
+    assert!(
+        copy.contains(&hall) && copy.contains(&NEW_PROJECT.to_string()),
+        "{copy:?}"
+    );
+    let press = |s: &mut Session<ProjectEditor>, node: String, key: &str| {
+        s.dispatch(UiEvent::new(
+            &node,
+            EventKind::Press {
+                item: key.to_string(),
+            },
+        ));
+    };
+    press(&mut s, format!("{row}/copy"), &hall);
+    assert!(app.read(|a| a
+        .projects
+        .get(&hall)
+        .unwrap()
+        .items
+        .iter()
+        .any(|i| i.id == item && !i.linked)));
+    press(&mut s, format!("{row}/link"), NEW_PROJECT);
+    let linked = s
+        .table()
+        .get(&format!("{row}/linked"))
+        .expect("the link shown");
+    assert_eq!(linked.facts["projects"], "1");
+    // the GLDF of the luminaire
+    #[cfg(feature = "gldf")]
+    {
+        s.dispatch(UiEvent::press(format!("{row}/gldf")));
+        let effects = s.take_effects();
+        let Some(Effect::SaveFile { name, resource, .. }) = effects.first() else {
+            panic!("{effects:?}")
+        };
+        assert_eq!(name, "road.gldf");
+        assert!(
+            matches!(s.resource(resource), Some(Resource::Bytes { bytes, .. }) if bytes.starts_with(b"PK"))
+        );
+    }
+    // everything as one zip
+    s.dispatch(UiEvent::press("export_all"));
+    let effects = s.take_effects();
+    let Some(Effect::SaveFile { name, resource, .. }) = effects.first() else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(name, "Office.zip");
+    let Some(Resource::Bytes { bytes, .. }) = s.resource(resource) else {
+        panic!("no zip")
+    };
+    let text = String::from_utf8_lossy(&bytes);
+    #[cfg(feature = "gldf")]
+    assert!(text.contains("gldf/road.gldf"));
+    for path in ["luminaires/road.ldt", "Office.candelabra.json"] {
+        assert!(text.contains(path), "{path} in the zip");
+    }
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}

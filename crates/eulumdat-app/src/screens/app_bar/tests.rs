@@ -509,3 +509,26 @@ fn file_names() {
     l.name = String::new();
     assert!(!file_base(&l).is_empty());
 }
+
+/// File › GLDF: the luminaire as a GLDF container (gldf-rs), its photometry
+/// inside; a luminaire with a spectrum goes through its TM-33 document.
+#[cfg(feature = "gldf")]
+#[test]
+fn the_luminaire_as_a_gldf() {
+    for id in ["road-luminaire", "demo-led-3000k"] {
+        let (_, mut s) = with_sample(id);
+        assert!(item(&s, "file", "gldf").is_some(), "{id}");
+        pick(&mut s, "file", "gldf");
+        let effects = s.take_effects();
+        let Some(Effect::SaveFile { name, resource, .. }) = effects.first() else {
+            panic!("{effects:?}")
+        };
+        assert!(name.ends_with(".gldf"), "{name}");
+        let Some(Resource::Bytes { bytes, .. }) = s.resource(resource) else {
+            panic!("{id}: no GLDF")
+        };
+        assert!(bytes.starts_with(b"PK"), "{id}: a zip");
+        let gldf = gldf_rs::editable::EditableGldf::from_buf(bytes).expect("gldf-rs reads it");
+        assert!(!gldf.embedded_files.is_empty(), "{id}");
+    }
+}

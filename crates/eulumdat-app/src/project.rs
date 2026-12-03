@@ -78,6 +78,10 @@ pub struct ProjectItem {
     /// time the item is opened.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spectrum: Option<AttachedSpectrum>,
+    /// Linked with the same item (the same content) in other projects of
+    /// the user's: its name and spectrum are kept the same in all of them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub linked: bool,
 }
 
 /// A spectrum file as attached to a project luminaire: its name and text.
@@ -108,6 +112,7 @@ impl ProjectItem {
             source,
             added_at: now,
             spectrum: None,
+            linked: false,
         }
     }
 
@@ -486,6 +491,7 @@ pub fn from_library(lib: &Library, name: &str, now: f64) -> Option<Project> {
             source: e.source.clone(),
             added_at: e.added_at,
             spectrum: None,
+            linked: false,
         });
     }
     p.modified_at = now;

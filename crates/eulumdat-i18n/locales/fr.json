@@ -1482,7 +1482,8 @@
       "demo_luminaires": "Luminaires (EULUMDAT, IES)",
       "demo_documents": "Documents TM-33 / ATLA",
       "demo_bim": "Avec données BIM (TM-32-24)",
-      "demo_tests": "Fichiers de test"
+      "demo_tests": "Fichiers de test",
+      "gldf": "GLDF (.gldf)"
     },
     "globe": {
       "title": "Globe",
@@ -2529,7 +2530,16 @@
       "doc_note": "Les documents restent dans ce navigateur et voyagent dans le fichier de projet, pas dans les liens de partage.",
       "added": "Ajouté : {names}",
       "digitize_ldc": "📐 Numériser une distribution lumineuse…",
-      "floors": "Étages"
+      "floors": "Étages",
+      "copy_to": "📋 Copier vers…",
+      "link_into": "🔗 Lier dans…",
+      "to_new_project": "➕ Un nouveau projet",
+      "linked_with": "🔗 Lié avec : {projects}",
+      "copied": "Copié vers « {project} ».",
+      "linked": "Lié dans « {project} » : son nom et son spectre restent les mêmes dans les deux.",
+      "export_all": "⬇ Tous les fichiers (.zip)",
+      "export_all_hint": "Chaque fichier du projet dans un zip : luminaires (aussi en GLDF), leurs spectres, capteurs, documents, scènes, étages et le fichier du projet.",
+      "gldf": "⬇ GLDF"
     }
   },
   "goniosim": {
