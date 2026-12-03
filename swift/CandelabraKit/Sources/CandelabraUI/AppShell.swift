@@ -1,7 +1,9 @@
-// The app around the screens: the tools of the app core's catalogue beside
-// the screen that is shown, and files opened for the app. A shell of an
-// Apple app is this view plus what only that app has (its windows, its
-// document types, its store).
+// The app around the screens: the top panel (the shared part `app-bar`:
+// File and Project menus, appearance, units, observer, language, Help), the
+// tools of the app core's catalogue beside the screen that is shown, and
+// files opened for the app. A shell of an Apple app is this view plus what
+// only that app has (its windows, its menu bar, its document types, its
+// store).
 import CandelabraKit
 import Foundation
 import Observation
@@ -47,6 +49,18 @@ public final class AppShell {
     public private(set) var luminaire: String?
     /// What happened last (a file that could not be opened).
     public private(set) var note = ""
+    /// The top panel: File and Project menus, appearance, units, observer,
+    /// language, Help (a part of the app core, as every shell shows it).
+    public private(set) var bar: ScreenStore?
+    /// The appearance chosen: `light`, `dark`, or `system`.
+    public private(set) var theme = "system"
+    /// The File and Project menus are in the Mac's menu bar (the panel
+    /// leaves them out), not in the window.
+    public private(set) var menusInBar = false
+    /// The shell's own titles in the user's language (its menu bar's).
+    public private(set) var strings: [String: String] = [:]
+    /// Told when the appearance changes (the Mac sets its windows').
+    @ObservationIgnored public var onTheme: ((String) -> Void)?
     /// Folders with the app's own files (the text recognition's), looked in
     /// before the bundle's.
     @ObservationIgnored public var assetFolders: [URL] = []
@@ -56,19 +70,83 @@ public final class AppShell {
     /// The link a screen is opened with the next time (a screen asked to go there).
     @ObservationIgnored private var links: [String: String] = [:]
     @ObservationIgnored private let kept: KeptValues
+    @ObservationIgnored private let developer: Bool
 
-    public init(lang: String = ScreenEnv.systemLanguage, dark: Bool, compact: Bool = false, developer: Bool = false, kept: KeptValues = KeptValues()) {
+    /// `lang`: the language asked for; else the one kept, else the system's.
+    public init(lang: String? = nil, dark: Bool, compact: Bool = false, developer: Bool = false, kept: KeptValues = KeptValues()) {
         self.kept = kept
-        env = ScreenEnv(lang: lang, dark: dark, compact: compact, stored: kept.all)
-        if let text = try? screenCatalog(env: env.json, developer: developer), let read = JSON.parse(text) {
-            let tools = read["tools"].array.map(Tool.init)
-            groups = read["groups"].array.compactMap { group in
-                let id = group.string("id")
-                let mine = tools.filter { $0.group == id }
-                return mine.isEmpty ? nil : ToolGroup(id: id, title: group.string("title"), tools: mine)
-            }
-        }
+        self.developer = developer
+        let stored = kept.all
+        let theme = stored["theme"] ?? "system"
+        self.theme = theme
+        menusInBar = stored["menus"] == "menubar"
+        var caps: [String] = []
+        #if os(macOS)
+        caps.append("menu_bar")
+        #endif
+        env = ScreenEnv(
+            lang: lang ?? stored["language"] ?? ScreenEnv.systemLanguage,
+            dark: Self.dark(theme, system: dark), compact: compact, caps: caps, stored: stored)
+        readCatalog()
         luminaire = appLuminaireName()
+        bar = openBar()
+    }
+
+    /// The language every screen is shown in.
+    public var language: String { env.lang }
+
+    /// The welcome page opens at start (unless the user turned that off on
+    /// it).
+    public var startsWithWelcome: Bool {
+        kept.all["welcome_at_start"] != "0" && tools.contains { $0.route == "welcome" }
+    }
+
+    /// The appearance for SwiftUI (`nil`: the system's).
+    public var colorScheme: ColorScheme? {
+        switch theme {
+        case "dark": return .dark
+        case "light": return .light
+        default: return nil
+        }
+    }
+
+    static func dark(_ theme: String, system: Bool) -> Bool {
+        theme == "dark" ? true : theme == "light" ? false : system
+    }
+
+    /// The tools, their groups and the shell's titles, in the language now.
+    private func readCatalog() {
+        guard let text = try? screenCatalog(env: env.json, developer: developer), let read = JSON.parse(text) else { return }
+        let tools = read["tools"].array.map(Tool.init)
+        groups = read["groups"].array.compactMap { group in
+            let id = group.string("id")
+            let mine = tools.filter { $0.group == id }
+            return mine.isEmpty ? nil : ToolGroup(id: id, title: group.string("title"), tools: mine)
+        }
+        if case .object(let said) = read["shell"] {
+            strings = said.compactMapValues(\.string)
+        }
+    }
+
+    /// The top panel's screen; its menus' presses and the shell's answers.
+    private func openBar() -> ScreenStore? {
+        var env = env
+        env.stored = kept.all
+        guard let session = try? openScreen(route: "app-bar", env: env.json, link: "") else { return nil }
+        let store = ScreenStore(session: session)
+        store.kept = kept
+        store.assetFolders = assetFolders + store.assetFolders
+        store.onEffect = { [weak self, weak store] effect in
+            guard let self, let store else { return }
+            self.answer(effect, of: store)
+        }
+        return store
+    }
+
+    /// Press an item of one of the top panel's menus (`file`, `project`):
+    /// what the Mac's menu bar does with them.
+    public func pressMenu(_ menu: String, item: String) {
+        bar?.press(menu, item: item)
     }
 
     public var tools: [Tool] { groups.flatMap(\.tools) }
@@ -90,9 +168,17 @@ public final class AppShell {
         return store
     }
 
-    /// What a screen asks that is the app's: another screen, a report.
+    /// What a screen asks that is the app's: another screen, a report, the
+    /// top panel's appearance, language and menus.
     private func answer(_ effect: ShellEffect, of store: ScreenStore) {
         switch effect.fx {
+        case "intent" where store === bar:
+            switch effect.intent {
+            case "set_theme": setTheme(effect.arg.string("theme"))
+            case "set_language": setLanguage(effect.arg.string("lang"))
+            case "set_menus": menusInBar = effect.arg.string("menus") == "menubar"
+            default: break
+            }
         case "navigate":
             go(effect.fields.string("route"), link: Self.link(effect.fields["link"]))
         case "report":
@@ -145,11 +231,33 @@ public final class AppShell {
         }
     }
 
-    /// Another appearance (the system switched to dark).
+    /// Another appearance (the system switched to dark, or the panel's
+    /// button was pressed and SwiftUI shows it).
     public func setDark(_ dark: Bool) {
         guard env.dark != dark else { return }
         env.dark = dark
-        for store in stores.values { store.setEnv(env) }
+        for store in allStores { store.setEnv(env) }
+    }
+
+    /// The appearance chosen in the top panel.
+    public func setTheme(_ id: String) {
+        guard ["light", "dark", "system"].contains(id) else { return }
+        theme = id
+        onTheme?(id)
+    }
+
+    /// Every screen, the tools' names and the shell's titles in another
+    /// language.
+    public func setLanguage(_ code: String) {
+        guard !code.isEmpty, code != env.lang else { return }
+        env.lang = code
+        env.stored = kept.all
+        readCatalog()
+        for store in allStores { store.setEnv(env) }
+    }
+
+    private var allStores: [ScreenStore] {
+        Array(stores.values) + (bar.map { [$0] } ?? [])
     }
 }
 
@@ -158,7 +266,6 @@ public struct AppShellView: View {
     let shell: AppShell
     /// Hosts the engines a screen's `viewport` names.
     let viewport: ((String) -> AnyView)?
-    @State private var picking = false
     @Environment(\.colorScheme) private var scheme
 
     public init(shell: AppShell, viewport: ((String) -> AnyView)? = nil) {
@@ -167,8 +274,28 @@ public struct AppShellView: View {
     }
 
     public var body: some View {
+        VStack(spacing: 0) {
+            if let bar = shell.bar {
+                // the top panel; its menus are the Mac's menu bar's when chosen
+                ScreenView(store: bar, skip: shell.menusInBar ? ["file", "project"] : [])
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.background)
+                    .accessibilityIdentifier("app-bar")
+                Divider()
+            }
+            tools
+        }
+        .background(.background)
+        .toasts(of: shell.bar)
+        .preferredColorScheme(shell.colorScheme)
+        .onChange(of: scheme, initial: true) { _, now in shell.setDark(now == .dark) }
+    }
+
+    private var tools: some View {
         @Bindable var shell = shell
-        NavigationSplitView {
+        return NavigationSplitView {
             List(selection: $shell.route) {
                 ForEach(shell.groups) { group in
                     Section(group.title) {
@@ -215,20 +342,5 @@ public struct AppShellView: View {
                 ContentUnavailableView("Candelabra", systemImage: "lightbulb", description: Text(shell.tools.first?.about ?? ""))
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    picking = true
-                } label: {
-                    Image(systemName: "folder")
-                }
-                .accessibilityLabel("Open")
-            }
-        }
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-            guard case .success(let urls) = result else { return }
-            for url in urls { shell.open(file: url) }
-        }
-        .onChange(of: scheme, initial: true) { _, now in shell.setDark(now == .dark) }
     }
 }

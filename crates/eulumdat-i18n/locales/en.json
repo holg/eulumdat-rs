@@ -1439,6 +1439,34 @@
       "ticks_reading": "Reading the axis labels…",
       "ticks_read": "✓ From the axis labels: first tick {first}, last tick {last} ({exact} of {n} labels read as printed). Check them.",
       "ticks_unread": "The axis labels could not be read: enter the first and last tick."
+    },
+    "app_bar": {
+      "help": "Help",
+      "help_tip": "What Candelabra does, with examples to open",
+      "language": "Language",
+      "menus_menubar": "Menus in the menu bar",
+      "menus_window": "Menus in the window",
+      "ies_rotated": "IES LM-63 (.ies), C-planes turned by 90°",
+      "no_luminaire": "No luminaire is open yet",
+      "opened": "Opened: {name}",
+      "open_failed": "Could not open {name}: {error}",
+      "report_failed": "The report could not be made: {error}",
+      "version": "Version {version}",
+      "mac_hide": "Hide Candelabra",
+      "mac_hide_others": "Hide Others",
+      "mac_show_all": "Show All",
+      "mac_quit": "Quit Candelabra",
+      "mac_edit": "Edit",
+      "mac_undo": "Undo",
+      "mac_redo": "Redo",
+      "mac_cut": "Cut",
+      "mac_copy": "Copy",
+      "mac_paste": "Paste",
+      "mac_select_all": "Select All",
+      "mac_window": "Window",
+      "mac_minimize": "Minimize",
+      "mac_zoom": "Zoom",
+      "show_at_start": "Show this page when the app starts"
     }
   },
   "report": {
@@ -2307,6 +2335,7 @@
       "sensor_desc": "Presence and motion detectors from GLDF, sensor LDT or SensXML: detection areas per motion type and mounting height, range diagrams"
     },
     "groups": {
+      "start": "Start",
       "luminaire": "Luminaire",
       "analysis": "Analysis",
       "design": "Planning",

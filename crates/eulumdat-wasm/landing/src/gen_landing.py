@@ -695,4 +695,10 @@ page = f'''<!doctype html>
 </html>
 '''
 open("crates/eulumdat-wasm/landing/index.html","w",encoding="utf-8").write(page)
+# The same texts for the native apps' Help page (crates/eulumdat-app,
+# screens/welcome.rs reads them): every language, English first.
+texts = {"en": dict(EN)}
+texts.update({code: {k: d[k] for k in EN} for code, d in TR.items()})
+open("crates/eulumdat-app/data/landing.json", "w", encoding="utf-8").write(
+    json.dumps(texts, ensure_ascii=False, indent=0, sort_keys=False) + "\n")
 print("landing generated", len(EN), "keys")

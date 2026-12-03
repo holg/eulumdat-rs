@@ -202,7 +202,9 @@ fn ask_for_files(accept: &[String], multiple: bool) -> Vec<std::path::PathBuf> {
 
 /// The folders the app's own files are looked for in: `CANDELABRA_ASSETS`
 /// (several divided as in `PATH`), then `assets` beside the program and,
-/// in a macOS bundle, its `Resources`.
+/// in a macOS bundle, its `Resources`, and last, for a program run from
+/// the repository (`cargo run`), the web app's static folder, where
+/// `scripts/fetch-ocr-models.py` puts the text recognition's models.
 pub fn asset_folders() -> Vec<std::path::PathBuf> {
     let mut folders: Vec<std::path::PathBuf> = std::env::var_os("CANDELABRA_ASSETS")
         .map(|v| std::env::split_paths(&v).collect())
@@ -213,6 +215,11 @@ pub fn asset_folders() -> Vec<std::path::PathBuf> {
     {
         folders.push(beside.join("assets"));
         folders.push(beside.join("../Resources/assets"));
+    }
+    let repository =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../eulumdat-wasm/src/static");
+    if repository.is_dir() {
+        folders.push(repository);
     }
     folders
 }
@@ -1151,9 +1158,31 @@ impl Walk<'_> {
                     } else {
                         node.label.as_str()
                     };
+                    // as wide as its longest option (no wider than the room
+                    // it has): a menu in a row of a panel does not stretch
+                    let font = egui::TextStyle::Button.resolve(ui.style());
+                    let widest = p
+                        .options
+                        .iter()
+                        .map(|o| {
+                            ui.painter()
+                                .layout_no_wrap(
+                                    with_icon(&o.icon, &o.label),
+                                    font.clone(),
+                                    Color32::WHITE,
+                                )
+                                .size()
+                                .x
+                        })
+                        .fold(0.0_f32, f32::max);
+                    let padding =
+                        2.0 * ui.spacing().button_padding.x + ui.spacing().icon_width + 8.0;
+                    let width = (widest + padding)
+                        .max(60.0)
+                        .min(ui.available_width().min(360.0));
                     egui::ComboBox::from_id_salt("menu")
                         .selected_text(current)
-                        .width(ui.available_width().min(260.0))
+                        .width(width)
                         .show_ui(ui, |ui| {
                             let mut group = "";
                             for option in &p.options {

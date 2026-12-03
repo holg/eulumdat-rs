@@ -437,8 +437,9 @@ impl Screen for SensorScreen {
     const ROUTE: &'static str = "sensors";
 
     /// `sensor=demo` shows the demo sensors, `sensor=ldt` the loaded file
-    /// as a sensor; `sensorview=plan|polar|cartesian|heatmap|3d`,
-    /// `height=2.5`, `cplane=90`.
+    /// as a sensor, `pick=<name>` one of the app's sensors (the Project
+    /// menu); `sensorview=plan|polar|cartesian|heatmap|3d`, `height=2.5`,
+    /// `cplane=90`.
     fn open(env: &Env, link: &LinkPairs) -> Self {
         let mut s = Self::default();
         for (key, value) in link {
@@ -446,6 +447,7 @@ impl Screen for SensorScreen {
                 ("sensor", "ldt" | "loaded") => s.use_loaded = true,
                 // (the demo sensors join the app's: every tool has them)
                 ("sensor", "demo") => add_demo_sensors(&env.app),
+                ("pick", name) => s.selected = Some(name.to_string()),
                 ("sensorview", view) => s.kind = view_from_key(view).unwrap_or(s.kind),
                 ("height", h) => {
                     if let Ok(h) = h.parse::<f64>() {

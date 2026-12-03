@@ -1,20 +1,26 @@
-//! The desktop app around the screens: the list of tools (the app core's
-//! catalogue), the screen shown, the state all tools share (the luminaire
-//! in work), and what only the platform can do for a screen (reports, the
-//! clipboard, links, saving files).
+//! The desktop app around the screens: the top panel (the shared part
+//! `app-bar`: File and Project menus, appearance, units, observer,
+//! language, Help), the list of tools (the app core's catalogue), the screen
+//! shown, the state all tools share (the luminaire in work), and what only
+//! the platform can do for a screen (reports, the clipboard, links, saving
+//! files).
 
 use std::sync::mpsc::{channel, Receiver};
 
 use eulumdat_app::app::{AppCtx, Opened};
+use eulumdat_app::screens::app_bar::{intent, AppBar};
 use eulumdat_app::screens::catalog::{catalog, Group, Tool};
-use eulumdat_app::ui::{Effect, Env, LinkPairs, Resource};
+use eulumdat_app::settings::{Settings, Theme};
+use eulumdat_app::ui::{Effect, Env, LinkPairs, Resource, Screen};
 
 use crate::screen::ScreenUi;
 
-/// A report being made: its file name and where the PDF arrives.
+/// A report being made: its file name, where the PDF arrives, and whether
+/// the top panel asked for it (else the screen shown).
 struct Report {
     name: String,
     pdf: Receiver<Result<Vec<u8>, String>>,
+    of_bar: bool,
 }
 
 /// The app's state.
@@ -23,6 +29,9 @@ pub struct DesktopApp {
     /// The tools offered (the developer's gallery with them).
     pub developer: bool,
     screen: Option<ScreenUi>,
+    /// The top panel (opened with the first frame, after the kept values
+    /// are read).
+    bar: Option<ScreenUi>,
     reports: Vec<Report>,
     /// A line about the last thing done for a screen (a report saved).
     pub note: String,
@@ -75,6 +84,7 @@ impl DesktopApp {
             env,
             developer: true,
             screen: None,
+            bar: None,
             reports: Vec::new(),
             note: String::new(),
             save_dir: None,
@@ -106,6 +116,39 @@ impl DesktopApp {
     /// What the tools share: the luminaire in work, the sensors at hand.
     pub fn app(&self) -> &AppCtx {
         &self.env.app
+    }
+
+    /// The settings kept (the appearance and the language the app starts
+    /// in, the units and the observer of the tools).
+    pub fn settings(&self) -> Settings {
+        Settings::from_stored(&self.env.stored)
+    }
+
+    /// Every screen in another language (the top panel's language menu).
+    pub fn set_language(&mut self, code: &str) {
+        let mut env = Env::new(code);
+        env.dark = self.env.dark;
+        env.compact = self.env.compact;
+        env.decimal_comma = self.env.decimal_comma;
+        env.today = self.env.today.clone();
+        env.caps = self.env.caps.clone();
+        env.stored = self.env.stored.clone();
+        env.app = self.env.app.clone();
+        self.env = env;
+        for screen in [&mut self.screen, &mut self.bar].into_iter().flatten() {
+            screen.set_env(self.env.clone());
+        }
+    }
+
+    /// The top panel, opened when it is first wanted.
+    fn bar(&mut self) -> Option<&mut ScreenUi> {
+        if self.bar.is_none() {
+            self.bar = ScreenUi::open(AppBar::ROUTE, self.env.clone(), &Vec::new());
+            if let Some(bar) = &mut self.bar {
+                bar.wire = self.wire;
+            }
+        }
+        self.bar.as_mut()
     }
 
     /// The tools on offer, in the user's language.
@@ -153,15 +196,23 @@ impl DesktopApp {
         !self.reports.is_empty()
     }
 
-    /// The whole window: the tools on the left, the screen beside them.
+    /// The whole window: the top panel, the tools on the left, the screen
+    /// beside them.
     pub fn ui(&mut self, ui: &mut egui::Ui) {
         let dark = ui.visuals().dark_mode;
         if dark != self.env.dark {
             // the diagrams follow the theme
             self.env.dark = dark;
-            if let Some(screen) = &mut self.screen {
+            for screen in [&mut self.screen, &mut self.bar].into_iter().flatten() {
                 screen.set_env(self.env.clone());
             }
+        }
+        if let Some(bar) = self.bar() {
+            egui::Panel::top("app_bar").show(ui, |ui| {
+                ui.add_space(4.0);
+                bar.show(ui);
+                ui.add_space(2.0);
+            });
         }
         // files dropped on the window that the screen shown does not take
         // are the app's: a luminaire to work on, a sensor
@@ -267,90 +318,38 @@ impl DesktopApp {
         }
     }
 
-    /// What the screen asked for since the last frame.
+    /// What the top panel and the screen asked for since the last frame.
     pub fn run_effects(&mut self, ctx: &egui::Context) {
-        let Some(screen) = &mut self.screen else {
-            return;
-        };
-        let now = ctx.input(|i| i.time);
         let mut go: Option<(String, LinkPairs)> = None;
-        for effect in screen.take_effects() {
-            match effect {
-                Effect::Report { name, typst } => match screen.resource(&typst) {
-                    // Typst compiles on a thread of its own
-                    Some(Resource::Text { text: source, .. }) => {
-                        let (tx, rx) = channel();
-                        let repaint = ctx.clone();
-                        std::thread::spawn(move || {
-                            let pdf =
-                                eulumdat_typst::compile_to_pdf(&source).map_err(|e| e.to_string());
-                            let _ = tx.send(pdf);
-                            repaint.request_repaint();
-                        });
-                        self.reports.push(Report { name, pdf: rx });
-                    }
-                    _ => screen.tell(
-                        "report",
-                        serde_json::json!({"ok": false, "error": "no source"}),
-                    ),
-                },
-                Effect::CopyText { text } => ctx.copy_text(text),
-                Effect::OpenUrl { url } => ctx.open_url(egui::OpenUrl::new_tab(url)),
-                // (a desktop shares a file by saving it where the user says)
-                Effect::SaveFile {
-                    name,
-                    mime,
-                    resource,
+        let mut language: Option<String> = None;
+        for of_bar in [true, false] {
+            let slot = if of_bar {
+                &mut self.bar
+            } else {
+                &mut self.screen
+            };
+            let Some(mut screen) = slot.take() else {
+                continue;
+            };
+            for effect in screen.take_effects() {
+                match self.answer(effect, &mut screen, of_bar, ctx) {
+                    Some(Asked::Go(route, link)) => go = Some((route, link)),
+                    Some(Asked::Language(code)) => language = Some(code),
+                    None => {}
                 }
-                | Effect::Share {
-                    name,
-                    mime,
-                    resource,
-                } => {
-                    // (a picture drawn as SVG and wanted as a PNG is drawn)
-                    let drawn = (mime == "image/png")
-                        .then(|| screen.picture_png(&resource, 2.0))
-                        .flatten();
-                    let bytes = match (drawn, screen.resource(&resource)) {
-                        (Some(png), _) => png,
-                        (None, Some(Resource::Text { text, .. })) => text.into_bytes(),
-                        (None, Some(Resource::Bytes { bytes, .. })) => bytes,
-                        _ => continue,
-                    };
-                    self.note = save(&self.save_dir, &name, &bytes);
-                }
-                Effect::Toast { text, .. } => {
-                    self.toasts.push((text, now + TOAST_SECS));
-                    ctx.request_repaint();
-                }
-                Effect::Store { key, value } => {
-                    match value {
-                        Some(value) => self.env.stored.insert(key, value),
-                        None => self.env.stored.remove(&key),
-                    };
-                    if let Some(file) = &self.store {
-                        if let Some(folder) = file.parent() {
-                            let _ = std::fs::create_dir_all(folder);
-                        }
-                        let text = serde_json::to_string_pretty(&self.env.stored);
-                        if let Err(error) = std::fs::write(file, text.unwrap_or_default()) {
-                            self.note = format!("{}: {error}", file.display());
-                        }
-                    }
-                }
-                Effect::OpenFile {
-                    node,
-                    accept,
-                    multiple,
-                } => screen.pick_files(&node, &accept, multiple),
-                Effect::Navigate { route, link } => go = Some((route, link)),
-                // (no address bar here: kept for whoever asks)
-                Effect::SetLink { pairs } => self.link = pairs,
-                // bytes for the screen are the renderer's own business
-                Effect::ReadFile { .. } | Effect::Fetch { .. } => {}
-                // a fragment's host would know: here it is only said
-                Effect::Intent { name, arg } => self.note = format!("{name} {arg}"),
             }
+            // (put back unless a language change replaced the slot)
+            let slot = if of_bar {
+                &mut self.bar
+            } else {
+                &mut self.screen
+            };
+            if slot.is_none() {
+                *slot = Some(screen);
+            }
+        }
+        if let Some(code) = language {
+            self.set_language(&code);
         }
         if let Some((route, link)) = go {
             if !self.open(&route, &link) {
@@ -359,21 +358,139 @@ impl DesktopApp {
         }
     }
 
+    /// One effect of the panel or the screen; what the app must do after
+    /// the screens are back in their places.
+    fn answer(
+        &mut self,
+        effect: Effect,
+        screen: &mut ScreenUi,
+        of_bar: bool,
+        ctx: &egui::Context,
+    ) -> Option<Asked> {
+        let now = ctx.input(|i| i.time);
+        match effect {
+            Effect::Report { name, typst } => match screen.resource(&typst) {
+                // Typst compiles on a thread of its own
+                Some(Resource::Text { text: source, .. }) => {
+                    let (tx, rx) = channel();
+                    let repaint = ctx.clone();
+                    std::thread::spawn(move || {
+                        let pdf =
+                            eulumdat_typst::compile_to_pdf(&source).map_err(|e| e.to_string());
+                        let _ = tx.send(pdf);
+                        repaint.request_repaint();
+                    });
+                    self.reports.push(Report {
+                        name,
+                        pdf: rx,
+                        of_bar,
+                    });
+                }
+                _ => screen.tell(
+                    "report",
+                    serde_json::json!({"ok": false, "error": "no source"}),
+                ),
+            },
+            Effect::CopyText { text } => ctx.copy_text(text),
+            Effect::OpenUrl { url } => ctx.open_url(egui::OpenUrl::new_tab(url)),
+            // (a desktop shares a file by saving it where the user says)
+            Effect::SaveFile {
+                name,
+                mime,
+                resource,
+            }
+            | Effect::Share {
+                name,
+                mime,
+                resource,
+            } => {
+                // (a picture drawn as SVG and wanted as a PNG is drawn)
+                let drawn = (mime == "image/png")
+                    .then(|| screen.picture_png(&resource, 2.0))
+                    .flatten();
+                let bytes = match (drawn, screen.resource(&resource)) {
+                    (Some(png), _) => png,
+                    (None, Some(Resource::Text { text, .. })) => text.into_bytes(),
+                    (None, Some(Resource::Bytes { bytes, .. })) => bytes,
+                    _ => return None,
+                };
+                self.note = save(&self.save_dir, &name, &bytes);
+            }
+            Effect::Toast { text, .. } => {
+                self.toasts.push((text, now + TOAST_SECS));
+                ctx.request_repaint();
+            }
+            Effect::Store { key, value } => {
+                match value {
+                    Some(value) => self.env.stored.insert(key, value),
+                    None => self.env.stored.remove(&key),
+                };
+                if let Some(file) = &self.store {
+                    if let Some(folder) = file.parent() {
+                        let _ = std::fs::create_dir_all(folder);
+                    }
+                    let text = serde_json::to_string_pretty(&self.env.stored);
+                    if let Err(error) = std::fs::write(file, text.unwrap_or_default()) {
+                        self.note = format!("{}: {error}", file.display());
+                    }
+                }
+            }
+            Effect::OpenFile {
+                node,
+                accept,
+                multiple,
+            } => screen.pick_files(&node, &accept, multiple),
+            Effect::Navigate { route, link } => return Some(Asked::Go(route, link)),
+            // (no address bar here: kept for whoever asks)
+            Effect::SetLink { pairs } => {
+                if !of_bar {
+                    self.link = pairs;
+                }
+            }
+            // bytes for the screen are the renderer's own business
+            Effect::ReadFile { .. } | Effect::Fetch { .. } => {}
+            Effect::Intent { name, arg } => {
+                let text = |key: &str| {
+                    arg.get(key)
+                        .and_then(|v| v.as_str())
+                        .unwrap_or_default()
+                        .to_string()
+                };
+                match name.as_str() {
+                    // the top panel's: the appearance, the language
+                    intent::SET_THEME if of_bar => {
+                        ctx.set_theme(theme_preference(
+                            Theme::from_id(&text("theme")).unwrap_or_default(),
+                        ));
+                    }
+                    intent::SET_LANGUAGE if of_bar => return Some(Asked::Language(text("lang"))),
+                    // a fragment's host would know: here it is only said
+                    _ => self.note = format!("{name} {arg}"),
+                }
+            }
+        }
+        None
+    }
+
     /// Reports that are made: saved, and their screen told.
     fn finish_reports(&mut self, ctx: &egui::Context) {
         let mut done = Vec::new();
         self.reports.retain(|report| match report.pdf.try_recv() {
             Ok(result) => {
-                done.push((report.name.clone(), result));
+                done.push((report.name.clone(), result, report.of_bar));
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                done.push((report.name.clone(), Err("the report's work ended".into())));
+                done.push((
+                    report.name.clone(),
+                    Err("the report's work ended".into()),
+                    report.of_bar,
+                ));
                 false
             }
         });
-        for (name, result) in done {
+        for (name, result, of_bar) in done {
             let answer = match result {
                 Ok(pdf) => {
                     self.note = save(&self.save_dir, &name, &pdf);
@@ -384,11 +501,31 @@ impl DesktopApp {
                     serde_json::json!({"ok": false, "error": error})
                 }
             };
-            if let Some(screen) = &mut self.screen {
+            let screen = if of_bar {
+                &mut self.bar
+            } else {
+                &mut self.screen
+            };
+            if let Some(screen) = screen {
                 screen.tell("report", answer);
             }
             ctx.request_repaint();
         }
+    }
+}
+
+/// What a screen's effect leaves the app to do once the screens are back.
+enum Asked {
+    Go(String, LinkPairs),
+    Language(String),
+}
+
+/// The window's appearance for a kept setting.
+pub fn theme_preference(theme: Theme) -> egui::ThemePreference {
+    match theme {
+        Theme::System => egui::ThemePreference::System,
+        Theme::Light => egui::ThemePreference::Light,
+        Theme::Dark => egui::ThemePreference::Dark,
     }
 }
 

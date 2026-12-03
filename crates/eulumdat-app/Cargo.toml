@@ -19,6 +19,10 @@ vendor-spectra = []
 # needs bimifc-writer 0.3 (spaces and light fixtures), which our own builds
 # take from the sibling checkout.
 ifc-export = ["eulumdat-ifc/export"]
+# The landing page's pictures on the welcome page (the native apps; the web
+# has the landing page itself). Files of the repository (2.3 MB), not of the
+# published crate.
+welcome-pictures = []
 
 [dependencies]
 base64.workspace = true

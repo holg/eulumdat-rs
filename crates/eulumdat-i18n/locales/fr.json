@@ -1439,6 +1439,34 @@
       "ticks_reading": "Lecture des graduations de l'axe…",
       "ticks_read": "✓ D'après les graduations de l'axe : première {first}, dernière {last} ({exact} sur {n} lues telles qu'imprimées). À vérifier.",
       "ticks_unread": "Les graduations de l'axe n'ont pas pu être lues : saisissez la première et la dernière."
+    },
+    "app_bar": {
+      "help": "Aide",
+      "help_tip": "Ce que fait Candelabra, avec des exemples à ouvrir",
+      "language": "Langue",
+      "menus_menubar": "Menus dans la barre des menus",
+      "menus_window": "Menus dans la fenêtre",
+      "ies_rotated": "IES LM-63 (.ies), plans C tournés de 90°",
+      "no_luminaire": "Aucun luminaire n’est encore ouvert",
+      "opened": "Ouvert : {name}",
+      "open_failed": "Impossible d’ouvrir {name} : {error}",
+      "report_failed": "Le rapport n’a pas pu être créé : {error}",
+      "version": "Version {version}",
+      "mac_hide": "Masquer Candelabra",
+      "mac_hide_others": "Masquer les autres",
+      "mac_show_all": "Tout afficher",
+      "mac_quit": "Quitter Candelabra",
+      "mac_edit": "Édition",
+      "mac_undo": "Annuler",
+      "mac_redo": "Rétablir",
+      "mac_cut": "Couper",
+      "mac_copy": "Copier",
+      "mac_paste": "Coller",
+      "mac_select_all": "Tout sélectionner",
+      "mac_window": "Fenêtre",
+      "mac_minimize": "Placer dans le Dock",
+      "mac_zoom": "Réduire/agrandir",
+      "show_at_start": "Afficher cette page au démarrage de l’application"
     }
   },
   "report": {
@@ -2307,6 +2335,7 @@
       "sensor_desc": "Détecteurs de présence et de mouvement depuis GLDF, LDT de capteur ou SensXML : zones de détection par type de mouvement et hauteur, diagrammes de portée"
     },
     "groups": {
+      "start": "Accueil",
       "luminaire": "Luminaire",
       "analysis": "Analyse",
       "design": "Conception",

@@ -1439,6 +1439,34 @@
       "ticks_reading": "Lettura delle etichette dell'asse…",
       "ticks_read": "✓ Dalle etichette dell'asse: prima tacca {first}, ultima {last} ({exact} di {n} etichette lette come stampate). Verificarle.",
       "ticks_unread": "Le etichette dell'asse non sono leggibili: inserire la prima e l'ultima tacca."
+    },
+    "app_bar": {
+      "help": "Aiuto",
+      "help_tip": "Cosa fa Candelabra, con esempi da aprire",
+      "language": "Lingua",
+      "menus_menubar": "Menu nella barra dei menu",
+      "menus_window": "Menu nella finestra",
+      "ies_rotated": "IES LM-63 (.ies), piani C ruotati di 90°",
+      "no_luminaire": "Nessun apparecchio ancora aperto",
+      "opened": "Aperto: {name}",
+      "open_failed": "Impossibile aprire {name}: {error}",
+      "report_failed": "Impossibile creare il rapporto: {error}",
+      "version": "Versione {version}",
+      "mac_hide": "Nascondi Candelabra",
+      "mac_hide_others": "Nascondi altre",
+      "mac_show_all": "Mostra tutte",
+      "mac_quit": "Esci da Candelabra",
+      "mac_edit": "Composizione",
+      "mac_undo": "Annulla",
+      "mac_redo": "Ripeti",
+      "mac_cut": "Taglia",
+      "mac_copy": "Copia",
+      "mac_paste": "Incolla",
+      "mac_select_all": "Seleziona tutto",
+      "mac_window": "Finestra",
+      "mac_minimize": "Contrai",
+      "mac_zoom": "Zoom",
+      "show_at_start": "Mostra questa pagina all’avvio dell’app"
     }
   },
   "report": {
@@ -2307,6 +2335,7 @@
       "sensor_desc": "Rilevatori di presenza e movimento da GLDF, LDT di sensore o SensXML: aree di rilevamento per tipo di movimento e altezza, diagrammi di portata"
     },
     "groups": {
+      "start": "Inizio",
       "luminaire": "Apparecchio",
       "analysis": "Analisi",
       "design": "Progettazione",

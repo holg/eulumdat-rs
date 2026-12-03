@@ -1439,6 +1439,34 @@
       "ticks_reading": "正在读取坐标轴标签…",
       "ticks_read": "✓ 来自坐标轴标签：第一个刻度 {first}，最后一个刻度 {last}（{n} 个标签中 {exact} 个按原样读出）。请核对。",
       "ticks_unread": "无法读取坐标轴标签：请输入第一个和最后一个刻度。"
+    },
+    "app_bar": {
+      "help": "帮助",
+      "help_tip": "Candelabra 能做什么，附可直接打开的示例",
+      "language": "语言",
+      "menus_menubar": "菜单在菜单栏中",
+      "menus_window": "菜单在窗口中",
+      "ies_rotated": "IES LM-63 (.ies)，C 平面旋转 90°",
+      "no_luminaire": "尚未打开灯具",
+      "opened": "已打开：{name}",
+      "open_failed": "无法打开 {name}：{error}",
+      "report_failed": "无法生成报告：{error}",
+      "version": "版本 {version}",
+      "mac_hide": "隐藏 Candelabra",
+      "mac_hide_others": "隐藏其他",
+      "mac_show_all": "全部显示",
+      "mac_quit": "退出 Candelabra",
+      "mac_edit": "编辑",
+      "mac_undo": "撤销",
+      "mac_redo": "重做",
+      "mac_cut": "剪切",
+      "mac_copy": "拷贝",
+      "mac_paste": "粘贴",
+      "mac_select_all": "全选",
+      "mac_window": "窗口",
+      "mac_minimize": "最小化",
+      "mac_zoom": "缩放",
+      "show_at_start": "启动应用时显示此页"
     }
   },
   "report": {
@@ -2307,6 +2335,7 @@
       "sensor_desc": "来自 GLDF、传感器 LDT 或 SensXML 的人体存在与移动传感器：按移动类型和安装高度的探测区域与距离图"
     },
     "groups": {
+      "start": "开始",
       "luminaire": "灯具",
       "analysis": "分析",
       "design": "规划",

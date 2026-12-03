@@ -1439,6 +1439,34 @@
       "ticks_reading": "Achsenbeschriftung wird gelesen…",
       "ticks_read": "✓ Aus der Achsenbeschriftung: erster Teilstrich {first}, letzter {last} ({exact} von {n} Beschriftungen wie gedruckt gelesen). Bitte prüfen.",
       "ticks_unread": "Die Achsenbeschriftung war nicht lesbar: ersten und letzten Teilstrich eingeben."
+    },
+    "app_bar": {
+      "help": "Hilfe",
+      "help_tip": "Was Candelabra kann, mit Beispielen zum Öffnen",
+      "language": "Sprache",
+      "menus_menubar": "Menüs in der Menüleiste",
+      "menus_window": "Menüs im Fenster",
+      "ies_rotated": "IES LM-63 (.ies), C-Ebenen um 90° gedreht",
+      "no_luminaire": "Noch keine Leuchte geöffnet",
+      "opened": "Geöffnet: {name}",
+      "open_failed": "{name} ließ sich nicht öffnen: {error}",
+      "report_failed": "Der Bericht ließ sich nicht erstellen: {error}",
+      "version": "Version {version}",
+      "mac_hide": "Candelabra ausblenden",
+      "mac_hide_others": "Andere ausblenden",
+      "mac_show_all": "Alle einblenden",
+      "mac_quit": "Candelabra beenden",
+      "mac_edit": "Bearbeiten",
+      "mac_undo": "Widerrufen",
+      "mac_redo": "Wiederholen",
+      "mac_cut": "Ausschneiden",
+      "mac_copy": "Kopieren",
+      "mac_paste": "Einsetzen",
+      "mac_select_all": "Alles auswählen",
+      "mac_window": "Fenster",
+      "mac_minimize": "Im Dock ablegen",
+      "mac_zoom": "Zoomen",
+      "show_at_start": "Diese Seite beim Start der App zeigen"
     }
   },
   "report": {
@@ -2307,6 +2335,7 @@
       "sensor_desc": "Präsenz- und Bewegungsmelder aus GLDF, Sensor-LDT oder SensXML: Erfassungsbereiche je Bewegungsart und Montagehöhe, Reichweitendiagramme"
     },
     "groups": {
+      "start": "Start",
       "luminaire": "Leuchte",
       "analysis": "Analyse",
       "design": "Planung",

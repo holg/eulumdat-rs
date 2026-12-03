@@ -15,16 +15,21 @@ typealias Color = SwiftUI.Color
 public struct ScreenView: View {
     let store: ScreenStore
     let viewport: ((String) -> AnyView)?
+    /// Nodes (and what is in them) the shell shows elsewhere: the top
+    /// panel's menus when they are in the Mac's menu bar.
+    let skip: Set<String>
 
-    public init(store: ScreenStore, viewport: ((String) -> AnyView)? = nil) {
+    public init(store: ScreenStore, viewport: ((String) -> AnyView)? = nil, skip: Set<String> = []) {
         self.store = store
         self.viewport = viewport
+        self.skip = skip
     }
 
     public var body: some View {
         NodeView(id: store.rootId)
             .environment(store)
             .environment(\.viewportHost, viewport)
+            .environment(\.skippedNodes, skip)
             // what the screen asks its shell for: file dialogs
             .modifier(ShellServices(store: store))
     }
@@ -34,10 +39,19 @@ private struct ViewportHostKey: EnvironmentKey {
     static let defaultValue: ((String) -> AnyView)? = nil
 }
 
+private struct SkippedNodesKey: EnvironmentKey {
+    static let defaultValue: Set<String> = []
+}
+
 extension EnvironmentValues {
     var viewportHost: ((String) -> AnyView)? {
         get { self[ViewportHostKey.self] }
         set { self[ViewportHostKey.self] = newValue }
+    }
+
+    var skippedNodes: Set<String> {
+        get { self[SkippedNodesKey.self] }
+        set { self[SkippedNodesKey.self] = newValue }
     }
 }
 
@@ -45,11 +59,12 @@ extension EnvironmentValues {
 struct NodeView: View {
     let id: String
     @Environment(ScreenStore.self) private var store
+    @Environment(\.skippedNodes) private var skipped
 
     var body: some View {
         // a node that is not there yet draws when it comes
         let _ = store.generation
-        if let box = store.box(id) {
+        if !skipped.contains(id), let box = store.box(id) {
             NodeBody(box: box)
         }
     }

@@ -3046,6 +3046,7 @@ dependencies = [
  "egui-winit 0.38.0",
  "egui_kittest",
  "egui_system_font_provider",
+ "eulumdat",
  "eulumdat-app",
  "eulumdat-i18n",
  "eulumdat-typst",

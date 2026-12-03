@@ -3,7 +3,7 @@
 //!   candelabra                                   the app
 //!   candelabra road.ldt                          the app with a luminaire (and its diagrams)
 //!   candelabra --screen sensors --link "sensor=demo"
-//!   candelabra --screen gallery --shot out.png [--size 1000x1400] [--dark] [--lang de]
+//!   candelabra --screen gallery --shot out.png [--size 1000x1400] [--dark] [--lang de] [--whole]
 //!
 //!   candelabra --screen picture-colours --open chart.png --shot out.png \
 //!       --send '{"node":"picture","e":"pointer","phase":"down","x":20,"y":20}' …
@@ -35,7 +35,8 @@ struct Options {
     shot: Option<String>,
     size: (f32, f32),
     dark: Option<bool>,
-    lang: String,
+    /// The language asked for (else the one kept, else English).
+    lang: Option<String>,
     wire: bool,
     save_dir: Option<std::path::PathBuf>,
     /// Press these nodes' buttons before the picture (`--press report`).
@@ -53,6 +54,8 @@ struct Options {
     wait: f64,
     /// Close the window after this long (s) and say what was drawn.
     seconds: Option<f64>,
+    /// A picture of the whole window (the top panel and the tools too).
+    whole: bool,
 }
 
 impl Options {
@@ -63,7 +66,7 @@ impl Options {
             shot: None,
             size: (1100.0, 800.0),
             dark: None,
-            lang: "en".into(),
+            lang: None,
             wire: false,
             save_dir: None,
             press: Vec::new(),
@@ -73,6 +76,7 @@ impl Options {
             send: Vec::new(),
             wait: 0.0,
             seconds: None,
+            whole: false,
         };
         let mut args = std::env::args().skip(1);
         while let Some(arg) = args.next() {
@@ -98,7 +102,8 @@ impl Options {
                 }
                 "--dark" => o.dark = Some(true),
                 "--light" => o.dark = Some(false),
-                "--lang" => o.lang = args.next().unwrap_or_else(|| "en".into()),
+                "--lang" => o.lang = args.next(),
+                "--whole" => o.whole = true,
                 "--wire" => o.wire = true,
                 "--save-dir" => o.save_dir = args.next().map(Into::into),
                 "--press" => o.press.extend(args.next()),
@@ -116,7 +121,7 @@ impl Options {
     }
 
     fn env(&self) -> Env {
-        let mut env = Env::new(&self.lang);
+        let mut env = Env::new(self.lang.as_deref().unwrap_or("en"));
         env.dark = self.dark.unwrap_or(false);
         // the local date, for "tonight" and the reports
         let secs = std::time::SystemTime::now()
@@ -204,12 +209,16 @@ impl Shell {
         surface.configure(&gpu.device, &config);
         let ctx = egui::Context::default();
         candelabra_desktop::setup(&ctx);
-        if let Some(dark) = self.options.dark {
-            ctx.set_theme(if dark {
+        match self.options.dark {
+            Some(dark) => ctx.set_theme(if dark {
                 egui::Theme::Dark
             } else {
                 egui::Theme::Light
-            });
+            }),
+            // the appearance kept
+            None => ctx.set_theme(candelabra_desktop::app::theme_preference(
+                self.app.settings().theme,
+            )),
         }
         let input = egui_winit::State::new(
             ctx.clone(),
@@ -361,17 +370,29 @@ fn main() {
         if let Some(file) = candelabra_desktop::app::store_file() {
             app.keep_in(file);
         }
+        // the language kept, unless one is asked for
+        if options.lang.is_none() {
+            if let Some(code) = app.settings().language {
+                app.set_language(&code);
+            }
+        }
     }
     for file in &options.files {
         if !app.open_file(file) {
             eprintln!("{}: {}", file.display(), app.note);
         }
     }
-    // (a file alone: its diagrams)
-    let first = options
-        .screen
-        .clone()
-        .or_else(|| (!options.files.is_empty()).then(|| "diagrams".to_string()));
+    // (a file alone: its diagrams; else the welcome page, unless the user
+    // turned that off)
+    let first = options.screen.clone().or_else(|| {
+        if !options.files.is_empty() {
+            Some("diagrams".to_string())
+        } else if options.shot.is_none() && app.settings().welcome_at_start {
+            Some("welcome".to_string())
+        } else {
+            None
+        }
+    });
     if let Some(route) = &first {
         if !app.open(route, &options.link) {
             eprintln!(
@@ -396,7 +417,7 @@ fn main() {
         // one context for every frame: the screen's textures live in it
         let image = OffScreen::new(size, 2.0, dark).and_then(|mut screen| {
             // the screen alone unless something is made for it meanwhile
-            let whole = !options.press.is_empty();
+            let whole = options.whole || !options.press.is_empty();
             let frame = |screen: &mut OffScreen, app: &mut DesktopApp| {
                 screen.frame(|ui| {
                     if whole {

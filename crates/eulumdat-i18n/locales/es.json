@@ -1439,6 +1439,34 @@
       "ticks_reading": "Leyendo las etiquetas del eje…",
       "ticks_read": "✓ De las etiquetas del eje: primera marca {first}, última {last} ({exact} de {n} etiquetas leídas tal como están impresas). Compruébelas.",
       "ticks_unread": "No se pudieron leer las etiquetas del eje: introduzca la primera y la última marca."
+    },
+    "app_bar": {
+      "help": "Ayuda",
+      "help_tip": "Qué hace Candelabra, con ejemplos para abrir",
+      "language": "Idioma",
+      "menus_menubar": "Menús en la barra de menús",
+      "menus_window": "Menús en la ventana",
+      "ies_rotated": "IES LM-63 (.ies), planos C girados 90°",
+      "no_luminaire": "Aún no hay ninguna luminaria abierta",
+      "opened": "Abierto: {name}",
+      "open_failed": "No se pudo abrir {name}: {error}",
+      "report_failed": "No se pudo crear el informe: {error}",
+      "version": "Versión {version}",
+      "mac_hide": "Ocultar Candelabra",
+      "mac_hide_others": "Ocultar otros",
+      "mac_show_all": "Mostrar todo",
+      "mac_quit": "Salir de Candelabra",
+      "mac_edit": "Edición",
+      "mac_undo": "Deshacer",
+      "mac_redo": "Rehacer",
+      "mac_cut": "Cortar",
+      "mac_copy": "Copiar",
+      "mac_paste": "Pegar",
+      "mac_select_all": "Seleccionar todo",
+      "mac_window": "Ventana",
+      "mac_minimize": "Minimizar",
+      "mac_zoom": "Zoom",
+      "show_at_start": "Mostrar esta página al iniciar la aplicación"
     }
   },
   "report": {
@@ -2307,6 +2335,7 @@
       "sensor_desc": "Detectores de presencia y movimiento desde GLDF, LDT de sensor o SensXML: zonas de detección por tipo de movimiento y altura, diagramas de alcance"
     },
     "groups": {
+      "start": "Inicio",
       "luminaire": "Luminaria",
       "analysis": "Análisis",
       "design": "Planificación",

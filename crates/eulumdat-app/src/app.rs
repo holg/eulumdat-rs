@@ -288,6 +288,39 @@ impl AppCtx {
     }
 }
 
+/// A luminaire to start from ("New" in the File menu): one LED lamp,
+/// 1000 lm, 10 W, 3000 K, Ra 80, a rotationally symmetric downlight.
+pub fn new_document() -> LuminaireOpticalData {
+    use eulumdat::atla::{ColorRendering, Emitter, IntensityDistribution};
+    let mut doc = LuminaireOpticalData::new();
+    doc.header.manufacturer = Some("New Luminaire".to_string());
+    doc.header.description = Some("Default luminaire".to_string());
+    let g_angles: Vec<f64> = (0..19).map(|i| i as f64 * 5.0).collect();
+    let intensities = vec![vec![
+        100.0, 99.0, 96.0, 91.0, 84.0, 75.0, 64.0, 51.0, 36.0, 25.0, 16.0, 9.0, 4.0, 2.0, 1.0, 0.5,
+        0.2, 0.1, 0.0,
+    ]];
+    doc.emitters.push(Emitter {
+        quantity: 1,
+        description: Some("LED".to_string()),
+        rated_lumens: Some(1000.0),
+        input_watts: Some(10.0),
+        cct: Some(3000.0),
+        color_rendering: Some(ColorRendering {
+            ra: Some(80.0),
+            ..Default::default()
+        }),
+        intensity_distribution: Some(IntensityDistribution {
+            horizontal_angles: vec![0.0],
+            vertical_angles: g_angles,
+            intensities,
+            ..Default::default()
+        }),
+        ..Default::default()
+    });
+    doc
+}
+
 /// A file's text: UTF-8, or Latin-1 as older photometry files are written.
 pub fn text_of(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {

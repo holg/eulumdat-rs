@@ -120,6 +120,13 @@ extension View {
     public func toasts(of store: ScreenStore) -> some View {
         overlay(alignment: .bottom) { ToastStack(store: store) }
     }
+
+    /// The same for a screen that may not be there (the top panel).
+    public func toasts(of store: ScreenStore?) -> some View {
+        overlay(alignment: .bottom) {
+            if let store { ToastStack(store: store) }
+        }
+    }
 }
 
 /// The file dialogs a screen's effects ask for, around its view.

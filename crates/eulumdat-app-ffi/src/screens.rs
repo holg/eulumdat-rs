@@ -512,13 +512,18 @@ pub fn app_luminaire_name() -> Option<String> {
 /// the language of `env`. `developer`: with the renderer's gallery.
 #[uniffi::export]
 pub fn screen_catalog(env: String, developer: bool) -> Result<String, CandelabraError> {
-    use eulumdat_app::screens::catalog::{catalog, Group};
+    use eulumdat_app::screens::catalog::{catalog, shell_strings, Group};
     let env = env_from_json(&env)?;
     let groups: Vec<serde_json::Value> = Group::ALL
         .iter()
         .map(|g| serde_json::json!({"id": g, "title": g.title(&env)}))
         .collect();
-    Ok(serde_json::json!({"tools": catalog(&env, developer), "groups": groups}).to_string())
+    Ok(serde_json::json!({
+        "tools": catalog(&env, developer),
+        "groups": groups,
+        "shell": shell_strings(&env),
+    })
+    .to_string())
 }
 
 #[uniffi::export]
@@ -564,8 +569,11 @@ mod tests {
         let env = r#"{"lang":"en"}"#.to_string();
         let catalog: serde_json::Value =
             serde_json::from_str(&screen_catalog(env.clone(), false).unwrap()).unwrap();
-        assert_eq!(catalog["tools"][0]["route"], "luminaire");
+        // the Help first, then the luminaire's tools; the shell's own titles
+        assert_eq!(catalog["tools"][0]["route"], "welcome");
+        assert_eq!(catalog["tools"][1]["route"], "luminaire");
         assert!(catalog["groups"].as_array().unwrap().len() >= 4);
+        assert_eq!(catalog["shell"]["quit"], "Quit Candelabra");
         let diagrams = open_screen("diagrams".into(), env.clone(), String::new()).unwrap();
         let ids = |reply: &str| -> Vec<String> {
             let reply: serde_json::Value = serde_json::from_str(reply).unwrap();

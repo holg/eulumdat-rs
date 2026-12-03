@@ -1439,6 +1439,34 @@
       "ticks_reading": "Lendo os rótulos do eixo…",
       "ticks_read": "✓ Dos rótulos do eixo: primeira marca {first}, última {last} ({exact} de {n} rótulos lidos como impressos). Confira.",
       "ticks_unread": "Não foi possível ler os rótulos do eixo: informe a primeira e a última marca."
+    },
+    "app_bar": {
+      "help": "Ajuda",
+      "help_tip": "O que o Candelabra faz, com exemplos para abrir",
+      "language": "Idioma",
+      "menus_menubar": "Menus na barra de menus",
+      "menus_window": "Menus na janela",
+      "ies_rotated": "IES LM-63 (.ies), planos C girados em 90°",
+      "no_luminaire": "Nenhuma luminária aberta ainda",
+      "opened": "Aberto: {name}",
+      "open_failed": "Não foi possível abrir {name}: {error}",
+      "report_failed": "Não foi possível gerar o relatório: {error}",
+      "version": "Versão {version}",
+      "mac_hide": "Ocultar Candelabra",
+      "mac_hide_others": "Ocultar Outros",
+      "mac_show_all": "Mostrar Tudo",
+      "mac_quit": "Encerrar Candelabra",
+      "mac_edit": "Editar",
+      "mac_undo": "Desfazer",
+      "mac_redo": "Refazer",
+      "mac_cut": "Recortar",
+      "mac_copy": "Copiar",
+      "mac_paste": "Colar",
+      "mac_select_all": "Selecionar Tudo",
+      "mac_window": "Janela",
+      "mac_minimize": "Minimizar",
+      "mac_zoom": "Zoom",
+      "show_at_start": "Mostrar esta página ao iniciar o aplicativo"
     }
   },
   "report": {
@@ -2307,6 +2335,7 @@
       "sensor_desc": "Sensores de presença e movimento de GLDF, LDT de sensor ou SensXML: áreas de detecção por tipo de movimento e altura, diagramas de alcance"
     },
     "groups": {
+      "start": "Início",
       "luminaire": "Luminária",
       "analysis": "Análise",
       "design": "Projeto",

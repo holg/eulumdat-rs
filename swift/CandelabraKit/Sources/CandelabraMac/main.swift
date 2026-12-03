@@ -18,7 +18,8 @@ struct Options {
     var files: [String] = []
     var route: String?
     var link = ""
-    var lang = ScreenEnv.systemLanguage
+    /// The language asked for (else the one kept, else the system's).
+    var lang: String?
     var developer = false
     var assets: String?
     var width: CGFloat = 1200
@@ -32,7 +33,7 @@ struct Options {
             switch arg {
             case "--route": route = args.next()
             case "--link": link = args.next() ?? ""
-            case "--lang": lang = args.next() ?? lang
+            case "--lang": lang = args.next()
             case "--developer": developer = true
             case "--assets": assets = args.next()
             case "--seconds": seconds = args.next().flatMap(Double.init)
@@ -51,6 +52,7 @@ struct Options {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     var window: NSWindow?
     var shell: AppShell?
+    var menuBar: MenuBar?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let options = Options(CommandLine.arguments)
@@ -59,11 +61,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let kept = options.seconds == nil ? KeptValues() : KeptValues(UserDefaults(suiteName: "candelabra-scripted-\(UUID().uuidString)") ?? .standard)
         let shell = AppShell(lang: options.lang, dark: dark, developer: options.developer, kept: kept)
         if let assets = options.assets { shell.assetFolders = [URL(fileURLWithPath: assets)] }
+        // the appearance chosen in the top panel is the windows'
+        NSApp.appearance = MenuBar.appearance(shell.theme)
+        shell.onTheme = { NSApp.appearance = MenuBar.appearance($0) }
+        // the menu bar (with the panel's File and Project menus when chosen)
+        let menuBar = MenuBar(shell: shell)
+        menuBar.install()
+        self.menuBar = menuBar
         for file in options.files where !shell.open(file: URL(fileURLWithPath: file)) {
             print("\(file): \(shell.note)")
         }
-        // a file alone: its diagrams
-        if let route = options.route ?? (options.files.isEmpty ? nil : "diagrams") {
+        // a file alone: its diagrams; else the welcome page, unless the user
+        // turned that off
+        let start = options.files.isEmpty ? (shell.startsWithWelcome ? "welcome" : nil) : "diagrams"
+        if let route = options.route ?? start {
             shell.go(route, link: options.link)
         }
         self.shell = shell

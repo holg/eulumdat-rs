@@ -299,7 +299,10 @@ public final class ScreenStore {
     }
 
     /// The folders the app's own files are looked for in: those named by
-    /// `CANDELABRA_ASSETS` (divided by ":"), then the app's resources.
+    /// `CANDELABRA_ASSETS` (divided by ":"), then the app's resources, and
+    /// last, for a program built from the repository (`swift run`), the web
+    /// app's static folder, where `scripts/fetch-ocr-models.py` puts the
+    /// text recognition's models.
     public nonisolated static var defaultAssetFolders: [URL] {
         var folders: [URL] = []
         if let named = ProcessInfo.processInfo.environment["CANDELABRA_ASSETS"] {
@@ -307,6 +310,13 @@ public final class ScreenStore {
         }
         if let resources = Bundle.main.resourceURL {
             folders += [resources, resources.appendingPathComponent("assets")]
+        }
+        // (this file is swift/CandelabraKit/Sources/CandelabraUI/ScreenStore.swift)
+        var repository = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { repository.deleteLastPathComponent() }
+        let models = repository.appendingPathComponent("crates/eulumdat-wasm/src/static")
+        if FileManager.default.fileExists(atPath: models.appendingPathComponent("ocr").path) {
+            folders.append(models)
         }
         return folders
     }

@@ -127,3 +127,72 @@ fn a_file_that_is_no_luminaire_is_said_so() {
     assert_eq!(app.app().read(|a| a.sensors.len()), 1);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_top_panel() {
+    let dir = folder("app-bar");
+    let file = dir.join("road.ldt");
+    std::fs::write(&file, SAMPLES[0].3).unwrap();
+    let mut app = DesktopApp::new(Env::new("en"));
+    app.save_dir = Some(dir.clone());
+    assert!(app.open_file(&file), "{}", app.note);
+    let mut h = harness(app);
+
+    // File › EULUMDAT: the luminaire saved as an LDT
+    h.get_by_role_and_label(Role::Button, "File").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "EULUMDAT (.ldt)")
+        .click();
+    h.run_steps(4);
+    let saved = std::fs::read_to_string(dir.join("road.ldt")).expect("road.ldt saved");
+    assert!(eulumdat::Eulumdat::parse(&saved).is_ok());
+    // … and as TM-33-23
+    h.get_by_role_and_label(Role::Button, "File").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "IES TM-33-23 (XML)")
+        .click();
+    h.run_steps(4);
+    let xml = std::fs::read_to_string(dir.join("road.xml")).expect("road.xml saved");
+    assert!(eulumdat::atla::parse(&xml).is_ok());
+
+    // the Project menu: a sample is the luminaire in work
+    h.get_by_role_and_label(Role::Button, "📁 Demo project")
+        .click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Projector").click();
+    h.run_steps(4);
+    assert_eq!(
+        h.state().app().luminaire().map(|l| l.name),
+        Some("projector.ldt".into())
+    );
+
+    // SI ⇄ imperial: the tools' units
+    h.get_by_role_and_label(Role::Button, "SI").click();
+    h.run_steps(4);
+    assert_eq!(
+        h.state().app().read(|a| a.units),
+        eulumdat::UnitSystem::Imperial
+    );
+    h.get_by_role_and_label(Role::Button, "IMP");
+
+    // dark: the window's appearance, kept (from a light window)
+    h.ctx.set_theme(egui::Theme::Light);
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "🌙").click();
+    h.run_steps(4);
+    assert_eq!(h.ctx.theme(), egui::Theme::Dark);
+    assert_eq!(
+        h.state().settings().theme,
+        eulumdat_app::settings::Theme::Dark
+    );
+    h.get_by_role_and_label(Role::Button, "☀️");
+
+    // German: every screen and the navigation
+    h.get_by_role_and_label(Role::ComboBox, "English").click();
+    h.run_steps(3);
+    h.get_by_role_and_label(Role::Button, "Deutsch").click();
+    h.run_steps(5);
+    h.get_by_role_and_label(Role::Button, "📈 Diagramme");
+    h.get_by_role_and_label(Role::Button, "Datei");
+    assert_eq!(h.state().settings().language.as_deref(), Some("de"));
+}

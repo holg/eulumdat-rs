@@ -341,6 +341,11 @@ impl Opt {
         self.enabled = false;
         self
     }
+    /// A sign before the label (`"✓"` for the one in use).
+    pub fn icon(mut self, icon: impl Into<String>) -> Self {
+        self.icon = icon.into();
+        self
+    }
     pub fn color(mut self, color: impl Into<String>) -> Self {
         self.color = color.into();
         self

@@ -53,6 +53,7 @@ use eulumdat::diagram::SvgTheme;
 
 use crate::ui::{DynSession, Env, LinkPairs, Screen, Session};
 
+pub mod app_bar;
 pub mod attach;
 pub mod bim;
 pub mod catalog;
@@ -82,6 +83,7 @@ pub mod spectrum_lab;
 pub mod street;
 pub mod validation;
 pub mod weighting;
+pub mod welcome;
 
 /// The platform draws SVG in the page's own colours (CSS variables): the
 /// web. Elsewhere a picture carries the light or dark set.
@@ -102,6 +104,7 @@ pub fn svg_theme(env: &Env) -> SvgTheme {
 
 /// The routes [`open`] knows.
 pub const ROUTES: &[&str] = &[
+    app_bar::AppBar::ROUTE,
     luminaire::LuminaireHub::ROUTE,
     data::LuminaireData::ROUTE,
     bim::Bim::ROUTE,
@@ -132,6 +135,7 @@ pub const ROUTES: &[&str] = &[
     intensity::IntensityTable::ROUTE,
     picture::PictureColours::ROUTE,
     gallery::Gallery::ROUTE,
+    welcome::Welcome::ROUTE,
 ];
 
 /// Open a screen by its route, in the state of a link.
@@ -140,6 +144,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         Box::new(Session::<S>::open(env, link))
     }
     match route {
+        app_bar::AppBar::ROUTE => Some(boxed::<app_bar::AppBar>(env, link)),
         luminaire::LuminaireHub::ROUTE => Some(boxed::<luminaire::LuminaireHub>(env, link)),
         data::LuminaireData::ROUTE => Some(boxed::<data::LuminaireData>(env, link)),
         bim::Bim::ROUTE => Some(boxed::<bim::Bim>(env, link)),
@@ -186,6 +191,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         intensity::IntensityTable::ROUTE => Some(boxed::<intensity::IntensityTable>(env, link)),
         picture::PictureColours::ROUTE => Some(boxed::<picture::PictureColours>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
+        welcome::Welcome::ROUTE => Some(boxed::<welcome::Welcome>(env, link)),
         _ => None,
     }
 }

@@ -9,6 +9,8 @@ use crate::ui::Env;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Group {
+    /// Where the app starts: its Help, the overview of the workbench.
+    Start,
     /// The luminaire itself: where it comes from, its data.
     Luminaire,
     /// What its light distribution says.
@@ -22,7 +24,8 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Group; 5] = [
+    pub const ALL: [Group; 6] = [
+        Group::Start,
         Group::Luminaire,
         Group::Analysis,
         Group::Design,
@@ -34,6 +37,7 @@ impl Group {
     pub fn title(self, env: &Env) -> String {
         let t = &env.locale.dashboard.groups;
         match self {
+            Group::Start => t.start.clone(),
             Group::Luminaire => t.luminaire.clone(),
             Group::Analysis => t.analysis.clone(),
             Group::Design => t.design.clone(),
@@ -73,6 +77,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
         needs_luminaire,
     };
     let mut tools = vec![
+        tool(
+            "welcome",
+            &t.ui.app_bar.help,
+            "❓",
+            Group::Start,
+            &t.ui.app_bar.help_tip,
+            false,
+        ),
         tool(
             "luminaire",
             &t.ui.header.file_menu.section_luminaire,
@@ -233,6 +245,33 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
     tools
 }
 
+/// What a native shell writes itself (its window's and menu bar's
+/// titles), in the user's language: the app's name, and the standard
+/// titles of the Mac's menu bar.
+pub fn shell_strings(env: &Env) -> serde_json::Value {
+    let t = &env.locale.ui;
+    let a = &t.app_bar;
+    serde_json::json!({
+        "app": t.header.title,
+        "about": t.header.about,
+        "help": a.help,
+        "hide": a.mac_hide,
+        "hide_others": a.mac_hide_others,
+        "show_all": a.mac_show_all,
+        "quit": a.mac_quit,
+        "edit": a.mac_edit,
+        "undo": a.mac_undo,
+        "redo": a.mac_redo,
+        "cut": a.mac_cut,
+        "copy": a.mac_copy,
+        "paste": a.mac_paste,
+        "select_all": a.mac_select_all,
+        "window": a.mac_window,
+        "minimize": a.mac_minimize,
+        "zoom": a.mac_zoom,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,7 +280,8 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 11] = [
+        const PARTS: [&str; 12] = [
+            "app-bar",
             "light-scene-panel",
             "interior-plan",
             "interior-observer",
@@ -284,8 +324,11 @@ mod tests {
     #[test]
     fn the_catalogue_goes_over_the_wire() {
         let json = serde_json::to_value(catalog(&Env::new("en"), false)).unwrap();
-        assert_eq!(json[0]["route"], "luminaire");
-        assert_eq!(json[0]["group"], "luminaire");
-        assert_eq!(json[2]["needs_luminaire"], true);
+        // the app starts with its Help, then the luminaire's tools
+        assert_eq!(json[0]["route"], "welcome");
+        assert_eq!(json[0]["group"], "start");
+        assert_eq!(json[1]["route"], "luminaire");
+        assert_eq!(json[1]["group"], "luminaire");
+        assert_eq!(json[3]["needs_luminaire"], true);
     }
 }

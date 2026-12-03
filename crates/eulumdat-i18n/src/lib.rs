@@ -603,6 +603,8 @@ pub struct UiLocale {
     pub spectrum_attach: UiSpectrumAttach,
     #[serde(default)]
     pub sensor_compare: UiSensorCompare,
+    #[serde(default)]
+    pub app_bar: UiAppBar,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -3926,7 +3928,35 @@ mod tests {
         let en = raw_locale("en");
         // (block path, keys that must differ from English, (key, placeholder))
         type Block<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a str)]);
-        let blocks: [Block; 14] = [
+        let blocks: [Block; 15] = [
+            (
+                "ui.app_bar",
+                &[
+                    "help",
+                    "help_tip",
+                    "language",
+                    "menus_menubar",
+                    "menus_window",
+                    "ies_rotated",
+                    "no_luminaire",
+                    "opened",
+                    "open_failed",
+                    "report_failed",
+                    "show_at_start",
+                    "mac_hide",
+                    "mac_quit",
+                    "mac_edit",
+                    "mac_select_all",
+                    "mac_window",
+                ],
+                &[
+                    ("opened", "{name}"),
+                    ("open_failed", "{name}"),
+                    ("open_failed", "{error}"),
+                    ("report_failed", "{error}"),
+                    ("version", "{version}"),
+                ],
+            ),
             (
                 "dashboard.project_editor",
                 &[
@@ -5885,6 +5915,7 @@ impl Default for DashboardProjectEditor {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DashboardGroups {
+    pub start: String,
     pub luminaire: String,
     pub analysis: String,
     pub design: String,
@@ -5894,6 +5925,7 @@ pub struct DashboardGroups {
 impl Default for DashboardGroups {
     fn default() -> Self {
         Self {
+            start: "Start".into(),
             luminaire: "Luminaire".into(),
             analysis: "Analysis".into(),
             design: "Planning".into(),
@@ -6425,6 +6457,75 @@ pub struct UiSensorCompare {
     pub copied: String,
     pub link_note: String,
     pub method: String,
+}
+
+/// The app's top panel beside the File menu's texts (`ui.app_bar`): Help,
+/// the language, where the menus go, what opening a file says; every missing
+/// field falls back to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiAppBar {
+    pub help: String,
+    pub help_tip: String,
+    pub language: String,
+    pub menus_menubar: String,
+    pub menus_window: String,
+    pub ies_rotated: String,
+    pub no_luminaire: String,
+    pub opened: String,
+    pub open_failed: String,
+    pub report_failed: String,
+    pub version: String,
+    pub show_at_start: String,
+    // the Mac's menu bar (standard titles)
+    pub mac_hide: String,
+    pub mac_hide_others: String,
+    pub mac_show_all: String,
+    pub mac_quit: String,
+    pub mac_edit: String,
+    pub mac_undo: String,
+    pub mac_redo: String,
+    pub mac_cut: String,
+    pub mac_copy: String,
+    pub mac_paste: String,
+    pub mac_select_all: String,
+    pub mac_window: String,
+    pub mac_minimize: String,
+    pub mac_zoom: String,
+}
+
+impl Default for UiAppBar {
+    fn default() -> Self {
+        let s = |v: &str| v.to_string();
+        Self {
+            help: s("Help"),
+            help_tip: s("What Candelabra does, with examples to open"),
+            language: s("Language"),
+            menus_menubar: s("Menus in the menu bar"),
+            menus_window: s("Menus in the window"),
+            ies_rotated: s("IES LM-63 (.ies), C-planes turned by 90°"),
+            no_luminaire: s("No luminaire is open yet"),
+            opened: s("Opened: {name}"),
+            open_failed: s("Could not open {name}: {error}"),
+            report_failed: s("The report could not be made: {error}"),
+            version: s("Version {version}"),
+            show_at_start: s("Show this page when the app starts"),
+            mac_hide: s("Hide Candelabra"),
+            mac_hide_others: s("Hide Others"),
+            mac_show_all: s("Show All"),
+            mac_quit: s("Quit Candelabra"),
+            mac_edit: s("Edit"),
+            mac_undo: s("Undo"),
+            mac_redo: s("Redo"),
+            mac_cut: s("Cut"),
+            mac_copy: s("Copy"),
+            mac_paste: s("Paste"),
+            mac_select_all: s("Select All"),
+            mac_window: s("Window"),
+            mac_minimize: s("Minimize"),
+            mac_zoom: s("Zoom"),
+        }
+    }
 }
 
 impl Default for UiSensorCompare {
