@@ -22,11 +22,13 @@
 
 pub mod app;
 pub mod emergency_plan;
+pub mod floor_plan;
 pub mod goniometer;
 pub mod interior_design;
 pub mod library;
 pub mod links;
 pub mod observer;
+pub mod ocr_reader;
 pub mod project;
 pub mod projects;
 pub mod screens;

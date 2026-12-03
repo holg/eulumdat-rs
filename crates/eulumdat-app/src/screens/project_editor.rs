@@ -301,6 +301,24 @@ impl Screen for ProjectEditor {
                                     let kb = item.document_size() / 1024;
                                     ui.hint(format!("{kb} kB")).id("size");
                                 }
+                                if kind == ItemKind::Floor {
+                                    let floor = item_id
+                                        .strip_prefix("floor-")
+                                        .unwrap_or(&item_id)
+                                        .to_string();
+                                    ui.button("open", &pe.open).on_press(move |m, cx| {
+                                        let project = m.id(cx.env);
+                                        let in_use =
+                                            cx.env.app.read(|s| s.projects.current_id() == project);
+                                        if !in_use {
+                                            cx.env.app.choose_project(&project);
+                                        }
+                                        cx.effect(Effect::Navigate {
+                                            route: "interior".into(),
+                                            link: vec![("floor".into(), floor.clone())],
+                                        });
+                                    });
+                                }
                                 if kind == ItemKind::Sensor {
                                     let name = item.name.clone();
                                     let open = item_id.clone();

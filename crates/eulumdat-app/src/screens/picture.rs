@@ -17,6 +17,7 @@ use std::sync::Arc;
 use eulumdat_digitize::chart::{raster_candidates, PlacedImage, Rect};
 use eulumdat_digitize::ocr::{self, Ocr};
 
+use crate::ocr_reader::OcrReader;
 use crate::ui::node::{Claims, DrawOp, Space};
 use crate::ui::{
     fill, key_of, Cx, Effect, Env, LinkPairs, Opt, PointerPhase, Resource, Screen, Tone, Ui,
@@ -29,10 +30,7 @@ const TOLERANCE: f64 = 60.0;
 /// curve is its upper edge.
 const FILL_FROM: usize = 12;
 
-/// The text recognition's files: the detection and the recognition network
-/// and the dictionary. Assets of the app: a screen asks its shell for them
-/// by these paths ([`Effect::Fetch`]).
-pub const OCR_FILES: [&str; 3] = ["ocr/det.onnx", "ocr/rec.onnx", "ocr/dict.txt"];
+pub use crate::ocr_reader::OCR_FILES;
 
 /// A line of text read from the picture.
 #[derive(Clone, Debug, PartialEq)]
@@ -42,16 +40,6 @@ pub struct ReadLine {
     pub confidence: f32,
     /// Its box on the picture (pixels: x0, y0, x1, y1).
     pub rect: [f64; 4],
-}
-
-/// The text recognition: its files as the shell brings them, then the
-/// reader made of them (kept for the next picture).
-#[derive(Clone, Default)]
-struct Reader {
-    files: [Option<Arc<Vec<u8>>>; 3],
-    made: Option<Arc<Ocr>>,
-    /// The files were asked for.
-    asked: bool,
 }
 
 /// A picture as it was opened and as pixels.
@@ -96,7 +84,7 @@ pub struct PictureColours {
     pub chosen: Option<usize>,
     /// The chosen colour's curve (picture pixels, left to right).
     pub curve: Vec<[f64; 2]>,
-    reader: Reader,
+    reader: OcrReader,
     /// The text is wanted: it is read when the recognition's files are there.
     wants_text: bool,
     /// The lines read from the picture (`None`: not read).
@@ -227,36 +215,18 @@ impl PictureColours {
         };
         self.text_error.clear();
         self.lines = None;
-        let made = self.reader.made.clone();
-        if made.is_none() && self.reader.files.iter().any(Option::is_none) {
+        let Some(source) = self.reader.source(cx) else {
             self.wants_text = true;
-            if !self.reader.asked {
-                self.reader.asked = true;
-                for file in OCR_FILES {
-                    cx.effect(Effect::Fetch {
-                        id: file.into(),
-                        url: file.into(),
-                    });
-                }
-            }
             return;
-        }
+        };
         self.wants_text = false;
-        let files = self.reader.files.clone();
         cx.spawn(
             "text",
             move |job| -> Result<(Arc<Ocr>, Vec<ReadLine>, f64), String> {
-                let reader = match made {
-                    Some(reader) => reader,
-                    None => {
-                        job.progress(0.02, "load");
-                        let [Some(det), Some(rec), Some(dict)] = files else {
-                            return Err("files missing".into());
-                        };
-                        let dict = String::from_utf8_lossy(&dict).into_owned();
-                        Arc::new(Ocr::new(det.to_vec(), rec.to_vec(), &dict)?)
-                    }
-                };
+                if source.needs_making() {
+                    job.progress(0.02, "load");
+                }
+                let reader = source.make()?;
                 job.progress(0.1, "read");
                 let lines = reader.read_with(
                     ocr::Picture {
@@ -288,8 +258,7 @@ impl PictureColours {
             |m, result, _| match result {
                 Ok((reader, lines, secs)) => {
                     // the reader stays for the next picture; its files go
-                    m.reader.made = Some(reader);
-                    m.reader.files = Default::default();
+                    m.reader.keep(reader);
                     m.lines = Some(lines);
                     m.read_secs = secs;
                 }
@@ -336,20 +305,15 @@ impl Screen for PictureColours {
 
     fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
         // a file of the text recognition
-        if let Some(i) = OCR_FILES.iter().position(|f| *f == name) {
-            if bytes.is_empty() {
+        if OCR_FILES.contains(&name) {
+            match self.reader.take(name, bytes) {
                 // the shell has none: nothing to read with
-                self.reader.asked = false;
-                self.reader.files = Default::default();
-                if self.wants_text {
+                Some(Err(why)) if self.wants_text => {
                     self.wants_text = false;
-                    self.text_error = format!("{name} is missing");
+                    self.text_error = why;
                 }
-                return;
-            }
-            self.reader.files[i] = Some(Arc::new(bytes));
-            if self.wants_text && self.reader.files.iter().all(Option::is_some) {
-                self.read_text(cx);
+                Some(Ok(true)) if self.wants_text => self.read_text(cx),
+                _ => {}
             }
             return;
         }

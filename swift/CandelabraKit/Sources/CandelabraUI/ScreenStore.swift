@@ -213,6 +213,23 @@ public final class ScreenStore {
         onReply?()
     }
 
+    /// An event as the protocol writes it (`{"node": …, "e": …}`), sent
+    /// with the next sequence number (scripted runs).
+    public func send(json text: String) {
+        guard let fields = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+        else { return }
+        send { seq in
+            var event = fields
+            event["seq"] = seq
+            return UIEvent.json(event)
+        }
+    }
+
+    /// The screen's enabled file pickers, by id (scripted runs).
+    public var filePickers: [String] {
+        boxes.values.filter { $0.node.kind == .filePick && $0.node.enabled }.map(\.node.id).sorted()
+    }
+
     public func change(_ node: String, _ value: Any, live: Bool = false) {
         send { UIEvent.change(seq: $0, node: node, value: value, live: live) }
     }

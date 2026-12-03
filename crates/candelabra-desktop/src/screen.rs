@@ -995,7 +995,13 @@ impl Walk<'_> {
         .clamp(low, high);
         let before = value;
         ui.spacing_mut().slider_width = ui.available_width().min(520.0);
-        let mut slider = egui::Slider::new(&mut value, low..=high).show_value(false);
+        // (egui's own clamping snaps a value that is not on the step as it
+        // draws the slider and calls that a change: a room of 19.64 m was
+        // kept as 19.5 m only by being shown; the value is held to its range
+        // here and by the screen)
+        let mut slider = egui::Slider::new(&mut value, low..=high)
+            .show_value(false)
+            .clamping(egui::SliderClamping::Never);
         if let Some(step) = p.step.filter(|s| *s > 0.0) {
             slider = slider.step_by(step);
         }

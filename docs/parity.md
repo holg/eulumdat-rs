@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (35)
+## Screens written once (36)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -33,8 +33,9 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `natural-light` | ☀️🌙 Sun & moon | 4 | label, screen, section, toggle | – |
 | `natural-light-results` | (a fragment: its host gives the title) | 1 | screen | – |
 | `site-map` | 🗺 Site map | 8 | label, number, screen, section, stack, toggle | – |
-| `interior` | Interior Lighting Designer | 51 | button, choice, file_pick, label, notice, number, screen, section, split, stack, toggle, value | – |
+| `interior` | Interior Lighting Designer | 52 | button, choice, file_pick, label, notice, number, screen, section, split, stack, toggle, value | – |
 | `interior-plan` | Plan View | 16 | graphic, label, number, screen, stack, value | – |
+| `floor` | (a fragment: its host gives the title) | 16 | button, choice, file_pick, graphic, label, screen, stack, text | – |
 | `interior-observer` | Observer comparison | 8 | button, choice, label, number, screen, section, stack | – |
 | `intensity-table` | Luminous Intensity (cd/klm) | 5 | button, label, screen, stack, table | – |
 | `picture-colours` | Spectrum from a chart | 4 | file_pick, label, screen, stack | – |

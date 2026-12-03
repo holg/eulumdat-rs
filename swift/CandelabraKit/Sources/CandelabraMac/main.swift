@@ -5,10 +5,14 @@
 //   swift run CandelabraMac [road.ldt …] [--route diagrams] [--link "diagram=cone"]
 //                           [--lang de] [--developer] [--assets DIR]
 //                           [--size 1200x800] [--seconds 4] [--shot out.png]
+//                           [--pick plan.dxf] [--send '{"node":"f/find","e":"press"}' …]
+//                           [--step 1.5]
 //
 // Files are opened for the app (the luminaire to work on, sensors). With
 // --seconds the window closes by itself (and --shot saves a picture of it
-// first): scripted runs.
+// first): scripted runs. --pick gives the shown screen's first file picker
+// a file, each --send is an event as the protocol writes it; they follow
+// one another --step seconds apart.
 import AppKit
 import CandelabraKit
 import CandelabraUI
@@ -26,6 +30,9 @@ struct Options {
     var height: CGFloat = 800
     var seconds: Double?
     var shot: String?
+    var pick: String?
+    var sends: [String] = []
+    var step: Double = 1.5
 
     init(_ arguments: [String]) {
         var args = arguments.dropFirst().makeIterator()
@@ -38,6 +45,9 @@ struct Options {
             case "--assets": assets = args.next()
             case "--seconds": seconds = args.next().flatMap(Double.init)
             case "--shot": shot = args.next()
+            case "--pick": pick = args.next()
+            case "--send": if let event = args.next() { sends.append(event) }
+            case "--step": step = args.next().flatMap(Double.init) ?? step
             case "--size":
                 let parts = (args.next() ?? "").split(separator: "x").compactMap { Double($0) }
                 if parts.count == 2 { (width, height) = (parts[0], parts[1]) }
@@ -92,6 +102,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.window = window
         print("tools: \(shell.tools.map(\.route).joined(separator: ", "))")
         print("luminaire: \(shell.luminaire ?? "none"), showing \(shell.route ?? "nothing")")
+        // a scripted run's steps: a file for the screen, then its events
+        var at = 0.8
+        if let file = options.pick {
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                if let route = shell.route, let store = shell.store(for: route),
+                   let node = store.filePickers.first {
+                    store.picked(node, url: URL(fileURLWithPath: file))
+                } else {
+                    print("no file picker on the screen")
+                }
+            }
+            at += options.step
+        }
+        for event in options.sends {
+            DispatchQueue.main.asyncAfter(deadline: .now() + at) {
+                if let route = shell.route, let store = shell.store(for: route) {
+                    store.send(json: event)
+                }
+            }
+            at += options.step
+        }
         guard let seconds = options.seconds else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) {
             if let route = shell.route, let store = shell.store(for: route) {

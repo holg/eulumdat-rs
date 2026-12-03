@@ -388,3 +388,23 @@ fn the_text_of_a_picture_is_read_with_the_apps_own_files() {
     h.get_by_label("Copy to Clipboard");
     let _ = std::fs::remove_file(strip);
 }
+
+/// A value not on a slider's step stays as it is while the slider is only
+/// shown (egui snaps it as it draws: a room of a floor shrank from 19.64 m
+/// to 19.5 m by being opened in the designer).
+#[test]
+fn a_slider_shown_keeps_its_value() {
+    use eulumdat_app::screens::interior::InteriorDesigner;
+    let mut h = screen(
+        "interior",
+        &[("l", "19.64"), ("w", "6.10"), ("view", "section")],
+        false,
+        [1400.0, 1100.0],
+    );
+    h.run_steps(6);
+    let (l, w) = h
+        .state()
+        .model(|m: &InteriorDesigner| (m.params().length, m.params().width))
+        .unwrap();
+    assert_eq!((l, w), (19.64, 6.10));
+}

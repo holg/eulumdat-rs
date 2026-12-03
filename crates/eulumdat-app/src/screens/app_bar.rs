@@ -309,6 +309,14 @@ impl AppBar {
             _ => {}
         }
         if let Some(id) = item.strip_prefix("item:") {
+            // a floor: the Interior designer shows it
+            if let Some(floor) = id.strip_prefix("floor-") {
+                cx.effect(Effect::Navigate {
+                    route: "interior".to_string(),
+                    link: vec![("floor".to_string(), floor.to_string())],
+                });
+                return;
+            }
             let sensor = self
                 .items
                 .iter()
@@ -631,6 +639,7 @@ impl AppBar {
         }
         let luminaires = format!("💡 {}", pm.luminaires_title);
         let sensors = format!("📡 {}", pm.sensors_title);
+        let floors = format!("🏢 {}", pm.floors_title);
         match &self.project {
             // a project of the user's: its own luminaires and sensors
             Some(_) => {
@@ -639,6 +648,7 @@ impl AppBar {
                     let group = match kind {
                         ItemKind::Luminaire => &luminaires,
                         ItemKind::Sensor => &sensors,
+                        ItemKind::Floor => &floors,
                         _ => continue,
                     };
                     let o = Opt::new(format!("item:{id}"), name).group(group);

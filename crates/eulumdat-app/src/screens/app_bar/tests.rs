@@ -319,6 +319,40 @@ fn the_project_menu() {
 }
 
 #[test]
+fn a_projects_floor_in_the_project_menu() {
+    use eulumdat::zonal::FloorDesign;
+    let app = AppCtx::new();
+    let floor = FloorDesign::new("f7", "Ground floor");
+    app.update(|a| {
+        a.projects.put(crate::project::ProjectItem::new(
+            "Ground floor",
+            serde_json::to_string(&floor).unwrap(),
+            crate::project::ItemKind::Floor,
+            crate::library::LibrarySource::LocalFile,
+            0.0,
+        ))
+    });
+    let mut s = bar(&app);
+    let o = item(&s, "project", "item:floor-f7").expect("the floor offered");
+    assert_eq!(o.label, "Ground floor");
+    assert!(o.group.contains("Floors"));
+    // the Interior designer shows it
+    pick(&mut s, "project", "item:floor-f7");
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::Navigate {
+            route: "interior".into(),
+            link: vec![("floor".into(), "f7".into())],
+        }]
+    );
+    let designer = Session::<crate::screens::interior::InteriorDesigner>::open(
+        Env::new("en").in_app(&app),
+        &vec![("floor".to_string(), "f7".to_string())],
+    );
+    assert_eq!(designer.model().floor.floor.name, "Ground floor");
+}
+
+#[test]
 fn the_settings_and_what_is_kept() {
     let app = AppCtx::new();
     let mut s = bar(&app);

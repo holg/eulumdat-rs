@@ -310,6 +310,26 @@ impl Projects {
         id
     }
 
+    /// The project things made here go to: the one in use, a new one in
+    /// the Demo. Its id.
+    pub fn ensure(&mut self) -> String {
+        if self.is_demo() {
+            let untitled = self.untitled.clone();
+            self.create(&untitled);
+        }
+        self.current.clone()
+    }
+
+    /// Keep an item in the project in use (a new project in the Demo)
+    /// without making it the luminaire in work: a floor, its plan's file,
+    /// the photometries of a building model. The item's id.
+    pub fn put(&mut self, item: ProjectItem) -> String {
+        let project = self.ensure();
+        let id = item.id.clone();
+        self.add_to(&project, item);
+        id
+    }
+
     /// Use another project ([`DEMO_ID`]: the Demo). False when there is no
     /// such project.
     pub fn choose(&mut self, id: &str) -> bool {

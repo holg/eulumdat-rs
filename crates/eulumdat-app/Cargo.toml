@@ -30,7 +30,7 @@ eulumdat = { workspace = true, features = ["i18n", "serde"] }
 # sun, moon and sky for a place and a moment
 eulumdat-daylight = { workspace = true }
 # the colours and curves of chart pictures
-eulumdat-digitize = { workspace = true, features = ["ocr", "pdf"] }
+eulumdat-digitize = { workspace = true, features = ["ocr", "pdf", "plan"] }
 # the spectral Monte Carlo tracer (one thread here; natives add threads below)
 eulumdat-goniosim = { workspace = true }
 eulumdat-i18n = { workspace = true }
@@ -45,7 +45,7 @@ eulumdat-tm25 = { workspace = true }
 # its wasm build on the web)
 eulumdat-typst = { workspace = true }
 # pictures the user opens become pixels here, the same on every platform
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 miniz_oxide = "0.8"
 serde = { workspace = true, features = ["std"] }
 serde_json = "1"

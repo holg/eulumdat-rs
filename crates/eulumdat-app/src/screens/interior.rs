@@ -30,6 +30,7 @@ use eulumdat::{Eulumdat, PhotometricCalculations};
 use eulumdat_scene::scene::ScenePlan;
 
 use super::emergency_planning::{EmSite, EmergencyPlanning, EmergencyResults, Part};
+use super::floor::{self, FloorPart};
 use super::ifc_room::{self, IfcRoom, IfcRoomChoice};
 use super::interior_observer::InteriorObserver;
 use super::interior_plan::{self, InteriorPlan, Mark};
@@ -198,12 +199,26 @@ struct Computed {
     rev: u64,
 }
 
+/// What the designer shows: one room, or a whole floor of rooms (by
+/// itself only: a host has its own switch).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    #[default]
+    Room,
+    Floor,
+}
+
 /// The Interior designer.
 #[derive(Clone)]
 pub struct InteriorDesigner {
     /// A host brings the luminaire and the sensors, and does what a host
     /// does (the Light scene, the link's place).
     pub hosted: bool,
+    pub mode: Mode,
+    /// The floor (made when it is first shown).
+    pub floor: FloorPart,
+    /// The room of the floor in work: what changes here goes into it.
+    pub editing: Option<String>,
     /// The plan; its `params` are the room and its link.
     pub plan: InteriorPlan,
     /// The loss factors (the preset's until a slider was moved).
@@ -279,8 +294,18 @@ impl InteriorDesigner {
         let camera = CameraPreset::FrontRight.to_camera(1.0, 1.0, 1.0);
         let mut plan = InteriorPlan::hosted();
         plan.params = params;
+        // `floor=1`: the whole floor; `floor=<id>`: that floor of the project
+        let floor_key = get("floor").filter(|v| v != "0");
+        let mode = if floor_key.is_some() && !hosted {
+            Mode::Floor
+        } else {
+            Mode::Room
+        };
         Self {
             hosted,
+            mode,
+            floor: FloorPart::wanting(floor_key.filter(|v| v != "1")),
+            editing: None,
             plan,
             lld: llf.lld,
             ldd: llf.ldd,
@@ -560,7 +585,84 @@ impl InteriorDesigner {
                     add_demo_sensors(&cx.env.app);
                 }
             }
+            floor::intent::DESIGN_ROOM => {
+                if let Some(id) = arg.get("room").and_then(|v| v.as_str()) {
+                    self.design_room(id, cx);
+                }
+            }
             _ => {}
+        }
+    }
+
+    /// A room of the floor in the designer: its design (the room's link),
+    /// its luminaire the app's; what changes goes back into the floor.
+    fn design_room(&mut self, id: &str, cx: &mut Cx<'_, Self>) {
+        let Some(room) = self.floor.room(id).cloned() else {
+            return;
+        };
+        if let Some(item) = &room.luminaire {
+            // (a luminaire gone from the project: the one in work stays)
+            let _ = cx.env.app.open_item(item);
+        }
+        let mut next = Self::from_link(cx.env, &crate::links::pairs(&room.design), self.hosted);
+        next.mode = Mode::Floor;
+        next.editing = Some(id.to_string());
+        next.floor = std::mem::take(&mut self.floor);
+        *self = next;
+    }
+
+    /// One room or the whole floor; while a room of the floor is in work,
+    /// the way back to the floor.
+    fn mode_bar(&self, ui: &mut Ui<'_, Self>) {
+        let f = &ui.locale().zonal_designer.floor;
+        match &self.editing {
+            Some(id) => {
+                let room = self
+                    .floor
+                    .room(id)
+                    .map(|r| r.name.clone())
+                    .unwrap_or_default();
+                let back = fill(
+                    &f.back_to_floor,
+                    &[("{name}", self.floor.floor.name.clone())],
+                );
+                ui.row(|ui| {
+                    ui.button("floor_back", back)
+                        .hook("floor-back")
+                        .on_press(|m, _| {
+                            m.editing = None;
+                            m.mode = Mode::Floor;
+                        });
+                    ui.hint(fill(&f.designing, &[("{room}", room)]))
+                        .id("designing");
+                })
+                .wrap()
+                .id("modes");
+            }
+            None => {
+                ui.choice(
+                    "modes",
+                    "",
+                    if self.mode == Mode::Floor {
+                        "floor"
+                    } else {
+                        "room"
+                    },
+                    vec![
+                        Opt::new("room", &f.mode_room),
+                        Opt::new("floor", &f.mode_floor),
+                    ],
+                )
+                .segmented()
+                .hook("interior-modes")
+                .on_change(|m, key, _| {
+                    m.mode = if key == "floor" {
+                        Mode::Floor
+                    } else {
+                        Mode::Room
+                    };
+                });
+            }
         }
     }
 
@@ -686,6 +788,7 @@ impl Screen for InteriorDesigner {
             interior_plan::intent::RESET_MARKS,
             ifc_room::intent::TAKE_ROOM,
             sensor_planning::intent::LOAD_DEMO_SENSORS,
+            floor::intent::DESIGN_ROOM,
         ]) {
             self.answer(&name, &arg, cx);
         }
@@ -816,9 +919,21 @@ impl Screen for InteriorDesigner {
                 .map(|l| Arc::new(LuminaireFacts::of(l)));
             self.computed.facts_of = of;
         }
+        // the floor: the room in work goes back into it (not while a
+        // slider is still moving: the floor computes its rooms again)
+        if self.mode == Mode::Floor && !self.hosted && !cx.live() {
+            if let Some(id) = self.editing.clone() {
+                let query = self.query();
+                self.floor.room_designed(&id, &query);
+            }
+            cx.with_part(|m: &mut Self| &mut m.floor, |sub| self.floor.derive(sub));
+        }
     }
 
     fn link(&self) -> LinkPairs {
+        if self.mode == Mode::Floor && self.editing.is_none() && !self.hosted {
+            return vec![("floor".into(), "1".into())];
+        }
         self.query()
             .split('&')
             .filter_map(|kv| kv.split_once('='))
@@ -827,7 +942,15 @@ impl Screen for InteriorDesigner {
     }
 
     fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
-        // (a building model's file is the only one read here)
+        // a plan of the floor (or the text recognition's files), else a
+        // building model's file for the room
+        if self.mode == Mode::Floor && self.editing.is_none() {
+            cx.with_part(
+                |m: &mut Self| &mut m.floor,
+                |sub| self.floor.bytes(name, bytes, sub),
+            );
+            return;
+        }
         cx.with_part(
             |m: &mut Self| &mut m.ifc,
             |sub| self.ifc.bytes(name, bytes, sub),
@@ -846,6 +969,16 @@ impl Screen for InteriorDesigner {
         let z = &env.locale.zonal_designer;
         if !self.hosted {
             ui.screen().title(&z.title);
+            self.mode_bar(ui);
+            if self.mode == Mode::Floor && self.editing.is_none() {
+                ui.scope(
+                    "f",
+                    |m: &Self| &m.floor,
+                    |m: &mut Self| &mut m.floor,
+                    |ui| self.floor.view(ui),
+                );
+                return;
+            }
         }
         self.toolbar(ui);
         if self.plan.ldt.is_none() {

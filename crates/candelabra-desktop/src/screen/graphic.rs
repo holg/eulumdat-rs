@@ -258,11 +258,7 @@ impl Walk<'_> {
                     }
                     let k = if *width_in == Space::Px { 1.0 } else { scale };
                     if *closed && !fill.is_empty() {
-                        painter.add(egui::Shape::convex_polygon(
-                            screen.clone(),
-                            color_of(fill, text_color),
-                            egui::Stroke::NONE,
-                        ));
+                        painter.add(filled(screen.clone(), color_of(fill, text_color)));
                     }
                     if stroke.is_empty() {
                         continue;
@@ -589,5 +585,147 @@ mod tests {
         assert!((nearest[2] - world[2] / MAX_ZOOM).abs() < 1e-9);
         let far = held_in(world, [100.0, 100.0, 10.0, 8.0]);
         assert!((far[0] + far[2] - 18.0).abs() < 1e-9 && (far[1] + far[3] - 15.0).abs() < 1e-9);
+    }
+}
+
+/// A closed outline filled: egui fills convex polygons only (an L-shaped
+/// room came out with a triangle over its neighbour), so other outlines are
+/// cut into triangles first.
+fn filled(points: Vec<Pos2>, color: egui::Color32) -> egui::Shape {
+    if is_convex(&points) {
+        return egui::Shape::convex_polygon(points, color, egui::Stroke::NONE);
+    }
+    let mut mesh = egui::Mesh::default();
+    for p in &points {
+        mesh.colored_vertex(*p, color);
+    }
+    for [a, b, c] in triangles(&points) {
+        mesh.add_triangle(a as u32, b as u32, c as u32);
+    }
+    egui::Shape::mesh(mesh)
+}
+
+fn cross(a: Pos2, b: Pos2, c: Pos2) -> f32 {
+    (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+}
+
+fn is_convex(p: &[Pos2]) -> bool {
+    let n = p.len();
+    let mut sign = 0.0f32;
+    for i in 0..n {
+        let turn = cross(p[i], p[(i + 1) % n], p[(i + 2) % n]);
+        if turn.abs() < 1e-6 {
+            continue;
+        }
+        if sign == 0.0 {
+            sign = turn.signum();
+        } else if turn.signum() != sign {
+            return false;
+        }
+    }
+    true
+}
+
+/// A simple polygon cut into triangles (ear clipping).
+fn triangles(p: &[Pos2]) -> Vec<[usize; 3]> {
+    let n = p.len();
+    if n < 3 {
+        return Vec::new();
+    }
+    let area: f32 = (0..n)
+        .map(|i| {
+            let (a, b) = (p[i], p[(i + 1) % n]);
+            a.x * b.y - b.x * a.y
+        })
+        .sum();
+    let turning = area.signum();
+    let inside = |q: Pos2, a: Pos2, b: Pos2, c: Pos2| {
+        let (d1, d2, d3) = (cross(a, b, q), cross(b, c, q), cross(c, a, q));
+        let has_neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+        let has_pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+        !(has_neg && has_pos)
+    };
+    let mut left: Vec<usize> = (0..n).collect();
+    let mut out = Vec::with_capacity(n - 2);
+    while left.len() > 3 {
+        let m = left.len();
+        let mut cut = false;
+        for i in 0..m {
+            let (ia, ib, ic) = (left[(i + m - 1) % m], left[i], left[(i + 1) % m]);
+            let (a, b, c) = (p[ia], p[ib], p[ic]);
+            let turn = cross(a, b, c);
+            // a point on a straight edge: dropped, no triangle
+            if turn.abs() < 1e-6 {
+                left.remove(i);
+                cut = true;
+                break;
+            }
+            if turn.signum() != turning {
+                continue;
+            }
+            let blocked = left.iter().any(|&j| {
+                j != ia
+                    && j != ib
+                    && j != ic
+                    && p[j] != a
+                    && p[j] != b
+                    && p[j] != c
+                    && inside(p[j], a, b, c)
+            });
+            if blocked {
+                continue;
+            }
+            out.push([ia, ib, ic]);
+            left.remove(i);
+            cut = true;
+            break;
+        }
+        if !cut {
+            break;
+        }
+    }
+    if left.len() == 3 {
+        out.push([left[0], left[1], left[2]]);
+    }
+    out
+}
+
+#[cfg(test)]
+mod fill_tests {
+    use super::*;
+
+    #[test]
+    fn an_l_shaped_outline_is_cut_into_its_own_triangles() {
+        // an L: 6 corners, its notch at the top right
+        let l = [
+            (0.0, 0.0),
+            (4.0, 0.0),
+            (4.0, 2.0),
+            (6.0, 2.0),
+            (6.0, 6.0),
+            (0.0, 6.0),
+        ]
+        .map(|(x, y)| Pos2::new(x, y));
+        assert!(!is_convex(&l));
+        let t = triangles(&l);
+        assert_eq!(t.len(), 4);
+        let area: f32 = t
+            .iter()
+            .map(|[a, b, c]| cross(l[*a], l[*b], l[*c]).abs() / 2.0)
+            .sum();
+        assert!((area - 32.0).abs() < 1e-4, "{area}");
+        // a rectangle is convex: one polygon
+        assert!(is_convex(
+            &l[..0]
+                .iter()
+                .copied()
+                .chain([
+                    Pos2::ZERO,
+                    Pos2::new(1.0, 0.0),
+                    Pos2::new(1.0, 1.0),
+                    Pos2::new(0.0, 1.0)
+                ])
+                .collect::<Vec<_>>()
+        ));
     }
 }

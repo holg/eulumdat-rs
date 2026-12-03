@@ -62,6 +62,7 @@ pub mod data;
 pub mod daylight;
 pub mod diagrams;
 pub mod emergency_planning;
+pub mod floor;
 pub mod gallery;
 pub mod goniometer;
 pub mod ifc_room;
@@ -134,6 +135,7 @@ pub const ROUTES: &[&str] = &[
     site_map::SiteMapPart::ROUTE,
     interior::InteriorDesigner::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
+    floor::FloorPart::ROUTE,
     interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
     picture::PictureColours::ROUTE,
@@ -191,6 +193,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         site_map::SiteMapPart::ROUTE => Some(boxed::<site_map::SiteMapPart>(env, link)),
         interior::InteriorDesigner::ROUTE => Some(boxed::<interior::InteriorDesigner>(env, link)),
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
+        floor::FloorPart::ROUTE => Some(boxed::<floor::FloorPart>(env, link)),
         interior_observer::InteriorObserver::ROUTE => {
             Some(boxed::<interior_observer::InteriorObserver>(env, link))
         }
