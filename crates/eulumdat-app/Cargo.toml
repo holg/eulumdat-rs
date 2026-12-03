@@ -29,7 +29,6 @@ welcome-pictures = []
 templates = ["dep:eulumdat-wasm-templates"]
 
 [dependencies]
-eulumdat-wasm-templates = { path = "../eulumdat-wasm-templates", version = "0.8.1", default-features = false, optional = true }
 base64.workspace = true
 eulumdat = { workspace = true, features = ["i18n", "serde"] }
 # sun, moon and sky for a place and a moment
@@ -51,6 +50,7 @@ eulumdat-tm25 = { workspace = true }
 # the reports' Typst source (compiled by the shell: Typst in Rust natively,
 # its wasm build on the web)
 eulumdat-typst = { workspace = true }
+eulumdat-wasm-templates = { path = "../eulumdat-wasm-templates", version = "0.8.1", default-features = false, optional = true }
 # pictures the user opens become pixels here, the same on every platform
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 miniz_oxide = "0.8"

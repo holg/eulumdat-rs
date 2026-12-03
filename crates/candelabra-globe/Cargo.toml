@@ -9,12 +9,12 @@ description = "The geodb-rs globe in Candelabra's native apps: places, time zone
 publish = false
 
 [dependencies]
+eulumdat-app.workspace = true
 # The globe of geodb-rs (public repository). Local builds take the sibling
 # checkout through `.cargo/local-siblings.toml` (a [patch] of this source).
 geodb-globe = { git = "https://github.com/holg/geodb-rs", rev = "ce02968253dff8c7360394cfc6f47b164b8d2654", default-features = false }
 glam = { version = "0.30", features = ["bytemuck"] }
 jiff = { version = "0.2", default-features = false, features = ["std", "tzdb-bundle-always"] }
 serde = { workspace = true }
-wgpu = "30"
-eulumdat-app.workspace = true
 serde_json = "1"
+wgpu = "30"

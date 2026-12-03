@@ -110,8 +110,6 @@ tm25 = ["dep:eulumdat-tm25", "wasm-sync"]
 rt-viewer = ["bevy-ui", "wasm-sync", "dep:bytemuck"]
 
 [dependencies]
-# the host app's window (feature `host`)
-raw-window-handle = { version = "0.6", optional = true }
 # Published Bevy 0.19 — the shadow-field PRs (`shadow_maps_enabled`
 # et al.) staged on the holg/bevy `photometric_proposal` fork landed
 # upstream in 0.19, so the fork is retired. Crate is publishable again
@@ -144,6 +142,8 @@ eulumdat-goniosim = { workspace = true, default-features = false }
 eulumdat-scene = { workspace = true }
 eulumdat-spectrum = { workspace = true }
 eulumdat-tm25 = { workspace = true, optional = true }
+# the host app's window (feature `host`)
+raw-window-handle = { version = "0.6", optional = true }
 serde = { workspace = true }
 
 # JSON parsing for star catalog + designer data sync

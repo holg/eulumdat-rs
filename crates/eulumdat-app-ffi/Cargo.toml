@@ -27,9 +27,9 @@ bindgen = ["uniffi/cli"]
 vendor-spectra = ["eulumdat-app/vendor-spectra"]
 
 [dependencies]
+bevy = { version = "0.20", default-features = false }
 # the globe of geodb-rs (places, time zones, the globe drawn on Metal)
 candelabra-globe = { path = "../candelabra-globe" }
-bevy = { version = "0.20", default-features = false }
 eulumdat = { workspace = true, features = ["xml", "json", "i18n"] }
 eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export", "templates"] }
 # the Bevy apps (TM-25 ray viewer first) drawn into the app's own view
