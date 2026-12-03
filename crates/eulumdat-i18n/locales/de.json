@@ -1689,7 +1689,8 @@
       "b_emergency": "Notlicht-Photometrie (LDT / IES)…",
       "b_make": "GLDF zusammenstellen",
       "b_made": "{name} zusammengestellt: {variants} Variante(n), {files} Datei(en).",
-      "equipment_changeable": "Ein Equipment bündelt eine wechselbare Lichtquelle (ein Leuchtmittel) mit ihrem Betriebsgerät, so will es das Schema; zuerst auf der Seite Lichtquellen eine wechselbare Lichtquelle anlegen. Das Betriebsgerät einer festen Lichtquelle wird auf der Seite Emitter gewählt."
+      "equipment_changeable": "Ein Equipment bündelt eine wechselbare Lichtquelle (ein Leuchtmittel) mit ihrem Betriebsgerät, so will es das Schema; zuerst auf der Seite Lichtquellen eine wechselbare Lichtquelle anlegen. Das Betriebsgerät einer festen Lichtquelle wird auf der Seite Emitter gewählt.",
+      "series": "Produktserie"
     }
   },
   "report": {

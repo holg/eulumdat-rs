@@ -1689,7 +1689,8 @@
       "b_emergency": "Fotometria de emergência (LDT / IES)…",
       "b_make": "Montar o GLDF",
       "b_made": "{name} montado: {variants} variante(s), {files} arquivo(s).",
-      "equipment_changeable": "Um equipamento junta uma fonte de luz substituível (uma lâmpada) ao seu driver, como diz o esquema; adicione primeiro uma fonte substituível na página Fontes de luz. O driver de uma fonte fixa é escolhido na página Emissores."
+      "equipment_changeable": "Um equipamento junta uma fonte de luz substituível (uma lâmpada) ao seu driver, como diz o esquema; adicione primeiro uma fonte substituível na página Fontes de luz. O driver de uma fonte fixa é escolhido na página Emissores.",
+      "series": "Série de produtos"
     }
   },
   "report": {

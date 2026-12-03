@@ -1689,7 +1689,8 @@
       "b_emergency": "Fotometria di emergenza (LDT / IES)…",
       "b_make": "Costruire il GLDF",
       "b_made": "{name} costruito: {variants} variante/i, {files} file.",
-      "equipment_changeable": "Un'apparecchiatura unisce una sorgente sostituibile (una lampada) al suo alimentatore, come vuole lo schema; aggiungi prima una sorgente sostituibile nella pagina Sorgenti luminose. L'alimentatore di una sorgente fissa si sceglie nella pagina Emettitori."
+      "equipment_changeable": "Un'apparecchiatura unisce una sorgente sostituibile (una lampada) al suo alimentatore, come vuole lo schema; aggiungi prima una sorgente sostituibile nella pagina Sorgenti luminose. L'alimentatore di una sorgente fissa si sceglie nella pagina Emettitori.",
+      "series": "Serie di prodotti"
     }
   },
   "report": {

@@ -1689,7 +1689,8 @@
       "b_emergency": "Photométrie de secours (LDT / IES)…",
       "b_make": "Construire le GLDF",
       "b_made": "{name} construit : {variants} variante(s), {files} fichier(s).",
-      "equipment_changeable": "Un équipement associe une source lumineuse remplaçable (une lampe) à son appareillage, comme le veut le schéma ; ajoutez d'abord une source remplaçable sur la page Sources lumineuses. L'appareillage d'une source fixe se choisit sur la page Émetteurs."
+      "equipment_changeable": "Un équipement associe une source lumineuse remplaçable (une lampe) à son appareillage, comme le veut le schéma ; ajoutez d'abord une source remplaçable sur la page Sources lumineuses. L'appareillage d'une source fixe se choisit sur la page Émetteurs.",
+      "series": "Série de produits"
     }
   },
   "report": {

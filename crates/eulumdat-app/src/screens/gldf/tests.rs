@@ -835,3 +835,67 @@ fn a_product_from_the_builder() {
         .collect();
     assert!(errors.is_empty(), "{errors:?}");
 }
+
+#[test]
+fn emitters_of_every_kind_and_a_product_series() {
+    let app = with_road();
+    let mut s = editor(&app);
+    s.dispatch(UiEvent::press("new_from"));
+    let emitters = |s: &Session<GldfEditor>| {
+        s.model()
+            .doc()
+            .state
+            .product
+            .general_definitions
+            .emitters
+            .clone()
+            .unwrap()
+            .emitter
+    };
+    tab(&mut s, "emitters");
+    // a changeable light emitter beside the fixed one
+    let add = node(&s, "page/list/e_", "/add_changeable");
+    s.dispatch(UiEvent::press(&add));
+    assert_eq!(
+        emitters(&s)[0].changeable_light_emitter.len(),
+        1,
+        "{:?}",
+        s.model().notice
+    );
+    // the fixed one can go now: the emitter keeps the changeable one
+    let remove = node(&s, "page/list/e_", "/remove_child");
+    s.dispatch(UiEvent::press(&remove));
+    assert!(emitters(&s)[0].fixed_light_emitter.is_empty());
+    // the emitter renamed
+    let id = node(&s, "page/list/e_", "/id");
+    set(&mut s, &id, "main");
+    assert_eq!(emitters(&s)[0].id, "main");
+    // a new emitter of the changeable kind
+    s.dispatch(UiEvent::press("page/new_changeable"));
+    assert_eq!(emitters(&s).len(), 2);
+    assert_eq!(emitters(&s)[1].changeable_light_emitter.len(), 1);
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+
+    // the variant's product series, by its name
+    tab(&mut s, "variants");
+    let series = node(&s, "page/list/v_", "/series");
+    set(&mut s, &series, "Road Line");
+    let variant = s
+        .model()
+        .doc()
+        .state
+        .product
+        .product_definitions
+        .variants
+        .clone()
+        .unwrap()
+        .variant[0]
+        .clone();
+    let serie = variant.product_series.unwrap().product_serie[0].clone();
+    assert_eq!(serie.id, "road-line");
+    assert_eq!(text_in(serie.name.as_ref(), "en"), "Road Line");
+}

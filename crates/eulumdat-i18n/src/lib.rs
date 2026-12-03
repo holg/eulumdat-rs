@@ -6927,6 +6927,7 @@ pub struct UiGldf {
     pub b_make: String,
     pub b_made: String,
     pub equipment_changeable: String,
+    pub series: String,
 }
 
 impl Default for UiGldf {
@@ -7019,6 +7020,7 @@ impl Default for UiGldf {
             b_make: s("Make the GLDF"),
             b_made: s("{name} made: {variants} variant(s), {files} file(s)."),
             equipment_changeable: s("An equipment bundles a changeable light source (a lamp) with its driver, as the schema has it; add a changeable light source on the Light Sources page first. A fixed source's driver is chosen on the Emitters page."),
+            series: s("Product series"),
         }
     }
 }

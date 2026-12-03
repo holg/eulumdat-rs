@@ -1689,7 +1689,8 @@
       "b_emergency": "Fotometría de emergencia (LDT / IES)…",
       "b_make": "Construir el GLDF",
       "b_made": "{name} construido: {variants} variante(s), {files} archivo(s).",
-      "equipment_changeable": "Un equipo agrupa una fuente de luz cambiable (una lámpara) con su equipo de control, como dice el esquema; añada primero una fuente cambiable en la página Fuentes de luz. El equipo de control de una fuente fija se elige en la página Emisores."
+      "equipment_changeable": "Un equipo agrupa una fuente de luz cambiable (una lámpara) con su equipo de control, como dice el esquema; añada primero una fuente cambiable en la página Fuentes de luz. El equipo de control de una fuente fija se elige en la página Emisores.",
+      "series": "Serie de productos"
     }
   },
   "report": {

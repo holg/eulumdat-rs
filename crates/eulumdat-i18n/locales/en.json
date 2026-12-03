@@ -1689,7 +1689,8 @@
       "b_emergency": "Emergency photometry (LDT / IES)…",
       "b_make": "Make the GLDF",
       "b_made": "{name} made: {variants} variant(s), {files} file(s).",
-      "equipment_changeable": "An equipment bundles a changeable light source (a lamp) with its driver, as the schema has it; add a changeable light source on the Light Sources page first. A fixed source's driver is chosen on the Emitters page."
+      "equipment_changeable": "An equipment bundles a changeable light source (a lamp) with its driver, as the schema has it; add a changeable light source on the Light Sources page first. A fixed source's driver is chosen on the Emitters page.",
+      "series": "Product series"
     }
   },
   "report": {

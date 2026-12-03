@@ -275,6 +275,53 @@ impl GldfEditor {
                         option_field(ui, "gtin", "GTIN".into(), v.gtin.as_ref(), move |gtin| {
                             GldfAction::SetVariantGTIN { index: i, gtin }
                         });
+                        // the product series (one; its id made from the name)
+                        let serie = v
+                            .product_series
+                            .as_ref()
+                            .and_then(|p| p.product_serie.first())
+                            .cloned();
+                        let shown = serie.as_ref().map_or(String::new(), |p| {
+                            let name = text_in(p.name.as_ref(), &text_lang);
+                            if name.is_empty() {
+                                p.id.clone()
+                            } else {
+                                name
+                            }
+                        });
+                        let lang_now = text_lang.clone();
+                        ui.text("series", &t.series, &shown)
+                            .on_change(move |m, text, _| {
+                                let text = text.trim();
+                                let payload = if text.is_empty() {
+                                    Vec::new()
+                                } else {
+                                    let id = serie.as_ref().map_or_else(
+                                        || {
+                                            text.chars()
+                                                .map(|c| {
+                                                    if c.is_alphanumeric() {
+                                                        c.to_ascii_lowercase()
+                                                    } else {
+                                                        '-'
+                                                    }
+                                                })
+                                                .collect::<String>()
+                                        },
+                                        |p| p.id.clone(),
+                                    );
+                                    vec![gldf_rs::gldf::general_definitions::ProductSerie {
+                                        id,
+                                        name: Some(with_text(
+                                            serie.as_ref().and_then(|p| p.name.as_ref()),
+                                            &lang_now,
+                                            text,
+                                        )),
+                                        ..serie.clone().unwrap_or_default()
+                                    }]
+                                };
+                                m.apply(GldfAction::SetVariantProductSeries { index: i, payload });
+                            });
                     })
                     .id("fields");
                     locale_field(
@@ -670,6 +717,11 @@ impl GldfEditor {
             .as_ref()
             .map(|c| c.control_gear.iter().map(|c| c.id.clone()).collect())
             .unwrap_or_default();
+        let sensors: Vec<String> = gd
+            .sensors
+            .as_ref()
+            .map(|s| s.sensor.iter().map(|s| s.id.clone()).collect())
+            .unwrap_or_default();
         drop(doc);
         let photometry_opts: Vec<Opt> = photometries.iter().map(|p| Opt::new(p, p)).collect();
         let none = g("gldf.common.none", lang);
@@ -683,7 +735,20 @@ impl GldfEditor {
         ui.list("list", |ui| {
             for e in &emitters {
                 ui.item(&format!("e_{}", key_part(&e.id)), |ui| {
-                    ui.label(&e.id).id("id");
+                    let old = e.id.clone();
+                    ui.text("id", g("gldf.common.id", lang), &e.id)
+                        .on_change(move |m, text, _| {
+                            let new = text.trim();
+                            if !new.is_empty() && new != old {
+                                m.apply(GldfAction::RenameEmitter {
+                                    old_id: old.clone(),
+                                    new_id: new.to_string(),
+                                });
+                            }
+                        });
+                    let total = e.fixed_light_emitter.len()
+                        + e.changeable_light_emitter.len()
+                        + e.sensor_emitter.len();
                     for (k, f) in e.fixed_light_emitter.iter().enumerate() {
                         let eid = e.id.clone();
                         ui.group(&format!("fixed{k}"), |ui| {
@@ -774,22 +839,117 @@ impl GldfEditor {
                                 }
                             })
                             .id("fields");
+                            if total > 1 {
+                                let id = eid.clone();
+                                ui.button("remove_child", "✕").on_press(move |m, _| {
+                                    m.apply(GldfAction::RemoveLightEmitter {
+                                        emitter_id: id.clone(),
+                                        kind: gldf_rs_editor::LightEmitterKind::Fixed,
+                                        index: k,
+                                    })
+                                });
+                            }
                         });
                     }
-                    for c in &e.changeable_light_emitter {
-                        ui.hint(format!(
-                            "{} · {}",
-                            g("gldf.emitters.kind_changeable", lang),
-                            c.photometry_reference.photometry_id
-                        ));
+                    for (k, c) in e.changeable_light_emitter.iter().enumerate() {
+                        let eid = e.id.clone();
+                        ui.row(|ui| {
+                            ui.label(g("gldf.emitters.kind_changeable", lang))
+                                .id(&format!("changeable{k}_kind"));
+                            let id = eid.clone();
+                            ui.choice(
+                                &format!("changeable{k}_photometry"),
+                                &t.photometry,
+                                &c.photometry_reference.photometry_id,
+                                photometry_opts.clone(),
+                            )
+                            .on_change(move |m, key, _| {
+                                m.apply(GldfAction::SetChangeableLightEmitterPhotometry {
+                                    emitter_id: id.clone(),
+                                    index: k,
+                                    photometry_id: key.to_string(),
+                                })
+                            });
+                            let id = eid.clone();
+                            ui.button(&format!("changeable{k}_remove"), "✕").on_press(
+                                move |m, _| {
+                                    m.apply(GldfAction::RemoveLightEmitter {
+                                        emitter_id: id.clone(),
+                                        kind: gldf_rs_editor::LightEmitterKind::Changeable,
+                                        index: k,
+                                    })
+                                },
+                            );
+                        })
+                        .wrap()
+                        .id(&format!("changeable{k}"));
                     }
-                    for s in &e.sensor_emitter {
-                        ui.hint(format!(
-                            "{} · {}",
-                            g("gldf.emitters.kind_sensor", lang),
-                            s.sensor_reference.sensor_id
-                        ));
+                    for (k, s) in e.sensor_emitter.iter().enumerate() {
+                        let eid = e.id.clone();
+                        ui.row(|ui| {
+                            ui.label(format!(
+                                "{} · {}",
+                                g("gldf.emitters.kind_sensor", lang),
+                                s.sensor_reference.sensor_id
+                            ))
+                            .id(&format!("sensor{k}"));
+                            ui.button(&format!("sensor{k}_remove"), "✕")
+                                .on_press(move |m, _| {
+                                    m.apply(GldfAction::RemoveLightEmitter {
+                                        emitter_id: eid.clone(),
+                                        kind: gldf_rs_editor::LightEmitterKind::Sensor,
+                                        index: k,
+                                    })
+                                });
+                        })
+                        .id(&format!("sensor{k}_row"));
                     }
+                    // another light emitter in this emitter
+                    let first_photometry = photometries.first().cloned().unwrap_or_default();
+                    let first_source = sources.first().cloned().unwrap_or_default();
+                    let first_sensor = sensors.first().cloned().unwrap_or_default();
+                    ui.row(|ui| {
+                        let (id, p, s) =
+                            (e.id.clone(), first_photometry.clone(), first_source.clone());
+                        ui.button(
+                            "add_fixed",
+                            format!("+ {}", g("gldf.emitters.kind_fixed", lang)),
+                        )
+                        .enabled(!p.is_empty() && !s.is_empty())
+                        .on_press(move |m, _| {
+                            m.apply(GldfAction::AddFixedLightEmitter {
+                                emitter_id: id.clone(),
+                                photometry_id: p.clone(),
+                                light_source_id: s.clone(),
+                            })
+                        });
+                        let (id, p) = (e.id.clone(), first_photometry.clone());
+                        ui.button(
+                            "add_changeable",
+                            format!("+ {}", g("gldf.emitters.kind_changeable", lang)),
+                        )
+                        .enabled(!p.is_empty())
+                        .on_press(move |m, _| {
+                            m.apply(GldfAction::AddChangeableLightEmitter {
+                                emitter_id: id.clone(),
+                                photometry_id: p.clone(),
+                            })
+                        });
+                        let (id, s) = (e.id.clone(), first_sensor.clone());
+                        ui.button(
+                            "add_sensor",
+                            format!("+ {}", g("gldf.emitters.kind_sensor", lang)),
+                        )
+                        .enabled(!s.is_empty())
+                        .on_press(move |m, _| {
+                            m.apply(GldfAction::AddSensorEmitter {
+                                emitter_id: id.clone(),
+                                sensor_id: s.clone(),
+                            })
+                        });
+                    })
+                    .wrap()
+                    .id("add_child");
                     let id = e.id.clone();
                     ui.button("remove", g("gldf.common.remove", lang))
                         .confirm(g("gldf.common.confirm_remove", lang))
@@ -803,6 +963,51 @@ impl GldfEditor {
         })
         .hook("gldf-emitters")
         .fact("emitters", emitters.len());
+        // a new emitter of a changeable or a sensor kind
+        ui.row(|ui| {
+            let p = photometries.first().cloned().unwrap_or_default();
+            ui.button(
+                "new_changeable",
+                format!(
+                    "{} ({})",
+                    g("gldf.emitters.new_slot", lang),
+                    g("gldf.emitters.kind_changeable", lang)
+                ),
+            )
+            .enabled(!p.is_empty())
+            .on_press(move |m, _| {
+                m.apply(GldfAction::AddEmitterWithChild {
+                    child_name: None,
+                    kind: gldf_rs_editor::LightEmitterKind::Changeable,
+                    photometry_id: p.clone(),
+                    fixed_light_source_id: String::new(),
+                    multi_channel_light_source_id: String::new(),
+                    sensor_id: String::new(),
+                })
+            });
+            let s = sensors.first().cloned().unwrap_or_default();
+            ui.button(
+                "new_sensor",
+                format!(
+                    "{} ({})",
+                    g("gldf.emitters.new_slot", lang),
+                    g("gldf.emitters.kind_sensor", lang)
+                ),
+            )
+            .enabled(!s.is_empty())
+            .on_press(move |m, _| {
+                m.apply(GldfAction::AddEmitterWithChild {
+                    child_name: None,
+                    kind: gldf_rs_editor::LightEmitterKind::Sensor,
+                    photometry_id: String::new(),
+                    fixed_light_source_id: String::new(),
+                    multi_channel_light_source_id: String::new(),
+                    sensor_id: s.clone(),
+                })
+            });
+        })
+        .wrap()
+        .id("new_kinds");
         // a new emitter: a photometry, a light source, its flux
         if !photometries.is_empty() {
             let (p, s, flux) = &self.new_emitter;
