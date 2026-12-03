@@ -27,7 +27,7 @@ egui-wgpu = { version = "0.38", default-features = false }
 egui-winit = { version = "0.38", default-features = false, features = ["clipboard", "links", "wayland", "x11"] }
 # the system's fonts for what egui's own lack (Chinese, emoji, symbols)
 egui_system_font_provider = "0.38"
-eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export"] }
+eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export", "templates"] }
 eulumdat-i18n.workspace = true
 # the Light scene: the web's viewer and path tracer, on this app's wgpu device
 eulumdat-rt = { workspace = true, features = ["native"] }

@@ -19,7 +19,7 @@ use eulumdat::{
     BugDiagram, Eulumdat, PhotometricComparison, Significance, SymmetryHandler, UnitSystem,
 };
 
-use super::luminaire::{sample, SAMPLES};
+use super::luminaire::sample;
 use super::svg_theme;
 use crate::app::Luminaire;
 use crate::ui::{
@@ -402,8 +402,8 @@ impl Screen for Compare {
         let mut link = vec![("diagram".to_string(), self.mode.id().to_string())];
         // (only a built-in luminaire travels in a link)
         if let Some(b) = &self.b {
-            if let Some(sample) = SAMPLES.iter().find(|s| s.2 == b.name) {
-                link.push(("compare".to_string(), sample.0.to_string()));
+            if let Some(sample) = crate::demo::of_file(&b.name) {
+                link.push(("compare".to_string(), sample.id.to_string()));
             }
         }
         if self.mode.overlaid() && (self.c_a != 0.0 || self.c_b != 0.0) {
@@ -470,10 +470,7 @@ impl Screen for Compare {
                         .map(|o| Opt::new(&o.id, &o.name))
                         .collect()
                 } else {
-                    SAMPLES
-                        .iter()
-                        .map(|(id, name, _, _)| Opt::new(*id, *name))
-                        .collect()
+                    crate::demo::options(&t.ui.app_bar, str::to_string)
                 };
                 // (shown as chosen while it is the one compared with)
                 let chosen = self
@@ -486,10 +483,7 @@ impl Screen for Compare {
                                 .find(|o| o.name == b.name)
                                 .map(|o| o.id.clone())
                         } else {
-                            SAMPLES
-                                .iter()
-                                .find(|s| s.2 == b.name)
-                                .map(|s| s.0.to_string())
+                            crate::demo::of_file(&b.name).map(|s| s.id.to_string())
                         }
                     })
                     .unwrap_or_default();

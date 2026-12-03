@@ -179,13 +179,13 @@ impl Default for Compare {
 fn own_library() -> &'static [LibrarySource] {
     static OWN: OnceLock<Vec<LibrarySource>> = OnceLock::new();
     OWN.get_or_init(|| {
-        crate::screens::luminaire::SAMPLES
+        crate::demo::samples()
             .iter()
-            .filter_map(|(id, title, file, text)| {
-                let spd = spectrum_from_text(file, text)?;
+            .filter_map(|s| {
+                let spd = spectrum_from_text(s.file, s.text)?;
                 Some(LibrarySource {
-                    token: format!("tpl:{id}"),
-                    name: title.to_string(),
+                    token: format!("tpl:{}", s.id),
+                    name: s.title.to_string(),
                     origin: LibraryOrigin::Template,
                     spd: Some(spd),
                     offered: true,

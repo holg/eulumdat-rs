@@ -23,7 +23,7 @@ use eulumdat::UnitSystem;
 use eulumdat_spectrum::observer::Observer;
 
 use crate::app::{new_document, Luminaire, Opened};
-use crate::screens::luminaire::{sample, SAMPLES};
+use crate::screens::luminaire::sample;
 use crate::screens::sensors::add_demo_sensors;
 use crate::sensors::demo_sensors;
 use crate::settings::{self, key, MenuPlace, Settings, Theme};
@@ -669,9 +669,10 @@ impl AppBar {
             // the Demo: the samples and the sensors at hand
             None => {
                 let shown = self.luminaire.as_ref().map(|l| l.name.as_str());
-                items.extend(SAMPLES.iter().map(|(id, name, file, _)| {
-                    let o = Opt::new(format!("sample:{id}"), *name).group(&luminaires);
-                    if shown == Some(*file) {
+                items.extend(crate::demo::samples().iter().map(|s| {
+                    let group = format!("💡 {}", s.group.title(&t.ui.app_bar));
+                    let o = Opt::new(format!("sample:{}", s.id), s.title).group(&group);
+                    if shown == Some(s.file) {
                         o.icon("✓")
                     } else {
                         o

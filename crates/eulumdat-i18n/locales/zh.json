@@ -1475,7 +1475,11 @@
       "ppfd_tip": "补光灯的光子通量、随距离的 PPFD 和光束",
       "projects_title": "此设备上的项目",
       "projects_note": "项目保存在此设备上。如需分享，请将其保存为项目文件。",
-      "edit_project": "✎ 编辑项目…"
+      "edit_project": "✎ 编辑项目…",
+      "demo_luminaires": "灯具（EULUMDAT、IES）",
+      "demo_documents": "TM-33 / ATLA 文档",
+      "demo_bim": "带 BIM 数据（TM-32-24）",
+      "demo_tests": "测试文件"
     }
   },
   "report": {

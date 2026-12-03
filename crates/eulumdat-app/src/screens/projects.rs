@@ -143,7 +143,7 @@ impl Screen for ProjectsScreen {
         let demo_contents = fill(
             &po.contents,
             &[
-                ("{l}", crate::screens::luminaire::SAMPLES.len().to_string()),
+                ("{l}", crate::demo::samples().len().to_string()),
                 ("{s}", crate::sensors::demo_sensors().len().to_string()),
                 ("{c}", "0".into()),
                 ("{f}", "0".into()),

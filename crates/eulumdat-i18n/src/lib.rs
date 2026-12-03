@@ -6496,6 +6496,11 @@ pub struct UiAppBar {
     pub projects_title: String,
     pub projects_note: String,
     pub edit_project: String,
+    // the Demo project's luminaires, by kind
+    pub demo_luminaires: String,
+    pub demo_documents: String,
+    pub demo_bim: String,
+    pub demo_tests: String,
     // the Mac's menu bar (standard titles)
     pub mac_hide: String,
     pub mac_hide_others: String,
@@ -6539,6 +6544,10 @@ impl Default for UiAppBar {
                 "Projects are kept on this device. To pass one on, save it as a project file.",
             ),
             edit_project: s("✎ Edit project…"),
+            demo_luminaires: s("Luminaires (EULUMDAT, IES)"),
+            demo_documents: s("TM-33 / ATLA documents"),
+            demo_bim: s("With BIM data (TM-32-24)"),
+            demo_tests: s("Test files"),
             mac_hide: s("Hide Candelabra"),
             mac_hide_others: s("Hide Others"),
             mac_show_all: s("Show All"),

@@ -357,9 +357,12 @@ impl Welcome {
         }
     }
 
-    /// A link of the page as a button (↗ when it leaves the app).
+    /// A link of the page as a button (↗ when it goes to another site);
+    /// nothing when it would leave for the web app (the text mentions it).
     fn link(ui: &mut Ui<'_, Self>, id: &str, label: &str, href: &str, primary: bool) {
-        let target = links::target_for(href, ui.env());
+        let Some(target) = links::in_app(href, ui.env()) else {
+            return;
+        };
         let label = match target {
             Target::Web(_) => format!("{label} ↗"),
             Target::Screen { .. } => label.to_string(),
@@ -367,6 +370,15 @@ impl Welcome {
         let button = ui.button(id, label);
         let button = if primary { button.primary() } else { button };
         button.on_press(move |_, cx| go(&target, cx));
+    }
+
+    /// A title that is a link where the app has its target, else a heading.
+    fn title_link(ui: &mut Ui<'_, Self>, id: &str, label: &str, href: &str) {
+        if links::in_app(href, ui.env()).is_some() {
+            Self::link(ui, id, label, href, false);
+        } else {
+            ui.heading(label).id(id);
+        }
     }
 
     /// A text with the links it holds as buttons under it.
@@ -377,10 +389,16 @@ impl Welcome {
         } else {
             ui.label(text).id(id);
         }
-        let found = w.links(key);
+        let env = ui.env();
+        let found: Vec<(usize, (String, String))> = w
+            .links(key)
+            .into_iter()
+            .enumerate()
+            .filter(|(_, (_, href))| links::in_app(href, env).is_some())
+            .collect();
         if !found.is_empty() {
             ui.row(|ui| {
-                for (i, (label, href)) in found.iter().enumerate() {
+                for (i, (label, href)) in &found {
                     Self::link(ui, &format!("{id}_link{i}"), label, href, false);
                 }
             })
@@ -709,7 +727,7 @@ impl Screen for Welcome {
                     }
                     for (icon, key, href) in items {
                         ui.group(key, |ui| {
-                            Self::link(ui, "open", &format!("{icon} {}", w.get(key)), href, false);
+                            Self::title_link(ui, "open", &format!("{icon} {}", w.get(key)), href);
                             Self::text_with_links(ui, &w, "text", &format!("{key}s"), true);
                         });
                     }

@@ -310,18 +310,26 @@ fn a_link_brings_its_comparison() {
 fn sources_come_and_go() {
     let (_app, mut s) = compare();
     let menu = options(&s, "cmp/add");
-    assert_eq!(
-        menu,
-        [
-            "a",
-            "bb",
-            "lum",
-            "tpl:demo-led-3000k",
-            "tpl:tm-33-23-horticultural-led",
-            "tpl:tm-32-24-office-downlight-bim"
-        ][..menu.len()]
+    // the references, the luminaire, then the Demo's spectra (more of them
+    // with every template)
+    assert!(
+        menu.starts_with(&[
+            "a".to_string(),
+            "bb".into(),
+            "lum".into(),
+            "tpl:demo-led-3000k".into(),
+            "tpl:tm-33-23-horticultural-led".into(),
+        ]),
+        "{menu:?}"
     );
-    assert!(menu.len() >= 4, "{menu:?}");
+    // (the BIM documents carry no spectrum)
+    assert!(!menu.contains(&"tpl:tm-32-24-office-downlight-bim".to_string()));
+    if cfg!(feature = "templates") {
+        assert!(
+            menu.contains(&"tpl:atla-grow-light-rb".to_string()),
+            "{menu:?}"
+        );
+    }
     item(&mut s, "cmp/add", "bb");
     item(&mut s, "cmp/add", "tpl:demo-led-3000k");
     item(&mut s, "cmp/add", "nothing");

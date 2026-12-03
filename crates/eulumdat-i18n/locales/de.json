@@ -1475,7 +1475,11 @@
       "ppfd_tip": "Photonenstrom, PPFD über den Abstand und der Lichtkegel einer Pflanzenleuchte",
       "projects_title": "Projekte auf diesem Gerät",
       "projects_note": "Projekte werden auf diesem Gerät gespeichert. Zum Weitergeben als Projektdatei speichern.",
-      "edit_project": "✎ Projekt bearbeiten…"
+      "edit_project": "✎ Projekt bearbeiten…",
+      "demo_luminaires": "Leuchten (EULUMDAT, IES)",
+      "demo_documents": "TM-33-/ATLA-Dokumente",
+      "demo_bim": "Mit BIM-Daten (TM-32-24)",
+      "demo_tests": "Testdateien"
     }
   },
   "report": {

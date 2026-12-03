@@ -1475,7 +1475,11 @@
       "ppfd_tip": "Fluxo de fótons, PPFD conforme a distância e feixe de uma luminária de cultivo",
       "projects_title": "Projetos neste dispositivo",
       "projects_note": "Os projetos ficam neste dispositivo. Para passar um adiante, salve-o como arquivo de projeto.",
-      "edit_project": "✎ Editar o projeto…"
+      "edit_project": "✎ Editar o projeto…",
+      "demo_luminaires": "Luminárias (EULUMDAT, IES)",
+      "demo_documents": "Documentos TM-33 / ATLA",
+      "demo_bim": "Com dados BIM (TM-32-24)",
+      "demo_tests": "Arquivos de teste"
     }
   },
   "report": {

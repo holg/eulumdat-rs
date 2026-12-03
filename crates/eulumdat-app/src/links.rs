@@ -4,7 +4,6 @@
 //! links open the same view on every shell. A link to a tool or a sample this
 //! app does not have yet, or to another site, opens on the web.
 
-use crate::screens::luminaire::SAMPLES;
 use crate::ui::LinkPairs;
 
 /// The website the web app and the landing page live on.
@@ -65,7 +64,7 @@ const TABS: &[Tab] = &[
 
 /// A sample this app has.
 fn known(sample: &str) -> bool {
-    SAMPLES.iter().any(|s| s.0 == sample)
+    crate::demo::find(sample).is_some()
 }
 
 /// A link's value with its `%xx` read.
@@ -95,6 +94,16 @@ pub fn pairs(query: &str) -> LinkPairs {
         .filter_map(|kv| kv.split_once('='))
         .map(|(k, v)| (k.to_string(), decode(v)))
         .collect()
+}
+
+/// Where a link of the app's own pages goes in a shell (`env`): a screen of
+/// the app, or another site. Never the website of the web app itself: what
+/// the app does not have is mentioned, not linked (`None`).
+pub fn in_app(href: &str, env: &crate::ui::Env) -> Option<Target> {
+    match target_for(href, env) {
+        Target::Web(url) if url.starts_with(SITE) => None,
+        other => Some(other),
+    }
 }
 
 /// Where `href` goes in a shell (`env`): as [`target`], and a tool the

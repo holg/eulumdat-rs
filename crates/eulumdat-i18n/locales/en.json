@@ -1475,7 +1475,11 @@
       "ppfd_tip": "Photon flux, PPFD at distance and the beam of a grow light",
       "projects_title": "Projects on this device",
       "projects_note": "Projects are kept on this device. To pass one on, save it as a project file.",
-      "edit_project": "✎ Edit project…"
+      "edit_project": "✎ Edit project…",
+      "demo_luminaires": "Luminaires (EULUMDAT, IES)",
+      "demo_documents": "TM-33 / ATLA documents",
+      "demo_bim": "With BIM data (TM-32-24)",
+      "demo_tests": "Test files"
     }
   },
   "report": {

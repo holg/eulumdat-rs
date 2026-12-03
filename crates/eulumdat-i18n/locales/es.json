@@ -1475,7 +1475,11 @@
       "ppfd_tip": "Flujo de fotones, PPFD según la distancia y haz de una luminaria de cultivo",
       "projects_title": "Proyectos en este dispositivo",
       "projects_note": "Los proyectos se guardan en este dispositivo. Para compartir uno, guárdelo como archivo de proyecto.",
-      "edit_project": "✎ Editar el proyecto…"
+      "edit_project": "✎ Editar el proyecto…",
+      "demo_luminaires": "Luminarias (EULUMDAT, IES)",
+      "demo_documents": "Documentos TM-33 / ATLA",
+      "demo_bim": "Con datos BIM (TM-32-24)",
+      "demo_tests": "Archivos de prueba"
     }
   },
   "report": {

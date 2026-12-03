@@ -56,7 +56,7 @@ fn nothing_picked_yet() {
     let (_, s) = overview();
     // the samples are listed, none chosen
     let t = table(&s);
-    assert_eq!(t.rows.len(), SAMPLES.len());
+    assert_eq!(t.rows.len(), crate::demo::samples().len());
     assert!(t.selection.is_empty());
     // what needs a luminaire waits for one
     for id in ["guide/editor", "guide/interior", "guide/report"] {
@@ -102,7 +102,7 @@ fn a_file_of_the_user_s_own_stays_beside_the_samples() {
     app.set_luminaire(road);
     s.poll();
     let t = table(&s);
-    assert_eq!(t.rows.len(), SAMPLES.len() + 1);
+    assert_eq!(t.rows.len(), crate::demo::samples().len() + 1);
     assert_eq!(t.rows[0].key, "file");
     assert_eq!(t.selection, vec!["file".to_string()]);
     // a sample looked at; the file is still there and comes back
@@ -126,9 +126,12 @@ fn sorted_as_asked() {
     let rows = s.model().rows();
     assert!(rows.windows(2).all(|w| w[0].flux_lm >= w[1].flux_lm));
     assert_eq!(table(&s).sort, "lumens");
-    // the grow light is the brightest sample, then the road luminaire
-    assert_eq!(rows[0].key, "sample:tm-33-23-horticultural-led");
-    assert_eq!(rows[1].key, "sample:road-luminaire");
+    // the grow light before the road luminaire (with every template of
+    // the Demo, floodlights come first)
+    let at = |key: &str| rows.iter().position(|r| r.key == key).unwrap();
+    assert!(at("sample:tm-33-23-horticultural-led") < at("sample:road-luminaire"));
+    let brightest = rows.iter().map(|r| r.flux_lm).fold(0.0, f64::max);
+    assert_eq!(rows[0].flux_lm, brightest);
 }
 
 #[test]

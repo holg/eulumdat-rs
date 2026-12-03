@@ -13,7 +13,6 @@ use eulumdat_quiz::{
     AnswerResult, Category, Difficulty, Question, QuizBank, QuizConfig, QuizScore, QuizSession,
 };
 
-use crate::screens::luminaire::SAMPLES;
 use crate::ui::{key_of, Column, Env, LinkPairs, Opt, Resource, Row, Screen, Tone, Ui};
 
 /// The number of questions asked unless the user says otherwise.
@@ -79,7 +78,7 @@ fn sample_ldt(id: &str) -> &'static Eulumdat {
         ["fluorescent-luminaire", "road-luminaire", "projector"]
             .into_iter()
             .filter_map(|id| {
-                let text = SAMPLES.iter().find(|s| s.0 == id)?.3;
+                let text = crate::demo::find(id)?.text;
                 Some((id, Eulumdat::parse(text).ok()?))
             })
             .collect()

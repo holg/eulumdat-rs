@@ -16,7 +16,7 @@ use crate::app::Luminaire;
 use crate::screens::app_bar::{display_name, report_typst};
 use crate::screens::catalog::{catalog, Group};
 use crate::screens::diagrams::{Diagrams, View};
-use crate::screens::luminaire::{sample, SAMPLES};
+use crate::screens::luminaire::sample;
 use crate::screens::sensors::add_demo_sensors;
 use crate::sensors::demo_sensors;
 use crate::ui::{fill, fmt, Column, Cx, Effect, Env, LinkPairs, Resource, Row, Screen, Tone, Ui};
@@ -101,11 +101,16 @@ impl LuminaireRow {
 fn sample_rows() -> &'static [LuminaireRow] {
     static ROWS: OnceLock<Vec<LuminaireRow>> = OnceLock::new();
     ROWS.get_or_init(|| {
-        SAMPLES
+        crate::demo::samples()
             .iter()
-            .filter_map(|(id, ..)| {
-                let l = sample(id)?;
-                Some(LuminaireRow::of(&format!("sample:{id}"), &l.ldt))
+            .filter_map(|s| {
+                let l = s.luminaire()?;
+                let mut row = LuminaireRow::of(&format!("sample:{}", s.id), &l.ldt);
+                // (a file without a name: the Demo's title for it)
+                if row.name.is_empty() {
+                    row.name = s.title.to_string();
+                }
+                Some(row)
             })
             .collect()
     })
@@ -113,7 +118,7 @@ fn sample_rows() -> &'static [LuminaireRow] {
 
 /// The sample a luminaire is (by the file it was made from).
 fn sample_of(l: &Luminaire) -> Option<&'static str> {
-    SAMPLES.iter().find(|s| s.2 == l.name).map(|s| s.0)
+    crate::demo::of_file(&l.name).map(|s| s.id)
 }
 
 /// The overview's state.

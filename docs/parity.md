@@ -42,7 +42,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `chart-digitizer` | Spectrum from a chart | 3 | file_pick, label, screen | – |
 | `quiz` | Photometric Knowledge Quiz | 11 | button, choice, label, number, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
-| `welcome` | Candelabra | 320 | button, label, screen, section, stack, toggle | – |
+| `welcome` | Candelabra | 303 | button, label, screen, section, stack, toggle | – |
 | `overview` | Overview | 44 | button, card, label, screen, section, stack, table, value | – |
 | `projects` | Projects on this device | 7 | button, file_pick, label, screen, stack, table | – |
 | `project-editor` | ✎ Edit project… | 3 | button, label, screen | – |

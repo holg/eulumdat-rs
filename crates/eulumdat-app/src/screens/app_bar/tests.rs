@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::screens::luminaire::SAMPLES;
 use crate::ui::node::Kind;
 use crate::ui::{EventKind, Session, UiEvent, Value};
 
@@ -280,7 +281,7 @@ fn the_project_menu() {
     let all = items(&s, "project");
     assert_eq!(
         all.iter().filter(|o| o.key.starts_with("sample:")).count(),
-        SAMPLES.len()
+        crate::demo::samples().len()
     );
     assert!(title(&s, "project").contains("Demo project"));
     // a sample is the luminaire in work, ticked in the menu

@@ -21,7 +21,10 @@ path = "src/egui_main.rs"
 required-features = ["egui-app"]
 
 [features]
-default = []
+# The web editor's lazy-loaded module exports its lookup with wasm-bindgen;
+# the native apps take the templates without it (default-features = false).
+default = ["web"]
+web = ["dep:wasm-bindgen"]
 manager = ["dep:serde", "dep:toml", "dep:anyhow", "dep:eulumdat"]
 cli = ["manager", "dep:clap"]
 egui-app = ["manager", "dep:eframe", "dep:egui", "dep:rfd"]
@@ -31,7 +34,7 @@ egui-app = ["manager", "dep:eframe", "dep:egui", "dep:rfd"]
 vendor-templates = []
 
 [dependencies]
-wasm-bindgen = { workspace = true }
+wasm-bindgen = { workspace = true, optional = true }
 
 # Manager core (behind "manager" feature)
 anyhow = { workspace = true, optional = true }

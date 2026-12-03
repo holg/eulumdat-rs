@@ -9,6 +9,7 @@ use eulumdat::PhotometricCalculations;
 
 use super::*;
 use crate::app::AppCtx;
+use crate::screens::luminaire::SAMPLES;
 use crate::ui::node::{ChoiceProps, Kind, ProgressProps, TableProps, ValueProps};
 use crate::ui::{EventKind, Runner, Session, UiEvent, Value};
 

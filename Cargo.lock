@@ -4753,6 +4753,7 @@ dependencies = [
  "eulumdat-spectrum",
  "eulumdat-tm25",
  "eulumdat-typst",
+ "eulumdat-wasm-templates",
  "image",
  "miniz_oxide",
  "serde",

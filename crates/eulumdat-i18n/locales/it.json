@@ -1475,7 +1475,11 @@
       "ppfd_tip": "Flusso di fotoni, PPFD alla distanza e fascio di una lampada per coltivazione",
       "projects_title": "Progetti su questo dispositivo",
       "projects_note": "I progetti restano su questo dispositivo. Per passarne uno, salvalo come file di progetto.",
-      "edit_project": "✎ Modifica il progetto…"
+      "edit_project": "✎ Modifica il progetto…",
+      "demo_luminaires": "Apparecchi (EULUMDAT, IES)",
+      "demo_documents": "Documenti TM-33 / ATLA",
+      "demo_bim": "Con dati BIM (TM-32-24)",
+      "demo_tests": "File di prova"
     }
   },
   "report": {

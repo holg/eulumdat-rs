@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::screens::luminaire::SAMPLES;
 use crate::ui::node::{ChoiceProps, GraphicProps, Kind, TableProps};
 use crate::ui::{EventKind, Session, UiEvent, Value};
 
@@ -56,7 +57,7 @@ fn a_second_luminaire_from_the_built_in_ones() {
     else {
         panic!("a choice")
     };
-    assert_eq!(options.len(), SAMPLES.len());
+    assert_eq!(options.len(), crate::demo::samples().len());
     choose(&mut s, "with/other", "projector");
     // it is the app's: any tool can hand over what to compare with
     assert_eq!(app.other().map(|l| l.name), Some("projector.ldt".into()));

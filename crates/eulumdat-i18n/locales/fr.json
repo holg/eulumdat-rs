@@ -1475,7 +1475,11 @@
       "ppfd_tip": "Flux de photons, PPFD selon la distance et faisceau d’un éclairage horticole",
       "projects_title": "Projets sur cet appareil",
       "projects_note": "Les projets sont conservés sur cet appareil. Pour en transmettre un, enregistrez-le comme fichier de projet.",
-      "edit_project": "✎ Modifier le projet…"
+      "edit_project": "✎ Modifier le projet…",
+      "demo_luminaires": "Luminaires (EULUMDAT, IES)",
+      "demo_documents": "Documents TM-33 / ATLA",
+      "demo_bim": "Avec données BIM (TM-32-24)",
+      "demo_tests": "Fichiers de test"
     }
   },
   "report": {

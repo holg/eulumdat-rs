@@ -25,7 +25,7 @@ use eulumdat_spectrum::spd::Spd;
 use eulumdat_spectrum::weighting::{builtin_curves, CurveError, WeightingCurve};
 
 use super::diagrams::View;
-use super::luminaire::{sample, SAMPLES};
+use super::luminaire::sample;
 use super::svg_theme;
 use crate::app::Luminaire;
 use crate::goniometer::{
@@ -805,16 +805,13 @@ impl Screen for Goniometer {
                         let chosen = self
                             .luminaire
                             .as_ref()
-                            .and_then(|l| SAMPLES.iter().find(|s| s.2 == l.name))
-                            .map_or("", |s| s.0);
+                            .and_then(|l| crate::demo::of_file(&l.name))
+                            .map_or("", |s| s.id);
                         ui.choice(
                             "sample",
                             &v.sample,
                             chosen,
-                            SAMPLES
-                                .iter()
-                                .map(|(id, title, _, _)| Opt::new(*id, *title))
-                                .collect(),
+                            crate::demo::options(&ui.locale().ui.app_bar, str::to_string),
                         )
                         .on_change(|m, id, cx| {
                             if let Some(luminaire) = sample(id) {

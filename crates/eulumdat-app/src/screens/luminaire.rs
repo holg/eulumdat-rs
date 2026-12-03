@@ -9,7 +9,7 @@
 use eulumdat::{PhotometricSummary, Symmetry};
 
 use crate::app::{Luminaire, Opened};
-use crate::ui::{fill, fmt, Cx, Effect, Env, LinkPairs, Opt, Screen, Tone, Ui};
+use crate::ui::{fill, fmt, Cx, Effect, Env, LinkPairs, Screen, Tone, Ui};
 
 /// The built-in luminaires: (link id, name, file name, the file's text:
 /// EULUMDAT, IES for `.ies`, or a TM-33 / ATLA document for `.xml`). Copies
@@ -93,17 +93,7 @@ pub const SAMPLES: [(&str, &str, &str, &str); 11] = [
 
 /// A built-in luminaire by its link id.
 pub fn sample(id: &str) -> Option<Luminaire> {
-    let (_, _, file, text) = SAMPLES.iter().find(|s| s.0 == id)?;
-    if file.ends_with(".xml") {
-        let doc = eulumdat::atla::parse(text).ok()?;
-        return Some(Luminaire::from_doc(*file, doc));
-    }
-    let ldt = if file.to_lowercase().ends_with(".ies") {
-        eulumdat::IesParser::parse(text).ok()?
-    } else {
-        eulumdat::Eulumdat::parse(text).ok()?
-    };
-    Some(Luminaire::from_ldt(*file, ldt))
+    crate::demo::luminaire(id)
 }
 
 /// The screen's state (the luminaire itself is the app's).
@@ -160,7 +150,7 @@ impl Screen for LuminaireHub {
         let (luminaire, sensors) = cx.env.app.read(|s| (s.luminaire.clone(), s.sensors.len()));
         // (another file took the sample's place)
         if let Some(l) = &luminaire {
-            if !SAMPLES.iter().any(|s| s.0 == self.sample && s.2 == l.name) {
+            if crate::demo::find(&self.sample).is_none_or(|s| s.file != l.name) {
                 self.sample.clear();
             }
         }
@@ -208,10 +198,7 @@ impl Screen for LuminaireHub {
             ui.file_pick("open", &t.ui.file.open)
                 .accept(&[".ldt", ".ies", ".xml", ".json"])
                 .on_file(|m, file, cx| m.read(file.name, file.token, cx));
-            let options = SAMPLES
-                .iter()
-                .map(|(id, name, _, _)| Opt::new(*id, *name))
-                .collect();
+            let options = crate::demo::options(&t.ui.app_bar, str::to_string);
             ui.choice("sample", &t.ui.header.templates, &self.sample, options)
                 .on_change(|m, id, cx| {
                     if let Some(luminaire) = sample(id) {

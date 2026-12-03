@@ -130,14 +130,18 @@ fn its_links_go_to_the_tools() {
         s.take_effects().as_slice(),
         [Effect::Navigate { route, .. }] if route == "overview" || route == "luminaire"
     ));
-    // the Light scene is the web's for now: the website, marked so
-    assert!(text(&s, "views/v0/open").ends_with('↗'));
-    s.dispatch(UiEvent::press("views/v0/open"));
+    // the Light scene is the shell's own: not offered where it has none
+    // (the website is never linked)
+    assert!(s.table().get("views/v0/open").is_none());
+    let mut env = Env::new("en").in_app(&app);
+    env = env.with_caps(&[crate::screens::interior::CAP_LIGHT_SCENE]);
+    let mut with_scene = Session::<Welcome>::open(env, &Vec::new());
+    with_scene.dispatch(UiEvent::press("views/v0/open"));
     assert_eq!(
-        s.take_effects(),
-        vec![Effect::OpenUrl {
-            url: "https://candelabra.eu/app/#tab=light-scene&sample=road-luminaire&scene=street"
-                .into()
+        with_scene.take_effects(),
+        vec![Effect::Navigate {
+            route: "light-scene".into(),
+            link: vec![("scene".into(), "street".into())],
         }]
     );
     // a sister site
@@ -148,8 +152,10 @@ fn its_links_go_to_the_tools() {
             url: "https://gldf.icu".into()
         }]
     );
-    // a link inside a text becomes a button under it
-    assert!(s.table().get("views/samples_links").is_some());
+    // a link inside a text becomes a button under it (the samples' links
+    // are the Light scene's)
+    assert!(with_scene.table().get("views/samples_links").is_some());
+    assert!(s.table().get("views/samples_links").is_none());
 }
 
 #[test]
@@ -170,5 +176,37 @@ fn pictures_only_with_the_feature() {
     } else {
         assert!(picture.is_none());
         assert!(s.table().get("hero/caption").is_none());
+    }
+}
+
+/// Every button of the page, pressed in every language, with and without
+/// the shell's own Light scene: nothing opens the web app's site.
+#[test]
+fn no_link_leaves_for_the_website() {
+    for lang in ["en", "de", "fr", "es", "it", "ru", "pt-BR", "zh"] {
+        for caps in [&[][..], &[crate::screens::interior::CAP_LIGHT_SCENE][..]] {
+            let app = AppCtx::new();
+            let env = Env::new(lang).in_app(&app).with_caps(caps);
+            let mut s = Session::<Welcome>::open(env, &Vec::new());
+            let buttons: Vec<String> = s
+                .table()
+                .nodes
+                .iter()
+                .filter(|n| matches!(n.kind, Kind::Button(_)))
+                .map(|n| n.id.clone())
+                .collect();
+            assert!(buttons.len() > 10, "{lang}: {}", buttons.len());
+            for id in buttons {
+                s.dispatch(UiEvent::press(&id));
+                for effect in s.take_effects() {
+                    if let Effect::OpenUrl { url } = &effect {
+                        assert!(
+                            !url.starts_with(crate::links::SITE),
+                            "{lang} {caps:?}: {id} opens {url}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
