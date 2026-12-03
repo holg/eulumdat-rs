@@ -357,3 +357,42 @@ fn every_language() {
         }
     }
 }
+
+/// The app opens a .gldf: the GLDF editor gets the document, the first
+/// variant's photometry becomes the luminaire in work, its 3D model the
+/// body.
+#[test]
+fn a_gldf_opened_by_the_app() {
+    let app = AppCtx::new();
+    let road = include_bytes!("../../../../eulumdat-scene/samples/road_luminaire.ldt");
+    let bytes = crate::gldf_export::luminaire_gldf("road_luminaire.ldt", road).unwrap();
+    let opened = app.open_file("road.gldf", &bytes).expect("opened");
+    assert_eq!(opened, crate::app::Opened::Luminaire);
+    let l = app.luminaire().unwrap();
+    assert_eq!(l.ldt.luminous_flux().round(), 33200.0);
+    assert!(l.body.is_none(), "no 3D model in this one");
+    let env = Env::new("en").in_app(&app);
+    assert!(doc_of(&env).lock().unwrap().open);
+
+    // a GLDF with an L3D model (gldf-rs's test data, when the checkout is there)
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../gldf-rs/tests/data");
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        eprintln!("skipped: no {dir}");
+        return;
+    };
+    let mut with_body = 0;
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().is_none_or(|x| x != "gldf") {
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap();
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let app = AppCtx::new();
+        if app.open_file(&name, &bytes).is_ok() && app.luminaire().unwrap().body.is_some() {
+            with_body += 1;
+        }
+    }
+    eprintln!("{with_body} GLDFs of gldf-rs's test data open with a body");
+    assert!(with_body > 0, "some test GLDF has a 3D model");
+}

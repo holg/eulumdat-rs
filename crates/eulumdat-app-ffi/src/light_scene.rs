@@ -303,11 +303,16 @@ impl LightSceneSession {
         let mut of = self.luminaire_of.lock().unwrap();
         if *of != at {
             *of = at;
-            self.view
-                .lock()
-                .unwrap()
-                .viewer
-                .load(&l.name, (*l.ldt).clone(), None);
+            let mut view = self.view.lock().unwrap();
+            view.viewer.load(&l.name, (*l.ldt).clone(), None);
+            // its 3D body (a GLDF variant's model), else none
+            let body = l
+                .body
+                .as_deref()
+                .and_then(|b| eulumdat_scene::l3d::mesh_source_from_l3d(b))
+                .and_then(|s| eulumdat_scene::mesh::LuminaireMesh::from_source(&s))
+                .map(Arc::new);
+            view.viewer.set_mesh(body);
         }
         true
     }

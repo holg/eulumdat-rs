@@ -16,6 +16,8 @@ use eulumdat_app::app::{AppCtx, Luminaire, Watch};
 use leptos::prelude::*;
 
 thread_local! {
+    /// The body last given to the Light scene.
+    static BODY: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static APP: AppCtx = AppCtx::new();
     /// Keeps the bridge told for as long as the page lives.
     static WATCH: std::cell::RefCell<Option<Watch>> = const { std::cell::RefCell::new(None) };
@@ -56,11 +58,17 @@ pub fn bridge(
                 l.name == name && *l.ldt == ldt && fingerprint(&l.doc) == fingerprint(&doc)
             });
             if !same {
+                // (the 3D body stays with the same file)
+                let body = app
+                    .luminaire()
+                    .filter(|l| l.name == name)
+                    .and_then(|l| l.body.clone());
                 app.set_luminaire(Luminaire {
                     name,
                     doc: Arc::new(doc),
                     ldt: Arc::new(ldt),
                     lamp_set: lamp_set.get_untracked(),
+                    body,
                 });
             }
         }
@@ -87,6 +95,8 @@ pub fn bridge(
             }
         }
     });
+    // the 3D body of the app's luminaire (a GLDF variant's) for the Light scene
+    let body_mesh = use_context::<RwSignal<Option<Arc<eulumdat_scene::mesh::LuminaireMesh>>>>();
     // the app → the editor: after the event that changed it is over (the
     // change may come from inside one of the editor's own effects)
     let watch = app.watch({
@@ -111,6 +121,16 @@ pub fn bridge(
                     }
                     if lamp_set.get_untracked() != luminaire.lamp_set {
                         set_lamp_set.set(luminaire.lamp_set);
+                    }
+                    if let (Some(signal), Some(body)) = (body_mesh, luminaire.body.clone()) {
+                        // (made once per body)
+                        let key = Arc::as_ptr(&body) as usize;
+                        if BODY.with(|b| b.replace(key)) != key {
+                            let mesh = eulumdat_scene::l3d::mesh_source_from_l3d(&body)
+                                .and_then(|s| eulumdat_scene::mesh::LuminaireMesh::from_source(&s))
+                                .map(Arc::new);
+                            signal.set(mesh);
+                        }
                     }
                 },
                 Duration::ZERO,

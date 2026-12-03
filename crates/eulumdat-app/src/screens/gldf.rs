@@ -84,6 +84,126 @@ pub struct GldfEditor {
 /// Where the app keeps its GLDF document.
 const KEPT: &str = "gldf";
 
+/// A variant as a luminaire of the app: the photometry of its first
+/// emitter (else the product's first photometry file that reads), its 3D
+/// model (an L3D) as the body. `None` without any photometry.
+pub fn variant_luminaire(state: &GldfState, variant: usize) -> Option<crate::app::Luminaire> {
+    let p = &state.product;
+    let gd = &p.general_definitions;
+    let v = p
+        .product_definitions
+        .variants
+        .as_ref()
+        .and_then(|v| v.variant.get(variant));
+    let geometry = v.and_then(|v| v.geometry.as_ref());
+    let luminaire = emitter_photometry(state, geometry).or_else(|| {
+        // any photometry file of the product that reads
+        gd.files
+            .file
+            .iter()
+            .filter(|f| f.content_type.starts_with("ldc/"))
+            .find_map(|f| {
+                let bytes = state.embedded_files.get(&f.id)?;
+                crate::app::Luminaire::from_file(&f.file_name, bytes).ok()
+            })
+    })?;
+    // its body: the variant's 3D model
+    let body = geometry
+        .and_then(|g| g.model_geometry_reference.as_ref())
+        .and_then(|m| {
+            gd.geometries
+                .as_ref()?
+                .model_geometry
+                .iter()
+                .find(|g| g.id == m.geometry_id)
+        })
+        .and_then(|g| {
+            g.geometry_file_reference
+                .iter()
+                .find_map(|r| state.embedded_files.get(&r.file_id))
+        });
+    Some(match body {
+        Some(l3d) => luminaire.with_body(l3d.clone()),
+        None => luminaire,
+    })
+}
+
+/// The photometry of the emitter a variant's geometry shows (else the
+/// product's first emitter).
+fn emitter_photometry(
+    state: &GldfState,
+    geometry: Option<&gldf_rs::gldf::Geometry>,
+) -> Option<crate::app::Luminaire> {
+    let gd = &state.product.general_definitions;
+    let emitter_id = geometry
+        .and_then(|g| {
+            g.model_geometry_reference
+                .as_ref()
+                .and_then(|m| m.emitter_reference.first().map(|r| r.emitter_id.clone()))
+                .or_else(|| {
+                    g.simple_geometry_reference
+                        .as_ref()
+                        .map(|s| s.emitter_id.clone())
+                })
+                .or_else(|| g.emitter_reference.first().map(|r| r.emitter_id.clone()))
+        })
+        .or_else(|| gd.emitters.as_ref()?.emitter.first().map(|e| e.id.clone()))?;
+    let emitter = gd
+        .emitters
+        .as_ref()?
+        .emitter
+        .iter()
+        .find(|e| e.id == emitter_id)?;
+    let photometry_id = emitter
+        .fixed_light_emitter
+        .first()
+        .map(|f| f.photometry_reference.photometry_id.clone())
+        .or_else(|| {
+            emitter
+                .changeable_light_emitter
+                .first()
+                .map(|c| c.photometry_reference.photometry_id.clone())
+        })?;
+    let file_id = gd
+        .photometries
+        .as_ref()?
+        .photometry
+        .iter()
+        .find(|p| p.id == photometry_id)?
+        .photometry_file_reference
+        .as_ref()?
+        .file_id
+        .clone();
+    let file = gd.files.file.iter().find(|f| f.id == file_id)?;
+    let bytes = state.embedded_files.get(&file_id)?;
+    crate::app::Luminaire::from_file(&file.file_name, bytes).ok()
+}
+
+/// A .gldf opened by the app: the GLDF editor's document, its first
+/// variant the luminaire in work (with its body).
+pub fn open_in_app(
+    app: &crate::app::AppCtx,
+    name: &str,
+    bytes: &[u8],
+) -> Result<crate::app::Opened, String> {
+    let editable = EditableGldf::from_buf(bytes.to_vec()).map_err(|e| format!("{name}: {e:#}"))?;
+    let doc = app.kept::<Mutex<GldfDoc>>(KEPT);
+    let luminaire = {
+        let mut d = doc.lock().unwrap_or_else(|e| e.into_inner());
+        d.state.apply(GldfAction::LoadWithFiles {
+            product: editable.product,
+            embedded_files: editable.embedded_files,
+        });
+        d.name = name.rsplit(['/', '\\']).next().unwrap_or(name).to_string();
+        d.open = true;
+        d.rev += 1;
+        variant_luminaire(&d.state, 0)
+    };
+    let luminaire = luminaire.ok_or_else(|| format!("{name}: no photometry in the GLDF"))?;
+    app.set_luminaire(luminaire);
+    Ok(crate::app::Opened::Luminaire)
+}
+
 /// The app's GLDF document (the editor's; the Lisp console's GLDF
 /// functions edit it too).
 pub fn doc_of(env: &Env) -> Arc<Mutex<GldfDoc>> {

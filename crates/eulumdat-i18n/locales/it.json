@@ -1617,7 +1617,8 @@
       "none_yet": "Ancora nessuno.",
       "size": "Dimensione",
       "saved": "{name} salvato.",
-      "no_luminaire": "Aprite prima un apparecchio."
+      "no_luminaire": "Aprite prima un apparecchio.",
+      "in_light_scene": "🧊 Nella scena luminosa"
     }
   },
   "report": {

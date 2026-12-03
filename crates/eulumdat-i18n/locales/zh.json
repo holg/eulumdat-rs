@@ -1617,7 +1617,8 @@
       "none_yet": "暂无。",
       "size": "大小",
       "saved": "已保存 {name}。",
-      "no_luminaire": "请先打开一个灯具。"
+      "no_luminaire": "请先打开一个灯具。",
+      "in_light_scene": "🧊 在光场景中"
     }
   },
   "report": {

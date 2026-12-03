@@ -1617,7 +1617,8 @@
       "none_yet": "Aucun pour l'instant.",
       "size": "Taille",
       "saved": "{name} enregistré.",
-      "no_luminaire": "Ouvrez d'abord un luminaire."
+      "no_luminaire": "Ouvrez d'abord un luminaire.",
+      "in_light_scene": "🧊 Dans la scène lumineuse"
     }
   },
   "report": {

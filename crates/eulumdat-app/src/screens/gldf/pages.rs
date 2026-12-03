@@ -343,6 +343,22 @@ impl GldfEditor {
                             .on_press(move |m, _| {
                                 m.apply(GldfAction::MoveVariant { index: i, delta: 1 })
                             });
+                        // the variant in the Light scene: its photometry, its 3D body
+                        let no_photometry = g("gldf.bevy.no_l3d", lang);
+                        ui.button("in_scene", &t.in_light_scene)
+                            .on_press(move |m, cx| {
+                                let luminaire = super::variant_luminaire(&m.doc().state, i);
+                                match luminaire {
+                                    Some(l) => {
+                                        cx.env.app.set_luminaire(l);
+                                        cx.effect(Effect::Navigate {
+                                            route: "light-scene".into(),
+                                            link: Vec::new(),
+                                        });
+                                    }
+                                    None => m.notice = Some((Tone::Warning, no_photometry.clone())),
+                                }
+                            });
                         ui.button("duplicate", g("gldf.variants.duplicate", lang))
                             .on_press(move |m, _| {
                                 m.apply(GldfAction::DuplicateVariant { src_idx: i })

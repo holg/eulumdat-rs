@@ -1617,7 +1617,8 @@
       "none_yet": "Nenhum ainda.",
       "size": "Tamanho",
       "saved": "{name} salvo.",
-      "no_luminaire": "Abra uma luminária primeiro."
+      "no_luminaire": "Abra uma luminária primeiro.",
+      "in_light_scene": "🧊 Na cena de luz"
     }
   },
   "report": {

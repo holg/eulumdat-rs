@@ -6844,6 +6844,7 @@ pub struct UiGldf {
     pub size: String,
     pub saved: String,
     pub no_luminaire: String,
+    pub in_light_scene: String,
 }
 
 impl Default for UiGldf {
@@ -6878,6 +6879,7 @@ impl Default for UiGldf {
             size: s("Size"),
             saved: s("Saved {name}."),
             no_luminaire: s("Open a luminaire first."),
+            in_light_scene: s("🧊 In the Light scene"),
         }
     }
 }

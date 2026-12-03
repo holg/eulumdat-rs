@@ -133,6 +133,8 @@ impl LightSceneTool {
                 if at != self.luminaire_of {
                     self.luminaire_of = at;
                     self.viewer.load(&l.name, (*l.ldt).clone(), None);
+                    // its 3D body (a GLDF variant's model), else none
+                    self.viewer.set_mesh(body_mesh(l.body.as_deref()));
                 }
             }
             None if self.luminaire_of == 0 => {
@@ -435,6 +437,12 @@ impl LightSceneTool {
         let s = self.viewer.status();
         s.samples >= s.max_samples
     }
+}
+
+/// The Light scene's luminaire body from an L3D file's bytes.
+pub(crate) fn body_mesh(l3d: Option<&Vec<u8>>) -> Option<Arc<eulumdat_scene::mesh::LuminaireMesh>> {
+    let source = eulumdat_scene::l3d::mesh_source_from_l3d(l3d?)?;
+    eulumdat_scene::mesh::LuminaireMesh::from_source(&source).map(Arc::new)
 }
 
 #[cfg(test)]

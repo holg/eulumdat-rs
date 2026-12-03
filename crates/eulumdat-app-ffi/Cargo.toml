@@ -37,7 +37,7 @@ eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features 
 eulumdat-digitize = { workspace = true, features = ["ocr", "plan"] }
 eulumdat-ffi = { path = "../eulumdat-ffi" }
 eulumdat-rt = { workspace = true, features = ["native"] }
-eulumdat-scene.workspace = true
+eulumdat-scene = { workspace = true, features = ["l3d"] }
 eulumdat-typst = { workspace = true, features = ["compile"] }
 futures-channel = "0.3"
 pollster = "0.4"

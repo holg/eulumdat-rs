@@ -1617,7 +1617,8 @@
       "none_yet": "Noch keine.",
       "size": "Größe",
       "saved": "{name} gespeichert.",
-      "no_luminaire": "Öffnen Sie zuerst eine Leuchte."
+      "no_luminaire": "Öffnen Sie zuerst eine Leuchte.",
+      "in_light_scene": "🧊 In der Lichtszene"
     }
   },
   "report": {

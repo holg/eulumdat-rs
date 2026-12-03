@@ -29,6 +29,9 @@ pub struct Luminaire {
     pub ldt: Arc<Eulumdat>,
     /// The lamp set the tools look at.
     pub lamp_set: usize,
+    /// Its 3D body as an L3D file (a GLDF variant's model), when it has
+    /// one: the Light scene draws it.
+    pub body: Option<Arc<Vec<u8>>>,
 }
 
 impl Luminaire {
@@ -39,7 +42,14 @@ impl Luminaire {
             doc: Arc::new(doc),
             ldt: Arc::new(ldt),
             lamp_set: 0,
+            body: None,
         }
+    }
+
+    /// The same luminaire with its 3D body (an L3D file's bytes).
+    pub fn with_body(mut self, l3d: Vec<u8>) -> Self {
+        self.body = Some(Arc::new(l3d));
+        self
     }
 
     pub fn from_ldt(name: impl Into<String>, ldt: Eulumdat) -> Self {
@@ -311,6 +321,12 @@ impl AppCtx {
         let ending = name
             .rsplit_once('.')
             .map_or(String::new(), |(_, e)| e.to_lowercase());
+        #[cfg(feature = "gldf")]
+        if ending == "gldf" {
+            let opened = crate::screens::gldf::open_in_app(self, name, bytes)?;
+            self.keep_item(name, bytes, crate::project::ItemKind::Luminaire);
+            return Ok(opened);
+        }
         let sens_xml = bytes.windows(8).take(800).any(|w| w == b"<SensXML");
         let sensor_ldt = ending == "ldt"
             && Eulumdat::parse(&text).is_ok_and(|ldt| eulumdat::sensor::is_sensor_ldt(&ldt));
