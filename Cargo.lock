@@ -4748,6 +4748,7 @@ dependencies = [
  "eulumdat-goniosim",
  "eulumdat-i18n",
  "eulumdat-ifc",
+ "eulumdat-quiz",
  "eulumdat-scene",
  "eulumdat-spectrum",
  "eulumdat-tm25",

@@ -263,6 +263,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             &f.digitizer_desc,
             false,
         ),
+        tool(
+            "quiz",
+            &f.quiz_title,
+            "🎓",
+            Group::Tools,
+            &f.quiz_desc,
+            false,
+        ),
     ];
     // the Light scene is drawn by the shell itself (an engine of its own,
     // the shared panel beside it): only where the shell can

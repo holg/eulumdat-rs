@@ -37,6 +37,8 @@ eulumdat-i18n = { workspace = true }
 # rooms, luminaires and exits of a building model (the Interior designer's
 # "room from an IFC model")
 eulumdat-ifc = { workspace = true }
+# the lighting quiz: its questions in eight languages
+eulumdat-quiz = { path = "../eulumdat-quiz", version = "0.8.1" }
 eulumdat-scene = { workspace = true }
 eulumdat-spectrum = { workspace = true }
 # ray files (IES TM-25, LightTools) as a near-field source of the goniometer

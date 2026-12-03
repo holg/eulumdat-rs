@@ -127,6 +127,8 @@ pub fn target(href: &str) -> Target {
     let (route, mut link) = if rest.is_empty() || rest == "#" {
         // the workbench itself
         ("overview", Vec::new())
+    } else if rest == "quiz.html" {
+        ("quiz", Vec::new())
     } else if let Some(query) = rest.strip_prefix("#interior?") {
         ("interior", pairs(query))
     } else if let Some(query) = rest.strip_prefix('#') {

@@ -78,6 +78,7 @@ pub mod picture;
 pub mod ppfd;
 pub mod project_editor;
 pub mod projects;
+pub mod quiz;
 pub mod sensor_compare;
 pub mod sensor_planning;
 pub mod sensors;
@@ -139,6 +140,7 @@ pub const ROUTES: &[&str] = &[
     interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
     picture::PictureColours::ROUTE,
+    quiz::Quiz::ROUTE,
     gallery::Gallery::ROUTE,
     welcome::Welcome::ROUTE,
     overview::Overview::ROUTE,
@@ -199,6 +201,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         }
         intensity::IntensityTable::ROUTE => Some(boxed::<intensity::IntensityTable>(env, link)),
         picture::PictureColours::ROUTE => Some(boxed::<picture::PictureColours>(env, link)),
+        quiz::Quiz::ROUTE => Some(boxed::<quiz::Quiz>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),
         welcome::Welcome::ROUTE => Some(boxed::<welcome::Welcome>(env, link)),
         overview::Overview::ROUTE => Some(boxed::<overview::Overview>(env, link)),
