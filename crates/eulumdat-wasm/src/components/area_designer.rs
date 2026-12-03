@@ -410,12 +410,16 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     let (polygon_wip, set_polygon_wip) = signal(Vec::<(f64, f64)>::new());
 
     // --- Site map (OpenStreetMap under the plan) ---
-    let site_map = super::site_map::SiteMapState::from_link(|k| url_get(k));
+    // (shared parts; the designer draws the map from the settings. Natural
+    // light: sun, twilight sky or moon at a place and a moment)
+    let site = crate::shell::outdoor_site(|k| url_get(k));
+    let (site_state, site_link) = (site.state, site.link);
+    let (site_map, moon) = (StoredValue::new(site.map), StoredValue::new(site.moon));
     // the area's middle is the site
     let site_anchor = move || (area_width.get() / 2.0, area_depth.get() / 2.0);
     // with the map the plan keeps its true proportions (500 wide)
     let plan_h = Memo::new(move |_| {
-        if site_map.on.get() && site_map.site.get().is_some() {
+        if site_state.with(|s| s.shown()) {
             let (w, d) = match custom_polygon.get() {
                 Some(p) => {
                     let (x0, y0, x1, y1) = p.bounding_box();
@@ -611,7 +615,7 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
             Some(q) => format!("{hash}&{q}&sh={:.1}", sensor_height.get()),
             None => hash,
         };
-        let hash = match site_map.link_query() {
+        let hash = match site_link.get() {
             Some(q) => format!("{hash}&{q}"),
             None => hash,
         };
@@ -779,7 +783,7 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         };
         // the site map under the plan (OpenStreetMap tiles)
         let ph = plan_h.get();
-        let map = site_map.map(site_anchor());
+        let map = site_state.with(|s| s.map(site_anchor()));
         let bounds = custom_polygon
             .get()
             .map(|p| p.bounding_box())
@@ -911,11 +915,11 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
 
     let on_plan_mousedown = move |ev: web_sys::MouseEvent| {
         // moving the site map: the map follows the pointer
-        if site_map.moving.get_untracked() {
-            if let (Some(w), Some(site)) = (screen_to_world_raw(&ev), site_map.site.get_untracked())
-            {
-                site_map.drag.set(Some((w, site)));
-                ev.prevent_default();
+        if site_state.with_untracked(|s| s.moving) {
+            if let Some(w) = screen_to_world_raw(&ev) {
+                if site_map.with_value(|map| map.drag_from(w)) {
+                    ev.prevent_default();
+                }
             }
             return;
         }
@@ -993,13 +997,13 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     };
 
     let on_plan_mousemove = move |ev: web_sys::MouseEvent| {
-        if site_map.drag.with_untracked(|d| d.is_some()) {
+        if site_map.with_value(|map| map.dragging()) {
             if let Some(w) = screen_to_world_raw(&ev) {
                 let anchor = (
                     area_width.get_untracked() / 2.0,
                     area_depth.get_untracked() / 2.0,
                 );
-                site_map.drag_to(w, anchor);
+                site_map.with_value(|map| map.drag_to(w, anchor));
             }
             return;
         }
@@ -1029,19 +1033,13 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     let on_plan_mouseup = move |_ev: web_sys::MouseEvent| {
         set_dragging.set(false);
         sensor_drag.set(None);
-        if site_map.drag.get_untracked().is_some() {
-            site_map.drag.set(None);
-            site_map.store();
-        }
+        site_map.with_value(|map| map.drag_end());
     };
 
     let on_plan_mouseleave = move |_ev: web_sys::MouseEvent| {
         set_dragging.set(false);
         sensor_drag.set(None);
-        if site_map.drag.get_untracked().is_some() {
-            site_map.drag.set(None);
-            site_map.store();
-        }
+        site_map.with_value(|map| map.drag_end());
     };
 
     // --- Quick position presets ---
@@ -1072,7 +1070,6 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     // --- Optimizer state ---
     let (opt_target_lux, set_opt_target_lux) = signal(20.0_f64);
     // moonlight over the area (shown next to the luminaires' results)
-    let moon = super::moon_outdoor::MoonState::new();
     let (opt_target_u0, set_opt_target_u0) = signal(0.0_f64); // 0 = disabled
     let (opt_height_min, set_opt_height_min) = signal(defaults.opt_height_min);
     let (opt_height_max, set_opt_height_max) = signal(defaults.opt_height_max);
@@ -2270,10 +2267,9 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                     // Motion detectors
                     {sensors.with_value(|planner| planner.view())}
                     // Site map (OpenStreetMap)
-                    <super::site_map::SiteMapSidebar state=site_map
-                        on_pick=Callback::new(move |p: super::location_picker::PickedPlace| moon.place.set(Some(p))) />
+                    {site_map.with_value(|map| map.view())}
                     // Moonlight
-                    <super::moon_outdoor::MoonSidebar state=moon/>
+                    {moon.with_value(|m| m.sidebar())}
                 </div>
 
                 // Center: views
@@ -2374,11 +2370,10 @@ pub fn AreaDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                 </div>
                                 {
                                     let (rmin, ravg) = (result.min_lux, result.avg_lux);
-                                    view! {
-                                        <super::moon_outdoor::MoonResults state=moon
-                                            stats=Signal::derive(move || (rmin, ravg))
-                                            target=Signal::derive(move || opt_target_lux.get()) />
-                                    }
+                                    moon.with_value(|m| m.results(
+                                        Signal::derive(move || (rmin, ravg)),
+                                        Signal::derive(move || opt_target_lux.get()),
+                                    ))
                                 }
                                 <div class="area-export-buttons">
                                     <button class="area-export-btn"

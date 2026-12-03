@@ -5032,7 +5032,10 @@ button.ui-section-head {
 .emergency-planning,
 .emergency-results,
 .emergency-legend,
-.ifc-room {
+.ifc-room,
+.site-map,
+.natural-light,
+.natural-light-results {
     font-size: 12px;
 }
 
@@ -5040,7 +5043,8 @@ button.ui-section-head {
 .sensor-planning .ui-number-field,
 .emergency-planning .ui-choice-menu,
 .emergency-planning .ui-number-field,
-.ifc-room .ui-choice-menu {
+.ifc-room .ui-choice-menu,
+.site-map .ui-choice-menu {
     flex-direction: column;
     flex-wrap: nowrap;
     align-items: stretch;
@@ -5051,8 +5055,13 @@ button.ui-section-head {
 .sensor-planning .ui-number-field > .ui-control-label,
 .emergency-planning .ui-choice-menu > .ui-control-label,
 .emergency-planning .ui-number-field > .ui-control-label,
-.ifc-room .ui-choice-menu > .ui-control-label {
+.ifc-room .ui-choice-menu > .ui-control-label,
+.site-map .ui-choice-menu > .ui-control-label {
     width: auto;
+}
+
+.natural-light-results {
+    margin-top: 6px;
 }
 
 .sensor-plan-results,

@@ -36,6 +36,11 @@
 //! - [`ifc_room`]: a room of an IFC building model (its outline, its
 //!   luminaires with their photometry, its exits), a fragment of the
 //!   Interior designer.
+//! - [`natural_light`]: what the sun, the twilight sky or the moon gives on
+//!   open ground at a place and a moment, and what the luminaires could be
+//!   dimmed to then: two fragments of the Outdoor designer.
+//! - [`site_map`]: the Outdoor designer's site map (OpenStreetMap under the
+//!   plan): its settings and the drag that moves it.
 //! - [`picture`]: a chart picture's curves by their colours (the first
 //!   slice of the chart digitizer: a file by token, jobs, a box dragged).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
@@ -62,11 +67,13 @@ pub mod interior_observer;
 pub mod interior_plan;
 pub mod light_scene;
 pub mod luminaire;
+pub mod natural_light;
 pub mod picture;
 pub mod ppfd;
 pub mod sensor_compare;
 pub mod sensor_planning;
 pub mod sensors;
+pub mod site_map;
 pub mod spectral;
 pub mod spectrum_lab;
 pub mod street;
@@ -113,6 +120,9 @@ pub const ROUTES: &[&str] = &[
     emergency_planning::EmergencyPlanning::ROUTE,
     emergency_planning::EmergencyResults::ROUTE,
     ifc_room::IfcRoom::ROUTE,
+    natural_light::NaturalLight::ROUTE,
+    natural_light::NaturalLightResults::ROUTE,
+    site_map::SiteMapPart::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
     interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
@@ -159,6 +169,11 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
             Some(boxed::<emergency_planning::EmergencyResults>(env, link))
         }
         ifc_room::IfcRoom::ROUTE => Some(boxed::<ifc_room::IfcRoom>(env, link)),
+        natural_light::NaturalLight::ROUTE => Some(boxed::<natural_light::NaturalLight>(env, link)),
+        natural_light::NaturalLightResults::ROUTE => {
+            Some(boxed::<natural_light::NaturalLightResults>(env, link))
+        }
+        site_map::SiteMapPart::ROUTE => Some(boxed::<site_map::SiteMapPart>(env, link)),
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
         interior_observer::InteriorObserver::ROUTE => {
             Some(boxed::<interior_observer::InteriorObserver>(env, link))

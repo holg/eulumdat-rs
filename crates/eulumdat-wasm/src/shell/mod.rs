@@ -18,6 +18,7 @@ mod goniometer;
 mod ifc;
 mod interior;
 mod luminaire;
+mod outdoor;
 mod sensor_plan;
 mod spectral;
 mod spectrum_lab;
@@ -40,6 +41,7 @@ pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
 };
+pub use outdoor::{outdoor_site, request_site_map, NaturalLightHost, OutdoorSite, SiteMapHost};
 pub use sensor_plan::{sensor_plan_results, sensor_planner, SensorPlanLinks, SensorPlanner};
 pub use spectral::{spectral_tab, SpectralViewRequest};
 pub use spectrum_lab::spectrum_lab_page;

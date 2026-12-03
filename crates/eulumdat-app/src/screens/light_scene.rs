@@ -8,7 +8,7 @@
 
 use eulumdat_i18n::{Locale, UiLightScene};
 use eulumdat_scene::measure::format_lux;
-use eulumdat_scene::moon::{self, SkyKind};
+use eulumdat_scene::moon::{self, SkyKind, SkyLight};
 use eulumdat_scene::scene::{
     EmStandard, SceneKind, ScenePlan, GRID_EMPHASIS, GRID_EYE, GRID_OPEN_AREA, GRID_ROUTE,
     GRID_ROUTE_BAND, GRID_STAIRS, GRID_STAIRS_BAND, MAX_SENSORS,
@@ -241,6 +241,50 @@ fn numbers(values: &[u32]) -> Vec<Opt> {
         .iter()
         .map(|n| Opt::new(n.to_string(), n.to_string()))
         .collect()
+}
+
+/// What the sky gives at a moment, in words: the sun, the twilight sky, the
+/// moon (its phase, its height, its light on the ground, in its beam and
+/// from the moonlit sky) or the night without it.
+pub(crate) fn sky_readout(t: &UiLightScene, sk: &SkyLight) -> String {
+    let lux = |v: f32| lx(f64::from(v));
+    match sk.kind {
+        SkyKind::Sun => fill(
+            &t.sun_readout,
+            &[
+                ("{alt}", format!("{:.0}", sk.sun_altitude_deg)),
+                ("{lx}", lux(sk.horizontal_lux)),
+                ("{beam}", lux(sk.beam_lux)),
+                ("{sky}", lux(sk.sky_lux)),
+            ],
+        ),
+        SkyKind::Twilight => fill(
+            &t.twilight_readout,
+            &[
+                ("{alt}", format!("{:.0}", sk.sun_altitude_deg)),
+                ("{lx}", lux(sk.horizontal_lux)),
+            ],
+        ),
+        _ if sk.moon.altitude_deg > 0.0 => {
+            let m = &sk.moon;
+            fill(
+                &t.moon_readout,
+                &[
+                    ("{phase}", phase_icon(m.illuminated, m.waxing).to_string()),
+                    ("{pct}", format!("{:.0}", m.illuminated * 100.0)),
+                    ("{alt}", format!("{:.0}", m.altitude_deg)),
+                    ("{lx}", lux(m.horizontal_lux)),
+                    ("{beam}", lux(m.normal_lux)),
+                    ("{sky}", lux(m.sky_lux)),
+                ],
+            )
+        }
+        _ => format!(
+            "{} {}",
+            t.moon_below,
+            fill(&t.night_readout, &[("{lx}", lux(sk.horizontal_lux))])
+        ),
+    }
 }
 
 fn phase_icon(illuminated: f32, waxing: bool) -> &'static str {
@@ -883,45 +927,11 @@ impl LightScenePanel {
                 .on_change(|m, v, _| m.s.north_deg = v as f32);
             ui.toggle("lamps_off", &t.moon_lamps_off, s.lamps_off)
                 .on_change(|m, v, _| m.s.lamps_off = v);
-            let lux = |v: f32| lx(f64::from(v));
-            let readout = match &st.sky {
-                Some(sk) if sk.kind == SkyKind::Sun => fill(
-                    &t.sun_readout,
-                    &[
-                        ("{alt}", format!("{:.0}", sk.sun_altitude_deg)),
-                        ("{lx}", lux(sk.horizontal_lux)),
-                        ("{beam}", lux(sk.beam_lux)),
-                        ("{sky}", lux(sk.sky_lux)),
-                    ],
-                ),
-                Some(sk) if sk.kind == SkyKind::Twilight => fill(
-                    &t.twilight_readout,
-                    &[
-                        ("{alt}", format!("{:.0}", sk.sun_altitude_deg)),
-                        ("{lx}", lux(sk.horizontal_lux)),
-                    ],
-                ),
-                Some(sk) if sk.moon.altitude_deg > 0.0 => {
-                    let m = &sk.moon;
-                    fill(
-                        &t.moon_readout,
-                        &[
-                            ("{phase}", phase_icon(m.illuminated, m.waxing).to_string()),
-                            ("{pct}", format!("{:.0}", m.illuminated * 100.0)),
-                            ("{alt}", format!("{:.0}", m.altitude_deg)),
-                            ("{lx}", lux(m.horizontal_lux)),
-                            ("{beam}", lux(m.normal_lux)),
-                            ("{sky}", lux(m.sky_lux)),
-                        ],
-                    )
-                }
-                Some(sk) => format!(
-                    "{} {}",
-                    t.moon_below,
-                    fill(&t.night_readout, &[("{lx}", lux(sk.horizontal_lux))])
-                ),
-                None => String::new(),
-            };
+            let readout = st
+                .sky
+                .as_ref()
+                .map(|sk| sky_readout(t, sk))
+                .unwrap_or_default();
             if !readout.is_empty() {
                 ui.label(readout).tone(Tone::Accent).id("readout");
             }

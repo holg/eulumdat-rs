@@ -1594,7 +1594,7 @@ pub fn App() -> impl IntoView {
             "interior" => Some(Tab::ZonalDesignerTab),
             // the map designer: the Outdoor designer on its site map
             "maps" => {
-                super::site_map::request_site_map();
+                crate::shell::request_site_map();
                 Some(Tab::AreaDesignerTab)
             }
             "street" => Some(Tab::StreetDesignTab),
@@ -2697,7 +2697,7 @@ pub fn App() -> impl IntoView {
                                     Feature::Area => Tab::AreaDesignerTab,
                                     Feature::Interior => Tab::ZonalDesignerTab,
                                     Feature::Maps => {
-                                        super::site_map::request_site_map();
+                                        crate::shell::request_site_map();
                                         Tab::AreaDesignerTab
                                     }
                                     Feature::Street => Tab::StreetDesignTab,
