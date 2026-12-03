@@ -7,9 +7,12 @@
 //! - [`paint`]: egui drawn with wgpu, into the window or into a picture.
 
 pub mod app;
+pub mod gldf3d;
 pub mod globe;
+pub mod hooks;
 pub mod light_scene;
 pub mod paint;
+pub mod run;
 pub mod screen;
 pub mod skyglow;
 pub mod tm25;

@@ -67,6 +67,8 @@ pub mod floor;
 pub mod gallery;
 #[cfg(feature = "gldf")]
 pub mod gldf;
+#[cfg(feature = "gldf")]
+pub mod gldf3d;
 pub mod globe;
 pub mod goniometer;
 pub mod ifc_room;
@@ -139,6 +141,8 @@ pub const ROUTES: &[&str] = &[
     lisp::LispConsole::ROUTE,
     #[cfg(feature = "gldf")]
     gldf::GldfEditor::ROUTE,
+    #[cfg(feature = "gldf")]
+    gldf3d::Gldf3dPanel::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
     sensor_planning::SensorPlanning::ROUTE,
@@ -194,6 +198,8 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         lisp::LispConsole::ROUTE => Some(boxed::<lisp::LispConsole>(env, link)),
         #[cfg(feature = "gldf")]
         gldf::GldfEditor::ROUTE => Some(boxed::<gldf::GldfEditor>(env, link)),
+        #[cfg(feature = "gldf")]
+        gldf3d::Gldf3dPanel::ROUTE => Some(boxed::<gldf3d::Gldf3dPanel>(env, link)),
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         sensor_compare::SensorCompare::ROUTE => {
             Some(boxed::<sensor_compare::SensorCompare>(env, link))

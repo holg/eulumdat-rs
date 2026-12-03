@@ -53,7 +53,7 @@ impl Group {
 pub const LIGHT_SCENE: &str = "light-scene";
 
 /// Tools a shell draws itself (no shared screen of that route).
-pub const SHELL_ROUTES: [&str; 4] = [LIGHT_SCENE, GLOBE, SKYGLOW, TM25];
+pub const SHELL_ROUTES: [&str; 5] = [LIGHT_SCENE, GLOBE, SKYGLOW, TM25, GLDF_3D];
 
 /// The Skyglow demo: run by the shell (eulumdat-bevy in a view of its own),
 /// the shared panel ([`super::skyglow::SkyglowPanel`]) beside it.
@@ -71,9 +71,19 @@ pub fn shell_capability(route: &str) -> Option<&'static str> {
         GLOBE => Some(super::globe::CAP_GLOBE),
         SKYGLOW => Some(super::skyglow::CAP_SKYGLOW),
         TM25 => Some(super::tm25::CAP_TM25),
+        GLDF_3D => Some(CAP_GLDF_3D),
         _ => None,
     }
 }
+
+/// gldf.icu's 3D variant viewer (gldf-bevy): run by the shells that host it
+/// in a window of their own, the shared panel (`gldf-3d-panel`) choosing the
+/// variant of the app's GLDF document.
+pub const GLDF_3D: &str = "gldf-3d";
+
+/// A shell that hosts gldf-bevy says so (it is only built where the
+/// gldf-rs checkout is beside this one).
+pub const CAP_GLDF_3D: &str = "gldf_3d";
 
 /// The globe of geodb-rs: drawn by the shell (its own wgpu view), the shared
 /// panel ([`super::globe::GlobePanel`]) beside it.
@@ -333,6 +343,20 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
         &t.ui.gldf.about,
         false,
     ));
+    // gldf.icu's 3D variant viewer (the shells that host gldf-bevy)
+    #[cfg(feature = "gldf")]
+    {
+        let title = super::gldf::g("gldf.bevy_viewer.title", &env.lang);
+        let about = super::gldf::g("gldf.bevy_viewer.description", &env.lang);
+        tools.push(tool(
+            GLDF_3D,
+            title.trim_start_matches('🎬').trim(),
+            "🎬",
+            Group::Luminaire,
+            &about,
+            false,
+        ));
+    }
     // AutoLISP on the luminaire (the shells that carry acadlisp)
     #[cfg(feature = "lisp")]
     tools.push(tool(
@@ -395,11 +419,12 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 18] = [
+        const PARTS: [&str; 19] = [
             "app-bar",
             "skyglow-panel",
             "tm25-panel",
             "globe-panel",
+            "gldf-3d-panel",
             // (the digitizer's first prototype: kept for its tests)
             "picture-colours",
             "floor",

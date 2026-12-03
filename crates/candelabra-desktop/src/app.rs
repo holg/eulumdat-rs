@@ -63,6 +63,8 @@ pub struct DesktopApp {
     /// The TM-25 viewer's panel, when it is the tool shown (the viewer runs
     /// in a window of the event loop's).
     pub tm25: Option<crate::tm25::Tm25Tool>,
+    /// gldf.icu's 3D viewer (where gldf-bevy is built in).
+    pub gldf3d: Option<crate::gldf3d::Gldf3dTool>,
     /// The tool that asked for a place, put aside while the globe picks
     /// one (its state kept as it was).
     parked: Option<Parked>,
@@ -119,6 +121,7 @@ impl DesktopApp {
             globe: None,
             skyglow: None,
             tm25: None,
+            gldf3d: None,
             parked: None,
         }
     }
@@ -135,7 +138,17 @@ impl DesktopApp {
         self.globe = None;
         self.skyglow = None;
         self.tm25 = None;
+        {
+            self.gldf3d = None;
+        }
         self.parked = None;
+        // gldf.icu's 3D viewer is the shell's own (its window, the panel here)
+        if route == eulumdat_app::screens::catalog::GLDF_3D {
+            self.screen = None;
+            self.light = None;
+            self.gldf3d = Some(crate::gldf3d::Gldf3dTool::new(&self.env, link));
+            return true;
+        }
         // the TM-25 viewer is the shell's own (its window, the panel here)
         if route == eulumdat_app::screens::catalog::TM25 {
             self.screen = None;
@@ -227,15 +240,25 @@ impl DesktopApp {
         if let Some(tm25) = &mut self.tm25 {
             tm25.set_env(self.env.clone());
         }
+        if let Some(gldf3d) = &mut self.gldf3d {
+            gldf3d.set_env(self.env.clone());
+        }
     }
 
     /// The Bevy demo the event loop is to run in its own window (the
     /// Skyglow tool's, while it is shown).
     pub fn bevy_wanted(&self) -> Option<crate::skyglow::Wanted> {
-        self.skyglow
+        let wanted = self
+            .skyglow
             .as_ref()
             .and_then(crate::skyglow::SkyglowTool::wanted)
-            .or_else(|| self.tm25.as_ref().and_then(crate::tm25::Tm25Tool::wanted))
+            .or_else(|| self.tm25.as_ref().and_then(crate::tm25::Tm25Tool::wanted));
+        let wanted = wanted.or_else(|| {
+            self.gldf3d
+                .as_ref()
+                .and_then(crate::gldf3d::Gldf3dTool::wanted)
+        });
+        wanted
     }
 
     /// The user closed the demo's window.
@@ -245,6 +268,9 @@ impl DesktopApp {
         }
         if let Some(tm25) = &mut self.tm25 {
             tm25.window_closed();
+        }
+        if let Some(gldf3d) = &mut self.gldf3d {
+            gldf3d.window_closed();
         }
     }
 
@@ -462,7 +488,9 @@ impl DesktopApp {
                     )
                     .truncate(),
                 );
+                let gldf3d = self.gldf3d.is_some();
                 let current = match (&self.light, &self.globe, &self.skyglow) {
+                    _ if gldf3d => Some(eulumdat_app::screens::catalog::GLDF_3D),
                     _ if self.tm25.is_some() => Some(eulumdat_app::screens::catalog::TM25),
                     (_, _, Some(_)) => Some(eulumdat_app::screens::catalog::SKYGLOW),
                     (_, Some(_), None) => Some(eulumdat_app::screens::catalog::GLOBE),
@@ -530,6 +558,10 @@ impl DesktopApp {
         }
         if let Some(tm25) = &mut self.tm25 {
             tm25.show(ui);
+            return;
+        }
+        if let Some(gldf3d) = &mut self.gldf3d {
+            gldf3d.show(ui);
             return;
         }
         if let Some(globe) = &mut self.globe {
@@ -608,6 +640,19 @@ impl DesktopApp {
             }
             if self.tm25.is_none() {
                 self.tm25 = Some(tool);
+            }
+        }
+        // the 3D viewer's panel: another screen (the GLDF editor)
+        if let Some(mut tool) = self.gldf3d.take() {
+            for effect in std::mem::take(&mut tool.pending) {
+                if let Some(Asked::Go(route, link)) =
+                    self.answer(effect, &mut tool.panel, false, ctx)
+                {
+                    go = Some((route, link));
+                }
+            }
+            if self.gldf3d.is_none() {
+                self.gldf3d = Some(tool);
             }
         }
         if let Some(code) = language {

@@ -1,0 +1,18 @@
+[package]
+name = "candelabra-gldf"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Candelabra's desktop app with gldf.icu's 3D variant viewer (gldf-bevy, Bevy 0.20, from the gldf-rs checkout beside this one). Local only: a workspace of its own that CI never builds; once gldf-bevy on Bevy 0.20 is on crates.io the desktop app takes it directly."
+
+# not a member of the eulumdat-rs workspace
+[workspace]
+
+[[bin]]
+name = "candelabra-gldf"
+path = "src/main.rs"
+
+[dependencies]
+bevy_app = { version = "0.20", default-features = false }
+candelabra-desktop = { path = "../../crates/candelabra-desktop" }
+gldf-bevy = { path = "../../../gldf-rs/crates/gldf-bevy" }

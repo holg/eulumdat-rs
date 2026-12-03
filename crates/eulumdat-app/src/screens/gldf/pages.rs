@@ -343,6 +343,21 @@ impl GldfEditor {
                             .on_press(move |m, _| {
                                 m.apply(GldfAction::MoveVariant { index: i, delta: 1 })
                             });
+                        // the variant in gldf.icu's 3D viewer (where the shell hosts it)
+                        if env
+                            .caps
+                            .iter()
+                            .any(|c| c == crate::screens::catalog::CAP_GLDF_3D)
+                        {
+                            ui.button("in_3d", g("gldf.bevy.title", lang)).on_press(
+                                move |_, cx| {
+                                    cx.effect(Effect::Navigate {
+                                        route: crate::screens::catalog::GLDF_3D.into(),
+                                        link: vec![("variant".into(), i.to_string())],
+                                    })
+                                },
+                            );
+                        }
                         // the variant in the Light scene: its photometry, its 3D body
                         let no_photometry = g("gldf.bevy.no_l3d", lang);
                         ui.button("in_scene", &t.in_light_scene)

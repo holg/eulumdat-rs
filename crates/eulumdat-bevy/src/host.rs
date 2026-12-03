@@ -119,6 +119,13 @@ impl HostedApp {
                 ..default()
             })
             .add_before::<RenderPlugin>(HostWindowPlugin(handle));
+        // Another crate in the build may turn Bevy's winit on (gldf-bevy's
+        // viewer binary needs it, and features are one set per build): the
+        // host has the event loop, Bevy must not make a second one.
+        #[cfg(feature = "winit")]
+        {
+            plugins = plugins.disable::<bevy::winit::WinitPlugin>();
+        }
         if let Some(folder) = &options.assets {
             plugins = plugins.set(bevy::asset::AssetPlugin {
                 file_path: folder.clone(),

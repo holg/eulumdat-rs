@@ -50,13 +50,42 @@ pub enum Wanted {
     },
     /// The TM-25 viewer with a ray file.
     Tm25 { path: String, title: String },
+    /// gldf.icu's 3D viewer with a variant of a GLDF (the GLDF editor's
+    /// document as it would be saved; another revision opens it again).
+    Gldf {
+        gldf: Shared,
+        variant: usize,
+        title: String,
+    },
+}
+
+/// A file's bytes shared with the event loop, the same when made for the
+/// same revision (compared without reading them: the loop asks every frame).
+#[derive(Clone)]
+pub struct Shared {
+    pub rev: u64,
+    pub bytes: std::sync::Arc<Vec<u8>>,
+}
+
+impl PartialEq for Shared {
+    fn eq(&self, other: &Self) -> bool {
+        self.rev == other.rev && std::sync::Arc::ptr_eq(&self.bytes, &other.bytes)
+    }
+}
+
+impl std::fmt::Debug for Shared {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "rev {} ({} bytes)", self.rev, self.bytes.len())
+    }
 }
 
 impl Wanted {
     /// The window's title.
     pub fn title(&self) -> &str {
         match self {
-            Self::Skyglow { title, .. } | Self::Tm25 { title, .. } => title,
+            Self::Skyglow { title, .. } | Self::Tm25 { title, .. } | Self::Gldf { title, .. } => {
+                title
+            }
         }
     }
 }

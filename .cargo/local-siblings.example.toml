@@ -15,3 +15,13 @@ bimifc-writer = { path = "../bimifc/crates/bimifc-writer" }
 # read-write; bevyengine/bevy#12849), when ../bevy-0.20-a10 exists:
 # bevy_render = { path = "../bevy-0.20-a10/bevy_render" }
 # bevy_pbr = { path = "../bevy-0.20-a10/bevy_pbr" }
+# gldf.icu's 3D viewer (gldf-bevy on Bevy 0.20, ../gldf-rs) for the shells'
+# feature `gldf-viewer` (crates.io has gldf-bevy 0.5.1 on Bevy 0.19 only);
+# gldf-rs's crates and this workspace's eulumdat crates one copy each
+eulumdat-bevy = { path = "crates/eulumdat-bevy" }
+eulumdat-i18n = { path = "crates/eulumdat-i18n" }
+gldf-bevy = { path = "../gldf-rs/crates/gldf-bevy" }
+gldf-rs = { path = "../gldf-rs/crates/gldf-rs-lib" }
+gldf-rs-editor = { path = "../gldf-rs/crates/gldf-rs-editor" }
+gldf-rs-i18n = { path = "../gldf-rs/crates/gldf-rs-i18n" }
+gldf-rs-lisp = { path = "../gldf-rs/crates/gldf-rs-lisp" }

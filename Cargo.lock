@@ -3053,6 +3053,7 @@ dependencies = [
 name = "candelabra-desktop"
 version = "0.8.1"
 dependencies = [
+ "bevy_app",
  "candelabra-globe",
  "egui 0.38.0",
  "egui-wgpu 0.38.0",
@@ -5833,8 +5834,6 @@ dependencies = [
 [[package]]
 name = "gldf-rs"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "54d143e6e8f775d3572b14484d17faeb776a3f6d0126f00e692c7062fccd5289"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -5854,8 +5853,6 @@ dependencies = [
 [[package]]
 name = "gldf-rs-editor"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c362e6c5d434185ee06de3b5fb21ae6b8f19daa6c2d8ee9c9068f047e58ec96d"
 dependencies = [
  "anyhow",
  "gldf-rs",
@@ -5868,8 +5865,6 @@ dependencies = [
 [[package]]
 name = "gldf-rs-i18n"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e636912c4e0af9c32a6a7d149db78626a1eecea4962a749c898221abd4faaa6d"
 dependencies = [
  "gldf-rs",
  "serde",
@@ -5879,8 +5874,6 @@ dependencies = [
 [[package]]
 name = "gldf-rs-lisp"
 version = "0.5.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73f498f8ecb2bfb2710201aea69d5b2ba45caf10257c61466f6b51f31b78bb81"
 dependencies = [
  "acadlisp",
  "anyhow",
@@ -15365,3 +15358,7 @@ dependencies = [
  "syn 2.0.117",
  "winnow 0.7.15",
 ]
+
+[[patch.unused]]
+name = "gldf-bevy"
+version = "0.5.1"
