@@ -39,6 +39,30 @@ pub fn luminaire_gldf(name: &str, content: &[u8]) -> Result<Vec<u8>, String> {
     gldf.save_to_buf().map_err(|e| e.to_string())
 }
 
+/// The GLDF of a luminaire in work (`base`: its file name without ending):
+/// through its TM-33 document when it holds what an LDT cannot (a
+/// spectrum, BIM data), else through its LDT.
+pub fn document_gldf(
+    base: &str,
+    doc: &eulumdat::atla::LuminaireOpticalData,
+    ldt: &eulumdat::Eulumdat,
+) -> Result<Vec<u8>, String> {
+    use eulumdat::atla::tm33;
+    let contents = tm33::contents(doc);
+    if contents.spectrum || contents.bim {
+        let opts = tm33::WriteOptions {
+            today: None,
+            creator: None,
+        };
+        if let Ok(xml) = tm33::write_xml(doc, &opts) {
+            if let Ok(bytes) = luminaire_gldf(&format!("{base}.xml"), xml.as_bytes()) {
+                return Ok(bytes);
+            }
+        }
+    }
+    luminaire_gldf(&format!("{base}.ldt"), ldt.to_ldt().as_bytes())
+}
+
 /// A file name for the GLDF of `name` (its ending replaced).
 pub fn gldf_name(name: &str) -> String {
     let stem = name

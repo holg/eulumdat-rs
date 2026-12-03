@@ -220,23 +220,7 @@ impl AppBar {
         let Some(l) = &self.luminaire else {
             return Vec::new();
         };
-        let base = file_base(l);
-        let contents = tm33::contents(&l.doc);
-        if contents.spectrum || contents.bim {
-            let opts = tm33::WriteOptions {
-                today: None,
-                creator: None,
-            };
-            if let Ok(xml) = tm33::write_xml(&l.doc, &opts) {
-                if let Ok(bytes) =
-                    crate::gldf_export::luminaire_gldf(&format!("{base}.xml"), xml.as_bytes())
-                {
-                    return bytes;
-                }
-            }
-        }
-        crate::gldf_export::luminaire_gldf(&format!("{base}.ldt"), l.ldt.to_ldt().as_bytes())
-            .unwrap_or_default()
+        crate::gldf_export::document_gldf(&file_base(l), &l.doc, &l.ldt).unwrap_or_default()
     }
 
     /// The luminaire's report as Typst source ([`report_typst`]).

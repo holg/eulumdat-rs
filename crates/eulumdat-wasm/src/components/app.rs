@@ -1756,10 +1756,6 @@ pub fn App() -> impl IntoView {
             .unwrap_or_else(|| "luminaire".to_string());
         safe_file_name(&name)
     };
-    let tm33_options = move || eulumdat::atla::tm33::WriteOptions {
-        today: Some(today_iso()),
-        creator: None,
-    };
     // What a TM-33-23 file of the current luminaire carries (menu labels).
     let tm33_contents = Memo::new(move |_| eulumdat::atla::tm33::contents(&atla_doc.get()));
 
@@ -1784,73 +1780,23 @@ pub fn App() -> impl IntoView {
         super::file_handler::download_ies(&format!("{}.ies", export_base()), &content);
     };
 
-    // IES TM-33-23 (with the TM-32-24 BIM blocks when the luminaire has them)
-    let on_export_tm33_xml = move |_| match eulumdat::atla::tm33::write_xml(
-        &atla_doc.get_untracked(),
-        &tm33_options(),
-    ) {
-        Ok(content) => {
-            super::file_handler::download_atla_xml(&format!("{}.xml", export_base()), &content)
-        }
-        Err(e) => web_sys::console::error_1(&format!("TM-33-23 XML export failed: {e}").into()),
+    // IES TM-33-23 (with the TM-32-24 BIM blocks when the luminaire has them),
+    // TM-27 SPDX (the spectrum alone), ATLA S001 / UNI 11733, GLDF
+    let export = move |format| {
+        crate::shell::exports::save(
+            &atla_doc.get_untracked(),
+            &export_base(),
+            format,
+            &today_iso(),
+        )
     };
-    let on_export_tm33_json =
-        move |_| match eulumdat::atla::tm33::write_json(&atla_doc.get_untracked(), &tm33_options())
-        {
-            Ok(content) => super::file_handler::download_atla_json(
-                &format!("{}.json", export_base()),
-                &content,
-            ),
-            Err(e) => {
-                web_sys::console::error_1(&format!("TM-33-23 JSON export failed: {e}").into())
-            }
-        };
-
-    // IES TM-27 SPDX: the spectrum alone
-    let on_export_spdx = move |_| {
-        let opts = eulumdat::atla::spdx::WriteOptions {
-            today: Some(today_iso()),
-        };
-        let doc = atla_doc.get_untracked();
-        let k = selected_lamp_set
-            .get_untracked()
-            .min(doc.emitters.len().saturating_sub(1));
-        let text = eulumdat::atla::spdx::write(&doc, k, &opts)
-            .or_else(|| eulumdat::atla::spdx::write(&doc, 0, &opts));
-        match text {
-            Some(content) => super::file_handler::download_file(
-                &format!("{}.spdx", export_base()),
-                &content,
-                "application/xml",
-            ),
-            None => web_sys::console::warn_1(&"No spectrum to export".into()),
-        }
-    };
-
-    // ATLA S001 / UNI 11733 (the older European layout of the same data)
-    let on_export_atla_xml = move |_| match eulumdat::atla::xml::write_with_schema(
-        &atla_doc.get_untracked(),
-        eulumdat::atla::SchemaVersion::AtlaS001,
-        Some(2),
-    ) {
-        Ok(content) => {
-            super::file_handler::download_atla_xml(&format!("{}.atla.xml", export_base()), &content)
-        }
-        Err(e) => {
-            web_sys::console::error_1(&format!("Failed to export ATLA XML: {}", e).into());
-        }
-    };
-
-    let on_export_atla_json = move |_| match eulumdat::atla::json::write(&atla_doc.get_untracked())
-    {
-        Ok(content) => super::file_handler::download_atla_json(
-            &format!("{}.atla.json", export_base()),
-            &content,
-        ),
-        Err(e) => {
-            web_sys::console::error_1(&format!("Failed to export ATLA JSON: {}", e).into());
-        }
-    };
+    use crate::shell::exports::Export;
+    let on_export_tm33_xml = move |_| export(Export::Tm33Xml);
+    let on_export_tm33_json = move |_| export(Export::Tm33Json);
+    let on_export_spdx = move |_| export(Export::Spdx(selected_lamp_set.get_untracked()));
+    let on_export_atla_xml = move |_| export(Export::AtlaXml);
+    let on_export_atla_json = move |_| export(Export::AtlaJson);
+    let on_export_gldf = move |_| export(Export::Gldf);
 
     // Project file: the saved Light scenes only when asked for (remembered).
     let export_scenes = RwSignal::new(
@@ -2439,6 +2385,7 @@ pub fn App() -> impl IntoView {
                                                 <button class="menu-chip" on:click=on_export_atla_json>"JSON"</button>
                                             </span>
                                         </div>
+                                        <button class="menu-item" on:click=on_export_gldf>{l.ui.app_bar.gldf.clone()}</button>
                                     }
                                 }}
                                 <div class="menu-divider"></div>

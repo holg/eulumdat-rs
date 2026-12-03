@@ -74,7 +74,7 @@ ifc-export = ["eulumdat-ifc/export", "eulumdat-app/ifc-export", "dep:uuid"]
 console_error_panic_hook.workspace = true
 # Core library
 eulumdat = { workspace = true, features = ["xml", "json", "i18n", "serde"] }
-eulumdat-app.workspace = true
+eulumdat-app = { workspace = true, features = ["gldf"] }
 eulumdat-daylight.workspace = true
 # chart images and datasheet PDFs → spectra ("Spectrum from a chart")
 eulumdat-digitize = { workspace = true, features = ["pdf", "ocr", "plan"] }
