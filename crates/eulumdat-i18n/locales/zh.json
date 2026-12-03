@@ -1506,7 +1506,18 @@
       "daylight": "☀️ 此地的日光天空",
       "use_place": "✓ 使用此地点",
       "asking": "{tool} 需要一个地点",
-      "credits": "地球仪：geodb-rs · 城市：dr5hn countries-states-cities database（CC BY 4.0）· 海岸线：Natural Earth"
+      "credits": "地球仪：geodb-rs · 城市：dr5hn countries-states-cities database（CC BY 4.0）· 海岸线：Natural Earth",
+      "layers": "图层",
+      "map": "放大时的详细地图",
+      "map_none": "无（地球仪自身的图像）",
+      "shading": "地形晕渲",
+      "isohypses": "等高线",
+      "coastlines": "海岸线",
+      "tiles_loading": "正在加载细节瓦片…",
+      "tiles_shown": "细节：第 {level} 级，每像素 {m} 米，{n} 个瓦片",
+      "tiles_far": "放大以查看详细地图。",
+      "tiles_failed": "无法加载细节瓦片：{error}",
+      "tiles_note": "瓦片在您查看时来自地图服务；它只知道您在看哪个地方，别无其他。"
     },
     "skyglow": {
       "scene": "场景",

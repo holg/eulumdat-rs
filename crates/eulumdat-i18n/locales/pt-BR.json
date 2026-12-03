@@ -1506,7 +1506,18 @@
       "daylight": "☀️ Céu diurno aqui",
       "use_place": "✓ Usar este lugar",
       "asking": "{tool} pede um lugar",
-      "credits": "Globo: geodb-rs · cidades: dr5hn countries-states-cities database (CC BY 4.0) · litorais: Natural Earth"
+      "credits": "Globo: geodb-rs · cidades: dr5hn countries-states-cities database (CC BY 4.0) · litorais: Natural Earth",
+      "layers": "Camadas",
+      "map": "Mapa detalhado ao aproximar",
+      "map_none": "Nenhum (a imagem do globo)",
+      "shading": "Sombreamento do relevo",
+      "isohypses": "Curvas de nível",
+      "coastlines": "Linhas costeiras",
+      "tiles_loading": "Carregando blocos de detalhe…",
+      "tiles_shown": "Detalhe: nível {level}, {m} m por pixel, {n} blocos",
+      "tiles_far": "Aproxime para ver o mapa detalhado.",
+      "tiles_failed": "Não foi possível carregar os blocos de detalhe: {error}",
+      "tiles_note": "Os blocos vêm do serviço do mapa enquanto você olha; ele sabe qual lugar você olha, nada mais."
     },
     "skyglow": {
       "scene": "Cena",

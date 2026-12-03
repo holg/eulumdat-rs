@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
-use eulumdat_app::screens::globe::{intent, Found, GlobePanel, Spot};
+use eulumdat_app::screens::globe::{intent, Found, GlobePanel, MapChoice, Spot, TileState};
 use eulumdat_app::screens::light_scene::Place;
 use geodb_globe::camera::OrbitCamera;
 use geodb_globe::places::{self, Nearby};
@@ -29,6 +29,24 @@ use geodb_globe::{data, view};
 
 /// The earth's texture as the globe takes it (made by [`prepare`]).
 pub use geodb_globe::texture::EarthTexture;
+
+pub mod tiles;
+
+/// The relief (ETOPO 2022, 1024 x 512, gzipped) and the coastlines
+/// (Natural Earth 1:50m, packed): see `assets/README.md`.
+const ELEV: &[u8] = include_bytes!("../assets/elev.bin");
+const COAST: &[u8] = include_bytes!("../assets/coast.bin");
+
+/// What is drawn over the earth.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Layers {
+    /// A detail map's key (geodb-rs's tile sources); none = the globe's
+    /// own picture only.
+    pub map: Option<String>,
+    pub shading: bool,
+    pub isohypses: bool,
+    pub coastlines: bool,
+}
 
 /// The earth texture's width (the renderer takes less when the device
 /// cannot hold it).
@@ -135,6 +153,11 @@ pub struct Globe {
     changed: bool,
     /// The cities changed since the panel heard of them.
     told: bool,
+    /// The layers asked for, and what of them is on the GPU.
+    layers: Layers,
+    relief_loaded: bool,
+    coast_loaded: bool,
+    pub tiles: tiles::Tiles,
 }
 
 impl Globe {
@@ -161,7 +184,50 @@ impl Globe {
             wants_query: true,
             changed: true,
             told: false,
+            layers: Layers::default(),
+            relief_loaded: false,
+            coast_loaded: false,
+            tiles: tiles::Tiles::default(),
         }
+    }
+
+    /// The layers drawn over the earth (the data is loaded the first time
+    /// it is asked for).
+    pub fn set_layers(&mut self, layers: &Layers) {
+        if *layers == self.layers {
+            return;
+        }
+        if (layers.shading || layers.isohypses) && !self.relief_loaded {
+            match geodb_globe::relief::heights(ELEV) {
+                Ok(h) => {
+                    self.renderer.set_relief(Some((
+                        &h,
+                        geodb_globe::relief::WIDTH,
+                        geodb_globe::relief::HEIGHT,
+                    )));
+                    self.relief_loaded = true;
+                }
+                Err(e) => eprintln!("globe relief: {e}"),
+            }
+        }
+        self.renderer.show_relief(layers.shading, layers.isohypses);
+        if layers.coastlines && !self.coast_loaded {
+            match geodb_globe::mini::unpack_coast(COAST) {
+                Ok(rings) => {
+                    let refs: Vec<&[geodb_globe::coast::Ring]> =
+                        rings.iter().map(Vec::as_slice).collect();
+                    self.renderer.set_coastlines(&refs);
+                    self.coast_loaded = true;
+                }
+                Err(e) => eprintln!("globe coastlines: {e}"),
+            }
+        }
+        self.renderer.show_coastlines(layers.coastlines);
+        if self.tiles.set_source(layers.map.as_deref()) {
+            self.renderer.set_patch(None);
+        }
+        self.layers = layers.clone();
+        self.changed = true;
     }
 
     /// The target's size in pixels and the pixels per point.
@@ -239,6 +305,17 @@ impl Globe {
         if moving {
             self.changed = true;
         }
+        // the detail tiles of the settled view
+        if let Some(patch) = self.tiles.take(&self.camera) {
+            let view = self.renderer.patch_view(&patch.rgba, patch.size);
+            self.renderer
+                .set_patch(Some((view, patch.window.uniform())));
+            self.changed = true;
+        }
+        if self.camera.is_settled() && self.tiles.plan(&self.camera, self.size.1) {
+            self.renderer.set_patch(None);
+            self.changed = true;
+        }
         if self.wants_query && self.camera.is_settled() && prepared() {
             self.wants_query = false;
             let (lat, lon) = (self.camera.lat, self.camera.lon);
@@ -262,6 +339,11 @@ impl Globe {
     /// looked up.
     pub fn busy(&self) -> bool {
         self.wants_query || !self.camera.is_settled() || !self.told
+    }
+
+    /// Detail tiles are on their way (the shell draws again when they come).
+    pub fn loading_tiles(&self) -> bool {
+        self.tiles.loading()
     }
 
     /// Draws into `target` (its format and the size given) and submits.
@@ -364,7 +446,16 @@ impl Host {
     /// Whether the panel changed.
     pub fn follow(&mut self, panel: &mut GlobePanel) -> bool {
         if let Some(g) = self.globe.as_mut() {
+            if let Some([lat, lon, dist]) = panel.start.take() {
+                g.fly_to(lat, lon, dist, true);
+            }
             g.select(panel.chosen);
+            g.set_layers(&Layers {
+                map: (!panel.map.is_empty()).then(|| panel.map.clone()),
+                shading: panel.shading,
+                isohypses: panel.isohypses,
+                coastlines: panel.coastlines,
+            });
         }
         if panel.query != self.searched && prepared() {
             self.searched = panel.query.clone();
@@ -403,6 +494,40 @@ impl Host {
         let ready = prepared() && self.globe.is_some();
         let mut changed = panel.ready != ready;
         panel.ready = ready;
+        if panel.maps.is_empty() {
+            panel.maps = tiles::sources()
+                .into_iter()
+                .map(|s| MapChoice {
+                    key: s.key.into(),
+                    label: s.label.into(),
+                    credit: s.credit.into(),
+                })
+                .collect();
+            changed = true;
+        }
+        if let Some(g) = self.globe.as_ref() {
+            let state = match &g.tiles.state {
+                tiles::State::Off => TileState::Off,
+                tiles::State::Far => TileState::Far,
+                tiles::State::Loading => TileState::Loading,
+                tiles::State::Shown {
+                    level,
+                    metres,
+                    loaded,
+                    total,
+                } => TileState::Shown {
+                    level: *level,
+                    metres: *metres,
+                    loaded: *loaded,
+                    total: *total,
+                },
+                tiles::State::Failed(e) => TileState::Failed(e.clone()),
+            };
+            if panel.tiles != state {
+                panel.tiles = state;
+                changed = true;
+            }
+        }
         let Some(g) = self.globe.as_mut() else {
             return changed;
         };

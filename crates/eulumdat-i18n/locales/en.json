@@ -1506,7 +1506,18 @@
       "daylight": "☀️ Daylight sky here",
       "use_place": "✓ Use this place",
       "asking": "{tool} asks for a place",
-      "credits": "Globe: geodb-rs · cities: dr5hn countries-states-cities database (CC BY 4.0) · coastlines: Natural Earth"
+      "credits": "Globe: geodb-rs · cities: dr5hn countries-states-cities database (CC BY 4.0) · coastlines: Natural Earth",
+      "layers": "Layers",
+      "map": "Detail map when zoomed in",
+      "map_none": "None (the globe's own picture)",
+      "shading": "Relief shading",
+      "isohypses": "Contour lines",
+      "coastlines": "Coastlines",
+      "tiles_loading": "Loading detail tiles…",
+      "tiles_shown": "Detail: level {level}, {m} m per pixel, {n} tiles",
+      "tiles_far": "Zoom in for the detail map.",
+      "tiles_failed": "The detail tiles could not be loaded: {error}",
+      "tiles_note": "The tiles come from the map's service while you look; it learns which place you look at, nothing else."
     },
     "skyglow": {
       "scene": "Scene",

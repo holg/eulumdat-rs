@@ -271,7 +271,7 @@ impl GlobeSession {
                         _ => {}
                     }
                 }
-                busy = globe.busy() || globe.changed();
+                busy = globe.busy() || globe.changed() || globe.loading_tiles();
             }
             s.host.publish(&mut model);
             busy

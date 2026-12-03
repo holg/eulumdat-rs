@@ -1506,7 +1506,18 @@
       "daylight": "☀️ Ciel diurne ici",
       "use_place": "✓ Utiliser ce lieu",
       "asking": "{tool} demande un lieu",
-      "credits": "Globe : geodb-rs · villes : dr5hn countries-states-cities database (CC BY 4.0) · côtes : Natural Earth"
+      "credits": "Globe : geodb-rs · villes : dr5hn countries-states-cities database (CC BY 4.0) · côtes : Natural Earth",
+      "layers": "Couches",
+      "map": "Carte détaillée en zoomant",
+      "map_none": "Aucune (l'image du globe)",
+      "shading": "Ombrage du relief",
+      "isohypses": "Courbes de niveau",
+      "coastlines": "Traits de côte",
+      "tiles_loading": "Chargement des tuiles détaillées…",
+      "tiles_shown": "Détail : niveau {level}, {m} m par pixel, {n} tuiles",
+      "tiles_far": "Zoomez pour voir la carte détaillée.",
+      "tiles_failed": "Les tuiles détaillées n'ont pas pu être chargées : {error}",
+      "tiles_note": "Les tuiles viennent du service de la carte pendant que vous regardez ; il apprend quel endroit vous regardez, rien d'autre."
     },
     "skyglow": {
       "scene": "Scène",

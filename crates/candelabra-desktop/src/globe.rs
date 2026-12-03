@@ -80,7 +80,10 @@ impl GlobeTool {
     /// Still preparing the earth, or the camera glides (scripted pictures
     /// wait for it).
     pub fn busy(&self) -> bool {
-        self.host.globe.as_ref().is_none_or(Globe::busy)
+        self.host
+            .globe
+            .as_ref()
+            .is_none_or(|g| g.busy() || g.loading_tiles())
     }
 
     /// The host's changes to the panel (only when there are some: an
@@ -183,6 +186,11 @@ impl GlobeTool {
             }
             if globe.changed() || response.dragged() {
                 ui.ctx().request_repaint();
+            } else if globe.busy() || globe.loading_tiles() {
+                // the camera settling, the cities or the detail tiles on
+                // their way: look again soon
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(100));
             }
         } else {
             // the earth is still being baked
@@ -215,6 +223,8 @@ impl GlobeTool {
                 (pixels[0], pixels[1]),
                 ppp,
             ));
+            // the layers and a place a link asked for, now that there is a globe
+            self.host_update(|host, m| host.follow(m));
         }
         let Some(globe) = self.host.globe.as_mut() else {
             self.host_update(|host, m| host.publish(m));

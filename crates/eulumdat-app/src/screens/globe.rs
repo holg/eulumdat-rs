@@ -12,7 +12,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::screens::light_scene::Place;
-use crate::ui::{fill, Cx, Effect, Env, LinkPairs, Screen, Tone, Ui};
+use crate::ui::{fill, fmt, Cx, Effect, Env, LinkPairs, Opt, Screen, Tone, Ui};
 
 /// A shell that draws the globe.
 pub const CAP_GLOBE: &str = "globe";
@@ -94,7 +94,52 @@ pub struct GlobePanel {
     pub ready: bool,
     /// A tool asked for a place: its name (the panel then picks).
     pub asking: Option<String>,
+    /// The detail maps the host offers, the one chosen (its key; empty =
+    /// none) and what its tiles are doing.
+    pub maps: Vec<MapChoice>,
+    pub map: String,
+    pub tiles: TileState,
+    /// The relief's hill shading and contour lines, the coastlines.
+    pub shading: bool,
+    pub isohypses: bool,
+    pub coastlines: bool,
+    /// Where a link asked the globe to look first (latitude, longitude,
+    /// distance from the earth's centre in its radii; 0 = as it is): the
+    /// host flies there once and takes it.
+    pub start: Option<[f64; 3]>,
 }
+
+/// A detail map a host offers (a tile service).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapChoice {
+    pub key: String,
+    pub label: String,
+    /// Whose the pictures are (shown while it is on).
+    pub credit: String,
+}
+
+/// What the detail tiles are doing (the host's).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum TileState {
+    #[default]
+    Off,
+    /// The view is wider than the map's coarsest level.
+    Far,
+    Loading,
+    Shown {
+        level: u8,
+        metres: f64,
+        loaded: usize,
+        total: usize,
+    },
+    Failed(String),
+}
+
+/// Kept values: the layers chosen last.
+const KEEP_MAP: &str = "globe_map";
+const KEEP_SHADING: &str = "globe_shading";
+const KEEP_ISOHYPSES: &str = "globe_isohypses";
+const KEEP_COAST: &str = "globe_coastlines";
 
 impl GlobePanel {
     /// The place "Use this place" gives: the city chosen, else the one
@@ -141,15 +186,112 @@ fn altitude(km: f64) -> String {
     }
 }
 
+impl GlobePanel {
+    /// The layers: a detail map while zoomed in, the relief, the coastlines.
+    fn layers(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let t = &env.locale.ui.globe;
+        ui.section("layers", &t.layers, |ui| {
+            if !self.maps.is_empty() {
+                let mut options = vec![Opt::new("", &t.map_none)];
+                options.extend(self.maps.iter().map(|m| Opt::new(&m.key, &m.label)));
+                ui.choice("map", &t.map, &self.map, options)
+                    .hook("globe-map")
+                    .on_change(|m, key, cx| {
+                        m.map = key.to_string();
+                        cx.store(KEEP_MAP, (!key.is_empty()).then_some(key));
+                    });
+                let state = match &self.tiles {
+                    TileState::Off => None,
+                    TileState::Far => Some((t.tiles_far.clone(), Tone::Muted)),
+                    TileState::Loading => Some((t.tiles_loading.clone(), Tone::Muted)),
+                    TileState::Shown {
+                        level,
+                        metres,
+                        loaded,
+                        total,
+                    } => Some((
+                        fill(
+                            &t.tiles_shown,
+                            &[
+                                ("{level}", level.to_string()),
+                                (
+                                    "{m}",
+                                    fmt::number(
+                                        *metres,
+                                        if *metres < 10.0 { 1 } else { 0 },
+                                        env.decimal_comma,
+                                    ),
+                                ),
+                                ("{n}", format!("{loaded}/{total}")),
+                            ],
+                        ),
+                        Tone::Muted,
+                    )),
+                    TileState::Failed(e) => Some((
+                        fill(&t.tiles_failed, &[("{error}", e.clone())]),
+                        Tone::Warning,
+                    )),
+                };
+                if let Some((text, tone)) = state {
+                    ui.label(text).id("tiles").tone(tone).hook("globe-tiles");
+                }
+                if let Some(m) = self.maps.iter().find(|m| m.key == self.map) {
+                    ui.hint(&m.credit).id("map_credit");
+                    ui.hint(&t.tiles_note).id("tiles_note");
+                }
+            }
+            ui.toggle("shading", &t.shading, self.shading)
+                .on_change(|m, on, cx| {
+                    m.shading = on;
+                    cx.store(KEEP_SHADING, Some(if on { "1" } else { "0" }));
+                });
+            ui.toggle("isohypses", &t.isohypses, self.isohypses)
+                .on_change(|m, on, cx| {
+                    m.isohypses = on;
+                    cx.store(KEEP_ISOHYPSES, Some(if on { "1" } else { "0" }));
+                });
+            ui.toggle("coastlines", &t.coastlines, self.coastlines)
+                .on_change(|m, on, cx| {
+                    m.coastlines = on;
+                    cx.store(KEEP_COAST, Some(if on { "1" } else { "0" }));
+                });
+            ui.hint("Relief: ETOPO 2022 (NOAA NCEI) · coastlines: Natural Earth")
+                .id("layer_credit");
+        })
+        .collapsible()
+        .hook("globe-layers");
+    }
+}
+
 impl Screen for GlobePanel {
     const ROUTE: &'static str = "globe-panel";
 
-    fn open(_env: &Env, link: &LinkPairs) -> Self {
-        let mut m = Self::default();
+    fn open(env: &Env, link: &LinkPairs) -> Self {
+        let on = |key: &str, default: bool| env.stored(key).map_or(default, |v| v == "1");
+        let mut m = Self {
+            map: env.stored(KEEP_MAP).unwrap_or("").to_string(),
+            shading: on(KEEP_SHADING, true),
+            isohypses: on(KEEP_ISOHYPSES, false),
+            coastlines: on(KEEP_COAST, false),
+            ..Self::default()
+        };
         for (key, value) in link {
             match key.as_str() {
                 "q" => m.query = value.clone(),
                 "asking" => m.asking = Some(value.clone()),
+                "map" => m.map = value.clone(),
+                "shading" => m.shading = value == "1",
+                "isohypses" => m.isohypses = value == "1",
+                "coastlines" => m.coastlines = value == "1",
+                "at" => {
+                    let v: Vec<f64> = value
+                        .split(',')
+                        .filter_map(|p| p.trim().parse().ok())
+                        .collect();
+                    if v.len() >= 2 {
+                        m.start = Some([v[0], v[1], v.get(2).copied().unwrap_or(0.0)]);
+                    }
+                }
                 _ => {}
             }
         }
@@ -311,6 +453,8 @@ impl Screen for GlobePanel {
             ui.button("cancel", &sl.globe_close)
                 .on_press(|_, cx| cx.intent(intent::CANCEL));
         }
+        // the layers, then the (long) list of the cities around
+        self.layers(ui, env);
         if !self.around.is_empty() {
             ui.section("around", &t.around, |ui| {
                 ui.list("list", |ui| {
@@ -347,6 +491,9 @@ impl Screen for GlobePanel {
     }
 
     fn derive(&mut self, _cx: &mut Cx<'_, Self>) {
+        if !self.maps.is_empty() && !self.maps.iter().any(|m| m.key == self.map) {
+            self.map.clear();
+        }
         if self.chosen.is_some_and(|i| i >= self.around.len()) {
             self.chosen = None;
         }

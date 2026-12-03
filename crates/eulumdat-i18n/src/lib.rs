@@ -6584,6 +6584,17 @@ pub struct UiGlobe {
     pub use_place: String,
     pub asking: String,
     pub credits: String,
+    pub layers: String,
+    pub map: String,
+    pub map_none: String,
+    pub shading: String,
+    pub isohypses: String,
+    pub coastlines: String,
+    pub tiles_loading: String,
+    pub tiles_shown: String,
+    pub tiles_far: String,
+    pub tiles_failed: String,
+    pub tiles_note: String,
 }
 
 impl Default for UiGlobe {
@@ -6608,6 +6619,17 @@ impl Default for UiGlobe {
             use_place: s("✓ Use this place"),
             asking: s("{tool} asks for a place"),
             credits: s("Globe: geodb-rs · cities: dr5hn countries-states-cities database (CC BY 4.0) · coastlines: Natural Earth"),
+            layers: s("Layers"),
+            map: s("Detail map when zoomed in"),
+            map_none: s("None (the globe's own picture)"),
+            shading: s("Relief shading"),
+            isohypses: s("Contour lines"),
+            coastlines: s("Coastlines"),
+            tiles_loading: s("Loading detail tiles…"),
+            tiles_shown: s("Detail: level {level}, {m} m per pixel, {n} tiles"),
+            tiles_far: s("Zoom in for the detail map."),
+            tiles_failed: s("The detail tiles could not be loaded: {error}"),
+            tiles_note: s("The tiles come from the map's service while you look; it learns which place you look at, nothing else."),
         }
     }
 }

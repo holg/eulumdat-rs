@@ -1506,7 +1506,18 @@
       "daylight": "☀️ Дневное небо здесь",
       "use_place": "✓ Выбрать это место",
       "asking": "{tool} запрашивает место",
-      "credits": "Глобус: geodb-rs · города: dr5hn countries-states-cities database (CC BY 4.0) · береговые линии: Natural Earth"
+      "credits": "Глобус: geodb-rs · города: dr5hn countries-states-cities database (CC BY 4.0) · береговые линии: Natural Earth",
+      "layers": "Слои",
+      "map": "Подробная карта при приближении",
+      "map_none": "Нет (собственное изображение глобуса)",
+      "shading": "Отмывка рельефа",
+      "isohypses": "Горизонтали",
+      "coastlines": "Береговые линии",
+      "tiles_loading": "Загрузка детальных плиток…",
+      "tiles_shown": "Детали: уровень {level}, {m} м на пиксель, {n} плиток",
+      "tiles_far": "Приблизьте, чтобы увидеть подробную карту.",
+      "tiles_failed": "Не удалось загрузить детальные плитки: {error}",
+      "tiles_note": "Плитки приходят с сервиса карты, пока вы смотрите; он узнаёт, какое место вы смотрите, и ничего больше."
     },
     "skyglow": {
       "scene": "Сцена",

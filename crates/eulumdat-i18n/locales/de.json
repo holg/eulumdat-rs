@@ -1506,7 +1506,18 @@
       "daylight": "☀️ Tageslichthimmel hier",
       "use_place": "✓ Diesen Ort verwenden",
       "asking": "{tool} fragt nach einem Ort",
-      "credits": "Globus: geodb-rs · Städte: dr5hn countries-states-cities database (CC BY 4.0) · Küstenlinien: Natural Earth"
+      "credits": "Globus: geodb-rs · Städte: dr5hn countries-states-cities database (CC BY 4.0) · Küstenlinien: Natural Earth",
+      "layers": "Ebenen",
+      "map": "Detailkarte beim Hineinzoomen",
+      "map_none": "Keine (das Bild des Globus)",
+      "shading": "Reliefschattierung",
+      "isohypses": "Höhenlinien",
+      "coastlines": "Küstenlinien",
+      "tiles_loading": "Detailkacheln werden geladen…",
+      "tiles_shown": "Detail: Stufe {level}, {m} m pro Pixel, {n} Kacheln",
+      "tiles_far": "Für die Detailkarte hineinzoomen.",
+      "tiles_failed": "Die Detailkacheln konnten nicht geladen werden: {error}",
+      "tiles_note": "Die Kacheln kommen beim Hinsehen vom Kartendienst; er erfährt, welchen Ort Sie ansehen, sonst nichts."
     },
     "skyglow": {
       "scene": "Szene",
