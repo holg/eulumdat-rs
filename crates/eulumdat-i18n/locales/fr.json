@@ -1439,7 +1439,10 @@
       "ticks_button": "🔢 Lire les graduations de l'axe",
       "ticks_reading": "Lecture des graduations de l'axe…",
       "ticks_read": "✓ D'après les graduations de l'axe : première {first}, dernière {last} ({exact} sur {n} lues telles qu'imprimées). À vérifier.",
-      "ticks_unread": "Les graduations de l'axe n'ont pas pu être lues : saisissez la première et la dernière."
+      "ticks_unread": "Les graduations de l'axe n'ont pas pu être lues : saisissez la première et la dernière.",
+      "open_any": "📂 Ouvrir une fiche technique PDF ou une image de graphique…",
+      "open_hint_any": "Une fiche technique en PDF, ou l'image d'un graphique (PNG, JPEG, WebP) ; un fichier peut aussi être déposé ici.",
+      "tap_picks": "Un clic sur le graphique choisit"
     },
     "app_bar": {
       "help": "Aide",

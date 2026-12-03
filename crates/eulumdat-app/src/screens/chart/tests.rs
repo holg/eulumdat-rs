@@ -238,3 +238,170 @@ fn every_language_reads_a_pdf() {
         assert!(s.model().result.clone().unwrap().is_ok(), "{lang}");
     }
 }
+
+/// Width of a label in Helvetica (the characters used), so it is centred
+/// as a layout program centres it.
+fn helvetica(text: &str, size: f64) -> f64 {
+    text.chars()
+        .map(|c| match c {
+            '-' => 333.0,
+            '\u{b0}' => 400.0,
+            _ => 556.0,
+        })
+        .sum::<f64>()
+        / 1000.0
+        * size
+}
+
+/// An LED datasheet's "typical spatial distribution": relative intensity
+/// over −90…90° (x 100…400 pt), 0…100 (y 80…330 pt, PDF y up), one blue
+/// curve of a Lambertian emitter (as a table scaled to 1000 lm: 318.3
+/// cd/klm on the axis).
+fn led_chart_pdf() -> Vec<u8> {
+    let x_of = |deg: f64| 250.0 + deg * 300.0 / 180.0;
+    let y_of = |pct: f64| 80.0 + pct * 2.5;
+    let mut c = String::from("BT /F1 8 Tf\n");
+    for k in 0..=6 {
+        let deg = -90 + 30 * k;
+        let label = format!("{deg}\u{b0}");
+        let shown = label.replace('\u{b0}', "\\260");
+        let w = helvetica(&label, 8.0);
+        c.push_str(&format!(
+            "1 0 0 1 {:.2} 60 Tm ({shown}) Tj\n",
+            x_of(deg as f64) - w / 2.0
+        ));
+    }
+    for k in 0..=5 {
+        let label = (20 * k).to_string();
+        let w = helvetica(&label, 8.0);
+        c.push_str(&format!(
+            "1 0 0 1 {:.2} {:.2} Tm ({label}) Tj\n",
+            90.0 - w,
+            y_of(20.0 * k as f64) - 2.8
+        ));
+    }
+    c.push_str("ET\n0 0 0 RG 1 w 100 80 m 400 80 l S 100 80 m 100 330 l S\n");
+    c.push_str("0 0 1 RG 1.5 w\n");
+    for (i, deg) in (-90..=90).enumerate() {
+        let v = 100.0 * (deg as f64).to_radians().cos();
+        c.push_str(&format!(
+            "{:.2} {:.2} {}\n",
+            x_of(deg as f64),
+            y_of(v),
+            if i == 0 { "m" } else { "l" }
+        ));
+    }
+    c.push_str("S\n");
+    pdf(&c)
+}
+
+/// A light distribution from a datasheet PDF: the box finds the angle
+/// numbers, the curve is chosen for C0–C180, the LDT is built (one curve:
+/// rotationally symmetric; relative, so per 1000 lm), saved, and becomes
+/// the app's luminaire.
+#[test]
+fn a_light_distribution_from_an_led_chart() {
+    let app = AppCtx::new();
+    let mut s = Session::<ChartDigitizer>::open(
+        Env::new("en").in_app(&app),
+        &vec![("kind".into(), "light".into())],
+    );
+    assert_eq!(s.model().kind, ChartKind::Light);
+    give_file(&mut s, "led.pdf", &led_chart_pdf());
+    assert!(s.table().get("box_hint").is_some());
+    // a box round the chart (page points, y down: the page is 400 high)
+    pointer(&mut s, PointerPhase::Down, 40.0, 40.0);
+    pointer(&mut s, PointerPhase::Up, 440.0, 370.0);
+    let frame = s.table().get("frame").expect("the frame");
+    assert_eq!(frame.facts["frame"], "cartesian");
+    let first = s.table().get("plane_c0").expect("the curves");
+    assert_eq!(first.facts["curves"], "1");
+    s.dispatch(UiEvent::change("plane_c0", Value::Text("c0".into())));
+    assert_eq!(s.model().light.active, 1, "a tap picks the second pair now");
+    let summary = s.table().get("light/summary").expect("the LDT");
+    assert_eq!(summary.facts["symmetry"], "1");
+    assert_eq!(summary.facts["unit"], "relative");
+    let peak: f64 = summary.facts["peak"].parse().unwrap();
+    assert!((peak - 318.3).abs() < 0.01 * 318.3, "{peak}");
+    // a lamp flux and power typed: the LDT says them
+    s.dispatch(UiEvent::change("light/lamp_lm", Value::Num(130.0)));
+    s.dispatch(UiEvent::change("light/watts", Value::Num(2.4)));
+    s.dispatch(UiEvent::change(
+        "light/name",
+        Value::Text("Test LED".into()),
+    ));
+    s.dispatch(UiEvent::press("light/save_ldt"));
+    let effects = s.take_effects();
+    let Some(Effect::SaveFile { resource, name, .. }) = effects
+        .iter()
+        .find(|e| matches!(e, Effect::SaveFile { .. }))
+    else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(name, "Test_LED.ldt");
+    let Some(Resource::Text { text, .. }) = s.resource(resource) else {
+        panic!("no .ldt")
+    };
+    let ldt = eulumdat::Eulumdat::parse(&text).unwrap();
+    assert_eq!(ldt.lamp_sets[0].total_luminous_flux, 130.0);
+    assert_eq!(ldt.lamp_sets[0].wattage_with_ballast, 2.4);
+    assert!(ldt.date_user.contains("digitized from led.pdf, page 1"));
+    // the app's luminaire, its diagrams shown
+    s.dispatch(UiEvent::press("light/use"));
+    assert!(s
+        .take_effects()
+        .iter()
+        .any(|e| matches!(e, Effect::Navigate { route, .. } if route == "diagrams")));
+    assert_eq!(app.luminaire().unwrap().ldt.luminaire_name, "Test LED");
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}
+
+/// A datasheet's values read from its text fill the light distribution.
+#[test]
+fn datasheet_values_fill_the_light_distribution() {
+    let app = AppCtx::new();
+    let mut s = Session::<ChartDigitizer>::open(Env::new("en").in_app(&app), &Vec::new());
+    let mut c = String::from("BT /F1 10 Tf\n");
+    for (i, line) in [
+        "Luminous flux 1200 lm",
+        "Power 12 W",
+        "Colour temperature 3000 K",
+        "CRI 90",
+        "Diameter 120 mm",
+        "Height 80 mm",
+    ]
+    .iter()
+    .enumerate()
+    {
+        c.push_str(&format!(
+            "1 0 0 1 60 {} Tm ({line}) Tj\n",
+            340 - 20 * i as i32
+        ));
+    }
+    c.push_str("ET\n");
+    give_file(&mut s, "sheet.pdf", &pdf(&c));
+    s.dispatch(UiEvent::change("kind", Value::Text("data".into())));
+    let count = s.table().get("data_count").expect("values read");
+    assert!(count.facts["values"].parse::<usize>().unwrap() >= 6);
+    let flux = s.table().get("values/flux").expect("the flux");
+    assert_eq!(flux.facts["value"], "1200");
+    // a value shows where it stands
+    s.dispatch(UiEvent::change("values/flux", Value::Text("v0".into())));
+    assert!(s.model().data.mark.is_some());
+    s.dispatch(UiEvent::press("use_ldc"));
+    let m = s.model();
+    assert_eq!(m.kind, ChartKind::Light);
+    assert_eq!((m.light.lamp_lm, m.light.watts), (1200.0, 12.0));
+    assert_eq!(m.light.extras.cct, Some(3000.0));
+    assert_eq!(m.light.extras.cri, Some(90.0));
+    assert_eq!(m.light.extras.dims_mm, Some([120.0, 0.0, 80.0]));
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}

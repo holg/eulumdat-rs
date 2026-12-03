@@ -1439,7 +1439,10 @@
       "ticks_button": "🔢 Leggi le etichette dell'asse",
       "ticks_reading": "Lettura delle etichette dell'asse…",
       "ticks_read": "✓ Dalle etichette dell'asse: prima tacca {first}, ultima {last} ({exact} di {n} etichette lette come stampate). Verificarle.",
-      "ticks_unread": "Le etichette dell'asse non sono leggibili: inserire la prima e l'ultima tacca."
+      "ticks_unread": "Le etichette dell'asse non sono leggibili: inserire la prima e l'ultima tacca.",
+      "open_any": "📂 Apri una scheda tecnica PDF o l'immagine di un grafico…",
+      "open_hint_any": "Una scheda tecnica in PDF, o l'immagine di un grafico (PNG, JPEG, WebP); si può anche trascinare qui un file.",
+      "tap_picks": "Un clic sul grafico sceglie"
     },
     "app_bar": {
       "help": "Aiuto",

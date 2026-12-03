@@ -27,6 +27,7 @@ pub mod emergency_plan;
 pub mod floor_plan;
 pub mod goniometer;
 pub mod interior_design;
+pub mod ldc_chart;
 pub mod library;
 pub mod links;
 pub mod observer;

@@ -16,6 +16,11 @@
 //! made the luminaire alone, or saved as IES TM-27 `.spdx` / `.spd`, marked
 //! "digitized, not a measurement". Opening, a page, tracing and reading
 //! labels run beside the UI.
+//!
+//! The same chart can give a light distribution instead ([`light`]: a polar
+//! diagram or intensity over the angle becomes an LDT), and a datasheet its
+//! values ([`data`]: flux, power, CCT, CRI, sizes … read from the text, a
+//! picture's by text recognition), which fill the other two.
 
 use std::sync::Arc;
 
@@ -38,6 +43,41 @@ pub const CHART_FILES: [&str; 5] = [".pdf", ".png", ".jpg", ".jpeg", ".webp"];
 
 /// A picture's longer side is traced at most this long (plenty for 1 nm).
 const MAX_SIDE: u32 = 2400;
+
+mod data;
+mod light;
+
+pub use data::Data;
+pub use light::Light;
+
+/// What the digitizer reads from the chart.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ChartKind {
+    #[default]
+    Spectrum,
+    /// A light distribution (polar or over the angle) → an LDT.
+    Light,
+    /// The values the datasheet states.
+    Data,
+}
+
+impl ChartKind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Spectrum => "spectrum",
+            Self::Light => "light",
+            Self::Data => "data",
+        }
+    }
+
+    pub fn of(key: &str) -> Self {
+        match key {
+            "light" => Self::Light,
+            "data" => Self::Data,
+            _ => Self::Spectrum,
+        }
+    }
+}
 
 /// What the digitizer works on.
 #[derive(Clone)]
@@ -86,6 +126,10 @@ struct InBox {
 /// The digitizer's state.
 #[derive(Clone)]
 pub struct ChartDigitizer {
+    /// What is read from the chart (link `kind=spectrum|light|data`).
+    pub kind: ChartKind,
+    pub light: Light,
+    pub data: Data,
     reading: Option<(String, String)>,
     pub source: Option<Source>,
     pub error: String,
@@ -124,6 +168,9 @@ pub struct ChartDigitizer {
 impl Default for ChartDigitizer {
     fn default() -> Self {
         Self {
+            kind: ChartKind::Spectrum,
+            light: Light::default(),
+            data: Data::default(),
             reading: None,
             source: None,
             error: String::new(),
@@ -166,6 +213,7 @@ impl ChartDigitizer {
         self.picked = None;
         self.result = None;
         self.sampled_key = 0;
+        self.light.reset();
     }
 
     /// A file's bytes: a PDF opened, a picture decoded (beside the UI).
@@ -210,6 +258,7 @@ impl ChartDigitizer {
             |m, result, cx| match result {
                 Ok(source) => {
                     m.reset_marks();
+                    m.data = Data::default();
                     m.page = None;
                     m.page_index = 0;
                     m.asked_page = None;
@@ -370,9 +419,15 @@ impl ChartDigitizer {
             return;
         };
         let (w, h, rgba) = (*width, *height, rgba.clone());
+        let light = self.kind == ChartKind::Light;
+        let (first, last) = if light {
+            (self.light.first_deg, self.light.last_deg)
+        } else {
+            (self.first_nm, self.last_nm)
+        };
         let p = PictureTrace {
-            first: self.first_nm,
-            last: self.last_nm,
+            first,
+            last,
             mode: self.mode,
             colour: self.picked,
             seed: self.seed,
@@ -385,7 +440,13 @@ impl ChartDigitizer {
                 job.progress(0.3, "trace");
                 ch::trace_picture(w, h, &rgba, &p, &t)
             },
-            |m, result, _| m.result = Some(result),
+            move |m, result, _| {
+                if light {
+                    m.light.traced(result);
+                } else {
+                    m.result = Some(result);
+                }
+            },
         );
     }
 
@@ -423,8 +484,13 @@ impl ChartDigitizer {
                 match result {
                     Ok((reader, Some(r))) => {
                         m.ocr.keep(reader);
-                        m.first_nm = r.first;
-                        m.last_nm = r.last;
+                        if m.kind == ChartKind::Light {
+                            m.light.first_deg = r.first;
+                            m.light.last_deg = r.last;
+                        } else {
+                            m.first_nm = r.first;
+                            m.last_nm = r.last;
+                        }
                         m.ticks_note = Some((
                             fill(
                                 &t.ticks_read,
@@ -451,6 +517,13 @@ impl ChartDigitizer {
     /// A tap on the chart: the curve there (PDF), or its colour and the
     /// point to follow it from (picture).
     fn tap(&mut self, x: f64, y: f64) {
+        match self.kind {
+            ChartKind::Data => return,
+            ChartKind::Light if matches!(self.source, Some(Source::Pdf { .. })) => {
+                return self.light_tap(x, y);
+            }
+            _ => {}
+        }
         match &self.source {
             Some(Source::Picture {
                 width,
@@ -496,24 +569,62 @@ impl ChartDigitizer {
 impl Screen for ChartDigitizer {
     const ROUTE: &'static str = "chart-digitizer";
 
-    fn open(_env: &Env, _link: &LinkPairs) -> Self {
-        Self::default()
+    fn open(_env: &Env, link: &LinkPairs) -> Self {
+        let kind = link
+            .iter()
+            .find(|(k, _)| k == "kind")
+            .map_or(ChartKind::Spectrum, |(_, v)| ChartKind::of(v));
+        Self {
+            kind,
+            ..Self::default()
+        }
+    }
+
+    fn link(&self) -> LinkPairs {
+        match self.kind {
+            ChartKind::Spectrum => Vec::new(),
+            kind => vec![("kind".into(), kind.key().into())],
+        }
     }
 
     fn derive(&mut self, cx: &mut Cx<'_, Self>) {
         self.follow_page(cx);
-        self.follow_box();
-        self.follow_sample(cx.env);
+        match self.kind {
+            ChartKind::Spectrum => {
+                self.follow_box();
+                self.follow_sample(cx.env);
+            }
+            ChartKind::Light => {
+                self.follow_light_box();
+                self.follow_light(cx.env);
+            }
+            ChartKind::Data => self.follow_data(cx),
+        }
     }
 
     fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
         if OCR_FILES.contains(&name) {
             match self.ocr.take(name, bytes) {
-                Some(Err(why)) if self.wants_ticks => {
-                    self.wants_ticks = false;
-                    self.ticks_note = Some((why, Tone::Error));
+                Some(Err(why)) => {
+                    if self.wants_ticks {
+                        self.wants_ticks = false;
+                        self.ticks_note = Some((why.clone(), Tone::Error));
+                    }
+                    if self.data.wants_text {
+                        self.data.wants_text = false;
+                        let t = &cx.env.locale.ui.digitize;
+                        self.data.note =
+                            Some((fill(&t.data_ocr_failed, &[("{error}", why)]), Tone::Error));
+                    }
                 }
-                Some(Ok(true)) if self.wants_ticks => self.read_ticks(cx),
+                Some(Ok(true)) => {
+                    if self.wants_ticks {
+                        self.read_ticks(cx);
+                    }
+                    if self.data.wants_text {
+                        self.read_text(cx);
+                    }
+                }
                 _ => {}
             }
             return;
@@ -539,8 +650,13 @@ impl Screen for ChartDigitizer {
     fn view(&self, ui: &mut Ui<'_, Self>) {
         let env = ui.env();
         let t = &env.locale.ui.digitize;
+        let title = match self.kind {
+            ChartKind::Spectrum => &t.title,
+            ChartKind::Light => &t.title_ldc,
+            ChartKind::Data => &t.title_data,
+        };
         ui.screen()
-            .title(&t.title)
+            .title(title)
             .accept(&CHART_FILES)
             .on_file(|m, file, cx| {
                 m.reading = Some((file.name.to_string(), file.token.to_string()));
@@ -548,13 +664,8 @@ impl Screen for ChartDigitizer {
                     token: file.token.to_string(),
                 });
             });
-        ui.hint(&t.open_hint_files).id("hint");
-        let open = t
-            .open_button
-            .trim_end_matches('…')
-            .trim_start_matches("📈 ")
-            .to_string();
-        ui.file_pick("open", format!("📂 {open}…"))
+        ui.hint(&t.open_hint_any).id("hint");
+        ui.file_pick("open", &t.open_any)
             .accept(&CHART_FILES)
             .hook("chart-open")
             .on_file(|m, file, cx| {
@@ -570,6 +681,8 @@ impl Screen for ChartDigitizer {
             ("chart_open", &t.reading),
             ("chart_page", &t.reading),
             ("chart_trace", &t.trace),
+            ("chart_data", &t.reading),
+            ("chart_text", &t.data_ocr_reading),
         ] {
             if let Some(job) = ui.job(slot) {
                 ui.progress(&format!("{slot}_job"), text.as_str())
@@ -580,17 +693,52 @@ impl Screen for ChartDigitizer {
             return;
         };
         ui.label(source.name()).id("file").tone(Tone::Muted);
-        match source {
-            Source::Pdf { pages, .. } => self.pdf_controls(ui, *pages),
-            Source::Picture { .. } => self.picture_controls(ui),
+        ui.choice(
+            "kind",
+            "",
+            self.kind.key(),
+            vec![
+                Opt::new("spectrum", &t.kind_spectrum),
+                Opt::new("light", &t.kind_ldc),
+                Opt::new("data", &t.kind_data),
+            ],
+        )
+        .segmented()
+        .hook("chart-kind")
+        .on_change(|m, key, _| m.kind = ChartKind::of(key));
+        match (self.kind, source) {
+            (ChartKind::Spectrum, Source::Pdf { pages, .. }) => {
+                self.page_row(ui, *pages);
+                self.pdf_controls(ui);
+            }
+            (ChartKind::Spectrum, Source::Picture { .. }) => self.picture_controls(ui, false),
+            (ChartKind::Light, Source::Pdf { pages, .. }) => {
+                self.page_row(ui, *pages);
+                self.light_pdf_controls(ui);
+            }
+            (ChartKind::Light, Source::Picture { .. }) => {
+                ui.hint(&t.ldc_picture_note).id("picture_note");
+                self.picture_controls(ui, true);
+            }
+            (ChartKind::Data, _) => {
+                self.data_view(ui);
+                if let Source::Pdf { pages, .. } = source {
+                    self.page_row(ui, *pages);
+                }
+            }
         }
         self.chart(ui);
-        self.result_view(ui);
+        match self.kind {
+            ChartKind::Spectrum => self.result_view(ui),
+            ChartKind::Light => self.light_result(ui),
+            ChartKind::Data => {}
+        }
     }
 }
 
 impl ChartDigitizer {
-    fn pdf_controls(&self, ui: &mut Ui<'_, Self>, pages: usize) {
+    /// ◀ page n of m ▶
+    fn page_row(&self, ui: &mut Ui<'_, Self>, pages: usize) {
         let t = &ui.locale().ui.digitize;
         ui.row(|ui| {
             ui.button("prev", "◀")
@@ -609,6 +757,10 @@ impl ChartDigitizer {
                 .on_press(|m, _| m.page_index += 1);
         })
         .id("pages");
+    }
+
+    fn pdf_controls(&self, ui: &mut Ui<'_, Self>) {
+        let t = &ui.locale().ui.digitize;
         let Some(b) = &self.in_box else {
             ui.hint(&t.box_hint).id("box_hint");
             return;
@@ -672,20 +824,35 @@ impl ChartDigitizer {
         ui.hint(&t.pick_hint).id("pick_hint");
     }
 
-    fn picture_controls(&self, ui: &mut Ui<'_, Self>) {
+    /// A picture's ticks (wavelengths, or angles for a light distribution),
+    /// the curve's kind and colour, "Trace curve".
+    fn picture_controls(&self, ui: &mut Ui<'_, Self>, angles: bool) {
         let env = ui.env();
         let t = &env.locale.ui.digitize;
-        ui.hint(&t.image_hint).id("image_hint");
+        if !angles {
+            ui.hint(&t.image_hint).id("image_hint");
+        }
         let reading = ui.job("chart_ticks").is_some();
         ui.row(|ui| {
-            ui.number("first_nm", &t.first_tick, self.first_nm)
-                .range(100.0..=3000.0)
-                .decimals(0)
-                .on_change(|m, v, _| m.first_nm = v);
-            ui.number("last_nm", &t.last_tick, self.last_nm)
-                .range(100.0..=3000.0)
-                .decimals(0)
-                .on_change(|m, v, _| m.last_nm = v);
+            if angles {
+                ui.number("first_deg", &t.first_angle, self.light.first_deg)
+                    .range(-180.0..=360.0)
+                    .decimals(0)
+                    .on_change(|m, v, _| m.light.first_deg = v);
+                ui.number("last_deg", &t.last_angle, self.light.last_deg)
+                    .range(-180.0..=360.0)
+                    .decimals(0)
+                    .on_change(|m, v, _| m.light.last_deg = v);
+            } else {
+                ui.number("first_nm", &t.first_tick, self.first_nm)
+                    .range(100.0..=3000.0)
+                    .decimals(0)
+                    .on_change(|m, v, _| m.first_nm = v);
+                ui.number("last_nm", &t.last_tick, self.last_nm)
+                    .range(100.0..=3000.0)
+                    .decimals(0)
+                    .on_change(|m, v, _| m.last_nm = v);
+            }
             ui.button("ticks", &t.ticks_button)
                 .enabled(!reading)
                 .hook("chart-ticks")
@@ -780,22 +947,62 @@ impl ChartDigitizer {
                 dash: vec![6.0, 4.0],
             });
         }
-        // the chosen vector curve, drawn over the page
-        if let (Some(b), Some(i)) = (&self.in_box, self.choice) {
-            if let Some(eulumdat_digitize::chart::CurveSource::Vector(lines)) =
-                b.candidates.get(i).map(|c| &c.source)
-            {
+        // the chosen vector curves, drawn over the page
+        let chosen: Vec<(&Candidate, &str)> = match self.kind {
+            ChartKind::Spectrum => self
+                .in_box
+                .as_ref()
+                .zip(self.choice)
+                .and_then(|(b, i)| b.candidates.get(i))
+                .map(|c| vec![(c, "#f97316")])
+                .unwrap_or_default(),
+            ChartKind::Light => self
+                .light
+                .found
+                .as_ref()
+                .map(|b| {
+                    [
+                        (self.light.first, "#f97316"),
+                        (self.light.second, "#16a34a"),
+                    ]
+                    .into_iter()
+                    .filter_map(|(i, colour)| Some((b.candidates.get(i?)?, colour)))
+                    .collect()
+                })
+                .unwrap_or_default(),
+            ChartKind::Data => Vec::new(),
+        };
+        for (c, colour) in chosen {
+            if let eulumdat_digitize::chart::CurveSource::Vector(lines) = &c.source {
                 for line in lines {
                     ops.push(DrawOp::Path {
                         points: line.iter().map(|p| [p.0, p.1]).collect(),
                         closed: false,
-                        stroke: "#f97316".into(),
+                        stroke: colour.into(),
                         fill: String::new(),
                         width: 3.0,
                         width_in: Space::Px,
                         dash: Vec::new(),
                     });
                 }
+            }
+        }
+        // a value of the datasheet where it stands
+        if let Some((page, r)) = self.data.mark.filter(|_| self.kind == ChartKind::Data) {
+            let here = match &self.source {
+                Some(Source::Pdf { .. }) => page == self.page_index,
+                _ => true,
+            };
+            if here {
+                ops.push(DrawOp::Path {
+                    points: vec![[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1]],
+                    closed: true,
+                    stroke: "#dc2626".into(),
+                    fill: "#dc262622".into(),
+                    width: 2.0,
+                    width_in: Space::Px,
+                    dash: Vec::new(),
+                });
             }
         }
         if let Some((x, y)) = self.seed {
@@ -821,6 +1028,8 @@ impl ChartDigitizer {
             .hook("chart-picture")
             .fact("box", self.area.is_some())
             .on_pointer(|m, p, _| match p.phase {
+                // (the values are chosen in their list, the chart only shows them)
+                _ if m.kind == ChartKind::Data => {}
                 PointerPhase::Down => {
                     m.from = Some((p.x, p.y));
                 }
@@ -844,6 +1053,9 @@ impl ChartDigitizer {
                             m.area = Some(r);
                             m.choice = None;
                             m.seed = None;
+                            m.light.first = None;
+                            m.light.second = None;
+                            m.light.active = 0;
                         }
                     }
                 }

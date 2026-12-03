@@ -1439,7 +1439,10 @@
       "ticks_button": "🔢 Ler os rótulos do eixo",
       "ticks_reading": "Lendo os rótulos do eixo…",
       "ticks_read": "✓ Dos rótulos do eixo: primeira marca {first}, última {last} ({exact} de {n} rótulos lidos como impressos). Confira.",
-      "ticks_unread": "Não foi possível ler os rótulos do eixo: informe a primeira e a última marca."
+      "ticks_unread": "Não foi possível ler os rótulos do eixo: informe a primeira e a última marca.",
+      "open_any": "📂 Abrir uma ficha técnica em PDF ou uma imagem de gráfico…",
+      "open_hint_any": "Uma ficha técnica em PDF, ou a imagem de um gráfico (PNG, JPEG, WebP); também é possível soltar um arquivo aqui.",
+      "tap_picks": "Um clique no gráfico escolhe"
     },
     "app_bar": {
       "help": "Ajuda",

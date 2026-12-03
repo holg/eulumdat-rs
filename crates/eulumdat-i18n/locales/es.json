@@ -1439,7 +1439,10 @@
       "ticks_button": "🔢 Leer las etiquetas del eje",
       "ticks_reading": "Leyendo las etiquetas del eje…",
       "ticks_read": "✓ De las etiquetas del eje: primera marca {first}, última {last} ({exact} de {n} etiquetas leídas tal como están impresas). Compruébelas.",
-      "ticks_unread": "No se pudieron leer las etiquetas del eje: introduzca la primera y la última marca."
+      "ticks_unread": "No se pudieron leer las etiquetas del eje: introduzca la primera y la última marca.",
+      "open_any": "📂 Abrir una ficha técnica PDF o una imagen de gráfico…",
+      "open_hint_any": "Una ficha técnica en PDF, o la imagen de un gráfico (PNG, JPEG, WebP); también se puede soltar un archivo aquí.",
+      "tap_picks": "Un clic en el gráfico elige"
     },
     "app_bar": {
       "help": "Ayuda",

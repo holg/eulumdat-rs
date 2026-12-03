@@ -1439,7 +1439,10 @@
       "ticks_button": "🔢 Achsenbeschriftung lesen",
       "ticks_reading": "Achsenbeschriftung wird gelesen…",
       "ticks_read": "✓ Aus der Achsenbeschriftung: erster Teilstrich {first}, letzter {last} ({exact} von {n} Beschriftungen wie gedruckt gelesen). Bitte prüfen.",
-      "ticks_unread": "Die Achsenbeschriftung war nicht lesbar: ersten und letzten Teilstrich eingeben."
+      "ticks_unread": "Die Achsenbeschriftung war nicht lesbar: ersten und letzten Teilstrich eingeben.",
+      "open_any": "📂 Datenblatt-PDF oder Diagrammbild öffnen…",
+      "open_hint_any": "Ein Datenblatt als PDF oder ein Bild eines Diagramms (PNG, JPEG, WebP); eine Datei kann auch hierher gezogen werden.",
+      "tap_picks": "Ein Klick ins Diagramm wählt"
     },
     "app_bar": {
       "help": "Hilfe",

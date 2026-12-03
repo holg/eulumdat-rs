@@ -89,7 +89,7 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-27 files, 22631 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+27 files, 22122 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
 
 | File | Lines |
 |---|---:|
@@ -101,21 +101,21 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `eulumdat-wasm/src/components/dashboard.rs` | 1593 |
 | `eulumdat-wasm/src/components/projects_ui.rs` | 1442 |
 | `eulumdat-wasm/src/components/tm25_viewer.rs` | 871 |
-| `eulumdat-wasm/src/components/ldc_digitize.rs` | 709 |
 | `eulumdat-wasm/src/components/bevy_scene.rs` | 640 |
 | `eulumdat-wasm/src/components/project_editor.rs` | 526 |
 | `eulumdat-wasm/src/components/skyglow_demo.rs` | 483 |
 | `eulumdat-wasm/src/components/tm25_mix.rs` | 372 |
 | `eulumdat-wasm/src/components/sensor_view.rs` | 351 |
+| `eulumdat-wasm/src/components/ldc_digitize.rs` | 325 |
 | `eulumdat-wasm-quiz/src/app.rs` | 270 |
 | `eulumdat-wasm-quiz/src/quiz_view.rs` | 267 |
 | `eulumdat-wasm/src/components/location_picker.rs` | 264 |
 | `eulumdat-wasm-quiz/src/config_screen.rs` | 248 |
-| `eulumdat-wasm/src/components/datasheet_view.rs` | 239 |
 | `eulumdat-wasm/src/components/rt_viewer.rs` | 204 |
 | `eulumdat-wasm/src/components/greenhouse_demo.rs` | 198 |
 | `eulumdat-wasm-quiz/src/results_view.rs` | 159 |
 | `eulumdat-wasm/src/i18n.rs` | 158 |
+| `eulumdat-wasm/src/components/datasheet_view.rs` | 114 |
 | `eulumdat-wasm-quiz/src/i18n.rs` | 111 |
 | `eulumdat-wasm/src/components/observer_ui.rs` | 105 |
 | 2 more | 72 |

@@ -5401,6 +5401,12 @@ pub struct UiDigitize {
     pub ticks_reading: String,
     pub ticks_read: String,
     pub ticks_unread: String,
+    /// The open button and its hint for every kind (the native apps: a
+    /// spectrum, a light distribution or a datasheet's values).
+    pub open_any: String,
+    pub open_hint_any: String,
+    /// Before the choice of the plane pair a click on the chart fills.
+    pub tap_picks: String,
 }
 
 impl Default for UiDigitize {
@@ -5410,6 +5416,9 @@ impl Default for UiDigitize {
             open_button: "📈 Spectrum from a chart (image or PDF)…".into(),
             open_hint: "A datasheet PDF or an image of the spectrum chart; a screenshot can also be pasted with Ctrl+V / ⌘V.".into(),
             open_hint_files: "A datasheet PDF or a picture of the spectrum chart (PNG, JPEG, WebP); a file can also be dropped here.".into(),
+            open_any: "📂 Open a datasheet PDF or a chart picture…".into(),
+            open_hint_any: "A datasheet PDF, or a picture of a chart (PNG, JPEG, WebP); a file can also be dropped here.".into(),
+            tap_picks: "A click on the chart picks".into(),
             reading: "Reading the file…".into(),
             failed: "The file could not be read: {error}".into(),
             page: "Page {n} of {total}".into(),

@@ -1439,7 +1439,10 @@
       "ticks_button": "🔢 Read the axis labels",
       "ticks_reading": "Reading the axis labels…",
       "ticks_read": "✓ From the axis labels: first tick {first}, last tick {last} ({exact} of {n} labels read as printed). Check them.",
-      "ticks_unread": "The axis labels could not be read: enter the first and last tick."
+      "ticks_unread": "The axis labels could not be read: enter the first and last tick.",
+      "open_any": "📂 Open a datasheet PDF or a chart picture…",
+      "open_hint_any": "A datasheet PDF, or a picture of a chart (PNG, JPEG, WebP); a file can also be dropped here.",
+      "tap_picks": "A click on the chart picks"
     },
     "app_bar": {
       "help": "Help",
