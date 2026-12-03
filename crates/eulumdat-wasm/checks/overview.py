@@ -45,8 +45,12 @@ def run(wire):
     p.ev(f"(() => {{ const h = {N('luminaires/table')}.querySelector('[data-part=sort][data-key=lumens]'); if (h) {{ h.click(); }} }})()")
     p.pump(0.5)
     p.ev(f"(() => {{ const h = {N('luminaires/table')}.querySelector('[data-part=sort][data-key=lumens]'); if (h) {{ h.click(); }} }})()")
-    check("sorted by the luminous flux", wait(p, f"{ROWS}[0] && {ROWS}[0].dataset.key === 'sample:road-luminaire'", 5),
-          p.ev(f"JSON.stringify({ROWS}.slice(0, 3).map(r => r.dataset.key))"))
+    # (the lumens column read: the brightest sample changes as samples join)
+    LUMENS = f"""(() => {{ const t = {N('luminaires/table')}; const heads = [...t.querySelectorAll('thead th, [data-part=sort]')];
+        const i = heads.findIndex(h => (h.dataset.key || h.querySelector('[data-key]')?.dataset.key) === 'lumens');
+        return {ROWS}.slice(0, 4).map(r => parseFloat((r.children[i]?.innerText || '').replace(/[^0-9.]/g, '')) || 0); }})()"""
+    check("sorted by the luminous flux", wait(p, f"(() => {{ const v = {LUMENS}; return v.length >= 3 && v.every((x, k) => k === 0 || v[k - 1] >= x) && v[0] > 0; }})()", 5),
+          str(p.ev(f"JSON.stringify({LUMENS})")))
     # a tool's card goes there
     check("every tool as a card", p.ev(f"!!{N('showcase/tools_analysis/spectrum-lab')} && !!{N('showcase/tools_design/interior')}"))
     # the luminaire in work drawn on its tools' cards
