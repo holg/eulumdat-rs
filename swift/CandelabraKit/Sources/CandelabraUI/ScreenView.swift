@@ -305,14 +305,37 @@ struct TabsNode: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Picker(node.label, selection: Binding(
-                get: { node.p.string("value") },
-                set: { store.change(node.id, $0) }
-            )) {
-                ForEach(node.options) { Text($0.label).tag($0.key) }
+            if node.options.count > 6 {
+                // many pages: a wrapping row of buttons (a segmented control
+                // would squeeze them past reading)
+                FlowLayout(spacing: 4, stretch: false) {
+                    ForEach(node.options) { option in
+                        let on = option.key == node.p.string("value")
+                        Button {
+                            if !on { store.change(node.id, option.key) }
+                        } label: {
+                            Text(option.icon.isEmpty ? option.label : "\(option.icon) \(option.label)")
+                                .font(.callout)
+                                .lineLimit(1)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 4)
+                                .background(on ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.06), in: Capsule())
+                                .foregroundStyle(on ? Color.accentColor : Color.primary)
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!option.enabled)
+                    }
+                }
+            } else {
+                Picker(node.label, selection: Binding(
+                    get: { node.p.string("value") },
+                    set: { store.change(node.id, $0) }
+                )) {
+                    ForEach(node.options) { Text($0.label).tag($0.key) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
             Children(ids: node.children)
         }
     }

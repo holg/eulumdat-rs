@@ -14,7 +14,7 @@ use eulumdat::{Eulumdat, PhotometricSummary};
 
 use crate::app::Luminaire;
 use crate::screens::app_bar::{display_name, report_typst};
-use crate::screens::catalog::{catalog, Group};
+use crate::screens::catalog::catalog;
 use crate::screens::diagrams::{Diagrams, View};
 use crate::screens::luminaire::sample;
 use crate::screens::sensors::add_demo_sensors;
@@ -140,6 +140,8 @@ pub struct Overview {
     sort: String,
     descending: bool,
     report_busy: bool,
+    /// The showcase of every tool is unfolded (a kept value).
+    showcase_open: bool,
 }
 
 impl Default for Overview {
@@ -156,6 +158,7 @@ impl Default for Overview {
             sort: String::new(),
             descending: false,
             report_busy: false,
+            showcase_open: true,
         }
     }
 }
@@ -243,8 +246,14 @@ impl Overview {
 impl Screen for Overview {
     const ROUTE: &'static str = "overview";
 
-    fn open(_env: &Env, _link: &LinkPairs) -> Self {
-        Self::default()
+    fn open(env: &Env, _link: &LinkPairs) -> Self {
+        Self {
+            showcase_open: env
+                .stored
+                .get(showcase::SHOWCASE_KEY)
+                .is_none_or(|v| v != "0"),
+            ..Self::default()
+        }
     }
 
     fn derive(&mut self, cx: &mut Cx<'_, Self>) {
@@ -394,6 +403,9 @@ impl Screen for Overview {
             Resource::text(m.luminaire.as_ref().map(report_typst).unwrap_or_default())
         });
 
+        // ---- every tool, like the landing page shows them
+        self.showcase(ui, &tools, env);
+
         // ---- the luminaires at hand
         let c = &t.dashboard.columns;
         ui.section("luminaires", &t.dashboard.projects.luminaires_title, |ui| {
@@ -482,35 +494,10 @@ impl Screen for Overview {
                     .on_press(|_, cx| add_demo_sensors(&cx.env.app));
             }
         });
-
-        // ---- every tool
-        for group in Group::ALL {
-            if matches!(group, Group::Start | Group::Developer) {
-                continue;
-            }
-            let of_group: Vec<_> = tools.iter().filter(|tool| tool.group == group).collect();
-            if of_group.is_empty() {
-                continue;
-            }
-            let id = serde_json::to_value(group)
-                .ok()
-                .and_then(|v| v.as_str().map(str::to_string))
-                .unwrap_or_default();
-            ui.section(&format!("tools_{id}"), group.title(env), |ui| {
-                ui.grid(240.0, |ui| {
-                    for tool in of_group {
-                        let route = tool.route;
-                        ui.card(route, &tool.title)
-                            .icon(tool.icon)
-                            .subtitle(&tool.about)
-                            .on_press(move |_, cx| Self::go(route, cx));
-                    }
-                })
-                .id("cards");
-            });
-        }
     }
 }
+
+mod showcase;
 
 #[cfg(test)]
 mod tests;

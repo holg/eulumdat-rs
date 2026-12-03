@@ -1483,7 +1483,10 @@
       "demo_documents": "TM-33 / ATLA documents",
       "demo_bim": "With BIM data (TM-32-24)",
       "demo_tests": "Test files",
-      "gldf": "GLDF (.gldf)"
+      "gldf": "GLDF (.gldf)",
+      "showcase": "Everything in Candelabra",
+      "showcase_intro": "Every tool, drawing the luminaire in work wherever a picture can show it, and the highlights of the landing page. A card opens it.",
+      "showcase_sample": "The pictures show a sample luminaire until you open your own."
     },
     "globe": {
       "title": "Globe",
@@ -1618,7 +1621,33 @@
       "size": "Size",
       "saved": "Saved {name}.",
       "no_luminaire": "Open a luminaire first.",
-      "in_light_scene": "🧊 In the Light scene"
+      "in_light_scene": "🧊 In the Light scene",
+      "model_3d": "3D model",
+      "view_below": "From below",
+      "view_front": "Front",
+      "view_side": "Side",
+      "view_top": "From above",
+      "drag_turn": "Drag the picture to turn the model.",
+      "not_embedded": "The file is listed in the product but not in the container.",
+      "linkage": "Linkage",
+      "linkage_about": "What refers to what: each variant's geometry and emitters, each emitter's photometry, light source and control gear, the files behind them. Marked: what nothing refers to, and a reference to something the product does not have.",
+      "uses": "Uses",
+      "used_by": "Referred to",
+      "unused": "not used",
+      "missing_ref": "missing: {ids}",
+      "all_linked": "Everything is used and every reference finds its target.",
+      "raw_cut": "The first {n} characters are shown; the saved file has all {total}.",
+      "languages": "Languages",
+      "cct_from": "CCT from (K)",
+      "cct_to": "CCT to (K)",
+      "tolerance_initial": "Initial colour tolerance",
+      "tolerance_maintained": "Maintained colour tolerance",
+      "tlci": "TLCI",
+      "melanopic": "Melanopic factor",
+      "property_source": "Source (standard)",
+      "rated_power": "Rated input power (W)",
+      "ballast_factor": "Emergency ballast lumen factor",
+      "emergency_flux": "Emergency rated luminous flux (lm)"
     }
   },
   "report": {

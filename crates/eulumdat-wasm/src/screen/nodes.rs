@@ -999,12 +999,33 @@ fn progress(_r: &Renderer, cell: &Cell) -> AnyView {
     .into_any()
 }
 
-fn card(_r: &Renderer, cell: &Cell) -> AnyView {
+fn card(r: &Renderer, cell: &Cell) -> AnyView {
     let node = cell.node.clone();
+    let r = r.clone();
     let body = move || {
         let p: CardProps = props!(node, Card, |_n, p| p.clone());
+        // a picture over the text: an SVG inline (it takes the page's
+        // colours), a file as an image
+        let picture =
+            p.picture
+                .as_ref()
+                .and_then(|res| r.resource(&res.id))
+                .map(|resource| match (&resource, p.picture_kind) {
+                    (
+                        eulumdat_app::ui::Resource::Text { text, .. },
+                        eulumdat_app::ui::node::BaseKind::Svg,
+                    ) => {
+                        let svg = text.clone();
+                        view! { <span class="ui-card-pic" inner_html=svg></span> }.into_any()
+                    }
+                    _ => {
+                        let url = super::graphics::data_url(&resource);
+                        view! { <span class="ui-card-pic"><img src=url alt="" /></span> }.into_any()
+                    }
+                });
         view! {
-            <button type="button" class="ui-card-box" data-part="button">
+            <button type="button" class="ui-card-box" data-part="button" class:with-picture=p.picture.is_some()>
+                {picture}
                 {(!p.icon.is_empty()).then(|| view! { <span class="ui-card-icon">{p.icon.clone()}</span> })}
                 <span class="ui-card-title">{p.title.clone()}</span>
                 {(!p.subtitle.is_empty()).then(|| view! { <span class="ui-card-sub">{p.subtitle.clone()}</span> })}

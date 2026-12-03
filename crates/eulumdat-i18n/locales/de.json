@@ -1483,7 +1483,10 @@
       "demo_documents": "TM-33-/ATLA-Dokumente",
       "demo_bim": "Mit BIM-Daten (TM-32-24)",
       "demo_tests": "Testdateien",
-      "gldf": "GLDF (.gldf)"
+      "gldf": "GLDF (.gldf)",
+      "showcase": "Alles in Candelabra",
+      "showcase_intro": "Jedes Werkzeug, mit der Leuchte in Arbeit gezeichnet, wo ein Bild sie zeigen kann, dazu die Höhepunkte der Startseite. Eine Karte öffnet es.",
+      "showcase_sample": "Die Bilder zeigen eine Beispielleuchte, bis Sie Ihre eigene öffnen."
     },
     "globe": {
       "title": "Globus",
@@ -1618,7 +1621,33 @@
       "size": "Größe",
       "saved": "{name} gespeichert.",
       "no_luminaire": "Öffnen Sie zuerst eine Leuchte.",
-      "in_light_scene": "🧊 In der Lichtszene"
+      "in_light_scene": "🧊 In der Lichtszene",
+      "model_3d": "3D-Modell",
+      "view_below": "Von unten",
+      "view_front": "Vorne",
+      "view_side": "Seite",
+      "view_top": "Von oben",
+      "drag_turn": "Zum Drehen das Bild ziehen.",
+      "not_embedded": "Die Datei steht im Produkt, ist aber nicht im Container.",
+      "linkage": "Verknüpfungen",
+      "linkage_about": "Was auf was verweist: Geometrie und Emitter jeder Variante, Photometrie, Lichtquelle und Betriebsgerät jedes Emitters, die Dateien dahinter. Markiert: worauf nichts verweist und ein Verweis auf etwas, das das Produkt nicht hat.",
+      "uses": "Verwendet",
+      "used_by": "Verweise darauf",
+      "unused": "nicht verwendet",
+      "missing_ref": "fehlt: {ids}",
+      "all_linked": "Alles wird verwendet, und jeder Verweis findet sein Ziel.",
+      "raw_cut": "Gezeigt sind die ersten {n} Zeichen; die gespeicherte Datei hat alle {total}.",
+      "languages": "Sprachen",
+      "cct_from": "Farbtemperatur von (K)",
+      "cct_to": "Farbtemperatur bis (K)",
+      "tolerance_initial": "Farbtoleranz neu",
+      "tolerance_maintained": "Farbtoleranz über die Lebensdauer",
+      "tlci": "TLCI",
+      "melanopic": "Melanopischer Faktor",
+      "property_source": "Quelle (Norm)",
+      "rated_power": "Bemessungsleistung (W)",
+      "ballast_factor": "Notlicht-Vorschaltgerät-Lichtstromfaktor",
+      "emergency_flux": "Notlicht-Bemessungslichtstrom (lm)"
     }
   },
   "report": {

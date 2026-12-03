@@ -1710,6 +1710,20 @@ node_ref!(
 );
 
 impl<M: 'static> CardRef<'_, M> {
+    /// A picture over the text: an SVG resource (made with `ui.resource`).
+    pub fn picture(mut self, svg: ResRef) -> Self {
+        self.props().picture = Some(svg);
+        self.props().picture_kind = BaseKind::Svg;
+        self
+    }
+
+    /// A picture over the text: a PNG / JPEG resource.
+    pub fn photo(mut self, file: ResRef) -> Self {
+        self.props().picture = Some(file);
+        self.props().picture_kind = BaseKind::Image;
+        self
+    }
+
     pub fn subtitle(mut self, text: impl Into<String>) -> Self {
         self.props().subtitle = text.into();
         self

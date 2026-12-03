@@ -732,6 +732,13 @@ pub struct CardProps {
     pub badge: String,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub menu: Vec<Opt>,
+    /// A picture over the card's text (a tool's diagram, a project's
+    /// thumbnail), shown whole in a box of the card's width.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<ResRef>,
+    /// The picture is a file (PNG, JPEG), not an SVG.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub picture_kind: BaseKind,
 }
 
 /// A file the user can preview, save or share (a PDF report, an export).

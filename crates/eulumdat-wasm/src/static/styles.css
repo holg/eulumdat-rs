@@ -3356,6 +3356,7 @@ button.ui-section-head {
 
 .ui-tab-bar {
     display: flex;
+    flex-wrap: wrap;
     gap: 2px;
     border-bottom: 1px solid var(--border);
     margin-bottom: 8px;
@@ -4049,6 +4050,26 @@ button.ui-section-head {
 
 .ui-card-box:hover {
     border-color: var(--primary-color);
+}
+
+.ui-card-pic {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    margin-bottom: 4px;
+    overflow: hidden;
+    border-radius: 6px;
+    color: var(--text-secondary);
+}
+
+.ui-card-pic svg,
+.ui-card-pic img {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
 }
 
 .ui-card-icon {

@@ -133,7 +133,7 @@ Output:
 | `notice` | `text`, `actions` | its colour from `tone`; `label` is its title |
 | `progress` | `fraction` (none: it cannot say), `text`, `cancellable` | `cancellable`: a stop button (`press`) |
 | `table` | `columns` [{`key`, `title`, `align`, `sortable`, `editable`, `numeric`}], `rows` [{`key`, `cells` [text], `tone`}], `sort`, `descending`, `selectable`, `selection`, `empty` | draw the rows in sight only; write changed cells in place (a cell being typed in is never rebuilt) |
-| `card` | `title`, `subtitle`, `icon`, `badge`, `menu` | a tile to press |
+| `card` | `title`, `subtitle`, `icon`, `badge`, `menu`, `picture` (a resource), `picture_kind` (`svg`, `image`) | a tile to press; a picture is drawn whole over the text in a 16:9 box of the card's width (an SVG at the pixels shown, in the theme's ink) |
 | `document` | `name`, `mime`, `resource` | a file to preview, save or share |
 
 Graphics and overlays:

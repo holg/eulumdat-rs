@@ -958,7 +958,7 @@ fn picture_url(r: &Renderer, g: &GraphicCell, res: &eulumdat_app::ui::ResRef) ->
     url
 }
 
-fn data_url(resource: &Resource) -> String {
+pub(super) fn data_url(resource: &Resource) -> String {
     let encode = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
     match resource {
         Resource::Text { mime, text } => format!("data:{mime};base64,{}", encode(text.as_bytes())),

@@ -396,3 +396,267 @@ fn a_gldf_opened_by_the_app() {
     eprintln!("{with_body} GLDFs of gldf-rs's test data open with a body");
     assert!(with_body > 0, "some test GLDF has a 3D model");
 }
+
+/// The id of the one node whose id starts with `prefix` and ends with `suffix`.
+fn node(s: &Session<GldfEditor>, prefix: &str, suffix: &str) -> String {
+    s.table()
+        .nodes
+        .iter()
+        .find(|n| n.id.starts_with(prefix) && n.id.ends_with(suffix))
+        .map(|n| n.id.clone())
+        .unwrap_or_else(|| panic!("no node {prefix}…{suffix}"))
+}
+
+#[test]
+fn control_gear_equipment_properties_and_links() {
+    let app = with_road();
+    let mut s = editor(&app);
+    s.dispatch(UiEvent::press("new_from"));
+    let product = |s: &Session<GldfEditor>| s.model().doc().state.product.clone();
+
+    // a control gear: values, then a new id
+    tab(&mut s, "controlgear");
+    s.dispatch(UiEvent::press("page/add"));
+    let voltage = node(&s, "page/list/g_", "/voltage");
+    set(&mut s, &voltage, "230");
+    let dimmable = node(&s, "page/list/g_", "/dimmable");
+    s.dispatch(UiEvent::change(&dimmable, Value::Bool(true)));
+    let gear = product(&s)
+        .general_definitions
+        .control_gears
+        .unwrap()
+        .control_gear[0]
+        .clone();
+    assert_eq!(gear.nominal_voltage.unwrap().fixed_voltage, Some(230.0));
+    assert_eq!(gear.dimmable, Some(true));
+    let id = node(&s, "page/list/g_", "/id");
+    set(&mut s, &id, "driver-1");
+    let gears = product(&s).general_definitions.control_gears.unwrap();
+    assert_eq!(gears.control_gear[0].id, "driver-1");
+    assert_eq!(
+        gears.control_gear[0].dimmable,
+        Some(true),
+        "kept on renaming"
+    );
+
+    // the emitter's light emitter uses it
+    tab(&mut s, "emitters");
+    let choice = node(&s, "page/list/e_", "/gear");
+    s.dispatch(UiEvent::change(&choice, Value::Text("driver-1".into())));
+    let emitters = product(&s).general_definitions.emitters.unwrap();
+    let bound = emitters.emitter[0].fixed_light_emitter[0]
+        .control_gear_reference
+        .clone()
+        .map(|r| r.control_gear_id);
+    assert_eq!(bound.as_deref(), Some("driver-1"));
+
+    // an equipment of the light source and the control gear
+    tab(&mut s, "equipment");
+    s.dispatch(UiEvent::press("page/add"));
+    let source_id = product(&s)
+        .general_definitions
+        .light_sources
+        .unwrap()
+        .fixed_light_source[0]
+        .id
+        .clone();
+    let source = node(&s, "page/list/e_", "/source");
+    s.dispatch(UiEvent::change(&source, Value::Text(source_id.clone())));
+    let gear = node(&s, "page/list/e_", "/gear");
+    s.dispatch(UiEvent::change(&gear, Value::Text("driver-1".into())));
+    let power = node(&s, "page/list/e_", "/power");
+    set(&mut s, &power, "45,5");
+    let e = product(&s)
+        .general_definitions
+        .equipments
+        .unwrap()
+        .equipment[0]
+        .clone();
+    assert_eq!(e.rated_input_power, 45.5, "{:?}", s.model().notice);
+    assert_eq!(
+        e.light_source_reference
+            .map(|r| r.changeable_light_source_id),
+        Some(source_id)
+    );
+    assert_eq!(
+        e.control_gear_reference
+            .map(|r| r.control_gear_id)
+            .as_deref(),
+        Some("driver-1")
+    );
+
+    // a custom property of the product
+    tab(&mut s, "custom");
+    s.dispatch(UiEvent::press("page/add"));
+    set(&mut s, "page/list/p0/source", "DIN 5032");
+    set(&mut s, "page/list/p0/value", "42");
+    let props = attributes(&product(&s), None)
+        .and_then(|a| a.custom_properties.clone())
+        .unwrap()
+        .property;
+    assert_eq!(
+        (props[0].property_source.as_str(), props[0].value.as_str()),
+        ("DIN 5032", "42")
+    );
+
+    // the light source's colour information
+    tab(&mut s, "sources");
+    let from = node(&s, "page/fixed/s_", "/cct_from");
+    set(&mut s, &from, "2700");
+    let to = node(&s, "page/fixed/s_", "/cct_to");
+    set(&mut s, &to, "6500");
+    let melanopic = node(&s, "page/fixed/s_", "/melanopic");
+    set(&mut s, &melanopic, "0,62");
+    let colour = product(&s)
+        .general_definitions
+        .light_sources
+        .unwrap()
+        .fixed_light_source[0]
+        .color_information
+        .clone()
+        .unwrap();
+    let range = colour.color_temperature_adjusting_range.unwrap();
+    assert_eq!((range.lower, range.upper), (Some(2700), Some(6500)));
+    assert_eq!(colour.melanopic_factor, Some(0.62));
+
+    // what refers to what: the equipment is used by nothing
+    tab(&mut s, "linkage");
+    let links = s.table().get("page/links").unwrap();
+    assert_eq!(links.facts["missing"], "0", "every reference resolves");
+    assert!(
+        links.facts["unused"].parse::<usize>().unwrap() >= 1,
+        "the equipment"
+    );
+
+    // statistics and the raw model
+    tab(&mut s, "statistics");
+    let n = |s: &Session<GldfEditor>, id: &str| s.table().get(id).unwrap().facts["n"].clone();
+    assert_eq!(n(&s, "page/gears"), "1");
+    assert_eq!(n(&s, "page/equipment"), "1");
+    assert_eq!(n(&s, "page/variants"), "1");
+    tab(&mut s, "raw");
+    let chars: usize = s.table().get("page/text").unwrap().facts["chars"]
+        .parse()
+        .unwrap();
+    assert!(chars > 500);
+    s.dispatch(UiEvent::change("page/format", Value::Text("xml".into())));
+    assert!(s.model().raw_xml);
+    s.dispatch(UiEvent::press("page/save_raw"));
+    let saved = s.take_effects();
+    assert!(
+        saved
+            .iter()
+            .any(|e| matches!(e, Effect::SaveFile { name, .. } if name == "product.xml")),
+        "{saved:?}"
+    );
+    let Some(Resource::Bytes { bytes: xml, .. }) = s.resource("page/raw_file") else {
+        panic!("the file")
+    };
+    assert!(String::from_utf8_lossy(&xml).contains("driver-1"));
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+
+    // all of it survives saving and opening again
+    s.dispatch(UiEvent::press("save"));
+    let Some(Resource::Bytes { bytes, .. }) = s.resource("gldf") else {
+        panic!("the saved product")
+    };
+    let back = gldf_rs::EditableGldf::from_buf(bytes).unwrap();
+    let gd = &back.product.general_definitions;
+    assert_eq!(
+        gd.control_gears.as_ref().unwrap().control_gear[0].id,
+        "driver-1"
+    );
+    assert_eq!(
+        gd.equipments.as_ref().unwrap().equipment[0].rated_input_power,
+        45.5
+    );
+}
+
+#[test]
+fn the_3d_model_and_the_file_viewer() {
+    // a GLDF with an L3D model (gldf-rs's test data, when the checkout is there)
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../gldf-rs/tests/data/alurays-3000mm.gldf"
+    );
+    let Ok(bytes) = std::fs::read(path) else {
+        eprintln!("skipped: no {path}");
+        return;
+    };
+    let app = AppCtx::new();
+    app.open_file("alurays-3000mm.gldf", &bytes)
+        .expect("opened");
+    let mut s = editor(&app);
+    assert!(s.model().doc().open);
+
+    tab(&mut s, "geometry");
+    let picture = s
+        .table()
+        .get("page/models/picture")
+        .expect("the model's picture");
+    assert!(picture.facts["triangles"].parse::<usize>().unwrap() > 1000);
+    let Some(Resource::Bytes { bytes: png, .. }) = s.resource("page/models/picture") else {
+        panic!("drawn")
+    };
+    assert!(png.starts_with(b"\x89PNG"));
+    // turned by a drag
+    let before = s.model().l3d_view;
+    for (phase, x, y) in [
+        (crate::ui::PointerPhase::Down, 100.0, 100.0),
+        (crate::ui::PointerPhase::Move, 180.0, 60.0),
+        (crate::ui::PointerPhase::Up, 180.0, 60.0),
+    ] {
+        s.dispatch(UiEvent::new(
+            "page/models/picture",
+            crate::ui::EventKind::Pointer {
+                phase,
+                x,
+                y,
+                px_per_unit: 1.0,
+                button: 0,
+                mods: 0,
+            },
+        ));
+    }
+    let after = s.model().l3d_view;
+    assert!((after.azimuth - (before.azimuth + 40.0).rem_euclid(360.0)).abs() < 1e-3);
+    assert!((after.elevation - (before.elevation - 16.0)).abs() < 1e-3);
+    s.dispatch(UiEvent::press("page/models/picture_front"));
+    assert_eq!(s.model().l3d_view.azimuth, 0.0);
+
+    // the File Viewer shows each file by what it is
+    tab(&mut s, "viewer");
+    let files: Vec<(String, String)> = s
+        .model()
+        .doc()
+        .state
+        .product
+        .general_definitions
+        .files
+        .file
+        .iter()
+        .map(|f| (f.id.clone(), f.content_type.clone()))
+        .collect();
+    for (id, kind) in &files {
+        s.dispatch(UiEvent::change("page/file", Value::Text(id.clone())));
+        let shown = if kind.starts_with("geo") {
+            "page/model"
+        } else if kind.starts_with("ldc") {
+            "page/polar"
+        } else if kind.starts_with("image") {
+            "page/picture"
+        } else {
+            continue;
+        };
+        assert!(s.table().get(shown).is_some(), "{id} ({kind}): no {shown}");
+        assert!(
+            s.table().problems().is_empty(),
+            "{:?}",
+            s.table().problems()
+        );
+    }
+}

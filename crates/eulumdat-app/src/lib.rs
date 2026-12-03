@@ -29,6 +29,8 @@ pub mod floor_plan;
 pub mod gldf_export;
 pub mod goniometer;
 pub mod interior_design;
+#[cfg(feature = "gldf")]
+pub mod l3d_render;
 pub mod ldc_chart;
 pub mod library;
 pub mod links;

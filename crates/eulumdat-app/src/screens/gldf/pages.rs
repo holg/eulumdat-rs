@@ -9,7 +9,7 @@ use super::{attributes, g, key_part, number_text, text_elsewhere, text_in, with_
 use crate::ui::{fill, parse_number, Effect, Env, Opt, Resource, Tone, Ui};
 
 /// A file's size for people: "12.3 kB".
-fn size_text(n: usize) -> String {
+pub(super) fn size_text(n: usize) -> String {
     match n {
         n if n < 1_000 => format!("{n} B"),
         n if n < 1_000_000 => format!("{:.1} kB", n as f64 / 1e3),
@@ -18,7 +18,7 @@ fn size_text(n: usize) -> String {
 }
 
 /// A text field whose change is one action (`make` gets the new text).
-fn text_field(
+pub(super) fn text_field(
     ui: &mut Ui<'_, GldfEditor>,
     id: &str,
     label: String,
@@ -30,7 +30,7 @@ fn text_field(
 }
 
 /// An optional text: empty = not given.
-fn option_field(
+pub(super) fn option_field(
     ui: &mut Ui<'_, GldfEditor>,
     id: &str,
     label: String,
@@ -46,7 +46,7 @@ fn option_field(
 
 /// An optional number (a point or a comma; empty = not given; what is no
 /// number is not taken).
-fn number_field(
+pub(super) fn number_field(
     ui: &mut Ui<'_, GldfEditor>,
     id: &str,
     label: String,
@@ -66,7 +66,7 @@ fn number_field(
 
 /// One of the schema's values (or none): a choice, so what is saved is
 /// valid; a value the file had that is not in the list is offered too.
-fn listed_field(
+pub(super) fn listed_field(
     ui: &mut Ui<'_, GldfEditor>,
     id: &str,
     label: String,
@@ -85,7 +85,7 @@ fn listed_field(
 }
 
 /// A text in the chosen language: what other languages say is the hint.
-fn locale_field(
+pub(super) fn locale_field(
     ui: &mut Ui<'_, GldfEditor>,
     id: &str,
     label: String,
@@ -416,7 +416,7 @@ impl GldfEditor {
         let files = doc.state.product.general_definitions.files.file.clone();
         let sizes: Vec<Option<usize>> = files
             .iter()
-            .map(|f| doc.state.embedded_files.get(&f.id).map(Vec::len))
+            .map(|f| super::embedded(&doc.state, &f.id).map(Vec::len))
             .collect();
         let rev = doc.rev;
         drop(doc);
@@ -451,7 +451,7 @@ impl GldfEditor {
                             ui.resource(&resource, crate::ui::key_of(&(rev, &id)), {
                                 let id = id.clone();
                                 move |m: &GldfEditor, _| {
-                                    let bytes = m.doc().state.embedded_files.get(&id).cloned();
+                                    let bytes = super::embedded(&m.doc().state, &id).cloned();
                                     Resource::bytes(
                                         "application/octet-stream",
                                         bytes.unwrap_or_default(),
@@ -472,7 +472,7 @@ impl GldfEditor {
                                 let (id, name) = (id.clone(), f.file_name.clone());
                                 ui.button("open_in_app", &t.open_in_app)
                                     .on_press(move |m, cx| {
-                                        let bytes = m.doc().state.embedded_files.get(&id).cloned();
+                                        let bytes = super::embedded(&m.doc().state, &id).cloned();
                                         if let Some(bytes) = bytes {
                                             match cx.env.app.open_file(&name, &bytes) {
                                                 Ok(opened) => {
@@ -542,28 +542,7 @@ impl GldfEditor {
                             false,
                             move |texts| GldfAction::SetFixedLightSourceName(i, texts),
                         );
-                        let id = s.id.clone();
-                        number_field(
-                            ui,
-                            "cct",
-                            t.cct.clone(),
-                            colour.correlated_color_temperature.map(f64::from),
-                            move |v| GldfAction::SetLightSourceCct {
-                                light_source_id: id.clone(),
-                                value: v.map(|v| v.round() as i32),
-                            },
-                        );
-                        let id = s.id.clone();
-                        number_field(
-                            ui,
-                            "cri",
-                            t.cri.clone(),
-                            colour.color_rendering_index.map(f64::from),
-                            move |v| GldfAction::SetLightSourceCri {
-                                light_source_id: id.clone(),
-                                value: v.map(|v| v.round() as i32),
-                            },
-                        );
+                        colour_fields(ui, &s.id, &colour, env);
                     })
                     .id("fields");
                     let id = s.id.clone();
@@ -585,15 +564,20 @@ impl GldfEditor {
                 for (i, s) in sources.changeable_light_source.iter().enumerate() {
                     ui.item(&format!("c_{}", key_part(&s.id)), |ui| {
                         ui.label(&s.id).id("id");
-                        locale_field(
-                            ui,
-                            "name",
-                            g("gldf.identity.product_name", lang),
-                            Some(&s.name),
-                            &text_lang,
-                            false,
-                            move |texts| GldfAction::SetChangeableLightSourceName(i, texts),
-                        );
+                        let colour = s.color_information.clone().unwrap_or_default();
+                        ui.grid(200.0, |ui| {
+                            locale_field(
+                                ui,
+                                "name",
+                                g("gldf.identity.product_name", lang),
+                                Some(&s.name),
+                                &text_lang,
+                                false,
+                                move |texts| GldfAction::SetChangeableLightSourceName(i, texts),
+                            );
+                            colour_fields(ui, &s.id, &colour, env);
+                        })
+                        .id("fields");
                         let id = s.id.clone();
                         ui.button("remove", g("gldf.common.remove", lang))
                             .confirm(g("gldf.common.confirm_remove", lang))
@@ -628,6 +612,31 @@ impl GldfEditor {
                     });
                     m.new_source.clear();
                 });
+            ui.button(
+                "add_changeable",
+                g("gldf.light_sources.add_changeable", lang),
+            )
+            .enabled(!self.new_source.trim().is_empty())
+            .on_press(|m, _| {
+                let (id, lang) = {
+                    let doc = m.doc();
+                    (
+                        doc.state.product.generate_unique_id("lightSource"),
+                        doc.state.active_language.clone(),
+                    )
+                };
+                let name = with_text(None, &lang, m.new_source.trim());
+                m.apply(GldfAction::AddChangeableLightSource {
+                    payload: Box::new(
+                        gldf_rs::gldf::general_definitions::lightsources::ChangeableLightSource {
+                            id,
+                            name,
+                            ..Default::default()
+                        },
+                    ),
+                });
+                m.new_source.clear();
+            });
         })
         .wrap()
         .id("add_row");
@@ -652,6 +661,11 @@ impl GldfEditor {
             .light_sources
             .as_ref()
             .map(|l| l.fixed_light_source.iter().map(|s| s.id.clone()).collect())
+            .unwrap_or_default();
+        let gears: Vec<String> = gd
+            .control_gears
+            .as_ref()
+            .map(|c| c.control_gear.iter().map(|c| c.id.clone()).collect())
             .unwrap_or_default();
         drop(doc);
         let photometry_opts: Vec<Opt> = photometries.iter().map(|p| Opt::new(p, p)).collect();
@@ -731,6 +745,30 @@ impl GldfEditor {
                                         }
                                     },
                                 );
+                                if !gears.is_empty() {
+                                    let mut opts = vec![Opt::new("", g("gldf.common.none", lang))];
+                                    opts.extend(gears.iter().map(|c| Opt::new(c, c)));
+                                    let id = eid.clone();
+                                    ui.choice(
+                                        "gear",
+                                        g("gldf.overview.control_gear", lang),
+                                        f.control_gear_reference
+                                            .as_ref()
+                                            .map_or("", |r| r.control_gear_id.as_str()),
+                                        opts,
+                                    )
+                                    .on_change(
+                                        move |m, key, _| {
+                                            m.apply(GldfAction::SetEmitterControlGearReference {
+                                                emitter_id: id.clone(),
+                                                kind: gldf_rs_editor::LightEmitterKind::Fixed,
+                                                light_emitter_index: k,
+                                                control_gear_id: (!key.is_empty())
+                                                    .then(|| key.to_string()),
+                                            })
+                                        },
+                                    );
+                                }
                             })
                             .id("fields");
                         });
@@ -935,7 +973,7 @@ impl GldfEditor {
                             let (fid, name) = (file_id.clone(), file_name.clone());
                             ui.button("open_in_app", &t.open_in_app)
                                 .on_press(move |m, cx| {
-                                    let bytes = m.doc().state.embedded_files.get(&fid).cloned();
+                                    let bytes = super::embedded(&m.doc().state, &fid).cloned();
                                     if let Some(bytes) = bytes {
                                         match cx.env.app.open_file(&name, &bytes) {
                                             Ok(_) => cx.effect(Effect::Navigate {
@@ -967,7 +1005,7 @@ impl GldfEditor {
     }
 
     /// The scope of the properties' pages: the product or one variant.
-    fn scope_choice(&self, ui: &mut Ui<'_, Self>, env: &Env) -> Scope {
+    pub(super) fn scope_choice(&self, ui: &mut Ui<'_, Self>, env: &Env) -> Scope {
         let lang = env.lang.as_str();
         let doc = self.doc();
         let text_lang = doc.state.active_language.clone();
@@ -1013,7 +1051,7 @@ impl GldfEditor {
         }
     }
 
-    fn scope_index(scope: &Scope) -> Option<usize> {
+    pub(super) fn scope_index(scope: &Scope) -> Option<usize> {
         match scope {
             Scope::Variant(i) => Some(*i),
             _ => None,
@@ -1658,6 +1696,46 @@ impl GldfEditor {
         })
         .fact("simple", simple.len())
         .fact("models", models.len());
+
+        // the 3D models: a picture that turns when dragged
+        let model_files: Vec<(String, String)> = {
+            let doc = self.doc();
+            doc.state
+                .product
+                .general_definitions
+                .geometries
+                .as_ref()
+                .map(|g| {
+                    g.model_geometry
+                        .iter()
+                        .filter_map(|m| {
+                            m.geometry_file_reference
+                                .first()
+                                .map(|r| (m.id.clone(), r.file_id.clone()))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        if let Some(first) = model_files.first() {
+            let t = &env.locale.ui.gldf;
+            let shown = model_files
+                .iter()
+                .find(|(id, _)| *id == self.model_shown)
+                .unwrap_or(first)
+                .clone();
+            ui.section("models", &t.model_3d, |ui| {
+                if model_files.len() > 1 {
+                    let opts = model_files
+                        .iter()
+                        .map(|(id, _)| Opt::new(id, format!("🧊 {id}")))
+                        .collect();
+                    ui.choice("model", &t.model_3d, &shown.0, opts)
+                        .on_change(|m, key, _| m.model_shown = key.to_string());
+                }
+                self.l3d_picture(ui, "picture", &shown.1, env);
+            });
+        }
 
         // each variant: which geometry, its light-emitting objects' emitters
         if variants.is_empty() {
@@ -2356,7 +2434,7 @@ impl GldfEditor {
                             // the sensor in Candelabra's sensor tool
                             ui.button("open_in_app", &t.open_in_app)
                                 .on_press(move |m, cx| {
-                                    let bytes = m.doc().state.embedded_files.get(&fid).cloned();
+                                    let bytes = super::embedded(&m.doc().state, &fid).cloned();
                                     if let Some(bytes) = bytes {
                                         match cx.env.app.open_file(&name, &bytes) {
                                             Ok(_) => cx.effect(Effect::Navigate {
@@ -2429,7 +2507,7 @@ impl GldfEditor {
                     if let Some(fid) = file {
                         // the spectrum on the luminaire in work (Spectral, Spectrum Lab …)
                         ui.button("attach", &t.open_in_app).on_press(move |m, cx| {
-                            let bytes = m.doc().state.embedded_files.get(&fid).cloned();
+                            let bytes = super::embedded(&m.doc().state, &fid).cloned();
                             if let Some(bytes) = bytes {
                                 let text = String::from_utf8_lossy(&bytes).into_owned();
                                 match cx.env.app.attach_spectrum(&name, &text) {
@@ -2518,4 +2596,118 @@ fn tidy(m: &mut gldf_rs::gldf::Mountings) {
     }) {
         m.ground = None;
     }
+}
+
+/// A light source's colour information (CCT, CRI, CCT range, colour
+/// tolerances, TLCI, melanopic factor), each its own reducer action.
+fn colour_fields(
+    ui: &mut Ui<'_, GldfEditor>,
+    source: &str,
+    colour: &gldf_rs::gldf::general_definitions::lightsources::ColorInformation,
+    env: &Env,
+) {
+    use gldf_rs::validation::xsd_enums::COLOR_TOLERANCES;
+    let lang = env.lang.as_str();
+    let t = &env.locale.ui.gldf;
+    let whole = |v: Option<f64>| v.map(|v| v.round() as i32);
+    let id = source.to_string();
+    number_field(
+        ui,
+        "cct",
+        t.cct.clone(),
+        colour.correlated_color_temperature.map(f64::from),
+        move |v| GldfAction::SetLightSourceCct {
+            light_source_id: id.clone(),
+            value: whole(v),
+        },
+    );
+    let id = source.to_string();
+    number_field(
+        ui,
+        "cri",
+        t.cri.clone(),
+        colour.color_rendering_index.map(f64::from),
+        move |v| GldfAction::SetLightSourceCri {
+            light_source_id: id.clone(),
+            value: whole(v),
+        },
+    );
+    let range = colour
+        .color_temperature_adjusting_range
+        .clone()
+        .unwrap_or_default();
+    let (lower, upper) = (range.lower, range.upper);
+    let id = source.to_string();
+    number_field(
+        ui,
+        "cct_from",
+        t.cct_from.clone(),
+        lower.map(f64::from),
+        move |v| GldfAction::SetLightSourceCctRange {
+            light_source_id: id.clone(),
+            lower: whole(v),
+            upper,
+        },
+    );
+    let id = source.to_string();
+    number_field(
+        ui,
+        "cct_to",
+        t.cct_to.clone(),
+        upper.map(f64::from),
+        move |v| GldfAction::SetLightSourceCctRange {
+            light_source_id: id.clone(),
+            lower,
+            upper: whole(v),
+        },
+    );
+    let none = g("gldf.common.none", lang);
+    let id = source.to_string();
+    listed_field(
+        ui,
+        "tolerance_initial",
+        t.tolerance_initial.clone(),
+        colour.initial_color_tolerance.as_ref(),
+        COLOR_TOLERANCES,
+        &none,
+        move |v| GldfAction::SetLightSourceInitialColorTolerance {
+            light_source_id: id.clone(),
+            value: v,
+        },
+    );
+    let id = source.to_string();
+    listed_field(
+        ui,
+        "tolerance_maintained",
+        t.tolerance_maintained.clone(),
+        colour.maintained_color_tolerance.as_ref(),
+        COLOR_TOLERANCES,
+        &none,
+        move |v| GldfAction::SetLightSourceMaintainedColorTolerance {
+            light_source_id: id.clone(),
+            value: v,
+        },
+    );
+    let id = source.to_string();
+    number_field(
+        ui,
+        "tlci",
+        t.tlci.clone(),
+        colour.tlci.map(f64::from),
+        move |v| GldfAction::SetLightSourceTlci {
+            light_source_id: id.clone(),
+            value: whole(v),
+        },
+    );
+    let id = source.to_string();
+    number_field(
+        ui,
+        "melanopic",
+        t.melanopic.clone(),
+        colour.melanopic_factor,
+        move |v| GldfAction::SetLightSourceMelanopicFactor {
+            light_source_id: id.clone(),
+            value: v,
+        },
+    );
 }

@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::screens::catalog::Group;
 use crate::ui::node::Kind;
 use crate::ui::{EventKind, Session, UiEvent};
 
@@ -189,10 +190,10 @@ fn the_sensors_and_the_tools() {
         .filter(|t| !matches!(t.group, Group::Start | Group::Developer))
     {
         let group = serde_json::to_value(tool.group).unwrap();
-        let id = format!("tools_{}/{}", group.as_str().unwrap(), tool.route);
+        let id = format!("showcase/tools_{}/{}", group.as_str().unwrap(), tool.route);
         assert!(s.table().get(&id).is_some(), "{id}");
     }
-    s.dispatch(UiEvent::press("tools_analysis/spectrum-lab"));
+    s.dispatch(UiEvent::press("showcase/tools_analysis/spectrum-lab"));
     assert_eq!(
         s.take_effects(),
         vec![Effect::Navigate {
@@ -200,4 +201,117 @@ fn the_sensors_and_the_tools() {
             link: Vec::new()
         }]
     );
+}
+
+#[test]
+fn the_showcase_draws_the_luminaire_in_work() {
+    use crate::ui::node::Kind;
+    let app = crate::app::AppCtx::new();
+    app.set_luminaire(sample("road-luminaire").unwrap());
+    let mut s = Session::<Overview>::open(Env::new("en").in_app(&app), &Vec::new());
+    s.poll();
+    // the diagrams' card carries a picture of the road luminaire
+    let card = s
+        .table()
+        .get("showcase/tools_analysis/diagrams")
+        .expect("the card");
+    let Kind::Card(p) = &card.kind else {
+        panic!("{:?}", card.kind)
+    };
+    let res = p.picture.clone().expect("a picture");
+    let Some(Resource::Text { text, .. }) = s.resource(&res.id) else {
+        panic!("an SVG")
+    };
+    assert!(
+        text.starts_with("<svg") && text.len() > 1000,
+        "{}",
+        &text[..80.min(text.len())]
+    );
+    assert!(
+        s.table().get("showcase_sample").is_none(),
+        "a luminaire is open"
+    );
+    // the highlights come with the landing page's pictures (the native apps)
+    let highlight = s.table().get("showcase/tools_design/hl_emergency");
+    assert_eq!(
+        highlight.is_some(),
+        crate::screens::welcome::has_picture("emergency_plan.svg")
+    );
+    if highlight.is_some() {
+        s.take_effects();
+        s.dispatch(UiEvent::press("showcase/tools_design/hl_emergency"));
+        let effects = s.take_effects();
+        assert!(
+            effects
+                .iter()
+                .any(|e| matches!(e, Effect::Navigate { route, .. } if route == "interior")),
+            "{effects:?}"
+        );
+    }
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}
+
+#[test]
+fn every_tool_card_has_a_picture_and_the_fold_is_kept() {
+    use crate::ui::node::Kind;
+    let app = crate::app::AppCtx::new();
+    let mut s = Session::<Overview>::open(Env::new("de").in_app(&app), &Vec::new());
+    s.poll();
+    // no luminaire open: the sample is drawn, and the page says so
+    assert!(s.table().get("showcase/sample").is_some());
+    let cards: Vec<_> = s
+        .table()
+        .nodes
+        .iter()
+        .filter(|n| n.id.starts_with("showcase/tools_") && matches!(n.kind, Kind::Card(_)))
+        .cloned()
+        .collect();
+    assert!(cards.len() >= 15, "{}", cards.len());
+    for card in &cards {
+        let Kind::Card(p) = &card.kind else {
+            unreachable!()
+        };
+        let landing = matches!(
+            card.id.rsplit('/').next().unwrap(),
+            "ppfd"
+                | "spectral"
+                | "compare"
+                | "interior"
+                | "street"
+                | "sensors"
+                | "sensor-compare"
+                | "goniometer"
+        );
+        if landing && !crate::screens::welcome::has_picture("cone.svg") {
+            continue;
+        }
+        let res = p
+            .picture
+            .as_ref()
+            .unwrap_or_else(|| panic!("{}: no picture", card.id));
+        let made = s
+            .resource(&res.id)
+            .unwrap_or_else(|| panic!("{}: not made", card.id));
+        let size = match &made {
+            Resource::Text { text, .. } => text.len(),
+            Resource::Bytes { bytes, .. } => bytes.len(),
+            Resource::Rgba { pixels, .. } => pixels.len(),
+        };
+        assert!(size > 200, "{}: {size} bytes", card.id);
+    }
+    // folded, and kept so
+    s.dispatch(UiEvent::new("showcase", EventKind::Open { open: false }));
+    let effects = s.take_effects();
+    assert!(
+        effects.iter().any(|e| matches!(e, Effect::Store { key, value } if key == "overview_showcase" && value.as_deref() == Some("0"))),
+        "{effects:?}"
+    );
+    let mut env = Env::new("de").in_app(&app);
+    env.stored.insert("overview_showcase".into(), "0".into());
+    let again = Session::<Overview>::open(env, &Vec::new());
+    assert!(!again.model().showcase_open);
 }

@@ -20,7 +20,9 @@ use gldf_rs_editor::{GldfAction, GldfState};
 
 use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};
 
+mod more;
 mod pages;
+mod viewer;
 
 /// The files the editor opens or takes into a product.
 pub const FILES: [&str; 14] = [
@@ -79,10 +81,47 @@ pub struct GldfEditor {
     /// Drafts of a new cuboid (W, L, H) and cylinder (Ø, H), mm.
     pub cuboid: (String, String, String),
     pub cylinder: (String, String),
+    /// The 3D model read last (the pictures of the Geometries and File
+    /// Viewer pages), the view it is seen from and a drag under way.
+    l3d: viewer::SharedL3d,
+    pub l3d_view: crate::l3d_render::View,
+    l3d_grab: Option<([f64; 2], crate::l3d_render::View)>,
+    /// The file the File Viewer shows, the 3D model the Geometries page
+    /// shows (ids; empty = the first).
+    pub viewer_file: String,
+    pub model_shown: String,
+    /// The Raw Data page shows product.xml (else the JSON model).
+    pub raw_xml: bool,
 }
 
 /// Where the app keeps its GLDF document.
 const KEPT: &str = "gldf";
+
+/// An embedded file's bytes by its `<File id>`: gldf-rs keys a file by its
+/// id when its place in the archive is the usual one for its content type,
+/// else by that place (`geo/x.l3d`, `ldc/y.ldt` …); this finds it either
+/// way.
+pub fn embedded<'a>(state: &'a GldfState, file_id: &str) -> Option<&'a Vec<u8>> {
+    if let Some(bytes) = state.embedded_files.get(file_id) {
+        return Some(bytes);
+    }
+    let name = state
+        .product
+        .general_definitions
+        .files
+        .file
+        .iter()
+        .find(|f| f.id == file_id)?
+        .file_name
+        .clone();
+    state.embedded_files.get(&name).or_else(|| {
+        state
+            .embedded_files
+            .iter()
+            .find(|(k, _)| k.rsplit('/').next() == Some(name.as_str()))
+            .map(|(_, v)| v)
+    })
+}
 
 /// A variant as a luminaire of the app: the photometry of its first
 /// emitter (else the product's first photometry file that reads), its 3D
@@ -103,7 +142,7 @@ pub fn variant_luminaire(state: &GldfState, variant: usize) -> Option<crate::app
             .iter()
             .filter(|f| f.content_type.starts_with("ldc/"))
             .find_map(|f| {
-                let bytes = state.embedded_files.get(&f.id)?;
+                let bytes = embedded(state, &f.id)?;
                 crate::app::Luminaire::from_file(&f.file_name, bytes).ok()
             })
     })?;
@@ -120,7 +159,7 @@ pub fn variant_luminaire(state: &GldfState, variant: usize) -> Option<crate::app
         .and_then(|g| {
             g.geometry_file_reference
                 .iter()
-                .find_map(|r| state.embedded_files.get(&r.file_id))
+                .find_map(|r| embedded(state, &r.file_id))
         });
     Some(match body {
         Some(l3d) => luminaire.with_body(l3d.clone()),
@@ -175,7 +214,7 @@ fn emitter_photometry(
         .file_id
         .clone();
     let file = gd.files.file.iter().find(|f| f.id == file_id)?;
-    let bytes = state.embedded_files.get(&file_id)?;
+    let bytes = embedded(state, &file_id)?;
     crate::app::Luminaire::from_file(&file.file_name, bytes).ok()
 }
 
@@ -211,25 +250,33 @@ pub fn doc_of(env: &Env) -> Arc<Mutex<GldfDoc>> {
 }
 
 /// The pages: key and gldf.icu's string for its title.
-pub const PAGES: [(&str, &str); 19] = [
+pub const PAGES: [(&str, &str); 26] = [
     ("overview", "gldf.nav.overview"),
     ("header", "gldf.nav.header"),
     ("identity", "gldf.identity.title"),
     ("variants", "gldf.nav.variants"),
     ("files", "gldf.nav.files"),
+    ("viewer", "gldf.nav.file_viewer"),
     ("sources", "gldf.nav.light_sources"),
     ("emitters", "gldf.nav.emitters"),
+    ("controlgear", "gldf.controlgear.title"),
+    ("equipment", "gldf.equipment.title"),
     ("photometry", "gldf.nav.photometry"),
     ("electrical", "gldf.nav.electrical"),
     ("mechanical", "gldf.nav.mechanical"),
     ("applications", "gldf.nav.applications"),
     ("marketing", "gldf.marketing.title"),
+    ("custom", "gldf.custom_properties.title"),
     ("geometry", "gldf.geometries.title"),
     ("pictures", "gldf.pictures.title"),
     ("mountings", "gldf.mountings.title"),
     ("emergency", "gldf.emergency.title"),
     ("sensors", "gldf.nav.sensors"),
     ("spectra", "gldf.spectra.title"),
+    // (Candelabra's own title: gldf.icu has none)
+    ("linkage", "linkage"),
+    ("statistics", "gldf.nav.statistics"),
+    ("raw", "gldf.nav.raw_data"),
     ("validation", "gldf.nav.validation"),
 ];
 
@@ -353,6 +400,12 @@ impl GldfEditor {
             leos: (u64::MAX, Vec::new()),
             cuboid: ("100".into(), "100".into(), "50".into()),
             cylinder: ("100".into(), "50".into()),
+            l3d: Default::default(),
+            l3d_view: Default::default(),
+            l3d_grab: None,
+            viewer_file: String::new(),
+            model_shown: String::new(),
+            raw_xml: false,
         }
     }
 
@@ -477,7 +530,7 @@ impl GldfEditor {
                 let parts = m
                     .geometry_file_reference
                     .iter()
-                    .find_map(|r| doc.state.embedded_files.get(&r.file_id))
+                    .find_map(|r| embedded(&doc.state, &r.file_id))
                     .and_then(|bytes| gldf_rs::l3d_leo::extract_leos(bytes).ok())
                     .map(|leos| leos.into_iter().map(|l| l.part_name).collect())
                     .unwrap_or_default();
@@ -789,7 +842,14 @@ impl Screen for GldfEditor {
         }
         let tabs: Vec<Opt> = PAGES
             .iter()
-            .map(|(key, title)| Opt::new(*key, g(title, &lang)))
+            .map(|(key, title)| {
+                let title = if *key == "linkage" {
+                    t.linkage.clone()
+                } else {
+                    g(title, &lang)
+                };
+                Opt::new(*key, title)
+            })
             .collect();
         ui.tabs("page", &self.page, tabs, |ui| match self.page.as_str() {
             "header" => self.header_page(ui, env),
@@ -810,6 +870,13 @@ impl Screen for GldfEditor {
             "emergency" => self.emergency_page(ui, env),
             "sensors" => self.sensors_page(ui, env),
             "spectra" => self.spectra_page(ui, env),
+            "viewer" => self.viewer_page(ui, env),
+            "controlgear" => self.controlgear_page(ui, env),
+            "equipment" => self.equipment_page(ui, env),
+            "custom" => self.custom_page(ui, env),
+            "linkage" => self.linkage_page(ui, env),
+            "statistics" => self.statistics_page(ui, env),
+            "raw" => self.raw_page(ui, env),
             _ => self.overview(ui, &lang),
         })
         .on_change(|m, key, _| m.page = key.to_string());

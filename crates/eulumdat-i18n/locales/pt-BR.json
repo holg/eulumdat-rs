@@ -1483,7 +1483,10 @@
       "demo_documents": "Documentos TM-33 / ATLA",
       "demo_bim": "Com dados BIM (TM-32-24)",
       "demo_tests": "Arquivos de teste",
-      "gldf": "GLDF (.gldf)"
+      "gldf": "GLDF (.gldf)",
+      "showcase": "Tudo no Candelabra",
+      "showcase_intro": "Cada ferramenta, com a luminária em uso desenhada onde uma imagem pode mostrá-la, e os destaques da página inicial. Um cartão a abre.",
+      "showcase_sample": "As imagens mostram uma luminária de exemplo até que você abra a sua."
     },
     "globe": {
       "title": "Globo",
@@ -1618,7 +1621,33 @@
       "size": "Tamanho",
       "saved": "{name} salvo.",
       "no_luminaire": "Abra uma luminária primeiro.",
-      "in_light_scene": "🧊 Na cena de luz"
+      "in_light_scene": "🧊 Na cena de luz",
+      "model_3d": "Modelo 3D",
+      "view_below": "De baixo",
+      "view_front": "Frente",
+      "view_side": "Lateral",
+      "view_top": "De cima",
+      "drag_turn": "Arraste a imagem para girar o modelo.",
+      "not_embedded": "O arquivo consta do produto, mas não está no contêiner.",
+      "linkage": "Vínculos",
+      "linkage_about": "O que remete a quê: a geometria e os emissores de cada variante, a fotometria, a fonte de luz e o equipamento de controle de cada emissor, os arquivos por trás deles. Marcado: o que nada usa e toda referência a algo que o produto não tem.",
+      "uses": "Usa",
+      "used_by": "Referências",
+      "unused": "sem uso",
+      "missing_ref": "falta: {ids}",
+      "all_linked": "Tudo é usado e cada referência encontra o seu destino.",
+      "raw_cut": "São mostrados os primeiros {n} caracteres; o arquivo salvo tem todos ({total}).",
+      "languages": "Idiomas",
+      "cct_from": "Temperatura de cor de (K)",
+      "cct_to": "Temperatura de cor até (K)",
+      "tolerance_initial": "Tolerância de cor inicial",
+      "tolerance_maintained": "Tolerância de cor mantida",
+      "tlci": "TLCI",
+      "melanopic": "Fator melanópico",
+      "property_source": "Fonte (norma)",
+      "rated_power": "Potência nominal (W)",
+      "ballast_factor": "Fator de fluxo do reator de emergência",
+      "emergency_flux": "Fluxo luminoso nominal de emergência (lm)"
     }
   },
   "report": {

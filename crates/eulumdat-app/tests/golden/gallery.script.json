@@ -617,7 +617,8 @@
             "c": [
               "tabs/values/card",
               "tabs/values/big",
-              "tabs/values/tile"
+              "tabs/values/tile",
+              "tabs/values/tile_picture"
             ],
             "id": "tabs/values/card~grid",
             "k": "stack",
@@ -652,6 +653,18 @@
               "icon": "💡",
               "subtitle": "Press me",
               "title": "A card"
+            }
+          },
+          {
+            "id": "tabs/values/tile_picture",
+            "k": "card",
+            "p": {
+              "picture": {
+                "id": "tabs/values/sun",
+                "rev": 1
+              },
+              "subtitle": "A tool's diagram, a project's thumbnail",
+              "title": "With a picture"
             }
           },
           {
@@ -1496,6 +1509,7 @@
           "tabs/values/card",
           "tabs/values/big",
           "tabs/values/tile",
+          "tabs/values/tile_picture",
           "tabs/notices",
           "tabs/notices/info",
           "tabs/notices/warn",

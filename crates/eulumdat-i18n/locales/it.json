@@ -1483,7 +1483,10 @@
       "demo_documents": "Documenti TM-33 / ATLA",
       "demo_bim": "Con dati BIM (TM-32-24)",
       "demo_tests": "File di prova",
-      "gldf": "GLDF (.gldf)"
+      "gldf": "GLDF (.gldf)",
+      "showcase": "Tutto Candelabra",
+      "showcase_intro": "Ogni strumento, con l'apparecchio in lavorazione disegnato dove un'immagine può mostrarlo, e i punti salienti della pagina iniziale. Una scheda lo apre.",
+      "showcase_sample": "Le immagini mostrano un apparecchio di esempio finché non apri il tuo."
     },
     "globe": {
       "title": "Globo",
@@ -1618,7 +1621,33 @@
       "size": "Dimensione",
       "saved": "{name} salvato.",
       "no_luminaire": "Aprite prima un apparecchio.",
-      "in_light_scene": "🧊 Nella scena luminosa"
+      "in_light_scene": "🧊 Nella scena luminosa",
+      "model_3d": "Modello 3D",
+      "view_below": "Da sotto",
+      "view_front": "Fronte",
+      "view_side": "Lato",
+      "view_top": "Da sopra",
+      "drag_turn": "Trascina l'immagine per ruotare il modello.",
+      "not_embedded": "Il file è elencato nel prodotto ma non è nel contenitore.",
+      "linkage": "Collegamenti",
+      "linkage_about": "Che cosa rimanda a che cosa: geometria ed emettitori di ogni variante, fotometria, sorgente luminosa e alimentatore di ogni emettitore, i file dietro di essi. Segnalato: ciò a cui nulla rimanda e ogni riferimento a qualcosa che il prodotto non ha.",
+      "uses": "Usa",
+      "used_by": "Riferimenti",
+      "unused": "non usato",
+      "missing_ref": "manca: {ids}",
+      "all_linked": "Tutto è usato e ogni riferimento trova il suo destinatario.",
+      "raw_cut": "Sono mostrati i primi {n} caratteri; il file salvato li contiene tutti ({total}).",
+      "languages": "Lingue",
+      "cct_from": "Temperatura di colore da (K)",
+      "cct_to": "Temperatura di colore a (K)",
+      "tolerance_initial": "Tolleranza di colore iniziale",
+      "tolerance_maintained": "Tolleranza di colore mantenuta",
+      "tlci": "TLCI",
+      "melanopic": "Fattore melanopico",
+      "property_source": "Fonte (norma)",
+      "rated_power": "Potenza nominale (W)",
+      "ballast_factor": "Fattore di flusso del reattore di emergenza",
+      "emergency_flux": "Flusso luminoso nominale di emergenza (lm)"
     }
   },
   "report": {

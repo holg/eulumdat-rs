@@ -520,6 +520,19 @@ impl Gallery {
                         m.presses += 1;
                         m.last = "card".into();
                     });
+                // a card with a picture over its text
+                let sun = ui.resource("sun", 1, |_, _| {
+                    Resource::svg(
+                        r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90" width="160" height="90"><rect width="160" height="90" fill="#dbeafe"/><circle cx="80" cy="45" r="22" fill="#f59e0b"/><text x="80" y="84" font-size="10" text-anchor="middle" fill="currentColor">a picture</text></svg>"##,
+                    )
+                });
+                ui.card("tile_picture", "With a picture")
+                    .picture(sun)
+                    .subtitle("A tool's diagram, a project's thumbnail")
+                    .on_press(|m, _| {
+                        m.presses += 1;
+                        m.last = "picture card".into();
+                    });
             });
         });
         ui.section("notices", "Notices and progress", |ui| {

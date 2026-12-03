@@ -1483,7 +1483,10 @@
       "demo_documents": "Documents TM-33 / ATLA",
       "demo_bim": "Avec données BIM (TM-32-24)",
       "demo_tests": "Fichiers de test",
-      "gldf": "GLDF (.gldf)"
+      "gldf": "GLDF (.gldf)",
+      "showcase": "Tout Candelabra",
+      "showcase_intro": "Chaque outil, avec le luminaire en cours dessiné là où une image peut le montrer, et les points forts de la page d'accueil. Une carte l'ouvre.",
+      "showcase_sample": "Les images montrent un luminaire d'exemple jusqu'à ce que vous ouvriez le vôtre."
     },
     "globe": {
       "title": "Globe",
@@ -1618,7 +1621,33 @@
       "size": "Taille",
       "saved": "{name} enregistré.",
       "no_luminaire": "Ouvrez d'abord un luminaire.",
-      "in_light_scene": "🧊 Dans la scène lumineuse"
+      "in_light_scene": "🧊 Dans la scène lumineuse",
+      "model_3d": "Modèle 3D",
+      "view_below": "Par-dessous",
+      "view_front": "Face",
+      "view_side": "Côté",
+      "view_top": "Par-dessus",
+      "drag_turn": "Faites glisser l'image pour tourner le modèle.",
+      "not_embedded": "Le fichier est déclaré dans le produit mais absent du conteneur.",
+      "linkage": "Liaisons",
+      "linkage_about": "Qui renvoie à quoi : la géométrie et les émetteurs de chaque variante, la photométrie, la source lumineuse et l'appareillage de chaque émetteur, les fichiers derrière. Signalé : ce à quoi rien ne renvoie, et un renvoi vers un élément absent du produit.",
+      "uses": "Utilise",
+      "used_by": "Renvois",
+      "unused": "non utilisé",
+      "missing_ref": "manquant : {ids}",
+      "all_linked": "Tout est utilisé et chaque renvoi trouve sa cible.",
+      "raw_cut": "Les {n} premiers caractères sont affichés ; le fichier enregistré les contient tous ({total}).",
+      "languages": "Langues",
+      "cct_from": "Température de couleur de (K)",
+      "cct_to": "Température de couleur à (K)",
+      "tolerance_initial": "Tolérance de couleur initiale",
+      "tolerance_maintained": "Tolérance de couleur maintenue",
+      "tlci": "TLCI",
+      "melanopic": "Facteur mélanopique",
+      "property_source": "Source (norme)",
+      "rated_power": "Puissance assignée (W)",
+      "ballast_factor": "Facteur de flux du ballast de secours",
+      "emergency_flux": "Flux lumineux assigné en secours (lm)"
     }
   },
   "report": {

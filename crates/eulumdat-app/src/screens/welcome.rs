@@ -64,10 +64,15 @@ impl Words {
 }
 
 /// The first sentence (the landing page's title adds "In your browser").
-fn first_sentence(text: &str) -> &str {
+pub(crate) fn first_sentence(text: &str) -> &str {
     for (i, c) in text.char_indices() {
         if matches!(c, '.' | '。' | '!' | '！') {
             let end = i + c.len_utf8();
+            // a point in a number ("Uo 0.34") ends no sentence
+            let then = text[end..].chars().next();
+            if matches!(c, '.' | '!') && then.is_some_and(|n| !n.is_whitespace()) {
+                continue;
+            }
             if end < text.trim_end().len() {
                 return text[..end].trim();
             }
@@ -147,7 +152,7 @@ const PICTURES: &[(&str, &[u8])] = pictures!(
 const PICTURES: &[(&str, &[u8])] = &[];
 
 /// The views of the light scene: picture, title key, link.
-const VIEWS: [(&str, &str, &str); 6] = [
+pub(crate) const VIEWS: [(&str, &str, &str); 6] = [
     (
         "street_render.jpg",
         "v_photo",
@@ -183,12 +188,14 @@ const VIEWS: [(&str, &str, &str); 6] = [
 /// The two compared plots of the same luminaire.
 const MAXWELL: &str = "app/#tab=compare&sample=aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-cie&compare=aec-maxwell-8-t4-luxeon-5050-square-with-glass-measured-iesna&diagram=isocandela";
 
-const COLOUR: &str = "app/#tab=spectral&sample=demo-led-3000k&spectralview=colour-quality";
+pub(crate) const COLOUR: &str =
+    "app/#tab=spectral&sample=demo-led-3000k&spectralview=colour-quality";
 const COLOUR_BINS: &str = "app/#tab=spectral&sample=demo-led-3000k&spectralview=tm30-hue";
 const SENSORS: &str = "app/#tab=sensor&sensor=demo";
 const SENSORS_3D: &str = "app/#tab=sensor&sensor=demo&sensorview=3d";
-const SENSOR_PLANNING: &str = "app/#interior?preset=2&sample=demo-led-3000k&sensor=demo0";
-const EMERGENCY: &str = "app/#interior?preset=0&sample=demo-led-3000k&sensor=none&shape=0,0;1,0;1,0.5;0.5,0.5;0.5,1;0,1&em=1&eml=route&emstd=en1838&emr=19.5,3.75;5,3.75;5,14.5~2&emp=fe:15,7.4,270_fa:0.1,10,0_ex:20,3.75,180_ex:5,15,270";
+pub(crate) const SENSOR_PLANNING: &str =
+    "app/#interior?preset=2&sample=demo-led-3000k&sensor=demo0";
+pub(crate) const EMERGENCY: &str = "app/#interior?preset=0&sample=demo-led-3000k&sensor=none&shape=0,0;1,0;1,0.5;0.5,0.5;0.5,1;0,1&em=1&eml=route&emstd=en1838&emr=19.5,3.75;5,3.75;5,14.5~2&emp=fe:15,7.4,270_fa:0.1,10,0_ex:20,3.75,180_ex:5,15,270";
 const EMERGENCY_EMPTY: &str = "app/#interior?preset=2&sample=demo-led-3000k&sensor=none&em=1";
 const SKYGLOW: &str = "app/?wasm=skyglow_demo&scene=vischering";
 
@@ -302,6 +309,37 @@ const FLOWS: [(&str, &str); 4] = [
     ("gldf.icu → Candelabra", "eco_f3s"),
     ("gldf.icu → bimifc.de", "eco_f4s"),
 ];
+
+/// The app has the landing page's picture `name` (the native apps do).
+pub(crate) fn has_picture(name: &str) -> bool {
+    PICTURES.iter().any(|p| p.0 == name)
+}
+
+/// A landing page picture as a resource of `ui`: its reference and
+/// whether it is a file (JPEG); none without the pictures.
+pub(crate) fn landing_resource<M: 'static>(
+    ui: &mut Ui<'_, M>,
+    id: &str,
+    name: &'static str,
+) -> Option<(crate::ui::ResRef, bool)> {
+    let bytes = PICTURES.iter().find(|p| p.0 == name).map(|p| p.1)?;
+    let key = key_of(&name);
+    Some(if name.ends_with(".svg") {
+        (
+            ui.resource(id, key, move |_, _| {
+                Resource::svg(String::from_utf8_lossy(bytes).into_owned())
+            }),
+            false,
+        )
+    } else {
+        (
+            ui.resource(id, key, move |_, _| {
+                Resource::bytes("image/jpeg", bytes.to_vec())
+            }),
+            true,
+        )
+    })
+}
 
 /// The page has no state of its own: what it shows is the language's, and
 /// the switch is a kept value.

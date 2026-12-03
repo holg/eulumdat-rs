@@ -343,12 +343,17 @@ struct CellField: View {
 struct CardNode: View {
     let node: UINode
     @Environment(ScreenStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
 
     var body: some View {
         Button {
             store.press(node.id)
         } label: {
             VStack(alignment: .leading, spacing: 3) {
+                if let picture = ResRef(node.p["picture"]) {
+                    CardPicture(res: picture, file: node.p.string("picture_kind") == "image")
+                }
                 if !node.p.string("icon").isEmpty { Text(node.p.string("icon")).font(.title2) }
                 Text(node.p.string("title")).font(.footnote.weight(.semibold))
                 if !node.p.string("subtitle").isEmpty {
@@ -366,6 +371,36 @@ struct CardNode: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A card's picture: whole, its shape kept, in a 16:9 box of the card's
+/// width (an SVG made at the pixels shown, in the theme's ink).
+struct CardPicture: View {
+    let res: ResRef
+    let file: Bool
+    @Environment(ScreenStore.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        let _ = store.imageGeneration
+        Color.clear
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                GeometryReader { box in
+                    let ink = scheme == .dark ? "#9aa4b2" : "#5b6472"
+                    let w = Int(box.size.width * scale), h = Int(box.size.height * scale)
+                    if let picture = file ? store.picture(res) : store.image(res, width: w, height: h, ink: ink) {
+                        Image(decorative: picture, scale: scale)
+                            .resizable()
+                            .interpolation(.high)
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: box.size.width, height: box.size.height)
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
     }
 }
 

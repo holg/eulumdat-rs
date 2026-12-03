@@ -133,9 +133,13 @@ impl Pictures {
         let tree = usvg::Tree::from_str(&text, &options).ok()?;
         let mut pixmap = tiny_skia::Pixmap::new(size[0], size[1])?;
         let k = (size[0] as f32 / tree.size().width()).min(size[1] as f32 / tree.size().height());
+        // whole, its shape kept, in the middle of the box (a box of the
+        // picture's own shape, as a graphic's, is filled)
+        let dx = (size[0] as f32 - tree.size().width() * k) / 2.0;
+        let dy = (size[1] as f32 - tree.size().height() * k) / 2.0;
         resvg::render(
             &tree,
-            tiny_skia::Transform::from_scale(k, k),
+            tiny_skia::Transform::from_row(k, 0.0, 0.0, k, dx, dy),
             &mut pixmap.as_mut(),
         );
         let image = egui::ColorImage::from_rgba_premultiplied(
@@ -801,6 +805,7 @@ impl Walk<'_> {
                     });
                 }
                 Kind::Table(p) => self.table(ui, node, p),
+                Kind::Card(p) if p.picture.is_some() => self.picture_card(ui, node, p),
                 Kind::Card(p) => {
                     let text = with_icon(&p.icon, &p.title);
                     let label = if p.subtitle.is_empty() {
@@ -962,8 +967,56 @@ impl Walk<'_> {
         }
     }
 
+    /// A card with a picture over its text: framed, pressed anywhere.
+    fn picture_card(&mut self, ui: &mut egui::Ui, node: &Node, p: &CardProps) {
+        let Some(res) = &p.picture else { return };
+        let width = ui.available_width().clamp(160.0, 520.0);
+        let inner = width - 16.0;
+        let height = (inner * 0.56).round();
+        let frame = egui::Frame::group(ui.style())
+            .inner_margin(8.0)
+            .corner_radius(8.0);
+        let response = frame
+            .show(ui, |ui| {
+                ui.set_width(inner);
+                let ppp = ui.ctx().pixels_per_point();
+                let pixels = [(inner * ppp) as u32, (height * ppp) as u32];
+                let dark = ui.visuals().dark_mode;
+                match self.pictures.get(ui.ctx(), self.session, res, pixels, dark) {
+                    Some(texture) => {
+                        // the picture whole, its shape kept, in the middle
+                        let size = texture.resolution_vec2();
+                        let k = (inner / size.x).min(height / size.y);
+                        ui.allocate_ui(egui::vec2(inner, height), |ui| {
+                            ui.centered_and_justified(|ui| {
+                                ui.add(egui::Image::new(&texture).fit_to_exact_size(size * k));
+                            });
+                        });
+                    }
+                    None => {
+                        ui.allocate_space(egui::vec2(inner, height));
+                    }
+                }
+                ui.add_space(4.0);
+                ui.label(RichText::new(with_icon(&p.icon, &p.title)).strong());
+                if !p.subtitle.is_empty() {
+                    ui.label(RichText::new(p.subtitle.as_str()).small().weak());
+                }
+                if !p.badge.is_empty() {
+                    ui.label(RichText::new(p.badge.as_str()).small());
+                }
+            })
+            .response
+            .interact(egui::Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        if response.clicked() {
+            self.press(&node.id, "");
+        }
+    }
+
     fn tabs(&mut self, ui: &mut egui::Ui, node: &Node, p: &TabsProps) {
-        ui.horizontal(|ui| {
+        // (many pages wrap onto a second line rather than leave the window)
+        ui.horizontal_wrapped(|ui| {
             for option in &p.options {
                 let label = with_icon(&option.icon, &option.label);
                 let button = egui::Button::selectable(p.value == option.key, label)

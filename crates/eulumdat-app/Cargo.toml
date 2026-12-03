@@ -25,7 +25,14 @@ ifc-export = ["eulumdat-ifc/export"]
 welcome-pictures = []
 # GLDF containers of luminaires (gldf-rs, what gldf.icu makes): the native
 # apps; on the web gldf-rs brings web-sys, which the app core must not carry.
-gldf = ["dep:gldf-rs", "dep:gldf-rs-editor", "dep:gldf-rs-i18n", "gldf-rs-editor/xsd"]
+gldf = [
+  "dep:gldf-rs",
+  "dep:gldf-rs-editor",
+  "dep:gldf-rs-i18n",
+  "gldf-rs-editor/xsd",
+  # the L3D reader of the scene crate (the GLDF editor's 3D pictures)
+  "eulumdat-scene/l3d",
+]
 # The Lisp console (AutoLISP through acadlisp, as on gldf.icu and bimifc.de):
 # acadlisp always brings wasm-bindgen and web-sys, which the app core must
 # not carry by default; the shells turn it on.
@@ -78,3 +85,7 @@ serde_json = "1"
 # threads for the tracer where there are some (the browser has one)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eulumdat-goniosim = { workspace = true, features = ["parallel"] }
+
+[[example]]
+name = "l3d_picture"
+required-features = ["gldf"]

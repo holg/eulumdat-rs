@@ -6555,6 +6555,9 @@ pub struct UiAppBar {
     pub mac_zoom: String,
     /// The File menu: the luminaire as a GLDF container.
     pub gldf: String,
+    pub showcase: String,
+    pub showcase_intro: String,
+    pub showcase_sample: String,
 }
 
 /// The globe of the native apps (`ui.globe`): geodb-rs's globe with a panel
@@ -6845,6 +6848,32 @@ pub struct UiGldf {
     pub saved: String,
     pub no_luminaire: String,
     pub in_light_scene: String,
+    pub model_3d: String,
+    pub view_below: String,
+    pub view_front: String,
+    pub view_side: String,
+    pub view_top: String,
+    pub drag_turn: String,
+    pub not_embedded: String,
+    pub linkage: String,
+    pub linkage_about: String,
+    pub uses: String,
+    pub used_by: String,
+    pub unused: String,
+    pub missing_ref: String,
+    pub all_linked: String,
+    pub raw_cut: String,
+    pub languages: String,
+    pub cct_from: String,
+    pub cct_to: String,
+    pub tolerance_initial: String,
+    pub tolerance_maintained: String,
+    pub tlci: String,
+    pub melanopic: String,
+    pub property_source: String,
+    pub rated_power: String,
+    pub ballast_factor: String,
+    pub emergency_flux: String,
 }
 
 impl Default for UiGldf {
@@ -6880,6 +6909,32 @@ impl Default for UiGldf {
             saved: s("Saved {name}."),
             no_luminaire: s("Open a luminaire first."),
             in_light_scene: s("🧊 In the Light scene"),
+            model_3d: s("3D model"),
+            view_below: s("From below"),
+            view_front: s("Front"),
+            view_side: s("Side"),
+            view_top: s("From above"),
+            drag_turn: s("Drag the picture to turn the model."),
+            not_embedded: s("The file is listed in the product but not in the container."),
+            linkage: s("Linkage"),
+            linkage_about: s("What refers to what: each variant's geometry and emitters, each emitter's photometry, light source and control gear, the files behind them. Marked: what nothing refers to, and a reference to something the product does not have."),
+            uses: s("Uses"),
+            used_by: s("Referred to"),
+            unused: s("not used"),
+            missing_ref: s("missing: {ids}"),
+            all_linked: s("Everything is used and every reference finds its target."),
+            raw_cut: s("The first {n} characters are shown; the saved file has all {total}."),
+            languages: s("Languages"),
+            cct_from: s("CCT from (K)"),
+            cct_to: s("CCT to (K)"),
+            tolerance_initial: s("Initial colour tolerance"),
+            tolerance_maintained: s("Maintained colour tolerance"),
+            tlci: s("TLCI"),
+            melanopic: s("Melanopic factor"),
+            property_source: s("Source (standard)"),
+            rated_power: s("Rated input power (W)"),
+            ballast_factor: s("Emergency ballast lumen factor"),
+            emergency_flux: s("Emergency rated luminous flux (lm)"),
         }
     }
 }
@@ -6929,6 +6984,9 @@ impl Default for UiAppBar {
             mac_minimize: s("Minimize"),
             mac_zoom: s("Zoom"),
             gldf: "GLDF (.gldf)".into(),
+            showcase: s("Everything in Candelabra"),
+            showcase_intro: s("Every tool, drawing the luminaire in work wherever a picture can show it, and the highlights of the landing page. A card opens it."),
+            showcase_sample: s("The pictures show a sample luminaire until you open your own."),
         }
     }
 }
