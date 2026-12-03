@@ -613,6 +613,8 @@ pub struct UiLocale {
     pub tm25: UiTm25,
     #[serde(default)]
     pub lisp: UiLisp,
+    #[serde(default)]
+    pub gldf: UiGldf,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6802,6 +6804,78 @@ impl Default for UiLisp {
             example_scale: s("Every intensity 10 % up"),
             example_show: s("Show the polar diagram"),
             example_camera: s("A camera move for the Light scene"),
+        }
+    }
+}
+
+/// The GLDF editor's own strings (`ui.gldf`; the editor's fields use
+/// gldf.icu's wording from gldf-rs-i18n); every missing field falls back
+/// to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiGldf {
+    pub title: String,
+    pub about: String,
+    pub intro: String,
+    pub new_from: String,
+    pub open: String,
+    pub new_empty: String,
+    pub save: String,
+    pub language: String,
+    pub nothing: String,
+    pub opened: String,
+    pub failed: String,
+    pub modified: String,
+    pub add_files: String,
+    pub files_hint: String,
+    pub open_in_app: String,
+    pub scope: String,
+    pub new_variant: String,
+    pub new_source: String,
+    pub new_emitter: String,
+    pub photometry: String,
+    pub light_source: String,
+    pub cct: String,
+    pub cri: String,
+    pub model: String,
+    pub none_yet: String,
+    pub size: String,
+    pub saved: String,
+    pub no_luminaire: String,
+}
+
+impl Default for UiGldf {
+    fn default() -> Self {
+        let s = |v: &str| v.to_string();
+        Self {
+            title: s("📦 GLDF editor"),
+            about: s("Make and edit GLDF products with gldf.icu's editor (gldf-rs): variants, files, light sources, emitters, properties."),
+            intro: s("The GLDF editor of gldf.icu (gldf-rs) in Candelabra. Start from the luminaire in work, open a .gldf or start an empty product; save it as a .gldf."),
+            new_from: s("New from the luminaire in work"),
+            open: s("Open a .gldf…"),
+            new_empty: s("New, empty"),
+            save: s("💾 Save .gldf"),
+            language: s("Language of the texts"),
+            nothing: s("No GLDF product open."),
+            opened: s("{name} opened."),
+            failed: s("{name} could not be read: {error}"),
+            modified: s("changed, not saved"),
+            add_files: s("Add files…"),
+            files_hint: s("LDT / IES files become photometries, sensor files sensors, L3D models geometries, spectra spectra, pictures product pictures."),
+            open_in_app: s("Open in Candelabra"),
+            scope: s("Applies to"),
+            new_variant: s("New variant"),
+            new_source: s("New fixed light source"),
+            new_emitter: s("New emitter"),
+            photometry: s("Photometry"),
+            light_source: s("Light source"),
+            cct: s("CCT (K)"),
+            cri: s("CRI (Ra)"),
+            model: s("3D model {id}: its emitters are bound in the model."),
+            none_yet: s("None yet."),
+            size: s("Size"),
+            saved: s("Saved {name}."),
+            no_luminaire: s("Open a luminaire first."),
         }
     }
 }

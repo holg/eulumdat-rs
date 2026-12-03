@@ -1034,6 +1034,13 @@ impl<M> StackRef<'_, M> {
         self.props().tight = true;
         self
     }
+
+    /// The children one under the other (an entry of a list made of
+    /// several lines: an `item` is a row otherwise).
+    pub fn vertical(mut self) -> Self {
+        self.props().axis = Axis::Column;
+        self
+    }
 }
 
 node_ref!(

@@ -322,6 +322,16 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
     ];
+    // gldf.icu's editor (the shells that carry gldf-rs)
+    #[cfg(feature = "gldf")]
+    tools.push(tool(
+        "gldf",
+        &t.ui.gldf.title,
+        "📦",
+        Group::Luminaire,
+        &t.ui.gldf.about,
+        false,
+    ));
     // AutoLISP on the luminaire (the shells that carry acadlisp)
     #[cfg(feature = "lisp")]
     tools.push(tool(

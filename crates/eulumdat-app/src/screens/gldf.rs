@@ -1,0 +1,591 @@
+//! The GLDF editor: gldf.icu's editor (gldf-rs-editor's `GldfAction` →
+//! `GldfState` reducer, the one its web, terminal and Python frontends
+//! drive) as a shared screen. A product is started from the luminaire in
+//! work, opened from a .gldf or begun empty; every edit is one reducer
+//! action; the product is saved as a .gldf.
+//!
+//! The fields carry gldf.icu's own wording (gldf-rs-i18n, 7 languages;
+//! Portuguese falls back to English there); only what Candelabra adds
+//! (start from the luminaire, open in Candelabra) is in `ui.gldf`.
+//!
+//! One GLDF document per app ([`AppCtx::kept`](crate::app::AppCtx::kept)):
+//! a tool opened in between finds it as it was left.
+
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+
+use gldf_rs::gldf::{DescriptiveAttributes, GldfProduct, Locale, LocaleFoo};
+use gldf_rs::i18n::Translator;
+use gldf_rs::EditableGldf;
+use gldf_rs_editor::{GldfAction, GldfState};
+
+use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};
+
+mod pages;
+
+/// The files the editor opens or takes into a product.
+pub const FILES: [&str; 14] = [
+    ".gldf", ".ldt", ".ies", ".xml", ".sensxml", ".l3d", ".spd", ".spdx", ".csv", ".png", ".jpg",
+    ".jpeg", ".svg", ".pdf",
+];
+
+/// The app's GLDF document.
+#[derive(Default)]
+pub struct GldfDoc {
+    /// gldf-rs-editor's state: the product, its embedded files.
+    pub state: GldfState,
+    /// The .gldf's file name.
+    pub name: String,
+    /// A product is open (opened, made or begun).
+    pub open: bool,
+    /// Counts the edits (what was saved is made anew).
+    pub rev: u64,
+}
+
+/// What a file read for the editor is for.
+#[derive(Clone, Debug, PartialEq)]
+enum Purpose {
+    /// A .gldf to open.
+    Open,
+    /// A file to take into the product.
+    Add,
+}
+
+/// The editor screen: a view of the app's [`GldfDoc`] and what is being
+/// typed on its pages.
+#[derive(Clone)]
+pub struct GldfEditor {
+    doc: Arc<Mutex<GldfDoc>>,
+    /// The page shown (`Page` keys).
+    pub page: String,
+    /// The properties' scope: the product (`None`) or a variant.
+    pub scope: Option<usize>,
+    /// What the last action said.
+    pub notice: Option<(Tone, String)>,
+    reading: Vec<(String, String, Purpose)>,
+    /// Drafts of the "add" rows.
+    pub new_variant: String,
+    pub new_source: String,
+    pub new_emitter: (String, String, String),
+    pub new_application: String,
+    pub new_label: String,
+}
+
+/// Where the app keeps its GLDF document.
+const KEPT: &str = "gldf";
+
+/// The pages: key and gldf.icu's string for its title.
+pub const PAGES: [(&str, &str); 11] = [
+    ("overview", "gldf.nav.overview"),
+    ("header", "gldf.nav.header"),
+    ("identity", "gldf.identity.title"),
+    ("variants", "gldf.nav.variants"),
+    ("files", "gldf.nav.files"),
+    ("sources", "gldf.nav.light_sources"),
+    ("emitters", "gldf.nav.emitters"),
+    ("photometry", "gldf.nav.photometry"),
+    ("electrical", "gldf.nav.electrical"),
+    ("mechanical", "gldf.nav.mechanical"),
+    ("applications", "gldf.nav.applications"),
+];
+
+/// gldf.icu's wording of `key` in the screen's language (gldf-rs-i18n has
+/// no Portuguese: English there); the key's last part when it has none.
+pub(crate) fn g(key: &str, lang: &str) -> String {
+    static WORDS: OnceLock<gldf_rs_i18n::GldfStaticTranslator> = OnceLock::new();
+    let words = WORDS.get_or_init(gldf_rs_i18n::GldfStaticTranslator::new);
+    let lang = match lang {
+        "de" | "en" | "es" | "fr" | "it" | "ru" | "zh" => lang,
+        other if other.starts_with("zh") => "zh",
+        _ => "en",
+    };
+    words
+        .t(key, lang)
+        .unwrap_or_else(|| key.rsplit('.').next().unwrap_or(key).replace('_', " "))
+}
+
+/// The text of `texts` in `lang` (nothing when it has none in that
+/// language).
+pub(crate) fn text_in(texts: Option<&LocaleFoo>, lang: &str) -> String {
+    texts
+        .and_then(|f| f.locale.iter().find(|l| l.language == lang))
+        .map(|l| l.value.clone())
+        .unwrap_or_default()
+}
+
+/// The text of `texts` in another language than `lang` (a field's hint
+/// while it has none in `lang`).
+pub(crate) fn text_elsewhere(texts: Option<&LocaleFoo>, lang: &str) -> String {
+    texts
+        .and_then(|f| {
+            f.locale
+                .iter()
+                .find(|l| l.language != lang && !l.value.is_empty())
+        })
+        .map(|l| format!("{}: {}", l.language, l.value))
+        .unwrap_or_default()
+}
+
+/// `texts` with its `lang` text set to `value` (the other languages kept).
+pub(crate) fn with_text(texts: Option<&LocaleFoo>, lang: &str, value: &str) -> LocaleFoo {
+    let mut out = texts.cloned().unwrap_or_default();
+    match out.locale.iter_mut().find(|l| l.language == lang) {
+        Some(l) => l.value = value.to_string(),
+        None => out.locale.push(Locale {
+            language: lang.to_string(),
+            value: value.to_string(),
+        }),
+    }
+    out
+}
+
+/// The descriptive attributes of the product (`None`) or a variant.
+pub(crate) fn attributes(p: &GldfProduct, scope: Option<usize>) -> Option<&DescriptiveAttributes> {
+    match scope {
+        None => p
+            .product_definitions
+            .product_meta_data
+            .as_ref()?
+            .descriptive_attributes
+            .as_ref(),
+        Some(i) => p
+            .product_definitions
+            .variants
+            .as_ref()?
+            .variant
+            .get(i)?
+            .descriptive_attributes
+            .as_ref(),
+    }
+}
+
+/// A number as a field shows it (no needless zeros).
+pub(crate) fn number_text(v: Option<f64>) -> String {
+    v.map(|v| {
+        let s = format!("{v:.4}");
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    })
+    .unwrap_or_default()
+}
+
+/// A name usable in an id (`[A-Za-z0-9_-]`).
+pub(crate) fn key_part(id: &str) -> String {
+    id.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+impl GldfEditor {
+    /// An editor of its own document (tests, a second window).
+    pub fn alone() -> Self {
+        Self::on(Arc::new(Mutex::new(GldfDoc::default())))
+    }
+
+    /// The app's editor.
+    pub fn of(env: &Env) -> Self {
+        Self::on(env.app.kept::<Mutex<GldfDoc>>(KEPT))
+    }
+
+    fn on(doc: Arc<Mutex<GldfDoc>>) -> Self {
+        Self {
+            doc,
+            page: "overview".into(),
+            scope: None,
+            notice: None,
+            reading: Vec::new(),
+            new_variant: String::new(),
+            new_source: String::new(),
+            new_emitter: (String::new(), String::new(), "1000".into()),
+            new_application: String::new(),
+            new_label: String::new(),
+        }
+    }
+
+    /// The document (for reading; edits go through [`apply`]).
+    ///
+    /// [`apply`]: GldfEditor::apply
+    pub fn doc(&self) -> MutexGuard<'_, GldfDoc> {
+        self.doc.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// One edit: the reducer's action; what went wrong is said.
+    pub fn apply(&mut self, action: GldfAction) {
+        let error = {
+            let mut doc = self.doc();
+            doc.state.apply(action);
+            doc.rev += 1;
+            doc.state.last_error.clone()
+        };
+        self.notice = error.map(|e| (Tone::Error, e));
+    }
+
+    /// Open a .gldf's bytes (`name`: its file name).
+    pub fn open_bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &Cx<'_, Self>) {
+        let t = &cx.env.locale.ui.gldf;
+        match EditableGldf::from_buf(bytes) {
+            Ok(editable) => {
+                {
+                    let mut doc = self.doc();
+                    doc.state.apply(GldfAction::LoadWithFiles {
+                        product: editable.product,
+                        embedded_files: editable.embedded_files,
+                    });
+                    doc.name = name.to_string();
+                    doc.open = true;
+                    doc.rev += 1;
+                }
+                self.page = "overview".into();
+                self.scope = None;
+                self.notice = Some((Tone::Good, fill(&t.opened, &[("{name}", name.to_string())])));
+            }
+            Err(e) => {
+                self.notice = Some((
+                    Tone::Error,
+                    fill(
+                        &t.failed,
+                        &[("{name}", name.to_string()), ("{error}", format!("{e:#}"))],
+                    ),
+                ));
+            }
+        }
+    }
+
+    /// A product made from the app's luminaire (its GLDF, as File › GLDF
+    /// saves it), then edited here.
+    pub fn new_from_luminaire(&mut self, cx: &Cx<'_, Self>) {
+        let Some(l) = cx.env.app.luminaire() else {
+            self.notice = Some((Tone::Error, cx.env.locale.ui.gldf.no_luminaire.clone()));
+            return;
+        };
+        let base = l
+            .name
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(&l.name)
+            .rsplit_once('.')
+            .map_or(l.name.as_str(), |(stem, _)| stem)
+            .to_string();
+        match crate::gldf_export::document_gldf(&base, &l.doc, &l.ldt) {
+            Ok(bytes) => self.open_bytes(&crate::gldf_export::gldf_name(&l.name), bytes, cx),
+            Err(e) => self.notice = Some((Tone::Error, e)),
+        }
+    }
+
+    /// An empty product.
+    pub fn new_empty(&mut self, cx: &Cx<'_, Self>) {
+        {
+            let mut doc = self.doc();
+            doc.state.apply(GldfAction::Reset);
+            doc.state
+                .apply(GldfAction::SetCreatedWithApplication(format!(
+                    "Candelabra {}",
+                    env!("CARGO_PKG_VERSION")
+                )));
+            doc.state.is_modified = false;
+            doc.name = "product.gldf".into();
+            doc.open = true;
+            doc.rev += 1;
+        }
+        self.page = "header".into();
+        self.scope = None;
+        self.notice = None;
+        let _ = cx;
+    }
+
+    /// A file picked or dropped: read, then opened or taken in.
+    fn picked(&mut self, name: &str, token: &str, cx: &mut Cx<'_, Self>) {
+        let purpose = if name.to_lowercase().ends_with(".gldf") {
+            Purpose::Open
+        } else {
+            Purpose::Add
+        };
+        self.reading
+            .push((token.to_string(), name.to_string(), purpose));
+        cx.effect(Effect::ReadFile {
+            token: token.to_string(),
+        });
+    }
+
+    /// A file into the product, by what it is: photometry, sensor, model,
+    /// spectrum, picture, else a plain file.
+    pub fn add_file(&mut self, name: &str, bytes: Vec<u8>) {
+        let lower = name.to_lowercase();
+        let ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
+        let filename = name.to_string();
+        let text = || String::from_utf8_lossy(&bytes).into_owned();
+        let sensor_ldt = || {
+            eulumdat::Eulumdat::parse(&text())
+                .map(|l| eulumdat::sensor::is_sensor_ldt(&l))
+                .unwrap_or(false)
+        };
+        let action = match ext {
+            "ldt" if sensor_ldt() => GldfAction::AddSensorFile { bytes, filename },
+            "ldt" | "ies" => GldfAction::AddPhotometryFile { bytes, filename },
+            "sensxml" => GldfAction::AddSensorFile { bytes, filename },
+            "xml" if text().contains("<SensXML") => GldfAction::AddSensorFile { bytes, filename },
+            "l3d" => GldfAction::ImportL3dFile { bytes, filename },
+            "spd" | "spdx" | "csv" => GldfAction::ImportSpectrumFile { bytes, filename },
+            "png" | "jpg" | "jpeg" => GldfAction::AddProductPictureFile {
+                bytes,
+                filename,
+                image_type: "Product Picture".into(),
+            },
+            _ => GldfAction::AddFileWithBytes { bytes, filename },
+        };
+        self.apply(action);
+    }
+
+    /// The choice of the texts' language: the product's languages first,
+    /// then more to add (ISO 639-1, as GLDF writes them).
+    fn languages(&self) -> Vec<Opt> {
+        const MORE: [&str; 18] = [
+            "en", "de", "fr", "es", "it", "nl", "pl", "pt", "ru", "zh", "ja", "ko", "sv", "da",
+            "fi", "nb", "cs", "tr",
+        ];
+        let doc = self.doc();
+        let mut has = gldf_rs_editor::collect_languages(&doc.state.product);
+        let active = doc.state.active_language.clone();
+        if !active.is_empty() && !has.contains(&active) {
+            has.push(active);
+        }
+        drop(doc);
+        let mut options: Vec<Opt> = has.iter().map(|l| Opt::new(l, l)).collect();
+        options.extend(
+            MORE.iter()
+                .filter(|l| !has.iter().any(|h| h == *l))
+                .map(|l| Opt::new(*l, *l).group("+")),
+        );
+        options
+    }
+
+    fn toolbar(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let t = &env.locale.ui.gldf;
+        let has_luminaire = env.app.luminaire().is_some();
+        let (open, name, modified, rev, lang) = {
+            let doc = self.doc();
+            (
+                doc.open,
+                doc.name.clone(),
+                doc.state.is_modified,
+                doc.rev,
+                doc.state.active_language.clone(),
+            )
+        };
+        ui.row(|ui| {
+            ui.button("new_from", &t.new_from)
+                .enabled(has_luminaire)
+                .on_press(|m, cx| m.new_from_luminaire(cx));
+            ui.file_pick("open", &t.open)
+                .accept(&[".gldf"])
+                .on_file(|m, file, cx| m.picked(file.name, file.token, cx));
+            ui.button("new_empty", &t.new_empty)
+                .on_press(|m, cx| m.new_empty(cx));
+            if open {
+                ui.button("save", &t.save)
+                    .primary()
+                    .hook("gldf-save")
+                    .on_press(|m, cx| {
+                        // (what is saved is the product as it is now)
+                        let name = {
+                            let mut doc = m.doc();
+                            doc.state.is_modified = false;
+                            doc.name.clone()
+                        };
+                        cx.effect(Effect::SaveFile {
+                            name,
+                            mime: "application/zip".into(),
+                            resource: "gldf".into(),
+                        });
+                    });
+            }
+        })
+        .wrap()
+        .id("bar");
+        if !open {
+            return;
+        }
+        // the product saved, made when the shell fetches it
+        ui.resource("gldf", key_of(&rev), |m, _| {
+            match m.doc().state.save_to_buf() {
+                Ok(bytes) => Resource::bytes("application/zip", bytes),
+                Err(e) => Resource::text(format!("{e:#}")),
+            }
+        });
+        let languages = self.languages();
+        ui.row(|ui| {
+            ui.value("file", "GLDF", &name)
+                .detail(if modified {
+                    t.modified.clone()
+                } else {
+                    String::new()
+                })
+                .fact("modified", modified);
+            ui.choice("language", &t.language, &lang, languages)
+                .on_change(|m, key, _| m.apply(GldfAction::SetActiveLanguage(key.to_string())));
+        })
+        .wrap()
+        .id("status");
+    }
+
+    fn overview(&self, ui: &mut Ui<'_, Self>, lang: &str) {
+        let doc = self.doc();
+        let p = &doc.state.product;
+        let gd = &p.general_definitions;
+        let meta = p.product_definitions.product_meta_data.as_ref();
+        let count = |n: usize| n.to_string();
+        let variants = p
+            .product_definitions
+            .variants
+            .as_ref()
+            .map_or(0, |v| v.variant.len());
+        let photometries = gd.photometries.as_ref().map_or(0, |p| p.photometry.len());
+        let sources = gd.light_sources.as_ref().map_or(0, |l| {
+            l.fixed_light_source.len()
+                + l.changeable_light_source.len()
+                + l.multi_channel_light_source.len()
+        });
+        let emitters = gd.emitters.as_ref().map_or(0, |e| e.emitter.len());
+        let sensors = gd.sensors.as_ref().map_or(0, |s| s.sensor.len());
+        let geometries = gd
+            .geometries
+            .as_ref()
+            .map_or(0, |g| g.simple_geometry.len() + g.model_geometry.len());
+        let spectra = gd.spectrums.as_ref().map_or(0, |s| s.spectrum.len());
+        let name = text_in(meta.and_then(|m| m.name.as_ref()), lang);
+        let fv = &p.header.format_version;
+        let version = match fv.pre_release {
+            Some(rc) => format!("{}.{} rc.{rc}", fv.major, fv.minor),
+            None => format!("{}.{}", fv.major, fv.minor),
+        };
+        ui.grid(150.0, |ui| {
+            ui.value("name", g("gldf.overview.product_name", lang), &name)
+                .card();
+            ui.value(
+                "manufacturer",
+                g("gldf.overview.manufacturer", lang),
+                &p.header.manufacturer,
+            )
+            .card();
+            for (id, key, n) in [
+                ("variants", "gldf.overview.variants", variants),
+                ("files", "gldf.overview.files", gd.files.file.len()),
+                ("photometries", "gldf.overview.photometries", photometries),
+                ("sources", "gldf.overview.light_sources", sources),
+                ("emitters", "gldf.overview.emitters", emitters),
+                ("sensors", "gldf.overview.sensors", sensors),
+                ("geometries", "gldf.overview.geometry", geometries),
+                ("spectra", "gldf.overview.spectra", spectra),
+            ] {
+                ui.value(id, g(key, lang), count(n)).card().fact("n", n);
+            }
+            ui.value("version", g("gldf.overview.format_version", lang), &version)
+                .card();
+            ui.value(
+                "created_with",
+                g("gldf.overview.created_with", lang),
+                &p.header.created_with_application,
+            )
+            .card();
+        })
+        .id("numbers")
+        .hook("gldf-overview");
+    }
+}
+
+impl Screen for GldfEditor {
+    const ROUTE: &'static str = "gldf";
+
+    fn open(env: &Env, link: &LinkPairs) -> Self {
+        let mut editor = Self::of(env);
+        if let Some((_, page)) = link.iter().find(|(k, _)| k == "page") {
+            if PAGES.iter().any(|(k, _)| k == page) {
+                editor.page = page.clone();
+            }
+        }
+        editor
+    }
+
+    fn link(&self) -> LinkPairs {
+        if self.page == "overview" {
+            Vec::new()
+        } else {
+            vec![("page".into(), self.page.clone())]
+        }
+    }
+
+    fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        let Some(at) = self
+            .reading
+            .iter()
+            .position(|(token, _, _)| name == format!("file:{token}"))
+        else {
+            return;
+        };
+        let (_, file, purpose) = self.reading.remove(at);
+        if bytes.is_empty() {
+            let t = &cx.env.locale.ui.gldf;
+            self.notice = Some((
+                Tone::Error,
+                fill(&t.failed, &[("{name}", file), ("{error}", "—".into())]),
+            ));
+            return;
+        }
+        match purpose {
+            Purpose::Open => self.open_bytes(&file, bytes, cx),
+            Purpose::Add => {
+                if !self.doc().open {
+                    self.new_empty(cx);
+                }
+                self.add_file(&file, bytes);
+                if self.notice.is_none() {
+                    self.page = "files".into();
+                }
+            }
+        }
+    }
+
+    fn view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = &env.locale.ui.gldf;
+        let lang = env.lang.clone();
+        ui.screen()
+            .title(&t.title)
+            .accept(&FILES)
+            .on_file(|m, file, cx| m.picked(file.name, file.token, cx));
+        ui.hint(&t.intro).id("intro");
+        self.toolbar(ui, env);
+        if let Some((tone, text)) = &self.notice {
+            ui.notice("notice", text).tone(*tone);
+        }
+        if !self.doc().open {
+            ui.hint(&t.nothing).id("nothing");
+            return;
+        }
+        let tabs: Vec<Opt> = PAGES
+            .iter()
+            .map(|(key, title)| Opt::new(*key, g(title, &lang)))
+            .collect();
+        ui.tabs("page", &self.page, tabs, |ui| match self.page.as_str() {
+            "header" => self.header_page(ui, env),
+            "identity" => self.identity_page(ui, env),
+            "variants" => self.variants_page(ui, env),
+            "files" => self.files_page(ui, env),
+            "sources" => self.sources_page(ui, env),
+            "emitters" => self.emitters_page(ui, env),
+            "photometry" => self.photometry_page(ui, env),
+            "electrical" => self.electrical_page(ui, env),
+            "mechanical" => self.mechanical_page(ui, env),
+            "applications" => self.applications_page(ui, env),
+            _ => self.overview(ui, &lang),
+        })
+        .on_change(|m, key, _| m.page = key.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests;

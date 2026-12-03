@@ -38,6 +38,7 @@ pub fn tab_link_id(tab: Tab) -> Option<&'static str> {
         Tab::StreetDesignTab => "street",
         Tab::SensorTab => "sensor",
         Tab::LispTab => "lisp",
+        Tab::GldfTab => "gldf",
     })
 }
 
@@ -103,6 +104,44 @@ pub fn tab_of_route(route: &str, link: &[(String, String)]) -> Option<Tab> {
         "sensors" => Tab::SensorTab,
         "light-scene" | "light-scene-panel" => Tab::SceneRtTab,
         "lisp-console" => Tab::LispTab,
+        "gldf" => Tab::GldfTab,
         _ => return None,
     })
+}
+
+/// A tab's name in the editor's tab bar.
+pub fn tab_label(tab: Tab, locale: &eulumdat_i18n::Locale) -> String {
+    match tab {
+        Tab::General => locale.ui.tabs.general.clone(),
+        Tab::Dimensions => locale.ui.tabs.dimensions.clone(),
+        Tab::LampSets => locale.ui.tabs.lamp_sets.clone(),
+        Tab::DirectRatios => locale.ui.tabs.direct_ratios.clone(),
+        Tab::Intensity => locale.ui.tabs.intensity.clone(),
+        Tab::LispTab => locale.ui.lisp.title.clone(),
+        Tab::Diagram2D => locale.ui.tabs.diagram_2d.clone(),
+        Tab::Diagram3D => locale.ui.tabs.diagram_3d.clone(),
+        Tab::Heatmap => locale.ui.tabs.heatmap.clone(),
+        Tab::Cone => locale.ui.tabs.cone.clone(),
+        Tab::Spectral => locale.ui.tabs.spectral.clone(),
+        Tab::Greenhouse => locale.ui.tabs.greenhouse.clone(),
+        Tab::BugRating => locale.ui.tabs.bug_rating.clone(),
+        Tab::Lcs => locale.ui.tabs.lcs.clone(),
+        Tab::FloodlightVH => locale.ui.tabs.floodlight_vh.clone(),
+        Tab::FloodlightIsolux => locale.ui.tabs.floodlight_isolux.clone(),
+        Tab::FloodlightIsoView => locale.ui.tabs.iso_view.clone(),
+        Tab::FloodlightIsocandela => locale.ui.tabs.floodlight_isocandela.clone(),
+        Tab::ValidationTab => locale.ui.tabs.validation.clone(),
+        Tab::CompareTab => locale.ui.tabs.compare.clone(),
+        Tab::BimTab => locale.ui.tabs.bim.clone(),
+        Tab::Scene3DTab => locale.ui.tabs.scene_3d.clone(),
+        Tab::SceneRtTab => locale.ui.tabs.scene_rt.clone(),
+        Tab::AreaDesignerTab => locale.ui.tabs.area_designer.clone(),
+        Tab::ZonalDesignerTab => locale.ui.tabs.zonal_designer.clone(),
+        Tab::GonioSimTab => locale.goniosim.title.clone(),
+        Tab::SpectrumDemoTab => locale.spectrum_lab.title.clone(),
+        Tab::DaylightSkyTab => locale.spectrum_lab.sky_tab_title.clone(),
+        Tab::StreetDesignTab => locale.ui.tabs.street_design.clone(),
+        Tab::SensorTab => locale.ui.sensor.tab.clone(),
+        Tab::GldfTab => locale.ui.gldf.title.clone(),
+    }
 }

@@ -4789,6 +4789,8 @@ dependencies = [
  "eulumdat-typst",
  "eulumdat-wasm-templates",
  "gldf-rs",
+ "gldf-rs-editor",
+ "gldf-rs-i18n",
  "image",
  "miniz_oxide",
  "serde",
@@ -5837,12 +5839,38 @@ dependencies = [
  "chrono",
  "eulumdat",
  "js-sys",
+ "l3d_rs",
  "quick-xml 0.37.5",
  "regex",
  "serde",
  "serde_json",
  "web-sys",
  "zip 2.6.1",
+]
+
+[[package]]
+name = "gldf-rs-editor"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c362e6c5d434185ee06de3b5fb21ae6b8f19daa6c2d8ee9c9068f047e58ec96d"
+dependencies = [
+ "anyhow",
+ "gldf-rs",
+ "log",
+ "serde",
+ "serde_bytes",
+ "serde_json",
+]
+
+[[package]]
+name = "gldf-rs-i18n"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e636912c4e0af9c32a6a7d149db78626a1eecea4962a749c898221abd4faaa6d"
+dependencies = [
+ "gldf-rs",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -7619,9 +7647,9 @@ dependencies = [
 
 [[package]]
 name = "l3d_rs"
-version = "0.2.3"
+version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16fdfcb6172a812d801b1a009adf70afde0dc49d2311fa98bbdd65f1ad630b46"
+checksum = "9b391daf2d8f6df418ee0cbb32bf188f39e5188a733b92862cc4dc50342bc65a"
 dependencies = [
  "anyhow",
  "quick-xml 0.37.5",
@@ -10792,6 +10820,16 @@ dependencies = [
  "js-sys",
  "serde",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "serde_bytes"
+version = "0.11.19"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5d440709e79d88e51ac01c4b72fc6cb7314017bb7da9eeff678aa94c10e3ea8"
+dependencies = [
+ "serde",
+ "serde_core",
 ]
 
 [[package]]

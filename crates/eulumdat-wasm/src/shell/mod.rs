@@ -35,7 +35,7 @@ pub use emergency::emergency_standard;
 pub(crate) use goniometer::take_tm25_stash;
 pub use goniometer::{goniometer_page, goniometer_tab};
 pub use interior::{interior_designer, set_interior_hash};
-pub use lisp::lisp_tab;
+pub use lisp::tool_tab;
 pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
@@ -45,7 +45,7 @@ pub use sensor_plan::{sensor_plan_results, sensor_planner, SensorPlanLinks, Sens
 pub use spectral::{spectral_tab, SpectralViewRequest};
 pub use spectrum_lab::spectrum_lab_page;
 pub use street::street_tab;
-pub use tabs::{link_key_tab, tab_link_id, tab_of_route};
+pub use tabs::{link_key_tab, tab_label, tab_link_id, tab_of_route};
 
 /// The link keys after `#` in the address bar (`#scene=office&mode=points`).
 pub fn hash_pairs() -> LinkPairs {

@@ -209,8 +209,9 @@ pub enum Tab {
     ValidationTab,
     // Compare group (single tab, no sub-tabs)
     CompareTab,
-    // BIM group (single tab, no sub-tabs)
+    // BIM group: the BIM data, the GLDF editor
     BimTab,
+    GldfTab,
     // Scene 3D group: Bevy PBR scene and the path-traced light scene
     Scene3DTab,
     SceneRtTab,
@@ -247,7 +248,7 @@ impl Tab {
             Tab::Spectral | Tab::Greenhouse | Tab::BugRating | Tab::Lcs => MainTab::Analysis,
             Tab::ValidationTab => MainTab::Validation,
             Tab::CompareTab => MainTab::Compare,
-            Tab::BimTab => MainTab::Bim,
+            Tab::BimTab | Tab::GldfTab => MainTab::Bim,
             Tab::Scene3DTab | Tab::SceneRtTab => MainTab::Scene3D,
             Tab::AreaDesignerTab => MainTab::AreaDesigner,
             Tab::ZonalDesignerTab => MainTab::ZonalDesigner,
@@ -303,7 +304,7 @@ impl Tab {
             MainTab::Analysis => &[Tab::Spectral, Tab::Greenhouse, Tab::BugRating, Tab::Lcs],
             MainTab::Validation => &[Tab::ValidationTab],
             MainTab::Compare => &[Tab::CompareTab],
-            MainTab::Bim => &[Tab::BimTab],
+            MainTab::Bim => &[Tab::BimTab, Tab::GldfTab],
             MainTab::Scene3D => &[Tab::SceneRtTab, Tab::Scene3DTab],
             MainTab::AreaDesigner => &[Tab::AreaDesignerTab],
             MainTab::ZonalDesigner => &[Tab::ZonalDesignerTab],
@@ -1538,6 +1539,7 @@ pub fn App() -> impl IntoView {
             "spectral" => Some(Tab::Spectral),
             "compare" => Some(Tab::CompareTab),
             "bim" | "export" => Some(Tab::BimTab),
+            "gldf" => Some(Tab::GldfTab),
             "area" => Some(Tab::AreaDesignerTab),
             "interior" => Some(Tab::ZonalDesignerTab),
             // the map designer: the Outdoor designer on its site map
@@ -1854,6 +1856,7 @@ pub fn App() -> impl IntoView {
             | Tab::ValidationTab
             | Tab::CompareTab
             | Tab::BimTab
+            | Tab::GldfTab
             | Tab::Scene3DTab
             | Tab::SceneRtTab
             | Tab::AreaDesignerTab
@@ -2821,38 +2824,7 @@ pub fn App() -> impl IntoView {
                                 Some(view! {
                                     <div class="tabs sub-tabs">
                                         {sub_tabs.iter().map(|&tab| {
-                                            let label = match tab {
-                                                Tab::General => locale.get().ui.tabs.general.clone(),
-                                                Tab::Dimensions => locale.get().ui.tabs.dimensions.clone(),
-                                                Tab::LampSets => locale.get().ui.tabs.lamp_sets.clone(),
-                                                Tab::DirectRatios => locale.get().ui.tabs.direct_ratios.clone(),
-                                                Tab::Intensity => locale.get().ui.tabs.intensity.clone(),
-                                                Tab::LispTab => locale.get().ui.lisp.title.clone(),
-                                                Tab::Diagram2D => locale.get().ui.tabs.diagram_2d.clone(),
-                                                Tab::Diagram3D => locale.get().ui.tabs.diagram_3d.clone(),
-                                                Tab::Heatmap => locale.get().ui.tabs.heatmap.clone(),
-                                                Tab::Cone => locale.get().ui.tabs.cone.clone(),
-                                                Tab::Spectral => locale.get().ui.tabs.spectral.clone(),
-                                                Tab::Greenhouse => locale.get().ui.tabs.greenhouse.clone(),
-                                                Tab::BugRating => locale.get().ui.tabs.bug_rating.clone(),
-                                                Tab::Lcs => locale.get().ui.tabs.lcs.clone(),
-                                                Tab::FloodlightVH => locale.get().ui.tabs.floodlight_vh.clone(),
-                                                Tab::FloodlightIsolux => locale.get().ui.tabs.floodlight_isolux.clone(),
-                                                Tab::FloodlightIsoView => locale.get().ui.tabs.iso_view.clone(),
-                                                Tab::FloodlightIsocandela => locale.get().ui.tabs.floodlight_isocandela.clone(),
-                                                Tab::ValidationTab => locale.get().ui.tabs.validation.clone(),
-                                                Tab::CompareTab => locale.get().ui.tabs.compare.clone(),
-                                                Tab::BimTab => locale.get().ui.tabs.bim.clone(),
-                                                Tab::Scene3DTab => locale.get().ui.tabs.scene_3d.clone(),
-                                                Tab::SceneRtTab => locale.get().ui.tabs.scene_rt.clone(),
-                                                Tab::AreaDesignerTab => locale.get().ui.tabs.area_designer.clone(),
-                                                Tab::ZonalDesignerTab => locale.get().ui.tabs.zonal_designer.clone(),
-                                                Tab::GonioSimTab => locale.get().goniosim.title.clone(),
-                                                Tab::SpectrumDemoTab => locale.get().spectrum_lab.title.clone(),
-                                                Tab::DaylightSkyTab => locale.get().spectrum_lab.sky_tab_title.clone(),
-                                                Tab::StreetDesignTab => locale.get().ui.tabs.street_design.clone(),
-                                                Tab::SensorTab => locale.get().ui.sensor.tab.clone(),
-                                            };
+                                            let label = crate::shell::tab_label(tab, &locale.get());
                                             view! {
                                                 <button
                                                     class=move || format!("tab{}", if active_tab.get() == tab { " active" } else { "" })
@@ -2886,7 +2858,7 @@ pub fn App() -> impl IntoView {
                                 Tab::LampSets => crate::shell::data_page(&[Part::LampSets]),
                                 Tab::DirectRatios => crate::shell::data_page(&[Part::DirectRatios]),
                                 Tab::Intensity => crate::shell::tool("intensity-table", "intensity-tab"),
-                                Tab::LispTab => crate::shell::lisp_tab(set_active_tab),
+                                Tab::LispTab => crate::shell::tool_tab("lisp-console", "lisp-tab", set_active_tab),
                                 Tab::Diagram2D => crate::shell::diagram_page(ldc, &[View::Polar, View::Cartesian, View::Beam]),
                                 Tab::Diagram3D => crate::shell::diagram_page(ldc, &[View::Butterfly]),
                                 Tab::Heatmap => crate::shell::diagram_page(ldc, &[View::Heatmap]),
@@ -2902,6 +2874,7 @@ pub fn App() -> impl IntoView {
                                 Tab::ValidationTab => crate::shell::validation(ldc),
                                 Tab::CompareTab => crate::shell::compare_tab(),
                                 Tab::BimTab => crate::shell::bim_page(),
+                                Tab::GldfTab => crate::shell::tool_tab("gldf", "gldf-tab", set_active_tab),
                                 Tab::SceneRtTab => view! { <div></div> }.into_any(),
                                 Tab::Scene3DTab => view! {
                                     <div class="scene-3d-tab">
