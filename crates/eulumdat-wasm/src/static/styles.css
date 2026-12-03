@@ -1843,18 +1843,6 @@ textarea::placeholder {
     padding: 1rem;
 }
 
-/* Spectral weighting: one source = text and result left, chart right on wide
-   screens, the editor below over the whole width; compare = the two charts
-   side by side */
-.weighting-columns,
-.weighting-main,
-.weighting-side {
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    min-width: 0;
-}
-.weighting-chart svg,
 .wcmp-chart svg {
     display: block;
     width: 100%;
@@ -1865,14 +1853,7 @@ textarea::placeholder {
     flex-direction: column;
     gap: 14px;
 }
-@media (min-width: 1150px) {
-    .weighting-columns {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-        gap: 24px;
-        align-items: start;
-    }
-}
+
 @media (min-width: 1300px) {
     .wcmp-charts {
         display: grid;
@@ -5231,6 +5212,71 @@ button.ui-section-head {
 
 .spectral-page .ui-graphic > .ui-graphic-stage {
     flex: 1 1 auto;
+}
+
+/* spectral weighting of one source: the shared screen below the Spectral
+   screen's chooser (shell::spectral_tab) */
+.weighting-page {
+    font-size: 13px;
+    padding: 0 clamp(20px, 3.5vw, 64px);
+    margin-bottom: 14px;
+}
+
+.weighting-page > .ui-root > .ui-n {
+    margin-bottom: 12px;
+}
+
+.weighting-page .ui-graphic {
+    display: flex;
+    justify-content: center;
+}
+
+.weighting-page [data-node="chart"] {
+    padding: 8px;
+    background: var(--background);
+    border-radius: 8px;
+}
+
+.weighting-page [data-node="chart"] > .ui-graphic-stage {
+    flex: 1 1 auto;
+}
+
+.weighting-page [data-node="bands/bar"] > .ui-graphic-stage {
+    flex: 1 1 auto;
+    max-width: 640px;
+    border-radius: 4px;
+}
+
+/* the result: a card with the headline number */
+.weighting-page .weighting-card {
+    max-width: 640px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.weighting-page [data-node="info"] {
+    width: fit-content;
+    padding: 1px 8px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.weighting-page [data-node="bands/bar"] {
+    justify-content: flex-start;
+}
+
+.weighting-page [data-node="edit/name"] input {
+    min-width: 18em;
+}
+
+.weighting-page [data-node="meta"] {
+    max-width: 860px;
+    color: var(--text-secondary);
+}
+
+.weighting-page [data-node="edit/editor"] textarea {
+    min-height: 240px;
 }
 
 /* what the spectrum is at a glance: pills beside the views */

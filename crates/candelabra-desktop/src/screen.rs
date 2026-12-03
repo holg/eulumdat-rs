@@ -1277,7 +1277,19 @@ impl Walk<'_> {
         if p.mono {
             edit = edit.code_editor();
         }
-        let response = ui.add(edit);
+        // as high as its rows: a longer text scrolls inside (a curve of
+        // five hundred lines would push everything below out of sight)
+        let rows = p.rows.max(3) as f32;
+        let line = ui.text_style_height(&if p.mono {
+            egui::TextStyle::Monospace
+        } else {
+            egui::TextStyle::Body
+        });
+        let response = egui::ScrollArea::vertical()
+            .id_salt(("area", &node.id))
+            .max_height(rows * line + 8.0)
+            .show(ui, |ui| ui.add(edit))
+            .inner;
         let response = match name {
             Some(name) => response.labelled_by(name),
             None => response,

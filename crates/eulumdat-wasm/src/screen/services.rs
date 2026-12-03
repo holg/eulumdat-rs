@@ -26,9 +26,30 @@ use crate::components::file_handler;
 /// is the same setting here).
 const STORE_PREFIX: &str = "eulumdat_";
 
-/// Values longer than this are no settings (a whole luminaire, a saved
-/// scene): they are not brought to screens.
+/// Values of the older views longer than this are no settings (a whole
+/// luminaire, a saved scene): they are not brought to screens. What a
+/// screen stored itself comes back whatever its size ([`SCREEN_KEYS`]).
 const STORE_MAX: usize = 4096;
+
+/// localStorage: the keys of longer values that screens stored (a JSON
+/// list), so they are told from the older views' big values.
+const SCREEN_KEYS: &str = "eulumdat_screen_keys";
+
+/// Keys the older views wrote and shared screens took over with their
+/// values, however long (saved weighting curves, the curve editor's text).
+const TAKEN_OVER: [&str; 2] = ["weighting_curves", "weighting_draft"];
+
+/// The keys whose values come to screens whatever their size.
+fn whole_keys(storage: &web_sys::Storage) -> Vec<String> {
+    let mut keys: Vec<String> = storage
+        .get_item(SCREEN_KEYS)
+        .ok()
+        .flatten()
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    keys.extend(TAKEN_OVER.iter().map(|k| k.to_string()));
+    keys
+}
 
 fn storage() -> Option<web_sys::Storage> {
     web_sys::window().and_then(|w| w.local_storage().ok().flatten())
@@ -40,6 +61,7 @@ pub(super) fn stored() -> BTreeMap<String, String> {
     let Some(storage) = storage() else {
         return found;
     };
+    let whole = whole_keys(&storage);
     for i in 0..storage.length().unwrap_or(0) {
         let Some(name) = storage.key(i).ok().flatten() else {
             continue;
@@ -47,8 +69,11 @@ pub(super) fn stored() -> BTreeMap<String, String> {
         let Some(key) = name.strip_prefix(STORE_PREFIX) else {
             continue;
         };
+        if name == SCREEN_KEYS {
+            continue;
+        }
         if let Some(value) = storage.get_item(&name).ok().flatten() {
-            if value.len() <= STORE_MAX {
+            if value.len() <= STORE_MAX || whole.iter().any(|k| k == key) {
                 found.insert(key.to_string(), value);
             }
         }
@@ -118,6 +143,17 @@ pub(super) fn answer(
                     Some(value) => storage.set_item(&name, value),
                     None => storage.remove_item(&name),
                 };
+                // a longer value is marked as a screen's: it comes back
+                if value.as_ref().is_some_and(|v| v.len() > STORE_MAX) {
+                    let mut keys = whole_keys(&storage);
+                    keys.retain(|k| !TAKEN_OVER.contains(&k.as_str()));
+                    if !keys.iter().any(|k| k == key) {
+                        keys.push(key.clone());
+                        if let Ok(json) = serde_json::to_string(&keys) {
+                            let _ = storage.set_item(SCREEN_KEYS, &json);
+                        }
+                    }
+                }
             }
         }
         ShellEffect::OpenFile {

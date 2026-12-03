@@ -215,6 +215,16 @@ fn at_home<S: 'static>(
             run_effect(&screen, effect);
         }
     });
+    // the photometric observer chosen in the page's header is the app's
+    if let Some(setting) = use_context::<crate::components::observer_ui::ObserverSetting>() {
+        Effect::new(move |_| {
+            let observer = setting.0.get();
+            let app = app();
+            if app.read(|s| s.observer) != observer {
+                app.update(|s| s.observer = observer);
+            }
+        });
+    }
     screen
 }
 

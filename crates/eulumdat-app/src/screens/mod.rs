@@ -49,6 +49,7 @@ pub mod sensors;
 pub mod spectral;
 pub mod spectrum_lab;
 pub mod validation;
+pub mod weighting;
 
 /// The platform draws SVG in the page's own colours (CSS variables): the
 /// web. Elsewhere a picture carries the light or dark set.
@@ -78,6 +79,7 @@ pub const ROUTES: &[&str] = &[
     validation::Validation::ROUTE,
     daylight::DaylightSky::ROUTE,
     spectral::Spectral::ROUTE,
+    weighting::Weighting::ROUTE,
     spectrum_lab::SpectrumLab::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     sensors::SensorScreen::ROUTE,
@@ -103,6 +105,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         validation::Validation::ROUTE => Some(boxed::<validation::Validation>(env, link)),
         daylight::DaylightSky::ROUTE => Some(boxed::<daylight::DaylightSky>(env, link)),
         spectral::Spectral::ROUTE => Some(boxed::<spectral::Spectral>(env, link)),
+        weighting::Weighting::ROUTE => Some(boxed::<weighting::Weighting>(env, link)),
         spectrum_lab::SpectrumLab::ROUTE => Some(boxed::<spectrum_lab::SpectrumLab>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))

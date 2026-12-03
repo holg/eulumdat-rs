@@ -1,6 +1,6 @@
 """The Spectral tab is the shared screen `spectral` (eulumdat_app): the spectrum's picture, its
-metrics, its colour quality and the TM-30 values hue by hue; the older spectral weighting view
-is offered in the screen's own chooser and shown below it; the File menu saves the picture
+metrics, its colour quality and the TM-30 values hue by hue; spectral weighting (its own
+screen, `weighting.py`) is offered in the screen's chooser and shown below it; the File menu saves the picture
 shown; a spectrum file is attached through the editor; a dashboard tile asks for a view.
 
     python3 crates/eulumdat-wasm/checks/spectral.py [--shots]
@@ -36,7 +36,7 @@ VIEWS = f"[...{N('view')}.querySelectorAll('[data-part=option]')].map(o => o.dat
 SHOWN = f"(({N('view')}.querySelector('[data-part=option].is-on, [data-part=option][aria-pressed=true], [data-part=option][aria-checked=true]') || {{dataset: {{}}}}).dataset.key || '')"
 MENU = "[...document.querySelectorAll('.file-menu-dropdown .menu-item')]"
 EXPORT = f"({MENU}.find(e => e.innerText.trim().startsWith('Export SVG')) || {{innerText: '', disabled: true}})"
-WEIGHTING = "document.querySelector('.spectral-tab .weighting-root')"
+WEIGHTING = "document.querySelector('.spectral-tab .weighting-page [data-screen=weighting]')"
 
 
 def view(p, key):

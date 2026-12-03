@@ -502,7 +502,12 @@ impl WeightingCurve {
     pub fn to_text(&self) -> String {
         let mut out = format!("# name: {}\n", self.name);
         for (k, v) in &self.metadata {
-            if !k.eq_ignore_ascii_case("name") && !k.eq_ignore_ascii_case("scale") {
+            // (the grid's own line is written anew below: a text that was
+            // read from an earlier output carries the old one)
+            if !["name", "scale", "resampled"]
+                .iter()
+                .any(|own| k.eq_ignore_ascii_case(own))
+            {
                 out.push_str(&format!("# {k}: {v}\n"));
             }
         }
@@ -1272,6 +1277,8 @@ mod tests {
         assert_eq!(c.grid_values().len(), GRID_LEN);
         // exported and read back: the same curve
         let back = WeightingCurve::from_text("steps", &c.to_text()).unwrap();
+        // (written out again, the grid's line stands there once)
+        assert_eq!(back.to_text().matches("# resampled:").count(), 1);
         for i in 0..GRID_LEN {
             assert_relative_eq!(back.grid_values()[i], c.grid_values()[i], epsilon = 1e-6);
         }

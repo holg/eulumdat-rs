@@ -86,6 +86,9 @@ pub struct AppState {
     /// The sensors at hand (opened files, a GLDF's, the demo ones).
     pub sensors: Vec<SensorEntry>,
     pub units: UnitSystem,
+    /// The photometric observer per-lux values are given for (the 2°
+    /// observer V(λ) is the norm; the 10° one is for comparison).
+    pub observer: eulumdat_spectrum::observer::Observer,
 }
 
 type Watcher = Arc<dyn Fn() + Send + Sync>;

@@ -259,7 +259,7 @@ What a screen asks its shell to do. `{"fx": …}`:
 | `copy_text` | `text` | the clipboard |
 | `open_url` | `url` | the system's browser |
 | `toast` | `text`, `tone` | a passing message |
-| `store` | `key`, `value` (none: forget it) | keep a small value between runs; it is in `stored` of the environment the next time a screen opens |
+| `store` | `key`, `value` (none: forget it) | keep a value between runs (a setting, a draft, a list of saved curves); it is in `stored` of the environment the next time a screen opens, whatever its length. A shell that shares its store with other code (the web: localStorage of the older views) may leave *their* long values out, never a screen's |
 | `navigate` | `route`, `link` | go to another screen |
 | `set_link` | `pairs` | the screen's state as link keys changed (the web: the address bar) |
 | `intent` | `name`, `arg` | something only the screen's host knows (a fragment inside an older view) |

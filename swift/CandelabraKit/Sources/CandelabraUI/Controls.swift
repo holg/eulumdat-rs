@@ -395,7 +395,9 @@ struct TextAreaNode: View {
             TextEditor(text: $draft)
                 .focused($focused)
                 .font(node.p.bool("mono") ? .system(.footnote, design: .monospaced) : .footnote)
-                .frame(minHeight: CGFloat(max(node.p.double("rows") ?? 4, 3)) * 18)
+                // as high as its rows: a longer text scrolls inside (a curve of five
+                // hundred lines would push what is below it out of sight)
+                .frame(height: CGFloat(max(node.p.double("rows") ?? 4, 3)) * 18)
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(.secondary.opacity(0.3)))
             ForEach(Array(remarks.enumerated()), id: \.offset) { _, remark in
                 Text("\(Int(remark.double("line") ?? 0))  \(remark.string("message"))")

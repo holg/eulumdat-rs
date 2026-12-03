@@ -688,6 +688,93 @@ mod tests {
         assert!(all.iter().any(|r| r.contains("10.25039/CIE.DS.sqksu2n5")));
     }
 
+    /// Compile a report with the typst CLI when it is installed; `Ok(false)`
+    /// when there is no CLI.
+    fn typst_cli_compiles(source: &str, name: &str) -> Result<bool, String> {
+        let Ok(v) = std::process::Command::new("typst")
+            .arg("--version")
+            .output()
+        else {
+            return Ok(false);
+        };
+        if !v.status.success() {
+            return Ok(false);
+        }
+        // the workspace's git-ignored tmp/, where the PDFs can be looked at
+        let dir =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tmp/test-weighting-pdf");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let typ = dir.join(format!("{name}.typ"));
+        std::fs::write(&typ, source).map_err(|e| e.to_string())?;
+        let out = std::process::Command::new("typst")
+            .arg("compile")
+            .arg(&typ)
+            .arg(dir.join(format!("{name}.pdf")))
+            .output()
+            .map_err(|e| e.to_string())?;
+        if out.status.success() {
+            Ok(true)
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).into_owned())
+        }
+    }
+
+    /// Every built-in curve, in English, German, Russian and Chinese (→
+    /// English): the report names the curve's source and compiles with the
+    /// typst CLI (when installed).
+    #[test]
+    fn one_source_reports_compile_for_every_curve() {
+        use eulumdat_spectrum::observer::Observer;
+        use eulumdat_spectrum::weighting::{
+            builtin_curves, extra_metrics_with, weighted_dose_with,
+        };
+        let loaded = eulumdat::parse_spd(include_str!("../demo/demo_led_3000k.spd")).unwrap();
+        let spd = Spd::new(&loaded.spd.wavelengths, &loaded.spd.values);
+        for code in ["en", "de", "ru", "zh"] {
+            let loc = report_locale(&Locale::for_code(code));
+            for (i, c) in builtin_curves().iter().enumerate() {
+                let obs = if i % 2 == 0 {
+                    Observer::V2
+                } else {
+                    Observer::V10
+                };
+                let Some(d) = weighted_dose_with(&spd, c, obs) else {
+                    continue;
+                };
+                let extras = extra_metrics_with(&spd, c, obs);
+                let (src, file) = one_source_report(
+                    &loc,
+                    &spd,
+                    SpectrumOrigin::Measured,
+                    "Demo LED 3000 K",
+                    c,
+                    &d,
+                    &extras,
+                    obs,
+                    "2026-01-01",
+                );
+                assert!(file.ends_with(".pdf"), "{file}");
+                let source = c.meta("source").unwrap();
+                let first_word = source.split_whitespace().next().unwrap();
+                assert!(src.contains(first_word), "{:?}: {first_word}", c.id());
+                if obs == Observer::V10 {
+                    assert!(src.contains("10.1038/s41598-026-79196-5"));
+                }
+                assert!(src.contains("#image(bytes("));
+                // compiling every one takes a while: one curve per language
+                // plus the restricted ones (warnings, attribution texts)
+                if i == 0
+                    || c.meta("permission_status").is_some()
+                    || c.meta("attribution").is_some()
+                {
+                    let ok =
+                        typst_cli_compiles(&src, &format!("one_{code}_{}", c.id().unwrap_or("x")));
+                    assert!(ok.is_ok(), "{:?} {code}: {}", c.id(), ok.unwrap_err());
+                }
+            }
+        }
+    }
+
     #[test]
     fn chinese_reports_fall_back_to_english() {
         let zh = Locale::for_code("zh");

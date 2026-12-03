@@ -130,6 +130,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            "weighting",
+            &t.ui.weighting.subtab,
+            "⚖️",
+            Group::Analysis,
+            &t.ui.weighting.intro,
+            true,
+        ),
+        tool(
             "spectrum-lab",
             &t.spectrum_lab.title,
             "🌈",
