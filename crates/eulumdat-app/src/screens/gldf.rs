@@ -68,6 +68,17 @@ pub struct GldfEditor {
     pub new_emitter: (String, String, String),
     pub new_application: String,
     pub new_label: String,
+    /// The schema the product is checked against (rc-4 unless rc-3 is
+    /// asked).
+    pub rc3: bool,
+    /// The last check: the document's revision and schema it was made for.
+    pub report: Option<(u64, bool, gldf_rs_editor::ValidationReport)>,
+    /// The light-emitting objects of each 3D model (geometry id → part
+    /// names), read for the document's revision.
+    pub leos: (u64, Vec<(String, Vec<String>)>),
+    /// Drafts of a new cuboid (W, L, H) and cylinder (Ø, H), mm.
+    pub cuboid: (String, String, String),
+    pub cylinder: (String, String),
 }
 
 /// Where the app keeps its GLDF document.
@@ -80,7 +91,7 @@ pub fn doc_of(env: &Env) -> Arc<Mutex<GldfDoc>> {
 }
 
 /// The pages: key and gldf.icu's string for its title.
-pub const PAGES: [(&str, &str); 11] = [
+pub const PAGES: [(&str, &str); 15] = [
     ("overview", "gldf.nav.overview"),
     ("header", "gldf.nav.header"),
     ("identity", "gldf.identity.title"),
@@ -92,6 +103,10 @@ pub const PAGES: [(&str, &str); 11] = [
     ("electrical", "gldf.nav.electrical"),
     ("mechanical", "gldf.nav.mechanical"),
     ("applications", "gldf.nav.applications"),
+    ("marketing", "gldf.marketing.title"),
+    ("geometry", "gldf.geometries.title"),
+    ("pictures", "gldf.pictures.title"),
+    ("validation", "gldf.nav.validation"),
 ];
 
 /// gldf.icu's wording of `key` in the screen's language (gldf-rs-i18n has
@@ -209,6 +224,11 @@ impl GldfEditor {
             new_emitter: (String::new(), String::new(), "1000".into()),
             new_application: String::new(),
             new_label: String::new(),
+            rc3: false,
+            report: None,
+            leos: (u64::MAX, Vec::new()),
+            cuboid: ("100".into(), "100".into(), "50".into()),
+            cylinder: ("100".into(), "50".into()),
         }
     }
 
@@ -292,6 +312,16 @@ impl GldfEditor {
                     "Candelabra {}",
                     env!("CARGO_PKG_VERSION")
                 )));
+            // its ids, as the schema wants them (made from the moment)
+            let moment = crate::projects::now().to_string();
+            let product = &mut doc.state.product;
+            product.header.unique_gldf_id =
+                Some(crate::gldf_export::uuid_of(moment.as_bytes(), "gldf"));
+            product
+                .product_definitions
+                .product_meta_data
+                .get_or_insert_with(Default::default)
+                .unique_product_id = crate::gldf_export::uuid_of(moment.as_bytes(), "product");
             doc.state.is_modified = false;
             doc.name = "product.gldf".into();
             doc.open = true;
@@ -301,6 +331,38 @@ impl GldfEditor {
         self.scope = None;
         self.notice = None;
         let _ = cx;
+    }
+
+    /// The light-emitting objects of the product's 3D models.
+    fn read_leos(&mut self) {
+        let doc = self.doc();
+        if self.leos.0 == doc.rev {
+            return;
+        }
+        let models = doc
+            .state
+            .product
+            .general_definitions
+            .geometries
+            .as_ref()
+            .map(|g| g.model_geometry.clone())
+            .unwrap_or_default();
+        let leos = models
+            .iter()
+            .map(|m| {
+                let parts = m
+                    .geometry_file_reference
+                    .iter()
+                    .find_map(|r| doc.state.embedded_files.get(&r.file_id))
+                    .and_then(|bytes| gldf_rs::l3d_leo::extract_leos(bytes).ok())
+                    .map(|leos| leos.into_iter().map(|l| l.part_name).collect())
+                    .unwrap_or_default();
+                (m.id.clone(), parts)
+            })
+            .collect();
+        let rev = doc.rev;
+        drop(doc);
+        self.leos = (rev, leos);
     }
 
     /// A file picked or dropped: read, then opened or taken in.
@@ -524,6 +586,35 @@ impl Screen for GldfEditor {
         }
     }
 
+    fn derive(&mut self, _cx: &mut Cx<'_, Self>) {
+        if self.page == "geometry" {
+            self.read_leos();
+        }
+        if self.page != "validation" {
+            return;
+        }
+        let doc = self.doc();
+        if !doc.open {
+            return;
+        }
+        let key = (doc.rev, self.rc3);
+        if self.report.as_ref().map(|(r, s, _)| (*r, *s)) == Some(key) {
+            return;
+        }
+        let schema = if self.rc3 {
+            gldf_rs::GldfSchemaVersion::Rc3
+        } else {
+            gldf_rs::GldfSchemaVersion::Rc4
+        };
+        let report = gldf_rs_editor::validation_report(
+            &doc.state.product,
+            &doc.state.embedded_files,
+            schema,
+        );
+        drop(doc);
+        self.report = Some((key.0, key.1, report));
+    }
+
     fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
         let Some(at) = self
             .reading
@@ -587,6 +678,10 @@ impl Screen for GldfEditor {
             "electrical" => self.electrical_page(ui, env),
             "mechanical" => self.mechanical_page(ui, env),
             "applications" => self.applications_page(ui, env),
+            "validation" => self.validation_page(ui, env),
+            "marketing" => self.marketing_page(ui, env),
+            "geometry" => self.geometry_page(ui, env),
+            "pictures" => self.pictures_page(ui, env),
             _ => self.overview(ui, &lang),
         })
         .on_change(|m, key, _| m.page = key.to_string());

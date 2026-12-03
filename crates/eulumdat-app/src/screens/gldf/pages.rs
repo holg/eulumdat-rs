@@ -1145,4 +1145,656 @@ impl GldfEditor {
             .fact("n", items.len());
         }
     }
+
+    pub(super) fn validation_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let lang = env.lang.as_str();
+        ui.choice(
+            "schema",
+            g("gldf.validation.schema", lang),
+            if self.rc3 { "rc3" } else { "rc4" },
+            vec![Opt::new("rc4", "rc-4"), Opt::new("rc3", "rc-3")],
+        )
+        .segmented()
+        .on_change(|m, key, _| m.rc3 = key == "rc3");
+        let Some((_, _, report)) = &self.report else {
+            return;
+        };
+        if let Some(e) = &report.xsd_error {
+            ui.notice("xsd_error", e).tone(Tone::Warning);
+        }
+        if report.is_clean() {
+            ui.notice("clean", g("gldf.validation.clean", lang))
+                .tone(Tone::Good)
+                .fact("errors", 0)
+                .hook("gldf-validation");
+            return;
+        }
+        ui.grid(150.0, |ui| {
+            for (id, key, n, tone) in [
+                (
+                    "errors",
+                    "gldf.validation.errors",
+                    report.errors.len(),
+                    Tone::Error,
+                ),
+                ("xsd", "gldf.validation.xsd", report.xsd.len(), Tone::Error),
+                (
+                    "warnings",
+                    "gldf.validation.warnings",
+                    report.warnings.len(),
+                    Tone::Warning,
+                ),
+                (
+                    "notes",
+                    "gldf.validation.notes",
+                    report.info.len(),
+                    Tone::Normal,
+                ),
+            ] {
+                ui.value(id, g(key, lang), n.to_string())
+                    .card()
+                    .tone(if n > 0 { tone } else { Tone::Normal })
+                    .fact("n", n);
+            }
+        })
+        .id("counts")
+        .hook("gldf-validation");
+        let columns = || {
+            vec![
+                crate::ui::Column::new("where", "XPath"),
+                crate::ui::Column::new("what", g("gldf.common.value", lang)),
+            ]
+        };
+        for (id, key, rows, tone) in [
+            (
+                "error_rows",
+                "gldf.validation.errors",
+                &report.errors,
+                Tone::Error,
+            ),
+            ("xsd_rows", "gldf.validation.xsd", &report.xsd, Tone::Error),
+            (
+                "warning_rows",
+                "gldf.validation.warnings",
+                &report.warnings,
+                Tone::Warning,
+            ),
+            (
+                "note_rows",
+                "gldf.validation.notes",
+                &report.info,
+                Tone::Normal,
+            ),
+        ] {
+            if rows.is_empty() {
+                continue;
+            }
+            ui.heading(g(key, lang)).id(&format!("{id}_title"));
+            let rows = rows
+                .iter()
+                .enumerate()
+                .map(|(i, r)| {
+                    crate::ui::Row::new(
+                        format!("r{i}"),
+                        vec![r.location.clone(), r.message.clone()],
+                    )
+                    .tone(tone)
+                })
+                .collect();
+            ui.table(id, columns(), rows);
+        }
+    }
+
+    pub(super) fn marketing_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let lang = env.lang.as_str();
+        let scope = self.scope_choice(ui, env);
+        let (marketing, text_lang) = {
+            let doc = self.doc();
+            (
+                attributes(&doc.state.product, Self::scope_index(&scope))
+                    .and_then(|a| a.marketing.clone())
+                    .unwrap_or_default(),
+                doc.state.active_language.clone(),
+            )
+        };
+        ui.hint(g("gldf.marketing.description", lang)).id("about");
+        let remove = g("gldf.common.remove", lang);
+
+        // housing colours: a RAL number and a name in the texts' language
+        let colours = marketing
+            .housing_colors
+            .map(|h| h.housing_color)
+            .unwrap_or_default();
+        ui.section(
+            "colours",
+            g("gldf.marketing.housing_colors.title", lang),
+            |ui| {
+                for (i, c) in colours.iter().enumerate() {
+                    ui.item(&format!("c{i}"), |ui| {
+                        let (name, ral) = (text_in(Some(&c.locale), &text_lang), c.ral);
+                        let l = text_lang.clone();
+                        let name_now = name.clone();
+                        ui.text(
+                            "ral",
+                            "RAL",
+                            &ral.map(|r| r.to_string()).unwrap_or_default(),
+                        )
+                        .on_change(move |m, text, _| {
+                            let ral = text.trim().parse::<i32>().ok();
+                            m.apply(GldfAction::UpdateHousingColor {
+                                scope,
+                                index: i,
+                                ral,
+                                language: l.clone(),
+                                value: name_now.clone(),
+                            })
+                        });
+                        let l = text_lang.clone();
+                        ui.text("name", g("gldf.common.name", lang), &name)
+                            .placeholder(g("gldf.marketing.housing_colors.name_placeholder", lang))
+                            .on_change(move |m, text, _| {
+                                m.apply(GldfAction::UpdateHousingColor {
+                                    scope,
+                                    index: i,
+                                    ral,
+                                    language: l.clone(),
+                                    value: text.trim().to_string(),
+                                })
+                            });
+                        ui.button("remove", &remove).on_press(move |m, _| {
+                            m.apply(GldfAction::RemoveHousingColor { scope, index: i })
+                        });
+                    });
+                }
+                ui.button("add", g("gldf.marketing.housing_colors.add", lang))
+                    .on_press(move |m, _| m.apply(GldfAction::AddHousingColor(scope)));
+            },
+        )
+        .fact("n", colours.len());
+
+        // markets: a region in the texts' language
+        let markets = marketing.markets.map(|m| m.region).unwrap_or_default();
+        ui.section("markets", g("gldf.marketing.markets.title", lang), |ui| {
+            for (i, r) in markets.iter().enumerate() {
+                ui.item(&format!("m{i}"), |ui| {
+                    let l = text_lang.clone();
+                    ui.text(
+                        "region",
+                        g("gldf.common.region", lang),
+                        &text_in(Some(r), &text_lang),
+                    )
+                    .placeholder(g("gldf.marketing.markets.region_placeholder", lang))
+                    .on_change(move |m, text, _| {
+                        m.apply(GldfAction::UpdateMarketRegion {
+                            scope,
+                            index: i,
+                            language: l.clone(),
+                            value: text.trim().to_string(),
+                        })
+                    });
+                    ui.button("remove", &remove).on_press(move |m, _| {
+                        m.apply(GldfAction::RemoveMarketRegion { scope, index: i })
+                    });
+                });
+            }
+            ui.button("add", g("gldf.marketing.markets.add", lang))
+                .on_press(move |m, _| m.apply(GldfAction::AddMarketRegion(scope)));
+        })
+        .fact("n", markets.len());
+
+        // hyperlinks: an address and its text
+        let links = marketing
+            .hyperlinks
+            .map(|h| h.hyperlink)
+            .unwrap_or_default();
+        ui.section("links", g("gldf.hyperlinks.title", lang), |ui| {
+            for (i, h) in links.iter().enumerate() {
+                ui.item(&format!("h{i}"), |ui| {
+                    let (value, l) = (h.value.clone(), text_lang.clone());
+                    ui.text("href", "URL", &h.href)
+                        .on_change(move |m, text, _| {
+                            m.apply(GldfAction::UpdateHyperlink {
+                                scope,
+                                index: i,
+                                href: text.trim().to_string(),
+                                language: Some(l.clone()),
+                                region: None,
+                                country_code: None,
+                                value: value.clone(),
+                            })
+                        });
+                    let (href, l) = (h.href.clone(), text_lang.clone());
+                    ui.text("text", g("gldf.common.value", lang), &h.value)
+                        .on_change(move |m, text, _| {
+                            m.apply(GldfAction::UpdateHyperlink {
+                                scope,
+                                index: i,
+                                href: href.clone(),
+                                language: Some(l.clone()),
+                                region: None,
+                                country_code: None,
+                                value: text.trim().to_string(),
+                            })
+                        });
+                    ui.button("remove", &remove).on_press(move |m, _| {
+                        m.apply(GldfAction::RemoveHyperlink { scope, index: i })
+                    });
+                });
+            }
+            ui.button("add", g("gldf.common.add", lang))
+                .on_press(move |m, _| m.apply(GldfAction::AddHyperlink(scope)));
+        })
+        .fact("n", links.len());
+
+        // approval marks and design awards: free texts
+        let marks = marketing
+            .approval_marks
+            .map(|a| a.approval_mark)
+            .unwrap_or_default();
+        let awards = marketing
+            .design_awards
+            .map(|a| a.design_award)
+            .unwrap_or_default();
+        for (part, title, add, items) in [
+            (
+                "marks",
+                g("gldf.approval_marks.title", lang),
+                g("gldf.approval_marks.add", lang),
+                &marks,
+            ),
+            (
+                "awards",
+                g("gldf.marketing.design_awards.title", lang),
+                g("gldf.marketing.design_awards.add", lang),
+                &awards,
+            ),
+        ] {
+            ui.section(part, title, |ui| {
+                for (i, item) in items.iter().enumerate() {
+                    ui.item(&format!("i{i}"), |ui| {
+                        ui.text("value", g("gldf.common.value", lang), item)
+                            .on_change(move |m, text, _| {
+                                let value = text.trim().to_string();
+                                m.apply(if part == "marks" {
+                                    GldfAction::UpdateApprovalMark {
+                                        scope,
+                                        index: i,
+                                        value,
+                                    }
+                                } else {
+                                    GldfAction::UpdateDesignAward {
+                                        scope,
+                                        index: i,
+                                        value,
+                                    }
+                                })
+                            });
+                        ui.button("remove", &remove).on_press(move |m, _| {
+                            m.apply(if part == "marks" {
+                                GldfAction::RemoveApprovalMark { scope, index: i }
+                            } else {
+                                GldfAction::RemoveDesignAward { scope, index: i }
+                            })
+                        });
+                    });
+                }
+                ui.button("add", add).on_press(move |m, _| {
+                    m.apply(if part == "marks" {
+                        GldfAction::AddApprovalMark(scope)
+                    } else {
+                        GldfAction::AddDesignAward(scope)
+                    })
+                });
+            })
+            .fact("n", items.len());
+        }
+    }
+
+    pub(super) fn geometry_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        let lang = env.lang.as_str();
+        let doc = self.doc();
+        let p = &doc.state.product;
+        let text_lang = doc.state.active_language.clone();
+        let simple = p
+            .general_definitions
+            .geometries
+            .as_ref()
+            .map(|g| g.simple_geometry.clone())
+            .unwrap_or_default();
+        let variants = p
+            .product_definitions
+            .variants
+            .as_ref()
+            .map(|v| v.variant.clone())
+            .unwrap_or_default();
+        let emitters: Vec<String> = p
+            .general_definitions
+            .emitters
+            .as_ref()
+            .map(|e| e.emitter.iter().map(|e| e.id.clone()).collect())
+            .unwrap_or_default();
+        drop(doc);
+        let models = self.leos.1.clone();
+        ui.hint(g("gldf.geometries.description", lang)).id("about");
+
+        // the simple shapes
+        ui.section("simple", g("gldf.geometries.title", lang), |ui| {
+            if simple.is_empty() && models.is_empty() {
+                ui.hint(g("gldf.geometries.empty", lang)).id("empty");
+            }
+            for s in &simple {
+                ui.item(&format!("s_{}", key_part(&s.id)), |ui| {
+                    let shape = if let Some(c) = s.cuboid.first() {
+                        format!(
+                            "▭ {} × {} × {} mm",
+                            c.width.first().copied().unwrap_or(0),
+                            c.length.first().copied().unwrap_or(0),
+                            c.height.first().copied().unwrap_or(0)
+                        )
+                    } else if let Some(c) = s.cylinder.first() {
+                        format!(
+                            "◯ Ø {} × {} mm",
+                            c.diameter.first().copied().unwrap_or(0),
+                            c.height.first().cloned().unwrap_or_default()
+                        )
+                    } else {
+                        String::new()
+                    };
+                    ui.label(format!("{} · {shape}", s.id)).id("about");
+                    let id = s.id.clone();
+                    ui.button("remove", g("gldf.common.remove", lang))
+                        .on_press(move |m, _| {
+                            m.apply(GldfAction::RemoveSimpleGeometry { id: id.clone() })
+                        });
+                });
+            }
+            let mm = |t: &str| parse_number(t).map(|v| v.round() as i32).filter(|v| *v > 0);
+            ui.row(|ui| {
+                let (w, l, h) = &self.cuboid;
+                ui.text("cuboid_w", "W (mm)", w)
+                    .on_change(|m, t, _| m.cuboid.0 = t.trim().into());
+                ui.text("cuboid_l", "L (mm)", l)
+                    .on_change(|m, t, _| m.cuboid.1 = t.trim().into());
+                ui.text("cuboid_h", "H (mm)", h)
+                    .on_change(|m, t, _| m.cuboid.2 = t.trim().into());
+                ui.button("add_cuboid", "+ ▭")
+                    .enabled(mm(w).is_some() && mm(l).is_some() && mm(h).is_some())
+                    .on_press(move |m, _| {
+                        let (w, l, h) = m.cuboid.clone();
+                        if let (Some(w), Some(l), Some(h)) = (mm(&w), mm(&l), mm(&h)) {
+                            m.apply(GldfAction::AddSimpleGeometryCuboid {
+                                width_mm: w,
+                                length_mm: l,
+                                height_mm: h,
+                            });
+                        }
+                    });
+            })
+            .wrap()
+            .id("cuboid_row");
+            ui.row(|ui| {
+                let (d, h) = &self.cylinder;
+                ui.text("cylinder_d", "Ø (mm)", d)
+                    .on_change(|m, t, _| m.cylinder.0 = t.trim().into());
+                ui.text("cylinder_h", "H (mm)", h)
+                    .on_change(|m, t, _| m.cylinder.1 = t.trim().into());
+                ui.button("add_cylinder", "+ ◯")
+                    .enabled(mm(d).is_some() && mm(h).is_some())
+                    .on_press(move |m, _| {
+                        let (d, h) = m.cylinder.clone();
+                        if let (Some(d), Some(h)) = (mm(&d), mm(&h)) {
+                            m.apply(GldfAction::AddSimpleGeometryCylinder {
+                                plane: None,
+                                diameter_mm: d,
+                                height_mm: h,
+                            });
+                        }
+                    });
+            })
+            .wrap()
+            .id("cylinder_row");
+        })
+        .fact("simple", simple.len())
+        .fact("models", models.len());
+
+        // each variant: which geometry, its light-emitting objects' emitters
+        if variants.is_empty() {
+            return;
+        }
+        let mut options = vec![Opt::new("", g("gldf.common.none", lang))];
+        options.extend(
+            simple
+                .iter()
+                .map(|s| Opt::new(format!("s:{}", s.id), format!("▭ {}", s.id))),
+        );
+        options.extend(
+            models
+                .iter()
+                .map(|(id, _)| Opt::new(format!("m:{id}"), format!("🧊 {id}"))),
+        );
+        let emitter_opts: Vec<Opt> = emitters.iter().map(|e| Opt::new(e, e)).collect();
+        let first_emitter = emitters.first().cloned().unwrap_or_default();
+        ui.section("variants", g("gldf.nav.variants", lang), |ui| {
+            for (i, v) in variants.iter().enumerate() {
+                let geometry = v.geometry.clone().unwrap_or_default();
+                let chosen = match (
+                    &geometry.simple_geometry_reference,
+                    &geometry.model_geometry_reference,
+                ) {
+                    (Some(s), _) => format!("s:{}", s.geometry_id),
+                    (_, Some(m)) => format!("m:{}", m.geometry_id),
+                    _ => String::new(),
+                };
+                let name = text_in(v.name.as_ref(), &text_lang);
+                let title = if name.is_empty() { v.id.clone() } else { name };
+                ui.item(&format!("v_{}", key_part(&v.id)), |ui| {
+                    let known = models.clone();
+                    let first = first_emitter.clone();
+                    ui.choice("geometry", &title, &chosen, options.clone())
+                        .on_change(move |m, key, _| {
+                            let action = if let Some(id) = key.strip_prefix("s:") {
+                                GldfAction::SetVariantGeometrySimple {
+                                    variant_idx: i,
+                                    geometry_id: id.to_string(),
+                                    emitter_id: first.clone(),
+                                }
+                            } else if let Some(id) = key.strip_prefix("m:") {
+                                let parts = known
+                                    .iter()
+                                    .find(|(g, _)| g == id)
+                                    .map(|(_, p)| p.clone())
+                                    .unwrap_or_default();
+                                GldfAction::SetVariantGeometryModel {
+                                    variant_idx: i,
+                                    geometry_id: id.to_string(),
+                                    bindings: parts
+                                        .into_iter()
+                                        .map(|part| gldf_rs_editor::ModelEmitterBinding {
+                                            emitter_id: first.clone(),
+                                            external_name: part,
+                                            target_model_type: None,
+                                        })
+                                        .collect(),
+                                }
+                            } else {
+                                GldfAction::ClearVariantGeometry { variant_idx: i }
+                            };
+                            m.apply(action);
+                        });
+                    // a simple shape: the emitter it carries
+                    if let Some(s) = &geometry.simple_geometry_reference {
+                        let geometry_id = s.geometry_id.clone();
+                        ui.choice(
+                            "emitter",
+                            g("gldf.nav.emitters", lang),
+                            &s.emitter_id,
+                            emitter_opts.clone(),
+                        )
+                        .on_change(move |m, key, _| {
+                            m.apply(GldfAction::SetVariantGeometrySimple {
+                                variant_idx: i,
+                                geometry_id: geometry_id.clone(),
+                                emitter_id: key.to_string(),
+                            })
+                        });
+                    }
+                    // a 3D model: an emitter for each light-emitting object
+                    if let Some(model) = &geometry.model_geometry_reference {
+                        let bound: Vec<(String, String)> = model
+                            .emitter_reference
+                            .iter()
+                            .map(|r| (r.emitter_object_external_name.clone(), r.emitter_id.clone()))
+                            .collect();
+                        let parts = models
+                            .iter()
+                            .find(|(g, _)| *g == model.geometry_id)
+                            .map(|(_, p)| p.clone())
+                            .unwrap_or_default();
+                        for (k, part) in parts.iter().enumerate() {
+                            let now = bound
+                                .iter()
+                                .find(|(p, _)| p == part)
+                                .map(|(_, e)| e.clone())
+                                .unwrap_or_default();
+                            let (geometry_id, parts, bound) =
+                                (model.geometry_id.clone(), parts.clone(), bound.clone());
+                            ui.choice(&format!("leo{k}"), part, &now, emitter_opts.clone())
+                                .on_change(move |m, key, _| {
+                                    let bindings = parts
+                                        .iter()
+                                        .map(|p| gldf_rs_editor::ModelEmitterBinding {
+                                            emitter_id: if p == &parts[k] {
+                                                key.to_string()
+                                            } else {
+                                                bound
+                                                    .iter()
+                                                    .find(|(b, _)| b == p)
+                                                    .map(|(_, e)| e.clone())
+                                                    .unwrap_or_else(|| key.to_string())
+                                            },
+                                            external_name: p.clone(),
+                                            target_model_type: None,
+                                        })
+                                        .collect();
+                                    m.apply(GldfAction::SetVariantGeometryModel {
+                                        variant_idx: i,
+                                        geometry_id: geometry_id.clone(),
+                                        bindings,
+                                    })
+                                });
+                        }
+                    }
+                })
+                .vertical()
+                .fact("geometry", &chosen);
+            }
+        });
+    }
+
+    pub(super) fn pictures_page(&self, ui: &mut Ui<'_, Self>, env: &Env) {
+        const TYPES: [&str; 4] = [
+            "Product Picture",
+            "Application Picture",
+            "Technical Sketch",
+            "Other",
+        ];
+        let lang = env.lang.as_str();
+        let scope = self.scope_choice(ui, env);
+        let (pictures, files) = {
+            let doc = self.doc();
+            let p = &doc.state.product;
+            let pictures = match Self::scope_index(&scope) {
+                None => p
+                    .product_definitions
+                    .product_meta_data
+                    .as_ref()
+                    .and_then(|m| m.pictures.clone()),
+                Some(i) => p
+                    .product_definitions
+                    .variants
+                    .as_ref()
+                    .and_then(|v| v.variant.get(i))
+                    .and_then(|v| v.pictures.clone()),
+            }
+            .map(|p| p.image)
+            .unwrap_or_default();
+            let files: Vec<(String, String)> = p
+                .general_definitions
+                .files
+                .file
+                .iter()
+                .filter(|f| f.content_type.starts_with("image/"))
+                .map(|f| (f.id.clone(), f.file_name.clone()))
+                .collect();
+            (pictures, files)
+        };
+        ui.hint(g("gldf.pictures.description", lang)).id("about");
+        if pictures.is_empty() {
+            ui.hint(g("gldf.pictures.empty", lang)).id("empty");
+        }
+        let file_opts: Vec<Opt> = files
+            .iter()
+            .map(|(id, name)| Opt::new(id, format!("{name} ({id})")))
+            .collect();
+        let type_opts: Vec<Opt> = TYPES.iter().map(|t| Opt::new(*t, *t)).collect();
+        ui.list("list", |ui| {
+            for (i, pic) in pictures.iter().enumerate() {
+                ui.item(&format!("p{i}"), |ui| {
+                    let kind = pic.image_type.clone();
+                    ui.choice(
+                        "file",
+                        g("gldf.common.file_name", lang),
+                        &pic.file_id,
+                        file_opts.clone(),
+                    )
+                    .on_change(move |m, key, _| {
+                        m.apply(GldfAction::UpdateProductMetaPicture {
+                            scope,
+                            index: i,
+                            file_id: key.to_string(),
+                            image_type: kind.clone(),
+                        })
+                    });
+                    let file = pic.file_id.clone();
+                    ui.choice(
+                        "type",
+                        g("gldf.common.type", lang),
+                        &pic.image_type,
+                        type_opts.clone(),
+                    )
+                    .on_change(move |m, key, _| {
+                        m.apply(GldfAction::UpdateProductMetaPicture {
+                            scope,
+                            index: i,
+                            file_id: file.clone(),
+                            image_type: key.to_string(),
+                        })
+                    });
+                    ui.button("remove", g("gldf.common.remove", lang))
+                        .on_press(move |m, _| {
+                            m.apply(GldfAction::RemoveProductMetaPicture { scope, index: i })
+                        });
+                })
+                .wrap();
+            }
+        })
+        .fact("pictures", pictures.len())
+        .hook("gldf-pictures");
+        match files.first() {
+            Some((first, _)) => {
+                let first = first.clone();
+                ui.button("add", g("gldf.common.add", lang))
+                    .on_press(move |m, _| {
+                        m.apply(GldfAction::AddProductMetaPicture {
+                            scope,
+                            file_id: first.clone(),
+                            image_type: TYPES[0].into(),
+                        })
+                    });
+            }
+            None => {
+                ui.hint(&env.locale.ui.gldf.files_hint).id("no_images");
+            }
+        }
+    }
 }

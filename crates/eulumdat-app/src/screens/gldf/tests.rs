@@ -92,6 +92,58 @@ fn a_product_from_the_luminaire_in_work() {
     assert_eq!(e.ingress_protection_ip_code.as_deref(), Some("IP66"));
     assert_eq!(e.power_factor, Some(0.95));
 
+    // a housing colour: RAL 9016, "traffic white"
+    tab(&mut s, "marketing");
+    s.dispatch(UiEvent::press("page/colours/add"));
+    set(&mut s, "page/colours/c0/ral", "9016");
+    set(&mut s, "page/colours/c0/name", "traffic white");
+    let colours = attributes(&s.model().doc().state.product, None)
+        .and_then(|a| a.marketing.clone())
+        .and_then(|m| m.housing_colors)
+        .map(|h| h.housing_color)
+        .unwrap_or_default();
+    assert_eq!(colours.len(), 1, "{:?}", s.model().notice);
+    assert_eq!(colours[0].ral, Some(9016));
+    assert_eq!(text_in(Some(&colours[0].locale), "en"), "traffic white");
+
+    // a cuboid, given to the first variant with the emitter it carries
+    tab(&mut s, "geometry");
+    s.dispatch(UiEvent::press("page/simple/add_cuboid"));
+    let simple = s
+        .model()
+        .doc()
+        .state
+        .product
+        .general_definitions
+        .geometries
+        .as_ref()
+        .map(|g| g.simple_geometry.clone())
+        .unwrap_or_default();
+    assert_eq!(simple.len(), 1, "{:?}", s.model().notice);
+    let key = format!("s:{}", simple[0].id);
+    let item = s
+        .table()
+        .nodes
+        .iter()
+        .find(|n| n.id.starts_with("page/variants/v_") && n.id.ends_with("/geometry"))
+        .map(|n| n.id.clone())
+        .expect("a variant's geometry choice");
+    s.dispatch(UiEvent::change(&item, Value::Text(key)));
+    let bound = s
+        .model()
+        .doc()
+        .state
+        .product
+        .product_definitions
+        .variants
+        .as_ref()
+        .unwrap()
+        .variant[0]
+        .geometry
+        .clone()
+        .and_then(|g| g.simple_geometry_reference);
+    assert_eq!(bound.map(|b| b.geometry_id), Some(simple[0].id.clone()));
+
     // every page draws without problems
     for (page, _) in PAGES {
         tab(&mut s, page);
@@ -156,11 +208,58 @@ fn files_go_where_they_belong() {
         .iter()
         .any(|f| f.content_type.starts_with("ldc/")));
     drop(doc);
+    // a picture becomes the product's picture
+    let png = include_bytes!("../../../../eulumdat-wasm/checks/fixtures/chart.png").to_vec();
+    ed.add_file("photo.png", png);
+    let pictures = ed
+        .doc()
+        .state
+        .product
+        .product_definitions
+        .product_meta_data
+        .as_ref()
+        .and_then(|m| m.pictures.clone())
+        .map_or(0, |p| p.image.len());
+    assert_eq!(pictures, 1, "{:?}", ed.notice);
     // one GLDF per app: another editor of the same app sees it
     let mut s = editor(&app);
     s.dispatch(UiEvent::press("new_from"));
     let other = editor(&app);
     assert!(other.model().doc().open);
+}
+
+#[test]
+fn checked_against_the_schema() {
+    let app = with_road();
+    let mut s = editor(&app);
+    s.dispatch(UiEvent::press("new_from"));
+    tab(&mut s, "validation");
+    let report = s
+        .model()
+        .report
+        .clone()
+        .expect("checked when the page is shown");
+    // the counts or "no issues" are shown, by the same numbers
+    match s.table().get("page/clean") {
+        Some(_) => assert!(report.2.is_clean()),
+        None => {
+            let n = |id: &str| {
+                s.table().get(id).unwrap().facts["n"]
+                    .parse::<usize>()
+                    .unwrap()
+            };
+            assert_eq!(n("page/errors"), report.2.errors.len());
+            assert_eq!(n("page/xsd"), report.2.xsd.len());
+        }
+    }
+    // the other schema: checked again
+    s.dispatch(UiEvent::change("page/schema", Value::Text("rc3".into())));
+    assert!(s.model().report.as_ref().unwrap().1);
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
 }
 
 #[test]

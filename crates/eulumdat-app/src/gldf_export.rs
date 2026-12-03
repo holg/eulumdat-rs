@@ -26,7 +26,9 @@ pub fn luminaire_gldf(name: &str, content: &[u8]) -> Result<Vec<u8>, String> {
     } else {
         ldt_to_gldf(content, name)?
     };
-    let mut gldf = EditableGldf::from_product(converted.gldf);
+    let mut product = converted.gldf;
+    meet_the_schema(&mut product, content, name);
+    let mut gldf = EditableGldf::from_product(product);
     // the embedded files by the key the product names them with
     gldf.embedded_files = converted
         .files
@@ -37,6 +39,71 @@ pub fn luminaire_gldf(name: &str, content: &[u8]) -> Result<Vec<u8>, String> {
         })
         .collect();
     gldf.save_to_buf().map_err(|e| e.to_string())
+}
+
+/// A UUID made from `content` (the same file, the same id; version 8, the
+/// one for ids made in an own way).
+pub(crate) fn uuid_of(content: &[u8], salt: &str) -> String {
+    let a = crate::ui::fnv1a(&[salt.as_bytes(), content].concat());
+    let b = crate::ui::fnv1a(&[content, b"|", salt.as_bytes()].concat());
+    let hex = format!("{a:016x}{b:016x}");
+    let variant = (u8::from_str_radix(&hex[16..17], 16).unwrap_or(0) & 0x3) | 0x8;
+    format!(
+        "{}-{}-8{}-{variant:x}{}-{}",
+        &hex[0..8],
+        &hex[8..12],
+        &hex[13..16],
+        &hex[17..20],
+        &hex[20..32]
+    )
+}
+
+/// What gldf-rs's converters leave out or write that the GLDF schema
+/// (rc-4, checked with gldf.icu's validator) does not take: the GLDF's and
+/// the product's unique ids, the product number (the luminaire's article
+/// number, else its file name), an emitter reference's light source count.
+pub(crate) fn meet_the_schema(product: &mut gldf_rs::GldfProduct, content: &[u8], name: &str) {
+    use gldf_rs::gldf::{Locale, LocaleFoo};
+    if product
+        .header
+        .unique_gldf_id
+        .as_deref()
+        .unwrap_or("")
+        .is_empty()
+    {
+        product.header.unique_gldf_id = Some(uuid_of(content, "gldf"));
+    }
+    let meta = product
+        .product_definitions
+        .product_meta_data
+        .get_or_insert_with(Default::default);
+    if meta.unique_product_id.is_empty() {
+        meta.unique_product_id = uuid_of(content, "product");
+    }
+    let missing = meta
+        .product_number
+        .as_ref()
+        .is_none_or(|n| n.locale.iter().all(|l| l.value.trim().is_empty()));
+    if missing {
+        let number = crate::app::Luminaire::from_file(name, content)
+            .ok()
+            .map(|l| l.ldt.luminaire_number.trim().to_string())
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| gldf_name(name).trim_end_matches(".gldf").to_string());
+        meta.product_number = Some(LocaleFoo {
+            locale: vec![Locale {
+                language: "en".into(),
+                value: number,
+            }],
+        });
+    }
+    if let Some(emitters) = product.general_definitions.emitters.as_mut() {
+        for e in &mut emitters.emitter {
+            for f in &mut e.fixed_light_emitter {
+                f.light_source_reference.light_source_count = None;
+            }
+        }
+    }
 }
 
 /// The GLDF of a luminaire in work (`base`: its file name without ending):
@@ -111,6 +178,27 @@ mod tests {
         let bytes = luminaire_gldf(xml.2, xml.3.as_bytes()).expect("a GLDF of the document");
         assert!(EditableGldf::from_buf(bytes).is_ok());
         assert_eq!(gldf_name("road_luminaire.ldt"), "road_luminaire.gldf");
+        // what gldf.icu's validator says: nothing against the schema
+        for sample in crate::screens::luminaire::SAMPLES {
+            let bytes = luminaire_gldf(sample.2, sample.3.as_bytes()).expect(sample.2);
+            let back = EditableGldf::from_buf(bytes).unwrap();
+            let report = gldf_rs_editor::validation_report(
+                &back.product,
+                &back.embedded_files,
+                gldf_rs::GldfSchemaVersion::Rc4,
+            );
+            assert!(
+                report.xsd.is_empty() && report.errors.is_empty(),
+                "{}: {:?} {:?}",
+                sample.2,
+                report.xsd,
+                report.errors
+            );
+        }
+        // the same file, the same id
+        assert_eq!(uuid_of(b"x", "gldf"), uuid_of(b"x", "gldf"));
+        assert_ne!(uuid_of(b"x", "gldf"), uuid_of(b"y", "gldf"));
+        assert_eq!(uuid_of(b"x", "gldf").len(), 36);
         assert_eq!(gldf_name("x.gldf/ldc/y.ies"), "y.gldf");
         assert_eq!(gldf_name("demo.atla.xml"), "demo.gldf");
     }
