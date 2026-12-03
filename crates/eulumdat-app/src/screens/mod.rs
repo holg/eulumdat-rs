@@ -73,6 +73,8 @@ pub mod interior;
 pub mod interior_observer;
 pub mod interior_plan;
 pub mod light_scene;
+#[cfg(feature = "lisp")]
+pub mod lisp;
 pub mod luminaire;
 pub mod natural_light;
 pub mod overview;
@@ -131,6 +133,8 @@ pub const ROUTES: &[&str] = &[
     globe::GlobePanel::ROUTE,
     skyglow::SkyglowPanel::ROUTE,
     tm25::Tm25Panel::ROUTE,
+    #[cfg(feature = "lisp")]
+    lisp::LispConsole::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
     sensor_planning::SensorPlanning::ROUTE,
@@ -182,6 +186,8 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         globe::GlobePanel::ROUTE => Some(boxed::<globe::GlobePanel>(env, link)),
         skyglow::SkyglowPanel::ROUTE => Some(boxed::<skyglow::SkyglowPanel>(env, link)),
         tm25::Tm25Panel::ROUTE => Some(boxed::<tm25::Tm25Panel>(env, link)),
+        #[cfg(feature = "lisp")]
+        lisp::LispConsole::ROUTE => Some(boxed::<lisp::LispConsole>(env, link)),
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         sensor_compare::SensorCompare::ROUTE => {
             Some(boxed::<sensor_compare::SensorCompare>(env, link))

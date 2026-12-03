@@ -322,6 +322,16 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
     ];
+    // AutoLISP on the luminaire (the shells that carry acadlisp)
+    #[cfg(feature = "lisp")]
+    tools.push(tool(
+        "lisp-console",
+        &t.ui.lisp.title,
+        "λ",
+        Group::Tools,
+        &t.ui.lisp.about,
+        false,
+    ));
     // the Light scene is drawn by the shell itself (an engine of its own,
     // the shared panel beside it): only where the shell can
     // the shell's own tools only where the shell has them

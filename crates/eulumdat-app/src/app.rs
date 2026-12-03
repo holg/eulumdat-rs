@@ -98,12 +98,16 @@ pub struct AppState {
 
 type Watcher = Arc<dyn Fn() + Send + Sync>;
 
+/// What a part of the app keeps while the app runs ([`AppCtx::kept`]).
+type Kept = Arc<dyn std::any::Any + Send + Sync>;
+
 #[derive(Default)]
 struct Shared {
     state: RwLock<AppState>,
     version: AtomicU64,
     watchers: Mutex<Vec<(u64, Watcher)>>,
     next: AtomicU64,
+    kept: Mutex<Vec<(&'static str, Kept)>>,
 }
 
 /// The app's shared state, as every screen holds it. Cloning it gives the
@@ -193,6 +197,24 @@ impl AppCtx {
             shared: Arc::downgrade(&self.shared),
             id,
         }
+    }
+
+    /// What a part of the app keeps for as long as the app runs, made on
+    /// first use: every screen that asks for `key` gets the same one (the
+    /// Lisp console's interpreter and history: a script that shows another
+    /// tool finds its console as it left it). Not part of the state: no one
+    /// is told of its changes.
+    pub fn kept<T: Default + Send + Sync + 'static>(&self, key: &'static str) -> Arc<T> {
+        let mut kept = self.shared.kept.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, any)) = kept.iter().find(|(k, _)| *k == key) {
+            if let Ok(found) = any.clone().downcast::<T>() {
+                return found;
+            }
+        }
+        let made = Arc::new(T::default());
+        kept.retain(|(k, _)| *k != key);
+        kept.push((key, made.clone()));
+        made
     }
 
     // ------------------------------------------------------- the luminaire

@@ -26,6 +26,10 @@ welcome-pictures = []
 # GLDF containers of luminaires (gldf-rs, what gldf.icu makes): the native
 # apps; on the web gldf-rs brings web-sys, which the app core must not carry.
 gldf = ["dep:gldf-rs"]
+# The Lisp console (AutoLISP through acadlisp, as on gldf.icu and bimifc.de):
+# acadlisp always brings wasm-bindgen and web-sys, which the app core must
+# not carry by default; the shells turn it on.
+lisp = ["dep:eulumdat-lisp"]
 # Every template of the web editor's Demo project (eulumdat-wasm-templates,
 # 70 files, about 0.6 MB) in the Demo of the native apps. The web loads them
 # its own way and keeps this off.
@@ -44,6 +48,7 @@ eulumdat-i18n = { workspace = true }
 # rooms, luminaires and exits of a building model (the Interior designer's
 # "room from an IFC model")
 eulumdat-ifc = { workspace = true }
+eulumdat-lisp = { workspace = true, optional = true }
 # the lighting quiz: its questions in eight languages
 eulumdat-quiz = { path = "../eulumdat-quiz", version = "0.8.1" }
 eulumdat-scene = { workspace = true }

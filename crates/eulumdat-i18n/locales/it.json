@@ -1567,6 +1567,26 @@
       "open_window": "Apri la finestra del visualizzatore",
       "sample": "🧪 Prova un esempio",
       "sample_hint": "Un piccolo file di raggi sintetico nostro: 2000 raggi di due colori di LED."
+    },
+    "lisp": {
+      "title": "λ Console Lisp",
+      "about": "AutoLISP sull'apparecchio: interrogare, modificare, esportare, mostrare strumenti; il linguaggio di gldf.icu e bimifc.de.",
+      "intro": "AutoLISP (acadlisp, come su gldf.icu e bimifc.de) sull'apparecchio in lavorazione. Provate (LDT-INFO), (LDT-SCALE 1.1) o (APP-SHOW \"diagrams\"); «Funzioni» elenca le funzioni degli apparecchi.",
+      "placeholder": "(LDT-INFO)",
+      "run": "▶ Esegui",
+      "clear": "Svuota",
+      "help": "Funzioni",
+      "examples": "Esempi",
+      "nothing": "Ancora niente eseguito.",
+      "functions": "Funzioni per apparecchi",
+      "queued": "In attesa della vista 3D: {what}",
+      "saved": "Salvato: {name}",
+      "shown": "Mostrato: {route}",
+      "value": "= {value}",
+      "example_info": "Tutto sull'apparecchio",
+      "example_scale": "Ogni intensità più alta del 10 %",
+      "example_show": "Mostra il diagramma polare",
+      "example_camera": "Un movimento della camera per la scena luminosa"
     }
   },
   "report": {

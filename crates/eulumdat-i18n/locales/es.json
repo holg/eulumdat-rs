@@ -1567,6 +1567,26 @@
       "open_window": "Abrir la ventana del visor",
       "sample": "🧪 Probar un ejemplo",
       "sample_hint": "Un pequeño archivo de rayos sintético nuestro: 2000 rayos de dos colores de LED."
+    },
+    "lisp": {
+      "title": "λ Consola Lisp",
+      "about": "AutoLISP sobre la luminaria: consultar, cambiar, exportar, mostrar herramientas; el lenguaje de gldf.icu y bimifc.de.",
+      "intro": "AutoLISP (acadlisp, como en gldf.icu y bimifc.de) sobre la luminaria en curso. Pruebe (LDT-INFO), (LDT-SCALE 1.1) o (APP-SHOW \"diagrams\"); «Funciones» lista las funciones de luminarias.",
+      "placeholder": "(LDT-INFO)",
+      "run": "▶ Ejecutar",
+      "clear": "Vaciar",
+      "help": "Funciones",
+      "examples": "Ejemplos",
+      "nothing": "Nada ejecutado aún.",
+      "functions": "Funciones para luminarias",
+      "queued": "Espera a la vista 3D: {what}",
+      "saved": "Guardado: {name}",
+      "shown": "Mostrado: {route}",
+      "value": "= {value}",
+      "example_info": "Todo sobre la luminaria",
+      "example_scale": "Cada intensidad un 10 % más",
+      "example_show": "Mostrar el diagrama polar",
+      "example_camera": "Un movimiento de cámara para la escena de luz"
     }
   },
   "report": {

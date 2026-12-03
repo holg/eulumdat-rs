@@ -1567,6 +1567,26 @@
       "open_window": "打开查看器窗口",
       "sample": "🧪 试用示例",
       "sample_hint": "我们的小型合成光线文件：两种 LED 颜色的 2000 条光线。"
+    },
+    "lisp": {
+      "title": "λ Lisp 控制台",
+      "about": "在灯具上运行 AutoLISP：查询、修改、导出、显示工具；与 gldf.icu 和 bimifc.de 相同的语言。",
+      "intro": "在当前灯具上运行 AutoLISP（acadlisp，与 gldf.icu 和 bimifc.de 相同）。试试 (LDT-INFO)、(LDT-SCALE 1.1) 或 (APP-SHOW \"diagrams\")；“函数”列出灯具函数。",
+      "placeholder": "(LDT-INFO)",
+      "run": "▶ 运行",
+      "clear": "清空",
+      "help": "函数",
+      "examples": "示例",
+      "nothing": "尚未运行任何内容。",
+      "functions": "灯具函数",
+      "queued": "等待 3D 视图：{what}",
+      "saved": "已保存：{name}",
+      "shown": "已显示：{route}",
+      "value": "= {value}",
+      "example_info": "灯具的全部信息",
+      "example_scale": "每个光强提高 10%",
+      "example_show": "显示极坐标图",
+      "example_camera": "光场景的摄像机移动"
     }
   },
   "report": {

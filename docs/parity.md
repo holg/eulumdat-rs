@@ -25,7 +25,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
 | `globe-panel` | 🌍 Globe | 6 | label, progress, screen, text | – |
 | `skyglow-panel` | 🌌 Skyglow | 10 | choice, label, screen, section, table | – |
-| `tm25-panel` | ✨ TM-25 ray files | 4 | button, label, screen | – |
+| `tm25-panel` | ✨ TM-25 ray files | 6 | button, label, screen, stack | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
 | `sensor-compare` | Compare sensors | 11 | button, choice, file_pick, label, notice, screen, stack | – |
 | `sensor-planning` | Presence sensors | 6 | button, choice, label, screen, section | – |
@@ -89,11 +89,11 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-27 files, 22069 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+27 files, 22025 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
 
 | File | Lines |
 |---|---:|
-| `eulumdat-wasm/src/components/app.rs` | 3348 |
+| `eulumdat-wasm/src/components/app.rs` | 3304 |
 | `eulumdat-wasm/src/components/floor_view.rs` | 2880 |
 | `eulumdat-wasm/src/components/area_designer.rs` | 2726 |
 | `eulumdat-wasm/src/components/spd_digitize.rs` | 2587 |

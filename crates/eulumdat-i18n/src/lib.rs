@@ -611,6 +611,8 @@ pub struct UiLocale {
     pub skyglow: UiSkyglow,
     #[serde(default)]
     pub tm25: UiTm25,
+    #[serde(default)]
+    pub lisp: UiLisp,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6750,6 +6752,56 @@ impl Default for UiTm25 {
             open_window: s("Open the viewer's window"),
             sample: s("🧪 Try a sample"),
             sample_hint: s("A small synthetic ray file of ours: 2000 rays of two LED colours."),
+        }
+    }
+}
+
+/// The Lisp console (`ui.lisp`); every missing field falls back to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UiLisp {
+    pub title: String,
+    pub about: String,
+    pub intro: String,
+    pub placeholder: String,
+    pub run: String,
+    pub clear: String,
+    pub help: String,
+    pub examples: String,
+    pub nothing: String,
+    pub functions: String,
+    pub queued: String,
+    pub saved: String,
+    pub shown: String,
+    pub value: String,
+    pub example_info: String,
+    pub example_scale: String,
+    pub example_show: String,
+    pub example_camera: String,
+}
+
+impl Default for UiLisp {
+    fn default() -> Self {
+        let s = |v: &str| v.to_string();
+        Self {
+            title: s("λ Lisp console"),
+            about: s("AutoLISP on the luminaire: query, change, export, show tools; the language of gldf.icu and bimifc.de."),
+            intro: s("AutoLISP (acadlisp, as on gldf.icu and bimifc.de) on the luminaire in work. Try (LDT-INFO), (LDT-SCALE 1.1) or (APP-SHOW \"diagrams\"); \"Functions\" lists the luminaire functions."),
+            placeholder: s("(LDT-INFO)"),
+            run: s("▶ Run"),
+            clear: s("Clear"),
+            help: s("Functions"),
+            examples: s("Examples"),
+            nothing: s("Nothing run yet."),
+            functions: s("Functions for luminaires"),
+            queued: s("Waits for the 3D view: {what}"),
+            saved: s("Saved: {name}"),
+            shown: s("Shown: {route}"),
+            value: s("= {value}"),
+            example_info: s("Everything about the luminaire"),
+            example_scale: s("Every intensity 10 % up"),
+            example_show: s("Show the polar diagram"),
+            example_camera: s("A camera move for the Light scene"),
         }
     }
 }

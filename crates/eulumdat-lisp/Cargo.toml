@@ -1,0 +1,17 @@
+[package]
+name = "eulumdat-lisp"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "AutoLISP scripting for photometric data (acadlisp + eulumdat): the gldf-rs-lisp / bimifc-lisp pattern for luminaires: load, query, change and export them, show the app's tools, move the camera of a scene"
+keywords = ["lighting", "photometry", "eulumdat", "autolisp", "scripting"]
+categories = ["science"]
+
+[dependencies]
+# The interpreter of gldf.icu and bimifc.de
+acadlisp = "0.3"
+eulumdat.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json = "1"

@@ -190,6 +190,7 @@ pub enum Tab {
     DirectRatios,
     // Data group
     Intensity,
+    LispTab,
     // Diagrams group
     Diagram2D,
     Diagram3D,
@@ -234,7 +235,7 @@ impl Tab {
     pub fn main_tab(&self) -> MainTab {
         match self {
             Tab::General | Tab::Dimensions | Tab::LampSets | Tab::DirectRatios => MainTab::Info,
-            Tab::Intensity => MainTab::Data,
+            Tab::Intensity | Tab::LispTab => MainTab::Data,
             Tab::Diagram2D
             | Tab::Diagram3D
             | Tab::Heatmap
@@ -288,7 +289,7 @@ impl Tab {
                 Tab::LampSets,
                 Tab::DirectRatios,
             ],
-            MainTab::Data => &[Tab::Intensity],
+            MainTab::Data => &[Tab::Intensity, Tab::LispTab],
             MainTab::Diagrams => &[
                 Tab::Diagram2D,
                 Tab::Diagram3D,
@@ -474,59 +475,6 @@ fn ensure_extension(name: &str, content: &str) -> String {
         ".ldt"
     };
     format!("{}{}", name, ext)
-}
-
-/// The `tab=` id of a tab (the start-up link reads the same ids).
-fn tab_link_id(tab: Tab) -> Option<&'static str> {
-    Some(match tab {
-        Tab::General => "info",
-        Tab::Dimensions => "dimensions",
-        Tab::LampSets => "lamps",
-        Tab::DirectRatios => "direct-ratios",
-        Tab::Intensity => "intensity",
-        Tab::Diagram2D => "diagrams",
-        Tab::Diagram3D => "3d",
-        Tab::Heatmap => "heatmap",
-        Tab::Cone => "cone",
-        Tab::FloodlightVH => "vh",
-        Tab::FloodlightIsolux => "isolux",
-        Tab::FloodlightIsoView => "iso-view",
-        Tab::FloodlightIsocandela => "isocandela",
-        Tab::Spectral => "spectral",
-        Tab::Greenhouse => "greenhouse-tab",
-        Tab::BugRating => "bug",
-        Tab::Lcs => "lcs",
-        Tab::ValidationTab => "validation",
-        Tab::CompareTab => "compare",
-        Tab::BimTab => "bim",
-        Tab::Scene3DTab => "scene-3d",
-        Tab::SceneRtTab => "light-scene",
-        Tab::AreaDesignerTab => "area",
-        Tab::ZonalDesignerTab => "interior",
-        Tab::GonioSimTab => "goniosim",
-        Tab::SpectrumDemoTab => "spectrum-lab",
-        Tab::DaylightSkyTab => "daylight",
-        Tab::StreetDesignTab => "street",
-        Tab::SensorTab => "sensor",
-    })
-}
-
-/// The tab a link key belongs to (`None`: every view, e.g. `sample`).
-fn link_key_tab(key: &str) -> Option<Tab> {
-    match key {
-        "spectralview" | "weighting" | "wcmp" | "wcurve" | "wsrc" | "wbase" | "wbb" | "wcut" => {
-            Some(Tab::Spectral)
-        }
-        "spd" => Some(Tab::SpectrumDemoTab),
-        // the goniophotometer's cover, photon count and view
-        "cover" | "photons" | "gdiagram" => Some(Tab::GonioSimTab),
-        // the Daylight & Sky screen's place and moment
-        "skyplace" | "skylat" | "skylon" | "skyutc" | "skydst" | "skyname" | "skydate"
-        | "skytime" | "skyscene" => Some(Tab::DaylightSkyTab),
-        // the street designer's own keys (`street_link_hooks`)
-        "standard" | "obs" => Some(Tab::StreetDesignTab),
-        _ => None,
-    }
 }
 
 /// Load a template file (content is lazily fetched from templates WASM module)
@@ -1601,6 +1549,7 @@ pub fn App() -> impl IntoView {
             "goniosim" => Some(Tab::GonioSimTab),
             "daylight" => Some(Tab::DaylightSkyTab),
             "sensor" | "sensors" => Some(Tab::SensorTab),
+            "lisp" => Some(Tab::LispTab),
             _ => None,
         };
         if let Some(tab) = tab {
@@ -1630,14 +1579,18 @@ pub fn App() -> impl IntoView {
         }
         let mut out: Vec<(String, String)> = Vec::new();
         if editor {
-            if let Some(id) = tab_link_id(tab) {
+            if let Some(id) = crate::shell::tab_link_id(tab) {
                 out.push(("tab".into(), id.into()));
             }
         }
-        out.extend(pairs.into_iter().filter(|(k, _)| match link_key_tab(k) {
-            None => true,
-            Some(owner) => editor && owner == tab,
-        }));
+        out.extend(
+            pairs
+                .into_iter()
+                .filter(|(k, _)| match crate::shell::link_key_tab(k) {
+                    None => true,
+                    Some(owner) => editor && owner == tab,
+                }),
+        );
         let hash = if out.is_empty() {
             String::new()
         } else {
@@ -1897,6 +1850,7 @@ pub fn App() -> impl IntoView {
             | Tab::LampSets
             | Tab::DirectRatios
             | Tab::Intensity
+            | Tab::LispTab
             | Tab::ValidationTab
             | Tab::CompareTab
             | Tab::BimTab
@@ -2873,6 +2827,7 @@ pub fn App() -> impl IntoView {
                                                 Tab::LampSets => locale.get().ui.tabs.lamp_sets.clone(),
                                                 Tab::DirectRatios => locale.get().ui.tabs.direct_ratios.clone(),
                                                 Tab::Intensity => locale.get().ui.tabs.intensity.clone(),
+                                                Tab::LispTab => locale.get().ui.lisp.title.clone(),
                                                 Tab::Diagram2D => locale.get().ui.tabs.diagram_2d.clone(),
                                                 Tab::Diagram3D => locale.get().ui.tabs.diagram_3d.clone(),
                                                 Tab::Heatmap => locale.get().ui.tabs.heatmap.clone(),
@@ -2931,6 +2886,7 @@ pub fn App() -> impl IntoView {
                                 Tab::LampSets => crate::shell::data_page(&[Part::LampSets]),
                                 Tab::DirectRatios => crate::shell::data_page(&[Part::DirectRatios]),
                                 Tab::Intensity => crate::shell::tool("intensity-table", "intensity-tab"),
+                                Tab::LispTab => crate::shell::lisp_tab(set_active_tab),
                                 Tab::Diagram2D => crate::shell::diagram_page(ldc, &[View::Polar, View::Cartesian, View::Beam]),
                                 Tab::Diagram3D => crate::shell::diagram_page(ldc, &[View::Butterfly]),
                                 Tab::Heatmap => crate::shell::diagram_page(ldc, &[View::Heatmap]),

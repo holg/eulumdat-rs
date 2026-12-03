@@ -19,6 +19,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "366ffbaa4442f4684d91e2cd7c5ea7c4ed8add41959a31447066e279e432b618"
 
 [[package]]
+name = "acadlisp"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "37a19400f2aefebe346f0f5303f6e1000233337e551dbe874b5ec0260bea54f8"
+dependencies = [
+ "flate2",
+ "smallvec",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
 name = "accesskit"
 version = "0.16.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4769,6 +4781,7 @@ dependencies = [
  "eulumdat-goniosim",
  "eulumdat-i18n",
  "eulumdat-ifc",
+ "eulumdat-lisp",
  "eulumdat-quiz",
  "eulumdat-scene",
  "eulumdat-spectrum",
@@ -4964,6 +4977,16 @@ dependencies = [
  "bimifc-parser",
  "bimifc-writer",
  "eulumdat",
+]
+
+[[package]]
+name = "eulumdat-lisp"
+version = "0.8.1"
+dependencies = [
+ "acadlisp",
+ "eulumdat",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

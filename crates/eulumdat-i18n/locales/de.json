@@ -1567,6 +1567,26 @@
       "open_window": "Fenster des Betrachters öffnen",
       "sample": "🧪 Beispiel ausprobieren",
       "sample_hint": "Eine kleine synthetische Strahlendatei von uns: 2000 Strahlen zweier LED-Farben."
+    },
+    "lisp": {
+      "title": "λ Lisp-Konsole",
+      "about": "AutoLISP auf der Leuchte: abfragen, ändern, exportieren, Werkzeuge zeigen; die Sprache von gldf.icu und bimifc.de.",
+      "intro": "AutoLISP (acadlisp, wie auf gldf.icu und bimifc.de) auf der Leuchte in Arbeit. Probieren Sie (LDT-INFO), (LDT-SCALE 1.1) oder (APP-SHOW \"diagrams\"); „Funktionen“ listet die Leuchtenfunktionen.",
+      "placeholder": "(LDT-INFO)",
+      "run": "▶ Ausführen",
+      "clear": "Leeren",
+      "help": "Funktionen",
+      "examples": "Beispiele",
+      "nothing": "Noch nichts ausgeführt.",
+      "functions": "Funktionen für Leuchten",
+      "queued": "Wartet auf die 3D-Ansicht: {what}",
+      "saved": "Gespeichert: {name}",
+      "shown": "Gezeigt: {route}",
+      "value": "= {value}",
+      "example_info": "Alles über die Leuchte",
+      "example_scale": "Jede Lichtstärke 10 % höher",
+      "example_show": "Das Polardiagramm zeigen",
+      "example_camera": "Eine Kamerafahrt für die Lichtszene"
     }
   },
   "report": {
