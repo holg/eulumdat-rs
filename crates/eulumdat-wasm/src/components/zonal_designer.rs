@@ -595,9 +595,6 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         set_rsdd.set(l.rsdd);
     };
 
-    // ─── Observer comparison (Fryc et al. 2026) ─────────────────────────
-    let obs_spectrum = use_context::<super::observer_ui::LuminaireSpectrum>();
-
     // ─── CU table (Memo — computed once per LDT change) ────────────────
     let cu_table = Memo::new(move |_| CuTable::calculate(&ldc.get()));
 
@@ -644,28 +641,28 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
 
         zr
     });
-    let observer_cmp = Memo::new(move |_| {
-        let (spd, synth) = obs_spectrum?.0.get()?;
-        let room = Room::new(
-            room_length.get(),
-            room_width.get(),
-            room_height.get(),
-            workplane_height.get(),
-            suspension_length.get(),
-        )
-        .with_outline(shape_m());
-        super::observer_ui::interior_comparison(
-            &ldc.get(),
-            &room,
-            &result.get(),
-            &spd,
-            synth,
-            obs_hours.get(),
-            obs_reference.get(),
-            obs_u0.get(),
-            &locale.get().ui.observer,
-        )
-    });
+    // ─── Observer comparison (Fryc et al. 2026): a shared screen ────────
+    let observer_cmp = RwSignal::new(None);
+    let observer_links = crate::shell::ObserverLinks {
+        ldc,
+        room: Signal::derive(move || {
+            Room::new(
+                room_length.get(),
+                room_width.get(),
+                room_height.get(),
+                workplane_height.get(),
+                suspension_length.get(),
+            )
+            .with_outline(shape_m())
+        }),
+        design: result,
+        hours: obs_hours,
+        reference: obs_reference,
+        u0: obs_u0,
+        include: obs_report,
+        open: obs_open,
+        comparison: observer_cmp,
+    };
 
     // ─── Luminaire info ─────────────────────────────────────────────────
     let luminaire_info = Memo::new(move |_| {
@@ -2042,7 +2039,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                                 }
                                 if obs_report.get_untracked() {
                                     if let Some(c) = observer_cmp.get_untracked() {
-                                        typ.push_str(&super::observer_ui::interior_typst(&c, &locale.get_untracked().ui.observer));
+                                        typ.push_str(&eulumdat_app::observer::interior_typst(&c, &locale.get_untracked().ui.observer));
                                     }
                                 }
 
@@ -2214,8 +2211,7 @@ pub fn ZonalDesigner(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                         })}
                         <SensorResults plan=sensor_plan energy=sensor_energy show_all=sensors.show_all/>
                         <EmergencyResults result=em_result/>
-                        <super::observer_ui::InteriorObserverPanel cmp=observer_cmp hours=obs_hours
-                            reference=obs_reference u0=obs_u0 include=obs_report open=obs_open />
+                        {crate::shell::interior_observer(observer_links)}
                     </div>
 
                     // Tab-driven view panel

@@ -617,9 +617,10 @@ fn choice(_r: &Renderer, cell: &Cell) -> AnyView {
                                 String::new()
                             }
                         });
-                        // (after the options of this change are there)
+                        // (after the options of this change are there; the
+                        // screen may be gone by then: its host was rebuilt)
                         queue_microtask(move || {
-                            if let Some(select) = select.get_untracked() {
+                            if let Some(select) = select.try_get_untracked().flatten() {
                                 if select.value() != value {
                                     select.set_value(&value);
                                 }

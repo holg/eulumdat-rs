@@ -269,6 +269,10 @@ struct Hooks {
     /// An event changed the model since the hooks last ran.
     dirty: AtomicBool,
     scheduled: AtomicBool,
+    /// False once the host that made the screen is gone (its part of the
+    /// page was rebuilt or left): its hooks hold its signals and are not
+    /// run any more.
+    alive: AtomicBool,
 }
 
 /// A screen of shared Rust running in this page. `S` is its model's type
@@ -302,6 +306,9 @@ fn notify(session: &AnySession, cells: &Cells, hooks: &Arc<Hooks>) {
     set_timeout(
         move || {
             hooks.scheduled.store(false, Ordering::Release);
+            if !hooks.alive.load(Ordering::Acquire) {
+                return;
+            }
             let effects = answered(&session, &cells, &hooks);
             if hooks.dirty.swap(false, Ordering::AcqRel) {
                 let changed = lock(&hooks.changed).clone();
@@ -329,7 +336,7 @@ fn answered(session: &AnySession, cells: &Cells, hooks: &Arc<Hooks>) -> Vec<Shel
 }
 
 fn tell_effects(hooks: &Hooks, effects: &[ShellEffect]) {
-    if effects.is_empty() {
+    if effects.is_empty() || !hooks.alive.load(Ordering::Acquire) {
         return;
     }
     let listeners = lock(&hooks.effects).clone();
@@ -360,6 +367,12 @@ fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S
         effects: Mutex::new(Vec::new()),
         dirty: AtomicBool::new(false),
         scheduled: AtomicBool::new(false),
+        alive: AtomicBool::new(true),
+    });
+    // (made inside a part of the page: gone with it)
+    on_cleanup({
+        let hooks = hooks.clone();
+        move || hooks.alive.store(false, Ordering::Release)
     });
     // Work beside the UI: there are no threads here, so it runs in a later
     // turn of the event loop (the screen saying that it works is drawn

@@ -20,6 +20,8 @@
 //! - [`interior_plan`]: the Interior designer's plan with luminaires to
 //!   drag (a fragment hosted in the designer; by itself with the room's
 //!   size and the results).
+//! - [`interior_observer`]: what an interior design means under the CIE
+//!   10° observer (a fragment under the designer's results).
 //! - [`picture`]: a chart picture's curves by their colours (the first
 //!   slice of the chart digitizer: a file by token, jobs, a box dragged).
 //! - [`gallery`]: every node kind on one screen, what a renderer is built
@@ -39,6 +41,7 @@ pub mod daylight;
 pub mod diagrams;
 pub mod gallery;
 pub mod intensity;
+pub mod interior_observer;
 pub mod interior_plan;
 pub mod light_scene;
 pub mod luminaire;
@@ -85,6 +88,7 @@ pub const ROUTES: &[&str] = &[
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
     interior_plan::InteriorPlan::ROUTE,
+    interior_observer::InteriorObserver::ROUTE,
     intensity::IntensityTable::ROUTE,
     picture::PictureColours::ROUTE,
     gallery::Gallery::ROUTE,
@@ -115,6 +119,9 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
             Some(boxed::<sensor_compare::SensorCompare>(env, link))
         }
         interior_plan::InteriorPlan::ROUTE => Some(boxed::<interior_plan::InteriorPlan>(env, link)),
+        interior_observer::InteriorObserver::ROUTE => {
+            Some(boxed::<interior_observer::InteriorObserver>(env, link))
+        }
         intensity::IntensityTable::ROUTE => Some(boxed::<intensity::IntensityTable>(env, link)),
         picture::PictureColours::ROUTE => Some(boxed::<picture::PictureColours>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),

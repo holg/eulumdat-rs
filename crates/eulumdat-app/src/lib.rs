@@ -22,6 +22,7 @@
 
 pub mod app;
 pub mod library;
+pub mod observer;
 pub mod project;
 pub mod screens;
 pub mod sensors;

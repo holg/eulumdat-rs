@@ -5332,3 +5332,22 @@ button.ui-section-head {
 .compare-page .ui-table {
     max-width: 860px;
 }
+
+/* the observer comparison under the Interior designer's results (a shared
+   screen in a frame of its own) */
+.interior-observer {
+    margin-top: 12px;
+    font-size: 13px;
+}
+
+.interior-observer .observer-panel {
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.interior-observer [data-node="observer/scenarios"] th,
+.interior-observer [data-node="observer/scenarios"] td {
+    padding: 4px 8px;
+    border-bottom: 1px solid var(--border);
+}

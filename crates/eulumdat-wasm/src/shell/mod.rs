@@ -13,6 +13,7 @@ use crate::screen::{web_env, ScreenHandle};
 mod app_bridge;
 mod compare;
 mod daylight;
+mod interior;
 mod luminaire;
 mod spectral;
 mod spectrum_lab;
@@ -22,6 +23,7 @@ pub use app_bridge::{app, bridge};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};
 pub use daylight::daylight_page;
 pub(crate) use daylight::place_of;
+pub use interior::{interior_observer, ObserverLinks};
 pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
