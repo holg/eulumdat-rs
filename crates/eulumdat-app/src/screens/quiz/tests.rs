@@ -66,7 +66,16 @@ fn a_wrong_answer_and_a_skip() {
     let right = s.model().shown.as_ref().unwrap().correct_index;
     let wrong = (right + 1) % 2;
     press(&mut s, &format!("o{wrong}"));
-    assert_eq!(s.table().get("feedback").unwrap().facts["correct"], "false");
+    // (it failed once, not again in 600 runs: say all there is if it does)
+    let feedback = s.table().get("feedback").unwrap_or_else(|| {
+        let ids: Vec<&str> = s.table().nodes.iter().map(|n| n.id.as_str()).collect();
+        panic!(
+            "no feedback after o{wrong} (right: {right}); question {:?}; answered {:?}; nodes {ids:?}",
+            s.model().shown.as_ref().map(|q| q.id),
+            s.model().answered.as_ref().map(|(r, c)| (r.is_correct, *c)),
+        )
+    });
+    assert_eq!(feedback.facts["correct"], "false");
     press(&mut s, "next");
     press(&mut s, "skip");
     let score = s.model().score();

@@ -106,8 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var at = 0.8
         if let file = options.pick {
             DispatchQueue.main.asyncAfter(deadline: .now() + at) {
-                if let route = shell.route, let store = shell.store(for: route),
-                   let node = store.filePickers.first {
+                if let store = shell.shownStore, let node = store.filePickers.first {
                     store.picked(node, url: URL(fileURLWithPath: file))
                 } else {
                     print("no file picker on the screen")
@@ -117,9 +116,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         for event in options.sends {
             DispatchQueue.main.asyncAfter(deadline: .now() + at) {
-                if let route = shell.route, let store = shell.store(for: route) {
-                    store.send(json: event)
-                }
+                shell.shownStore?.send(json: event)
             }
             at += options.step
         }

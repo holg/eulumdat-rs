@@ -307,6 +307,19 @@ public final class AppShell {
     }
 
     /// The screen of a tool, opened when it is first shown and kept.
+    /// The store of what is shown: a tool's own panel for the tools the
+    /// shell draws itself (scripted runs send their events there).
+    public var shownStore: ScreenStore? {
+        switch route {
+        case "light-scene": return lightScene?.panel
+        case "globe": return globe?.panel
+        case "skyglow": return skyglowStore
+        case "tm25": return tm25Store
+        case let route?: return store(for: route)
+        case nil: return nil
+        }
+    }
+
     public func store(for route: String) -> ScreenStore? {
         if let open = stores[route] { return open }
         var env = env
