@@ -3083,6 +3083,7 @@ dependencies = [
 name = "candelabra-globe"
 version = "0.8.1"
 dependencies = [
+ "eulumdat",
  "eulumdat-app",
  "geodb-globe",
  "glam 0.30.10",

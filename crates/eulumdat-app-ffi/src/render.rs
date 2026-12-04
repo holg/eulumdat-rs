@@ -49,6 +49,41 @@ fn fonts() -> (Arc<usvg::fontdb::Database>, String) {
     .clone()
 }
 
+/// How SVG pictures get the pictures they name: data URLs and files as
+/// usvg does, the map tiles of a plan (`https://`) from
+/// [`candelabra_globe::remote`] (missing ones are left out until they came;
+/// [`remote_generation`] tells a renderer to draw again).
+fn remote_images() -> usvg::ImageHrefResolver<'static> {
+    use usvg::{ImageHrefResolver, ImageKind};
+    ImageHrefResolver {
+        resolve_data: ImageHrefResolver::default_data_resolver(),
+        resolve_string: Box::new(|href, options| {
+            if href.starts_with("https://") {
+                let bytes = candelabra_globe::remote::get(href)?;
+                return Some(if bytes.starts_with(&[0xFF, 0xD8]) {
+                    ImageKind::JPEG(bytes)
+                } else {
+                    ImageKind::PNG(bytes)
+                });
+            }
+            (ImageHrefResolver::default_string_resolver())(href, options)
+        }),
+    }
+}
+
+/// Counts the map tiles that came for pictures (a renderer that drew one
+/// draws it again when this changes).
+#[uniffi::export]
+pub fn remote_generation() -> u64 {
+    candelabra_globe::remote::generation()
+}
+
+/// Map tiles asked for that have not come yet.
+#[uniffi::export]
+pub fn remote_pending() -> u32 {
+    candelabra_globe::remote::pending() as u32
+}
+
 /// The SVG drawn at `width` × `height` pixels (its view box stretched to
 /// fit, aspect kept, centred).
 #[uniffi::export]
@@ -79,6 +114,7 @@ pub fn render_svg_inked(
         fontdb,
         font_family,
         style_sheet: ink_ok.then(|| format!("svg {{ color: {ink}; }}")),
+        image_href_resolver: remote_images(),
         ..Default::default()
     };
     let tree = usvg::Tree::from_str(svg, &opt).map_err(|e| CandelabraError::Parse {

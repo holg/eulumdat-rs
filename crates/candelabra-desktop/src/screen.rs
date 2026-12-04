@@ -28,10 +28,33 @@ enum Draft {
     Text(String),
 }
 
+/// How SVG pictures get the pictures they name: data URLs and files as
+/// usvg does, the map tiles of a plan (`https://`) from
+/// [`candelabra_globe::remote`] (missing ones are left out until they came).
+pub(crate) fn remote_images() -> resvg::usvg::ImageHrefResolver<'static> {
+    use resvg::usvg::{ImageHrefResolver, ImageKind};
+    ImageHrefResolver {
+        resolve_data: ImageHrefResolver::default_data_resolver(),
+        resolve_string: Box::new(|href, options| {
+            if href.starts_with("https://") {
+                let bytes = candelabra_globe::remote::get(href)?;
+                return Some(if bytes.starts_with(&[0xFF, 0xD8]) {
+                    ImageKind::JPEG(bytes)
+                } else {
+                    ImageKind::PNG(bytes)
+                });
+            }
+            (ImageHrefResolver::default_string_resolver())(href, options)
+        }),
+    }
+}
+
 /// SVG resources as textures, by resource, revision and size.
 #[derive(Default)]
 struct Pictures {
     made: HashMap<(String, u64, [u32; 2], bool), egui::TextureHandle>,
+    /// Pictures naming map tiles by address (drawn again as they come).
+    remote: std::collections::HashSet<String>,
     fonts: Option<(std::sync::Arc<resvg::usvg::fontdb::Database>, String)>,
 }
 
@@ -81,7 +104,17 @@ impl Pictures {
         // filling a big window can be wider than 2048 pixels
         let max = ctx.input(|i| i.max_texture_side).max(256) as u32;
         let size = held_to(size, max);
-        let key = (res.id.clone(), res.rev, size, dark);
+        // a picture naming map tiles by address is drawn again as they come
+        let remote = self.remote.contains(&res.id);
+        if remote && candelabra_globe::remote::pending() > 0 {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        let rev = if remote {
+            res.rev ^ candelabra_globe::remote::generation().rotate_left(40)
+        } else {
+            res.rev
+        };
+        let key = (res.id.clone(), rev, size, dark);
         if let Some(texture) = self.made.get(&key) {
             return Some(texture.clone());
         }
@@ -124,10 +157,14 @@ impl Pictures {
         use resvg::{tiny_skia, usvg};
         let ink = if dark { "#9aa4b2" } else { "#5b6472" };
         let (fontdb, font_family) = self.fonts();
+        if candelabra_globe::remote::names_remote(&text) && self.remote.insert(res.id.clone()) {
+            ctx.request_repaint();
+        }
         let options = usvg::Options {
             fontdb,
             font_family,
             style_sheet: Some(format!("svg {{ color: {ink}; }}")),
+            image_href_resolver: remote_images(),
             ..Default::default()
         };
         let tree = usvg::Tree::from_str(&text, &options).ok()?;
@@ -378,6 +415,7 @@ impl ScreenUi {
             fontdb,
             font_family,
             style_sheet: Some("svg { color: #1f2328; }".into()),
+            image_href_resolver: remote_images(),
             ..Default::default()
         };
         let tree = usvg::Tree::from_str(&text, &options).ok()?;

@@ -139,6 +139,11 @@ public final class ScreenStore {
     @ObservationIgnored private var asked = 0
     /// Counts pictures made (views waiting for one read it).
     public private(set) var imageGeneration = 0
+    /// Map tiles a picture names by address (the Outdoor designer's site
+    /// map) come after it was drawn: when some came, pictures are drawn
+    /// again.
+    @ObservationIgnored private var remoteSeen: UInt64 = 0
+    @ObservationIgnored private var remoteTimer: Timer?
 
     public init(session: ScreenSession) {
         self.session = session
@@ -148,11 +153,26 @@ public final class ScreenStore {
         }
         observer.store = self
         session.setObserver(observer: observer)
+        remoteSeen = remoteGeneration()
+        remoteTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.checkRemote() }
+        }
     }
 
     /// Stop listening to the session (when the screen goes away).
     public func close() {
         session.setObserver(observer: nil)
+        remoteTimer?.invalidate()
+        remoteTimer = nil
+    }
+
+    /// Tiles came: the pictures are made again (with them).
+    private func checkRemote() {
+        let now = remoteGeneration()
+        guard now != remoteSeen else { return }
+        remoteSeen = now
+        images.removeAll()
+        imageGeneration += 1
     }
 
     public func box(_ id: String) -> NodeBox? { boxes[id] }

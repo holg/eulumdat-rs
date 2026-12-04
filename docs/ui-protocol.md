@@ -213,6 +213,13 @@ A picture in a world of its own (`world`, y down) with things drawn over it.
 
 - `base` fills the world: an SVG (made into pixels at the size shown, finer
   when the camera is close) or a picture file (`base_kind: "image"`).
+  An SVG base may name pictures by `https://` address (the site map's
+  OpenStreetMap tiles under the Outdoor designer's plan). A browser fetches
+  them itself; a native renderer asks the app's fetcher
+  (`candelabra_globe::remote`: only the map styles' tile servers, two at a
+  time, with the app's name), leaves a tile out until it came and draws
+  the picture again then (`remote::generation`, the bridge's
+  `remote_generation()`).
 - `overlay` is drawn over it, in order, each op `{"op": …}`:
 
 | `op` | Fields |

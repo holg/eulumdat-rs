@@ -9,6 +9,8 @@ description = "The geodb-rs globe in Candelabra's native apps: places, time zone
 publish = false
 
 [dependencies]
+# the site map's tile servers (the plan's map tiles fetched for SVG)
+eulumdat.workspace = true
 eulumdat-app.workspace = true
 # The globe of geodb-rs (public repository). Local builds take the sibling
 # checkout through `.cargo/local-siblings.toml` (a [patch] of this source).

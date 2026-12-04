@@ -107,6 +107,13 @@ fn agent() -> &'static ureq::Agent {
     })
 }
 
+/// The bytes at `url`, fetched with the app's name (the plan's map tiles,
+/// see [`crate::remote`]).
+pub(crate) fn bytes(url: &str) -> Result<Vec<u8>, String> {
+    let mut response = agent().get(url).call().map_err(|e| e.to_string())?;
+    response.body_mut().read_to_vec().map_err(|e| e.to_string())
+}
+
 /// One tile: kept, else fetched and decoded.
 fn tile(url: &str) -> Result<Arc<image::RgbaImage>, String> {
     if let Some(t) = kept().lock().unwrap_or_else(|e| e.into_inner()).0.get(url) {

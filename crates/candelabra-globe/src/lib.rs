@@ -30,6 +30,7 @@ use geodb_globe::{data, view};
 /// The earth's texture as the globe takes it (made by [`prepare`]).
 pub use geodb_globe::texture::EarthTexture;
 
+pub mod remote;
 pub mod tiles;
 
 /// The relief (ETOPO 2022, 1024 x 512, gzipped) and the coastlines
