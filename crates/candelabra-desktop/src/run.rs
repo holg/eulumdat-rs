@@ -124,7 +124,8 @@ impl Options {
             eulumdat_app::screens::skyglow::CAP_SKYGLOW,
             eulumdat_app::screens::tm25::CAP_TM25,
             eulumdat_app::screens::scene3d::CAP_SCENE3D,
-            eulumdat_app::screens::catalog::CAP_GREENHOUSE,
+            // (not CAP_GREENHOUSE yet: the greenhouse demo draws nothing
+            // natively, also as its own binary; the web's bundle draws)
         ]);
         // what a build with more in it adds (gldf.icu's 3D viewer)
         if crate::hooks::bevy().is_some() {

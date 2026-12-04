@@ -123,7 +123,8 @@ public final class AppShell {
         caps.append("skyglow")
         caps.append("tm25")
         caps.append("scene3d")
-        caps.append("greenhouse")
+        // (not "greenhouse" yet: the greenhouse demo draws nothing natively,
+        // also as its own binary; the web's bundle draws)
         env = ScreenEnv(
             lang: lang ?? stored["language"] ?? ScreenEnv.systemLanguage,
             dark: Self.dark(theme, system: dark), compact: compact, caps: caps, stored: stored)
