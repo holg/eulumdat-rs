@@ -13,8 +13,8 @@
 #   - eulumdat-dev-server — internal dev tooling.
 #   - eulumdat-harmonyos-ffi — HarmonyOS native cdylib, distributed as a
 #     binary, not a Rust library.
-#   - eulumdat-wasm-quiz / eulumdat-wasm-templates
-#     — Leptos / WASM bundle apps, distributed as JS, not Rust libraries.
+#   - eulumdat-wasm-templates
+#     — a WASM bundle, distributed as JS, not a Rust library.
 #
 # Workflow design:
 # - Each `cargo publish` is best-effort: if a version is already on

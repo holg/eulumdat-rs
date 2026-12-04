@@ -34,8 +34,8 @@ TEXT = lambda node, root=PAGE: f"(({N(node, root)} || {{innerText: ''}}).innerTe
 SVG = lambda node: f"(({N(node)} || document.createElement('i')).querySelector('.ui-graphic-base svg') || {{outerHTML: ''}}).outerHTML"
 VIEWS = f"[...{N('view')}.querySelectorAll('[data-part=option]')].map(o => o.dataset.key)"
 SHOWN = f"(({N('view')}.querySelector('[data-part=option].is-on, [data-part=option][aria-pressed=true], [data-part=option][aria-checked=true]') || {{dataset: {{}}}}).dataset.key || '')"
-MENU = "[...document.querySelectorAll('.file-menu-dropdown .menu-item')]"
-EXPORT = f"({MENU}.find(e => e.innerText.trim().startsWith('Export SVG')) || {{innerText: '', disabled: true}})"
+MENU = "[...document.querySelectorAll('[data-screen=\"app-bar\"] [data-node=\"file\"] [data-part=menu-item]')]"
+EXPORT = f"({MENU}.find(e => e.dataset.key === 'svg') || {{innerText: '', textContent: '', disabled: true}})"
 WEIGHTING = "document.querySelector('.spectral-tab .weighting-page [data-screen=weighting]')"
 
 
@@ -74,7 +74,7 @@ def measured():
           str(p.ev(f"{N('summary')}.dataset.rf")))
     check("nothing to attach: it has its spectrum", not p.ev(f"!!{N('attach')}"))
     check("the address bar says the view", wait(p, "location.hash.includes('spectralview=spd')", 6), p.ev("location.hash"))
-    check("the File menu saves the spectrum's picture", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (Spectral)' && !{EXPORT}.disabled", 5), p.ev(f"{EXPORT}.innerText"))
+    check("the File menu saves the spectrum's picture", wait(p, f"{EXPORT}.textContent.trim() === 'Export SVG (Spectral)' && !{EXPORT}.disabled", 5), p.ev(f"{EXPORT}.textContent"))
     catch_downloads(p)
     p.ev(f"{EXPORT}.click()")
     check("as a file of its own", wait(p, "window.__saved.length === 1 && window.__saved[0].text.startsWith('<svg')", 6), str(p.ev("window.__saved.map(s => s.name)")))
@@ -111,7 +111,7 @@ def measured():
     check("the weighting view takes the place", wait(p, f"!!{WEIGHTING} && !{N('spd')} && !{N('hue')}", 8))
     check("its result for this spectrum", wait(p, "!!document.querySelector('.spectral-tab [data-ratio]')", 10))
     check("the address bar says so", wait(p, "location.hash.includes('spectralview=weighting')", 6), p.ev("location.hash"))
-    check("the File menu has no picture of the screen's then", wait(p, f"{EXPORT}.disabled === true || !{EXPORT}.innerText", 5), p.ev(f"{EXPORT}.innerText"))
+    check("the File menu has no picture of the screen's then", wait(p, f"{EXPORT}.disabled === true || !{EXPORT}.textContent", 5), p.ev(f"{EXPORT}.textContent"))
     shot(p, "weighting")
     view(p, "spd")
     check("back to the spectrum: the weighting view is gone", wait(p, f"!{WEIGHTING} && {SVG('spd')}.startsWith('<svg')", 6))

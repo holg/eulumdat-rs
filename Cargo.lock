@@ -5208,21 +5208,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "eulumdat-wasm-quiz"
-version = "0.8.1"
-dependencies = [
- "console_error_panic_hook",
- "eulumdat",
- "eulumdat-i18n",
- "eulumdat-quiz",
- "js-sys",
- "leptos",
- "wasm-bindgen",
- "wasm-bindgen-test",
- "web-sys",
-]
-
-[[package]]
 name = "eulumdat-wasm-templates"
 version = "0.8.1"
 dependencies = [

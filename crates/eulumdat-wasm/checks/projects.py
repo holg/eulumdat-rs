@@ -37,7 +37,10 @@ def wait(p, js, secs=10):
 
 
 def all_projects(p):
-    p.ev("[...document.querySelectorAll('button')].find(b => b.innerText.includes('All projects')).click()")
+    # the start page's project bar, else the top panel's project menu
+    p.ev("""(() => { const b = document.querySelector('[data-screen="overview"] [data-node="luminaires/all_projects"] button');
+        if (b) { b.click(); return; }
+        const i = document.querySelector('[data-screen="app-bar"] [data-node="project"] [data-part=menu-item][data-key="all"]'); if (i) i.click(); })()""")
     return wait(p, f"!!document.querySelector('{LIST}')", 10)
 
 

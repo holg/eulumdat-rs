@@ -33,6 +33,11 @@ use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen,
 /// bar (the Mac).
 pub const CAP_MENU_BAR: &str = "menu_bar";
 
+/// The shell opens files itself (more kinds than the app core takes: the
+/// web's GLDF containers, pictures for the digitizer, ray files …): File ›
+/// Open asks it ([`intent::OPEN_FILES`]).
+pub const CAP_HOST_OPEN: &str = "host_open";
+
 /// What the panel asks of its shell.
 pub mod intent {
     /// `{"theme": "light" | "dark"}`: show the app in this appearance.
@@ -42,6 +47,11 @@ pub mod intent {
     /// `{"menus": "window" | "menubar"}`: where the File and Project menus
     /// are (only offered with [`super::CAP_MENU_BAR`]).
     pub const SET_MENUS: &str = "set_menus";
+    /// Open files (with [`super::CAP_HOST_OPEN`]): the shell asks for them.
+    pub const OPEN_FILES: &str = "open_files";
+    /// `{"key": …}`: one of the shell's own File menu items
+    /// ([`super::AppBar::host_items`]) was chosen.
+    pub const HOST_ITEM: &str = "host_item";
 }
 
 /// The files File › Open takes: luminaires (EULUMDAT, IES, TM-33 / ATLA),
@@ -85,6 +95,9 @@ pub struct AppBar {
     active: Option<String>,
     /// The shell keeps projects (else the menu is the Demo's only).
     keeps_projects: bool,
+    /// The shell's own File menu items (with their groups), after the
+    /// luminaire's: chosen, they are [`intent::HOST_ITEM`].
+    pub host_items: Vec<Opt>,
 }
 
 /// A luminaire's report as Typst source: the photometric report, with the
@@ -242,7 +255,13 @@ impl AppBar {
     /// An item of the File menu.
     fn file_item(&mut self, item: &str, cx: &mut Cx<'_, Self>) {
         let t = &cx.env.locale;
+        // (the shell's own items)
+        if self.host_items.iter().any(|o| o.key == item) {
+            cx.intent_with(intent::HOST_ITEM, serde_json::json!({ "key": item }));
+            return;
+        }
         match item {
+            "open" if cx.env.has(CAP_HOST_OPEN) => cx.intent(intent::OPEN_FILES),
             "open" => cx.effect(Effect::OpenFile {
                 node: ROOT.to_string(),
                 accept: OPENS.iter().map(|e| e.to_string()).collect(),
@@ -376,7 +395,12 @@ impl AppBar {
                 link: vec![("pick".to_string(), name.to_string())],
             });
         } else if item == "demo_sensors" {
-            add_demo_sensors(&cx.env.app);
+            // (a shell that keeps the sensors in its project adds them there)
+            if cx.env.has(crate::screens::overview::CAP_HOST_SENSORS) {
+                cx.intent(crate::screens::overview::intent::LOAD_DEMO_SENSORS);
+            } else {
+                add_demo_sensors(&cx.env.app);
+            }
         }
     }
 }
@@ -636,6 +660,8 @@ impl AppBar {
             item("report", &t.ui.header.export_pdf)
         };
         items.push(report);
+        // the shell's own
+        items.extend(self.host_items.iter().cloned());
         // the app itself
         let app = t.ui.header.title.as_str();
         if env.has(CAP_MENU_BAR) {

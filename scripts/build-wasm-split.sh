@@ -2227,49 +2227,12 @@ fi
 echo ""
 
 # -----------------------------------------------------------------------------
-# Step 9: Build Quiz app and copy into dist
+# Step 9: the quiz
 # -----------------------------------------------------------------------------
-QUIZ_DIR="$ROOT_DIR/crates/eulumdat-wasm-quiz"
-if [[ -d "$QUIZ_DIR" ]]; then
-    echo "[9/$TOTAL_STEPS] Building Quiz app..."
-    cd "$QUIZ_DIR"
-    trunk build --release 2>&1 | tail -5
-
-    # Trunk always outputs index.html regardless of target setting.
-    # Rename it to quiz.html before copying to avoid overwriting the main app.
-    if [[ -d "$QUIZ_DIR/dist" ]]; then
-        # Ensure quiz.html exists (Trunk's post_build hook should rename, but be safe)
-        if [[ -f "$QUIZ_DIR/dist/index.html" ]]; then
-            mv "$QUIZ_DIR/dist/index.html" "$QUIZ_DIR/dist/quiz.html"
-        fi
-        # Copy everything except index.html (should not exist after mv, but be safe)
-        for f in "$QUIZ_DIR/dist/"*; do
-            [[ "$(basename "$f")" == "index.html" ]] && continue
-            cp "$f" "$DIST_DIR/" 2>/dev/null || true
-        done
-        QUIZ_WASM=$(ls "$QUIZ_DIR/dist/"*_bg.wasm 2>/dev/null | head -1)
-        QUIZ_SIZE=$(ls -lh "$QUIZ_WASM" 2>/dev/null | awk '{print $5}')
-        echo "  Quiz app copied to dist/ ($QUIZ_SIZE)"
-
-        # Brotli-compress quiz files if available
-        if [[ "$HAVE_BROTLI" == "true" ]]; then
-            for f in "$DIST_DIR"/eulumdat-wasm-quiz*; do
-                if [[ -f "$f" ]] && [[ ! "$f" =~ \.br$ ]] && [[ ! -f "$f.br" ]]; then
-                    brotli -f -q 11 "$f"
-                fi
-            done
-            if [[ -f "$DIST_DIR/quiz.html" ]] && [[ ! -f "$DIST_DIR/quiz.html.br" ]]; then
-                brotli -f -q 11 "$DIST_DIR/quiz.html"
-            fi
-            echo "  Quiz files Brotli-compressed"
-        fi
-    else
-        echo "  WARNING: Quiz dist/ not found after build"
-    fi
-    cd "$ROOT_DIR"
-else
-    echo "[9/$TOTAL_STEPS] Quiz app: skipped (crate not found)"
-fi
+# The quiz is the app's shared screen `quiz` (`app/?screen=quiz`); the old
+# separate quiz app is gone. `quiz.html` (src/static, copied with the app)
+# forwards older links there.
+echo "[9/$TOTAL_STEPS] Quiz: part of the app (quiz.html forwards to ?screen=quiz)"
 echo ""
 
 # =============================================================================
@@ -2297,13 +2260,11 @@ LEPTOS_WASM=$(ls "$DIST_DIR/"eulumdat-wasm-*_bg.wasm 2>/dev/null | head -1)
 BEVY_WASM_FILE=$(ls "$DIST_DIR/bevy/"*_bg.wasm 2>/dev/null | head -1)
 TYPST_WASM_FILE=$(ls "$DIST_DIR/typst/"*_bg.wasm 2>/dev/null | head -1)
 TEMPLATES_WASM_FILE=$(ls "$DIST_DIR/templates/"*_bg.wasm 2>/dev/null | head -1)
-QUIZ_WASM_FILE=$(ls "$DIST_DIR/"eulumdat-wasm-quiz-*_bg.wasm 2>/dev/null | head -1)
 
 LEPTOS_SIZE=$(ls -lh "$LEPTOS_WASM" 2>/dev/null | awk '{print $5}')
 BEVY_SIZE=$(ls -lh "$BEVY_WASM_FILE" 2>/dev/null | awk '{print $5}')
 TYPST_SIZE=$(ls -lh "$TYPST_WASM_FILE" 2>/dev/null | awk '{print $5}')
 TEMPLATES_SIZE=$(ls -lh "$TEMPLATES_WASM_FILE" 2>/dev/null | awk '{print $5}')
-QUIZ_SIZE=$(ls -lh "$QUIZ_WASM_FILE" 2>/dev/null | awk '{print $5}')
 
 echo "Bundle sizes (raw / compressed):"
 if [[ "$HAVE_BROTLI" == "true" ]]; then
@@ -2322,16 +2283,11 @@ if [[ "$HAVE_BROTLI" == "true" ]]; then
         GREENHOUSE_BR=$(ls -lh "${GREENHOUSE_WASM_FILE_DIST}.br" 2>/dev/null | awk '{print $5}')
         [[ -n "$GREENHOUSE_SIZE" ]] && echo "  Greenhouse Demo:    $GREENHOUSE_SIZE -> $GREENHOUSE_BR (loads on demand)"
     fi
-    if [[ -n "$QUIZ_SIZE" ]]; then
-        QUIZ_BR=$(ls -lh "${QUIZ_WASM_FILE}.br" 2>/dev/null | awk '{print $5}')
-        echo "  Quiz app:           $QUIZ_SIZE -> $QUIZ_BR (quiz.html)"
-    fi
 else
     [[ -n "$LEPTOS_SIZE" ]] && echo "  Leptos editor:      $LEPTOS_SIZE (loads immediately)"
     [[ -n "$BEVY_SIZE" ]] && echo "  Bevy 3D viewer:     $BEVY_SIZE (loads on demand)"
     [[ -n "$TYPST_SIZE" ]] && echo "  Typst PDF compiler: $TYPST_SIZE (loads on demand)"
     [[ -n "$TEMPLATES_SIZE" ]] && echo "  Templates:          $TEMPLATES_SIZE (loads on demand)"
-    [[ -n "$QUIZ_SIZE" ]] && echo "  Quiz app:           $QUIZ_SIZE (quiz.html)"
 fi
 echo ""
 

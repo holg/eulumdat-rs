@@ -67,8 +67,8 @@ def shot(p, name):
     print("  shot", out)
 
 
-MENU = "[...document.querySelectorAll('.file-menu-dropdown .menu-item')]"
-EXPORT = f"({MENU}.find(e => e.innerText.trim().startsWith('Export SVG')) || {{innerText: '', disabled: true}})"
+MENU = "[...document.querySelectorAll('[data-screen=\"app-bar\"] [data-node=\"file\"] [data-part=menu-item]')]"
+EXPORT = f"({MENU}.find(e => e.dataset.key === 'svg') || {{innerText: '', textContent: '', disabled: true}})"
 
 
 def catch_downloads(p):
@@ -92,14 +92,14 @@ def editor():
     check("a switch between polar, cartesian and beam angle", keys == "polar,cartesian,beam", keys)
     check("the older components are gone", not p.ev("!!document.querySelector('.polar-diagram, .diagram-2d-tab, .btn-toggle')"))
     check("the picture wears the page's colours", "var(--" in p.ev(SVG()))
-    check("the File menu names the view", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (Polar)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.innerText"))
+    check("the File menu names the view", wait(p, f"{EXPORT}.textContent.trim() === 'Export SVG (Polar)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.textContent"))
     polar = p.ev(SVG())
     shot(p, "polar")
 
     click(p, "view", "[data-part=option][data-key=cartesian]")
     check("the cartesian view", wait(p, f"{VIEW()} === 'cartesian' && {TEXT('heading')} === 'Cartesian Diagram'", 4), p.ev(VIEW()))
     check("another picture", p.ev(SVG()) != polar and p.ev(SVG()).startswith("<svg"))
-    check("the File menu follows", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (Cartesian)'", 4), p.ev(f"{EXPORT}.innerText"))
+    check("the File menu follows", wait(p, f"{EXPORT}.textContent.trim() === 'Export SVG (Cartesian)'", 4), p.ev(f"{EXPORT}.textContent"))
 
     # a cut through one C-plane, stepped through with a slider that stays
     check("no cut at first", p.ev(f"!{N('cplane')} && !!{N('cplane_on')}"))
@@ -182,7 +182,7 @@ def editor():
     narrow = rect(p, f"{N('diagram')}.querySelector('.ui-graphic-base svg')")
     click(p, "details", "[data-part=check]")
     check("with the zones' lumens the picture is wider", wait(p, f"{N('diagram')}.querySelector('.ui-graphic-base svg').getBoundingClientRect().width > {narrow[2] + 20}", 4))
-    check("the File menu names it", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (BUG)'", 4), p.ev(f"{EXPORT}.innerText"))
+    check("the File menu names it", wait(p, f"{EXPORT}.textContent.trim() === 'Export SVG (BUG)'", 4), p.ev(f"{EXPORT}.textContent"))
 
     tab("lcs", "lcs", "Luminaire Classification System")
     check("its footer", len(p.ev(TEXT("footer"))) > 10)
@@ -215,7 +215,7 @@ def editor():
     check("the sliders say the same", f"{dragged:.0f}" in p.ev(TEXT("turn")), p.ev(TEXT("turn")))
     click(p, "reset_view")
     check("the usual view again by its button", wait(p, f"{TURN} === 0 && !{N('reset_view')}", 4), str(p.ev(TURN)))
-    check("and its export", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (3D)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.innerText"))
+    check("and its export", wait(p, f"{EXPORT}.textContent.trim() === 'Export SVG (3D)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.textContent"))
     shot(p, "3d")
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
@@ -241,7 +241,7 @@ def ppfd():
     slide(p, "max_height", 4, G)
     check("a greater height: the picture and the table follow", wait(p, f"{SVG(G)} !== {json.dumps(before)}", 4) and rows()[-1][0] == "4.00", str(rows()[-1]))
     check("the slider kept its element", p.ev(f"window.__slider === {N('max_height', G)}.querySelector('input[type=range]')"))
-    check("the File menu names it", wait(p, f"{EXPORT}.innerText.trim() === 'Export SVG (Greenhouse)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.innerText"))
+    check("the File menu names it", wait(p, f"{EXPORT}.textContent.trim() === 'Export SVG (Greenhouse)' && !{EXPORT}.disabled", 4), p.ev(f"{EXPORT}.textContent"))
     catch_downloads(p)
     p.ev(f"{EXPORT}.click()")
     check("and saves the picture as it is set", wait(p, "window.__saved.length === 1", 5))
@@ -268,7 +268,7 @@ def validation():
     path = browser.out("long_name.ldt")
     open(path, "w", encoding="latin-1").write("\n".join(text))
     doc = p.send("DOM.getDocument", {"depth": -1, "pierce": True})
-    node = p.send("DOM.querySelector", {"nodeId": doc["root"]["nodeId"], "selector": ".file-menu-dropdown input[type=file]"})
+    node = p.send("DOM.querySelector", {"nodeId": doc["root"]["nodeId"], "selector": ".app-bar-host input[type=file]"})
     p.send("DOM.setFileInputFiles", {"files": [path], "nodeId": node["nodeId"]})
     p.ev("location.hash = '#tab=validation'")
     p.ev("[...document.querySelectorAll('.main-tab, .tab-button, button')].find(b => b.innerText.trim() === 'Validation')?.click()")

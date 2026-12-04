@@ -472,23 +472,18 @@ def from_the_menu():
     press(p, "f/new")
     check("a new empty floor", wait(p, f"!document.querySelector('{n('f/rooms')}')", 6))
     p.pump(2.0)
-    p.ev("[...document.querySelectorAll('button')].find(b => b.innerText.includes('📁')).click()")
-    p.pump(0.6)
-    sections = p.ev("[...document.querySelectorAll('.templates-dropdown .menu-section')].map(s => s.innerText)") or []
-    check("📁 menu: a Floors section", any("Floors" in s for s in sections), sections)
-    p.ev("""(() => { const s = [...document.querySelectorAll('.templates-dropdown .menu-section')].find(s => s.innerText.includes('Floors'));
-        let e = s && s.nextElementSibling; while (e && !e.classList.contains('menu-item')) e = e.nextElementSibling; if (e) e.click(); })()""")
+    PROJECT = '[data-screen="app-bar"] [data-node="project"]'
+    groups = p.ev(f"[...document.querySelectorAll('{PROJECT} .ui-menu-group')].map(g => g.textContent)") or []
+    check("📁 menu: a Floors section", any("Floors" in g for g in groups), groups)
+    FIRST_FLOOR = f"[...document.querySelectorAll('{PROJECT} [data-part=menu-item]')].find(b => b.dataset.key.startsWith('item:floor-'))"
+    p.ev(f"{FIRST_FLOOR}.click()")
     check("opened from the menu: the floor with its rooms", wait(p, f"(document.querySelector('{n('f/rooms')}') || {{dataset: {{}}}}).dataset.rooms === '3'", 15),
           list(rooms(p)))
     check("…and its plan", wait(p, PLAN_DRAWN, 15))
     # from another tab
     p.ev("[...document.querySelectorAll('button.tab')].find(b => b.innerText.trim() === 'Info').click()")
     p.pump(1.0)
-    press_menu = "[...document.querySelectorAll('button')].find(b => b.innerText.includes('📁')).click()"
-    p.ev(press_menu)
-    p.pump(0.6)
-    p.ev("""(() => { const s = [...document.querySelectorAll('.templates-dropdown .menu-section')].find(s => s.innerText.includes('Floors'));
-        let e = s && s.nextElementSibling; while (e && !e.classList.contains('menu-item')) e = e.nextElementSibling; if (e) e.click(); })()""")
+    p.ev(f"{FIRST_FLOOR}.click()")
     check("opened from the menu on another tab: the Interior tab's floor", wait(p, f"(document.querySelector('{n('f/rooms')}') || {{dataset: {{}}}}).dataset.rooms === '3'", 15),
           p.ev("location.hash"))
     errors = p.page_errors()

@@ -8,7 +8,6 @@
 //!   when not the default), localStorage `eulumdat_observer`.
 //! - Compliance checks never use the setting: they stay on V(λ).
 
-use crate::i18n::use_locale;
 use eulumdat_spectrum::observer::Observer;
 use leptos::prelude::*;
 
@@ -52,54 +51,4 @@ pub fn use_observer() -> Signal<Observer> {
         Some(o) => Signal::derive(move || o.0.get()),
         None => Signal::derive(|| Observer::V2),
     }
-}
-
-/// "ⓘ": shows the method's citation with the DOI link.
-#[component]
-pub fn ObserverInfo() -> impl IntoView {
-    let locale = use_locale();
-    let open = RwSignal::new(false);
-    view! {
-        <span class="observer-info" style="position: relative;">
-            <button class="btn btn-secondary" style="padding: 0 7px; font-size: 0.85rem;"
-                title=move || locale.get().ui.observer.method.clone()
-                on:click=move |_| open.update(|o| *o = !*o)>"ⓘ"</button>
-            {move || open.get().then(|| view! {
-                <span class="observer-info-text" style="margin-left: 6px; font-size: 0.8rem;">
-                    <a href=DOI_URL target="_blank" rel="noopener">{locale.get().ui.observer.method.clone()}</a>
-                </span>
-            })}
-        </span>
-    }
-}
-
-/// The global setting (header).
-#[component]
-pub fn ObserverSelect() -> impl IntoView {
-    let locale = use_locale();
-    let Some(setting) = use_context::<ObserverSetting>() else {
-        return ().into_any();
-    };
-    view! {
-        <span class="observer-setting" style="display: inline-flex; gap: 4px; align-items: center;">
-            <select class="observer-select" style="max-width: 12em;"
-                title=move || locale.get().ui.observer.setting.clone()
-                on:change=move |ev| {
-                    if let Some(o) = Observer::from_id(&event_target_value(&ev)) {
-                        setting.0.set(o);
-                    }
-                }>
-                {move || {
-                    let t = locale.get().ui.observer;
-                    let cur = setting.0.get();
-                    Observer::SHIPPED.iter().map(|o| {
-                        let label = if *o == Observer::V2 { t.v2.clone() } else { t.v10.clone() };
-                        view! { <option value=o.id() selected=*o == cur>{label}</option> }
-                    }).collect_view()
-                }}
-            </select>
-            <ObserverInfo/>
-        </span>
-    }
-    .into_any()
 }

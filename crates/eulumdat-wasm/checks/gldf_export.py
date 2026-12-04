@@ -39,8 +39,8 @@ def catch_downloads(p):
         }; })()""")
 
 
-MENU = "[...document.querySelectorAll('.file-menu-dropdown .menu-item')]"
-ITEM = f"{MENU}.find(e => e.innerText.trim() === 'GLDF (.gldf)')"
+MENU = "[...document.querySelectorAll('[data-screen=\"app-bar\"] [data-node=\"file\"] [data-part=menu-item]')]"
+ITEM = f"{MENU}.find(e => e.dataset.key === 'gldf')"
 
 for sample in ["road-luminaire", "demo-led-3000k"]:
     print(f"== {sample}")

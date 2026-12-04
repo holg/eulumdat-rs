@@ -12,7 +12,7 @@ use eulumdat::sensor::{Motion, SensorDiagram};
 use eulumdat::Eulumdat;
 use eulumdat_app::screens::sensors::{intent, SensorScreen, CAP_CSS_VARIABLES};
 pub use eulumdat_app::sensors::{demo_sensor_sources, demo_sensors, SensorEntry as SensorFile};
-use eulumdat_app::ui::{Effect as ShellEffect, Session};
+use eulumdat_app::ui::Effect as ShellEffect;
 use leptos::prelude::*;
 use std::sync::Arc;
 
@@ -158,53 +158,6 @@ impl SensorUi {
         m.motion = self.motion.get_untracked();
         m.c_plane = self.c_plane.get_untracked();
         m
-    }
-}
-
-/// Typst source and file name of the PDF report.
-///
-/// - no sensor selected: the photometric report of `photometric_ldt`;
-/// - a sensor selected and a luminaire loaded: the photometric report with a
-///   "Sensors" chapter;
-/// - a sensor selected but no luminaire loaded, or the loaded LDT is the
-///   sensor: the sensor report alone.
-pub fn report_typst(
-    ui: &SensorUi,
-    photometric_ldt: &Eulumdat,
-    current_ldc: &Eulumdat,
-    loaded_label: &str,
-    default_name: String,
-    spectrum: Option<(&eulumdat::atla::SpectralDistribution, &str)>,
-) -> (String, String) {
-    // the same report as the Sensors screen makes (one implementation)
-    let mut screen = ui.screen(current_ldc, loaded_label);
-    screen.luminaire = ui
-        .luminaire_loaded
-        .get_untracked()
-        .then(|| Arc::new(photometric_ldt.clone()));
-    screen.spectrum = spectrum.map(|(spd, name)| (Arc::new(spd.clone()), name.to_string()));
-    let env = web_env("en", Arc::new(use_locale().get_untracked()), false);
-    let session = Session::with_model(env, screen);
-    match session.model().report(session.env()) {
-        // the luminaire's report keeps the name the app gives it
-        Some((source, name)) if name.ends_with("_sensor_report.pdf") => (source, name),
-        Some((source, _)) => (source, default_name),
-        None => {
-            // no sensor: the luminaire report; with a measured spectrum it
-            // ends with the colour quality chapter
-            let report = eulumdat_typst::generate_typst_with_files(
-                photometric_ldt,
-                &eulumdat_typst::ReportOptions::default().sections,
-            )
-            .0;
-            let report = match spectrum {
-                Some((spd, name)) => {
-                    eulumdat_typst::append_colour_quality_chapter(&report, spd, name)
-                }
-                None => report,
-            };
-            (report, default_name)
-        }
     }
 }
 

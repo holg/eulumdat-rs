@@ -148,7 +148,9 @@ def from_the_project():
     p = browser.Page("wide", "en", viewport=(1500, 1400))
     p.open("/app/#tab=spectral&sample=fluorescent-luminaire&spectralview=spd", settle=12)
     # a user project (the Demo keeps nothing)
-    p.ev("[...document.querySelectorAll('button')].find(b => b.innerText.includes('All projects')).click()")
+    p.ev("""(() => { const b = document.querySelector('[data-screen="overview"] [data-node="luminaires/all_projects"] button');
+        if (b) { b.click(); return; }
+        const i = document.querySelector('[data-screen="app-bar"] [data-node="project"] [data-part=menu-item][data-key="all"]'); if (i) i.click(); })()""")
     p.pump(1.0)
     p.ev(f"document.querySelector('{LIST} [data-node=\"new\"] button, {LIST} button[data-node=\"new\"]').click()")
     check("a project of the user's", wait(p, f"!!document.querySelector('{LIST} [data-node=\"current/edit\"]')", 8))
@@ -159,7 +161,9 @@ def from_the_project():
     p.ev("document.querySelector('.chart-dialog-close').click()")
     p.pump(1)
     # the project editor lists the chart as a document of the project
-    p.ev("[...document.querySelectorAll('button')].find(b => b.innerText.includes('All projects')).click()")
+    p.ev("""(() => { const b = document.querySelector('[data-screen="overview"] [data-node="luminaires/all_projects"] button');
+        if (b) { b.click(); return; }
+        const i = document.querySelector('[data-screen="app-bar"] [data-node="project"] [data-part=menu-item][data-key="all"]'); if (i) i.click(); })()""")
     p.pump(1.0)
     p.ev(f"document.querySelector('{LIST} [data-node=\"current/edit\"] button, {LIST} button[data-node=\"current/edit\"]').click()")
     ok = wait(p, f"!!document.querySelector('{EDITOR} [data-node$=\"/spectrum\"]')", 10)

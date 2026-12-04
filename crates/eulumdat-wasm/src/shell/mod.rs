@@ -10,6 +10,7 @@ use leptos::prelude::*;
 use crate::components::file_handler;
 use crate::screen::{web_env, ScreenHandle};
 
+mod app_bar;
 mod app_bridge;
 mod chart;
 mod compare;
@@ -20,6 +21,7 @@ mod goniometer;
 mod interior;
 mod lisp;
 mod luminaire;
+mod nav;
 mod outdoor;
 mod overview;
 pub mod projects;
@@ -30,6 +32,7 @@ mod street;
 mod tabs;
 mod weighting;
 
+pub use app_bar::{app_bar, initial_theme, AppBarLinks};
 pub use app_bridge::{app, bridge};
 pub use chart::{chart_dialog, is_chart_file, open_chart_file, open_chart_link, register_paste};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};
@@ -45,7 +48,7 @@ pub use luminaire::{
     shown_picture_svg, validation,
 };
 pub use outdoor::{outdoor_designer, request_site_map};
-pub use overview::overview_page;
+pub use overview::{follow_sensors, overview_page};
 pub use sensor_plan::{sensor_plan_results, sensor_planner, SensorPlanLinks, SensorPlanner};
 pub use spectral::{spectral_tab, SpectralViewRequest};
 pub use spectrum_lab::spectrum_lab_page;
@@ -278,8 +281,7 @@ pub fn mount() {
 pub fn screen_page(route: String) -> AnyView {
     let (language, _) = crate::i18n::use_language();
     let locale = crate::i18n::use_locale();
-    let dark = crate::components::theme::detect_system_theme()
-        == crate::components::theme::ThemeMode::Dark;
+    let dark = initial_theme() == crate::components::theme::ThemeMode::Dark;
     let env = move || web_env(language.get().code(), Arc::new(locale.get()), dark);
     let Some(handle) = ScreenHandle::open(&route, untrack(env), &hash_pairs()) else {
         return view! { <p class="shell-missing">"There is no screen “"{route}"”."</p> }.into_any();
@@ -348,6 +350,7 @@ pub fn screen_page(route: String) -> AnyView {
     let theme = if dark { "theme-dark" } else { "theme-light" };
     view! {
         <div class=format!("{theme} shell-page")>
+            <a class="shell-back" href="./">"← Candelabra"</a>
             <main class="shell-screen">{handle.view()}</main>
             <pre class="shell-asked" data-count=move || asked.with(Vec::len).to_string()>
                 {move || asked.get().join("\n")}

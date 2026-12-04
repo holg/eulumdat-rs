@@ -149,13 +149,6 @@
     --zone-fill-danger: #7f1d1d;
 }
 
-/* Theme toggle button */
-.theme-toggle {
-    font-size: 1.1rem;
-    padding: 0.5rem 0.75rem;
-    min-width: auto;
-}
-
 * {
     box-sizing: border-box;
     margin: 0;
@@ -184,27 +177,6 @@ textarea::placeholder {
 /* ============================================
    DASHBOARD VIEW (AEC-style parameter grid)
    ============================================ */
-
-.expand-arrow {
-    display: inline-block;
-    font-size: 0.65rem;
-    color: var(--text-muted);
-    transition: transform 0.2s;
-}
-
-.expand-arrow.open {
-    transform: rotate(90deg);
-}
-
-.action-icon {
-    cursor: pointer;
-    color: var(--text-muted);
-    font-size: 0.9rem;
-}
-
-.action-icon:hover {
-    color: var(--primary-color);
-}
 
 /* Editor back-to-dashboard bar */
 .editor-back-bar {
@@ -285,162 +257,6 @@ textarea::placeholder {
     flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-}
-
-/* File Menu Dropdown */
-.file-menu {
-    position: relative;
-}
-
-.file-menu-toggle {
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-}
-
-.dropdown-arrow {
-    font-size: 0.7em;
-    opacity: 0.7;
-}
-
-.file-menu-dropdown {
-    display: none;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    min-width: 200px;
-    max-height: 80vh;
-    overflow-y: auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    z-index: 1000;
-    padding: 0.25rem 0;
-    margin-top: 0.25rem;
-}
-
-.file-menu:hover .file-menu-dropdown,
-.file-menu:focus-within .file-menu-dropdown {
-    display: block;
-}
-
-.menu-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    padding: 0.5rem 0.75rem;
-    border: none;
-    background: transparent;
-    color: var(--text-primary);
-    font-size: 0.85rem;
-    text-align: left;
-    cursor: pointer;
-    transition: background 0.15s;
-}
-
-.menu-item:hover {
-    background: var(--background);
-}
-
-.menu-divider {
-    height: 1px;
-    background: var(--border);
-    margin: 0.25rem 0;
-}
-
-/* Submenu for templates */
-.menu-submenu {
-    position: relative;
-}
-
-.menu-submenu-toggle {
-    cursor: default;
-}
-
-.submenu-arrow {
-    font-size: 0.7em;
-    opacity: 0.7;
-}
-
-.menu-submenu-content {
-    display: none;
-    position: absolute;
-    left: 100%;
-    top: 0;
-    min-width: 220px;
-    max-height: 400px;
-    overflow-y: auto;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-    padding: 0.25rem 0;
-    margin-left: 0.25rem;
-}
-
-.menu-submenu:hover .menu-submenu-content {
-    display: block;
-}
-
-/* Templates dropdown - needs scrolling for many items */
-.templates-dropdown {
-    max-height: 400px;
-    overflow-y: auto;
-}
-
-/* Project menu (header): luminaires and sensors of the current project */
-.templates-dropdown .menu-section {
-    padding: 0.4rem 0.75rem 0.2rem;
-    font-size: 0.72rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: var(--text-secondary);
-}
-
-.templates-dropdown .menu-section:not(:first-child) {
-    border-top: 1px solid var(--border);
-    margin-top: 0.25rem;
-}
-
-.templates-dropdown .menu-note {
-    padding: 0.4rem 0.75rem;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-    max-width: 260px;
-}
-
-/* Mobile: Full-width dropdown */
-@media (max-width: 768px) {
-    .file-menu-dropdown {
-        position: fixed;
-        top: auto;
-        left: 0.5rem;
-        right: 0.5rem;
-        width: auto;
-        min-width: auto;
-    }
-
-    .menu-submenu-content {
-        position: static;
-        border: none;
-        box-shadow: none;
-        margin-left: 1rem;
-        padding-left: 0.5rem;
-        border-left: 2px solid var(--border);
-        max-height: 200px;
-    }
-
-    .menu-submenu:hover .menu-submenu-content,
-    .menu-submenu .menu-submenu-content {
-        display: block;
-    }
-
-    .submenu-arrow {
-        transform: rotate(90deg);
-    }
 }
 
 /* Tablet: Start compressing */
@@ -546,25 +362,6 @@ textarea::placeholder {
     background: var(--background);
 }
 
-.btn-success {
-    background: var(--success-color);
-    color: white;
-}
-
-.btn-warning {
-    background: var(--warning-color);
-    color: white;
-}
-
-.btn-info {
-    background: #17a2b8;
-    color: white;
-}
-
-.btn-info:hover {
-    background: #138496;
-}
-
 /* Main Layout - single column, full width */
 .main-content {
     display: block;
@@ -577,16 +374,6 @@ textarea::placeholder {
     border-radius: 8px;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
     overflow: hidden;
-}
-
-.panel-header {
-    padding: 1rem;
-    border-bottom: 1px solid var(--border);
-    font-weight: 600;
-}
-
-.panel-body {
-    padding: 1rem;
 }
 
 /* Tabs */
@@ -737,71 +524,6 @@ textarea::placeholder {
     }
 }
 
-/* Form Elements */
-.form-group {
-    margin-bottom: 1rem;
-}
-
-.form-group label {
-    display: block;
-    margin-bottom: 0.25rem;
-    font-size: 0.875rem;
-    color: var(--text-secondary);
-    font-weight: 500;
-}
-
-.form-group input,
-.form-group select,
-.form-group textarea {
-    width: 100%;
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--border);
-    border-radius: 6px;
-    font-size: 0.875rem;
-    transition: border-color 0.2s;
-    background: var(--surface);
-    color: var(--text-primary);
-}
-
-.form-group input:focus,
-.form-group select:focus,
-.form-group textarea:focus {
-    outline: none;
-    border-color: var(--primary-color);
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
-}
-
-.form-group input:read-only {
-    background: var(--background);
-    color: var(--text-secondary);
-}
-
-/* Form hint for accessibility */
-.form-hint {
-    display: block;
-    margin-top: 0.25rem;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-}
-
-/* Checkbox form group */
-.form-checkbox {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.form-checkbox label {
-    display: inline;
-    margin-bottom: 0;
-    cursor: pointer;
-}
-
-.form-checkbox input[type="checkbox"] {
-    width: auto;
-    cursor: pointer;
-}
-
 /* Focus visible for keyboard navigation (accessibility) */
 :focus-visible {
     outline: 2px solid var(--primary-color);
@@ -828,20 +550,6 @@ textarea::placeholder {
 
 .skip-link:focus {
     top: 0;
-}
-
-/* Info Display */
-.info-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 0.5rem;
-}
-
-/* Mobile: Stack info grid */
-@media (max-width: 600px) {
-    .info-grid {
-        grid-template-columns: 1fr;
-    }
 }
 
 /* The editor's intensity table (the shared screen intensity-table): a
@@ -897,24 +605,6 @@ textarea::placeholder {
 .intensity-values .ui-grid-table tr:hover td,
 .intensity-values .ui-grid-table tr:hover .ui-cell {
     background: var(--background);
-}
-
-/* Diagram Toggle */
-.diagram-toggle {
-    display: flex;
-    gap: 2px;
-    background: var(--background);
-    padding: 2px;
-    border-radius: 6px;
-}
-
-/* Responsive diagram toggle */
-@media (max-width: 480px) {
-    .diagram-toggle {
-        gap: 1px;
-        padding: 1px;
-    }
-
 }
 
 /* Sensors tab diagrams */
@@ -983,21 +673,8 @@ textarea::placeholder {
     color: var(--primary-color);
 }
 
-/* Utilities */
-.text-center {
-    text-align: center;
-}
-
 .text-muted {
     color: var(--text-secondary);
-}
-
-.mt-1 {
-    margin-top: 0.5rem;
-}
-
-.mb-1 {
-    margin-bottom: 0.5rem;
 }
 
 .hidden {
@@ -1042,49 +719,6 @@ textarea::placeholder {
     }
 }
 
-.diagram-container {
-    display: flex;
-    justify-content: center;
-    max-width: 400px;
-    margin: 0 auto;
-}
-
-.diagram-container-large {
-    display: flex;
-    justify-content: center;
-    max-width: 600px;
-    margin: 0 auto;
-}
-
-/* Full-width diagram container */
-.diagram-fullwidth {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 500px;
-    background: var(--background);
-    border-radius: 8px;
-    padding: 1rem;
-}
-
-/* Responsive diagram container */
-@media (max-width: 768px) {
-    .diagram-fullwidth {
-        min-height: 400px;
-        padding: 0.5rem;
-        border-radius: 6px;
-    }
-}
-
-@media (max-width: 480px) {
-    .diagram-fullwidth {
-        min-height: 300px;
-        padding: 0.25rem;
-    }
-
-}
-
 /* ============================================
    RESPONSIVE SVG DETAIL LEVELS
 
@@ -1095,56 +729,6 @@ textarea::placeholder {
    these container-based rules provide additional
    control for the web app.
    ============================================ */
-
-/* Auto-sizing SVG container */
-.svg-responsive {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-}
-
-.svg-responsive svg {
-    width: 100%;
-    height: auto;
-    max-height: 100%;
-}
-
-/* Container query for auto-adjusting detail levels */
-/* Note: Container queries require modern browsers */
-@container (max-width: 400px) {
-    .svg-responsive svg .detail-full {
-        display: none;
-    }
-}
-
-@container (max-width: 300px) {
-    .svg-responsive svg .detail-compact,
-    .svg-responsive svg .detail-full {
-        display: none;
-    }
-}
-
-/* Fallback media queries for browsers without container query support */
-@media (max-width: 400px) {
-    .diagram-fullwidth svg .detail-full {
-        display: none;
-    }
-}
-
-@media (max-width: 300px) {
-    .diagram-fullwidth svg .detail-compact,
-    .diagram-fullwidth svg .detail-full {
-        display: none;
-    }
-}
-
-.zoom-level {
-    font-weight: 500;
-    min-width: 40px;
-    text-align: center;
-}
 
 /* Spectral Tab */
 .spectral-tab {
@@ -1164,12 +748,6 @@ textarea::placeholder {
 @keyframes pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.7; }
-}
-
-.hint-text {
-    text-align: center;
-    font-size: 0.85rem;
-    margin-top: 0.5rem;
 }
 
 .sub-tab {
@@ -1195,132 +773,9 @@ textarea::placeholder {
     color: white;
 }
 
-.diagram-svg {
-    width: 100%;
-    display: flex;
-    justify-content: center;
-}
-
-.diagram-svg svg {
-    max-width: 100%;
-    height: auto;
-}
-
-.tm30-cvg-diagram {
-    display: flex;
-    justify-content: center;
-}
-
-.tm30-cvg-legend {
-    text-align: center;
-    max-width: 500px;
-}
-
-.tm30-cvg-legend p {
-    margin: 0.25rem 0;
-    font-size: 0.85rem;
-}
-
-/* TM-30 Report (legacy, can be removed) */
-.tm30-report {
-    margin-top: 1.5rem;
-}
-
-.tm30-metrics {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.5rem;
-    margin: 1rem 0;
-    padding: 1rem;
-    background: var(--surface);
-    border-radius: 8px;
-    justify-content: center;
-}
-
-.tm30-metric {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-width: 80px;
-}
-
-.tm30-metric .metric-label {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-}
-
-.tm30-metric .metric-value {
-    font-size: 1.5rem;
-    font-weight: 700;
-    line-height: 1.2;
-}
-
-.tm30-diagrams {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    justify-content: center;
-    align-items: flex-start;
-}
-
-.tm30-cvg,
-.tm30-hue-chart {
-    background: var(--surface);
-    border-radius: 8px;
-    padding: 0.5rem;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-}
-
-.tm30-cvg svg,
-.tm30-hue-chart svg {
-    max-width: 100%;
-    height: auto;
-}
-
-@media (max-width: 900px) {
-    .tm30-diagrams {
-        flex-direction: column;
-        align-items: center;
-    }
-}
-
 /* ============================================
    SPECTRAL METRICS DISPLAY
    ============================================ */
-
-.metric-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 1rem;
-}
-
-.metric-card h4 {
-    margin: 0 0 0.75rem 0;
-    font-size: 0.9rem;
-    font-weight: 600;
-    color: var(--text-primary);
-    border-bottom: 1px solid var(--border);
-    padding-bottom: 0.5rem;
-}
-
-.metric-value {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: var(--primary-color);
-}
-
-.isolux-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    align-items: center;
-    margin-bottom: 1rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--border);
-}
 
 .control-group {
     display: flex;
@@ -1333,88 +788,6 @@ textarea::placeholder {
 .control-group input[type="range"] {
     width: 120px;
     accent-color: var(--primary, #3b82f6);
-}
-
-.control-value {
-    min-width: 3.5rem;
-    text-align: right;
-    font-weight: 600;
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-}
-
-.mounting-height-control {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 0.75rem;
-    background: var(--background);
-    border-radius: 6px;
-    font-size: 0.85rem;
-}
-
-.mounting-height-control label {
-    color: var(--text-secondary);
-    white-space: nowrap;
-}
-
-.mounting-height-control input[type="range"] {
-    width: 120px;
-    height: 4px;
-    -webkit-appearance: none;
-    background: var(--border);
-    border-radius: 2px;
-    cursor: pointer;
-}
-
-.mounting-height-control input[type="range"]::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 16px;
-    height: 16px;
-    background: var(--primary-color);
-    border-radius: 50%;
-    cursor: pointer;
-}
-
-.mounting-height-control input[type="range"]::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    background: var(--primary-color);
-    border: none;
-    border-radius: 50%;
-    cursor: pointer;
-}
-
-.mounting-height-control .value-display {
-    font-weight: 600;
-    color: var(--text-primary);
-    min-width: 50px;
-}
-
-@media (max-width: 600px) {
-    .mounting-height-control {
-        flex-wrap: wrap;
-        justify-content: center;
-    }
-
-    .mounting-height-control input[type="range"] {
-        width: 100%;
-        order: 3;
-    }
-}
-
-.summary-section {
-    background: var(--background);
-    border-radius: 8px;
-    padding: 1rem;
-}
-
-.summary-section h3 {
-    font-size: 1rem;
-    margin-bottom: 1rem;
-    color: var(--text-primary);
-    padding-bottom: 0.5rem;
-    border-bottom: 1px solid var(--border);
 }
 
 /* Scene container responsive */
@@ -1541,76 +914,6 @@ textarea::placeholder {
     }
 }
 
-.about-modal h2 {
-    margin: 0 0 0.25rem 0;
-    font-size: 1.75rem;
-    color: var(--text-primary);
-    font-weight: 700;
-}
-
-.about-subtitle {
-    margin: 0 0 1.25rem 0;
-    color: var(--primary-color);
-    font-size: 1rem;
-    font-weight: 500;
-}
-
-.about-description {
-    margin-bottom: 1.25rem;
-    padding: 1rem;
-    background: var(--background);
-    border-radius: 8px;
-    border-left: 3px solid var(--primary-color);
-}
-
-.about-description p {
-    margin: 0 0 0.5rem 0;
-    color: var(--text-secondary);
-    font-size: 0.9rem;
-    line-height: 1.5;
-}
-
-.about-description p:last-child {
-    margin-bottom: 0;
-}
-
-.about-highlight {
-    color: var(--text-primary) !important;
-    font-weight: 600;
-    margin-top: 0.75rem !important;
-}
-
-.about-links {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 1.25rem;
-    padding-bottom: 1rem;
-    border-bottom: 1px solid var(--border);
-}
-
-.about-links a {
-    color: var(--primary-color);
-    text-decoration: none;
-    font-weight: 500;
-}
-
-.about-links a:hover {
-    text-decoration: underline;
-}
-
-.about-version {
-    color: var(--text-muted);
-    font-size: 0.85rem;
-    font-family: monospace;
-}
-
-.about-modal .btn {
-    width: 100%;
-    padding: 0.75rem;
-    font-size: 1rem;
-}
-
 /* ============================================
    BIM PANEL STYLES
    TM-32-24 BIM Parameters display
@@ -1687,13 +990,6 @@ textarea::placeholder {
     margin-bottom: 10px;
 }
 
-.zonal-sensors-hint {
-    font-size: 0.75rem;
-    color: var(--text-secondary);
-    margin: 4px 0 6px;
-    line-height: 1.35;
-}
-
 /* What is moved on the Interior plan (shared screen interior-plan, hook) */
 .zonal-move-bar {
     display: flex;
@@ -1704,86 +1000,9 @@ textarea::placeholder {
     font-size: 0.8rem;
 }
 
-/* File menu sections (Project / Luminaire / Diagram and report) */
-.menu-section {
-    padding: 0.35rem 0.75rem 0.15rem;
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
-    max-width: 22rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.menu-item.menu-sub {
-    padding-left: 1.5rem;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-}
-
-.menu-item.menu-item-2line {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 0.1rem;
-}
-
-.menu-hint {
-    font-size: 0.72rem;
-    color: var(--text-secondary);
-}
-
-.menu-item.menu-row {
-    cursor: default;
-    gap: 0.5rem;
-    font-size: 0.8rem;
-    color: var(--text-secondary);
-}
-
-.menu-row-actions {
-    display: flex;
-    gap: 0.25rem;
-}
-
-.menu-chip {
-    padding: 0.1rem 0.45rem;
-    border: 1px solid var(--border);
-    border-radius: 4px;
-    background: transparent;
-    color: var(--text-primary);
-    font-size: 0.75rem;
-    cursor: pointer;
-}
-
-.menu-chip:hover {
-    background: var(--background);
-}
-
-.menu-item.disabled,
-.menu-item:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
 .file-info-sep,
 .file-info-part {
     color: var(--text-secondary);
-}
-
-/* File menu: room for the format names; checkboxes next to their text */
-.file-menu > .file-menu-dropdown:not(.templates-dropdown) {
-    min-width: 300px;
-}
-
-.menu-item.checkbox-item {
-    justify-content: flex-start;
-    gap: 0.4rem;
-}
-
-.menu-row-label {
-    white-space: nowrap;
 }
 
 /* Pick a place on the geodb-rs globe (components/location_picker.rs) */
@@ -2968,6 +2187,18 @@ button.ui-section-head {
     font-size: 13px;
 }
 
+.shell-back {
+    display: block;
+    max-width: 1100px;
+    margin: 0 auto 8px;
+    color: var(--text-secondary);
+    text-decoration: none;
+}
+
+.shell-back:hover {
+    color: var(--text-primary);
+}
+
 .shell-screen {
     max-width: 1100px;
     margin: 0 auto;
@@ -3723,4 +2954,14 @@ button.ui-section-head {
     padding: 6px 10px;
     border-radius: 6px;
     background: var(--bg-tertiary, rgba(127, 127, 127, 0.12));
+}
+
+/* The top panel (shared screen app-bar) in the web header */
+.app-bar-host {
+    display: flex;
+    align-items: center;
+}
+
+.app-bar-host [data-node="observer"] select {
+    max-width: 14em;
 }

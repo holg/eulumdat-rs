@@ -102,10 +102,10 @@ def in_the_designer():
     # ---- the 10° setting: its illuminance is named, the design's results stay
     lux = "[...document.querySelectorAll('td.val')].map(e => e.innerText).filter(t => t.endsWith('lux')).slice(0, 2)"
     before = p.ev(lux)
-    p.ev("""(() => { const s = document.querySelector('.observer-select'); s.value = 'v10'; s.dispatchEvent(new Event('change', {bubbles: true})); })()""")
+    p.ev("""(() => { const s = document.querySelector('[data-screen="app-bar"] [data-node="observer"] select'); s.value = 'v10'; s.dispatchEvent(new Event('change', {bubbles: true})); })()""")
     check("under the 10° setting its illuminance is shown", wait(p, f"!!{N('observer/em10')} && {N('observer/em10')}.innerText.includes('593 lx')", 6), text("observer/em10"))
     check("the design's own results stay on the 2° observer", p.ev(lux) == before, f"{before} → {p.ev(lux)}")
-    p.ev("""(() => { const s = document.querySelector('.observer-select'); s.value = 'v2'; s.dispatchEvent(new Event('change', {bubbles: true})); })()""")
+    p.ev("""(() => { const s = document.querySelector('[data-screen="app-bar"] [data-node="observer"] select'); s.value = 'v2'; s.dispatchEvent(new Event('change', {bubbles: true})); })()""")
     wait(p, f"!{N('observer/em10')}", 6)
 
     # ---- the design changes: the comparison follows

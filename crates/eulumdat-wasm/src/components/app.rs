@@ -1,11 +1,9 @@
 use eulumdat::atla::{Emitter, IntensityDistribution, LuminaireOpticalData};
 use eulumdat::{Eulumdat, IesParser, UnitSystem};
-use eulumdat_typst::{ReportGenerator, ReportOptions};
 use leptos::ev;
 use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
-use web_sys::HtmlInputElement;
 
 // JS binding for typst PDF compilation
 #[wasm_bindgen]
@@ -29,7 +27,7 @@ pub(crate) async fn compile_typst_to_pdf(typst_source: &str) -> Result<Vec<u8>, 
     }
 }
 
-use crate::i18n::{use_locale, LanguageSelectorCompact};
+use crate::i18n::use_locale;
 use eulumdat_app::screens::bim::has_bim_data;
 use eulumdat_app::screens::data::Part;
 use eulumdat_app::screens::diagrams::View;
@@ -38,9 +36,7 @@ use eulumdat_i18n::Locale;
 use super::bevy_scene::BevySceneViewer;
 use super::greenhouse_demo::GreenhouseDemo;
 use super::rt_scene::RtSceneViewer;
-use super::sensor_view::{
-    report_typst, RecognisedSensorLdt, SensorFile, SensorFiles, SensorUi, SensorView,
-};
+use super::sensor_view::{RecognisedSensorLdt, SensorFile, SensorFiles, SensorUi, SensorView};
 use super::skyglow_demo::SkyglowDemo;
 use super::templates::ALL_TEMPLATES;
 use super::theme::{ThemeMode, ThemeProvider};
@@ -53,10 +49,6 @@ const LDT_TIMESTAMP_KEY: &str = "eulumdat_ldt_timestamp";
 pub const PENDING_FILE_KEY: &str = "eulumdat_pending_file";
 
 /// All features (PDF/Typst export, Maps Designer) are enabled by default.
-fn is_export_enabled() -> bool {
-    true
-}
-
 /// Log color data (CCT/CRI) for debugging spectral synthesis
 fn log_color_data(filename: &str, doc: &LuminaireOpticalData) {
     web_sys::console::group_collapsed_1(&format!("[Color Data] {}", filename).into());
@@ -619,10 +611,6 @@ fn get_template_name(template_name: &str, locale: &Locale) -> String {
     }
 }
 
-/// Replace file extension with a new one
-/// localStorage: the File menu's "with the saved Light scenes" choice.
-const EXPORT_SCENES_KEY: &str = "eulumdat_export_scenes";
-
 /// A file name without folder separators or characters browsers refuse.
 fn safe_file_name(name: &str) -> String {
     let s: String = name
@@ -854,7 +842,7 @@ pub fn App() -> impl IntoView {
     // i18n locale for UI strings
     let locale = use_locale();
     let (drag_active, set_drag_active) = signal(false);
-    let (theme_mode, set_theme_mode) = signal(detect_system_theme());
+    let (theme_mode, set_theme_mode) = signal(crate::shell::initial_theme());
     let (unit_system, set_unit_system) = signal(load_unit_system());
     // Save unit system to localStorage on change
     Effect::new(move |_| {
@@ -960,6 +948,7 @@ pub fn App() -> impl IntoView {
     // Presence / motion sensors from GLDF containers and SensXML files.
     let sensor_files: RwSignal<Vec<SensorFile>> = RwSignal::new(Vec::new());
     provide_context(SensorFiles(sensor_files));
+    crate::shell::follow_sensors();
     // Sensors tab state (app-wide, so the PDF report can include the sensor).
     let sensor_ui = SensorUi::new(sensor_files);
     provide_context(sensor_ui);
@@ -1052,13 +1041,8 @@ pub fn App() -> impl IntoView {
     Effect::new(move |_| {
         sensor_ui.luminaire_loaded.set(current_file.get().is_some());
     });
-    let (show_about, set_show_about) = signal(false);
-
     // C-plane rotation for IES↔LDT axis correction (EU C0‖length vs US C0⊥length)
-    let (rotate_c_planes, set_rotate_c_planes) = signal(false);
-
-    // Check if PDF/Typst export is enabled (via secret URL)
-    let export_enabled = is_export_enabled();
+    let (rotate_c_planes, _) = signal(false);
 
     // Save to localStorage whenever the atla document changes. Converts
     // back to Eulumdat at the boundary — callers that *know* they have a
@@ -1649,14 +1633,6 @@ pub fn App() -> impl IntoView {
         set_active_tab.set(Tab::Diagram2D);
     });
 
-    // Handlers
-    let on_new_file = move |_| {
-        clear_pristine_ldc();
-        set_atla_doc.set(create_default_atla());
-        set_current_file.set(None);
-        set_selected_lamp_set.set(0);
-    };
-
     // Base name of exported files: the opened file (without folders and
     // extension), else the luminaire's name or number.
     let export_base = move || -> String {
@@ -1678,119 +1654,6 @@ pub fn App() -> impl IntoView {
             .unwrap_or_else(|| "luminaire".to_string());
         safe_file_name(&name)
     };
-    // What a TM-33-23 file of the current luminaire carries (menu labels).
-    let tm33_contents = Memo::new(move |_| eulumdat::atla::tm33::contents(&atla_doc.get()));
-
-    let on_save_ldt = move |_| {
-        // Export from ATLA → LDT
-        let content = atla_doc.get().to_eulumdat().to_ldt();
-        super::file_handler::download_file(
-            &format!("{}.ldt", export_base()),
-            &content,
-            "text/plain",
-        );
-    };
-
-    let on_export_ies = move |_| {
-        // Export from ATLA → Eulumdat → IES
-        let opts = eulumdat::IesExportOptions {
-            rotate_c_planes: if rotate_c_planes.get() { -90.0 } else { 0.0 },
-            ..Default::default()
-        };
-        let content =
-            eulumdat::IesExporter::export_with_options(&atla_doc.get().to_eulumdat(), &opts);
-        super::file_handler::download_ies(&format!("{}.ies", export_base()), &content);
-    };
-
-    // IES TM-33-23 (with the TM-32-24 BIM blocks when the luminaire has them),
-    // TM-27 SPDX (the spectrum alone), ATLA S001 / UNI 11733, GLDF
-    let export = move |format| {
-        crate::shell::exports::save(
-            &atla_doc.get_untracked(),
-            &export_base(),
-            format,
-            &today_iso(),
-        )
-    };
-    use crate::shell::exports::Export;
-    let on_export_tm33_xml = move |_| export(Export::Tm33Xml);
-    let on_export_tm33_json = move |_| export(Export::Tm33Json);
-    let on_export_spdx = move |_| export(Export::Spdx(selected_lamp_set.get_untracked()));
-    let on_export_atla_xml = move |_| export(Export::AtlaXml);
-    let on_export_atla_json = move |_| export(Export::AtlaJson);
-    let on_export_gldf = move |_| export(Export::Gldf);
-
-    // Project file: the saved Light scenes only when asked for (remembered).
-    let export_scenes = RwSignal::new(
-        web_sys::window()
-            .and_then(|w| w.local_storage().ok().flatten())
-            .and_then(|s| s.get_item(EXPORT_SCENES_KEY).ok().flatten())
-            .is_some_and(|v| v == "1"),
-    );
-
-    let on_export_report_typ = move |_| {
-        // Generate Typst report from the current LDT
-        let ldc_val = ldc.get();
-        let generator = ReportGenerator::new(&ldc_val);
-        let content = generator.generate_typst(&ReportOptions::default());
-        let filename = current_file
-            .get()
-            .map(|_| format!("{}.typ", export_base()))
-            .unwrap_or_else(|| "photometric_report.typ".to_string());
-        super::file_handler::download_file(&filename, &content, "text/plain");
-    };
-
-    // Signal to track PDF export loading state
-    let (pdf_exporting, set_pdf_exporting) = signal(false);
-
-    let on_export_report_pdf = move |_| {
-        // Generate Typst report with inline SVGs and compile to PDF via WASM
-        let ldc_val = ldc.get();
-        let default_name = current_file
-            .get()
-            .map(|_| format!("{}.pdf", export_base()))
-            .unwrap_or_else(|| "photometric_report.pdf".to_string());
-        // photometric report, with the selected sensor (Sensors tab) as a
-        // chapter, or the sensor report alone when no luminaire is loaded;
-        // a measured spectrum adds the colour-quality chapter
-        let doc = atla_doc.get_untracked();
-        let (typst_source, filename) = report_typst(
-            &sensor_ui,
-            &ldc_val,
-            &ldc_val,
-            &locale.get_untracked().ui.sensor.loaded_ldt,
-            default_name,
-            report_spectrum(&doc)
-                .as_ref()
-                .map(|(spd, n)| (spd, n.as_str())),
-        );
-
-        set_pdf_exporting.set(true);
-
-        // Compile using typst WASM
-        wasm_bindgen_futures::spawn_local(async move {
-            match compile_typst_to_pdf(&typst_source).await {
-                Ok(pdf_bytes) => {
-                    super::file_handler::download_bytes(&filename, &pdf_bytes, "application/pdf");
-                }
-                Err(e) => {
-                    web_sys::console::error_1(&format!("PDF export failed: {}", e).into());
-                    // Fallback: download .typ file
-                    web_sys::window()
-                        .unwrap()
-                        .alert_with_message(&format!(
-                            "PDF export failed: {}. Downloading .typ file instead.",
-                            e
-                        ))
-                        .ok();
-                    let typ_filename = filename.replace(".pdf", ".typ");
-                    super::file_handler::download_file(&typ_filename, &typst_source, "text/plain");
-                }
-            }
-            set_pdf_exporting.set(false);
-        });
-    };
-
     // Helper to generate SVG for the current diagram
     let generate_current_svg = move || -> Option<(String, String)> {
         let current_tab = active_tab.get();
@@ -1836,8 +1699,8 @@ pub fn App() -> impl IntoView {
         }
     };
 
-    // (made once per change, not once per menu item that asks)
-    let has_diagram = Memo::new(move |_| generate_current_svg().is_some());
+    // (whether the page shown has a picture, without drawing it)
+    let has_diagram = Memo::new(move |_| crate::shell::shown_picture(&locale.get()).is_some());
 
     let on_export_svg = move |_| {
         if let Some((svg_content, default_filename)) = generate_current_svg() {
@@ -1871,9 +1734,37 @@ pub fn App() -> impl IntoView {
         }
     };
 
-    let on_toggle_theme = move |_| {
-        set_theme_mode.update(|m| *m = m.toggle());
-    };
+    // the web's own File items (in the shared top panel): the shown diagram
+    let host_items = Signal::derive(move || {
+        let loc = locale.get();
+        let group = loc.ui.header.file_menu.section_diagram.clone();
+        let svg = match crate::shell::shown_picture(&loc) {
+            Some((name, _)) => format!("{} ({name})", loc.ui.header.export_svg_prefix),
+            None => loc.ui.header.export_svg_prefix.clone(),
+        };
+        let has = has_diagram.get();
+        [
+            ("svg", svg),
+            ("png", loc.ui.header.export_png.clone()),
+            ("jpeg", loc.ui.header.export_jpeg.clone()),
+        ]
+        .into_iter()
+        .map(|(key, label)| {
+            let o = eulumdat_app::ui::Opt::new(key, label).group(&group);
+            if has {
+                o
+            } else {
+                o.disabled()
+            }
+        })
+        .collect::<Vec<_>>()
+    });
+    let host_item = Callback::new(move |key: String| match key.as_str() {
+        "svg" => on_export_svg(()),
+        "png" => on_export_png(()),
+        "jpeg" => on_export_jpeg(()),
+        _ => {}
+    });
 
     // Charts (pictures, PDFs) open the shared digitizer in a dialog; a
     // pasted screenshot (Ctrl+V / ⌘V outside text fields) opens it too
@@ -2115,14 +2006,6 @@ pub fn App() -> impl IntoView {
     ));
     provide_context(open_project_item);
 
-    let on_file_input = move |ev: ev::Event| {
-        let input: HtmlInputElement = ev.target().unwrap().unchecked_into();
-        if let Some(list) = input.files() {
-            open_file_list((0..list.length()).filter_map(|i| list.get(i)).collect());
-        }
-        input.set_value("");
-    };
-
     let on_dragover = move |ev: ev::DragEvent| {
         ev.prevent_default();
         set_drag_active.set(true);
@@ -2152,325 +2035,16 @@ pub fn App() -> impl IntoView {
                 <header class="header" role="banner">
                     <h1><a class="brand-link" href="../" title="Candelabra">{move || locale.get().ui.header.title.clone()}</a></h1>
                     <div class="header-actions">
-                        // File menu dropdown
-                        <div class="file-menu">
-                            <button class="btn btn-secondary file-menu-toggle">
-                                {move || locale.get().ui.header.file.clone()}
-                                <span class="dropdown-arrow">" ▾"</span>
-                            </button>
-                            <div class="file-menu-dropdown">
-                                <button class="menu-item" on:click=on_new_file>
-                                    {move || locale.get().ui.header.new.clone()}
-                                </button>
-                                <label class="menu-item" role="button" tabindex="0">
-                                    {move || locale.get().ui.header.open.clone()}
-                                    <input
-                                        type="file"
-                                        accept=".ldt,.LDT,.ies,.IES,.gldf,.GLDF,.xml,.XML,.json,.JSON,.spdx,.SPDX,.spd,.SPD,.csv,.CSV,.oxl,.OXL,.oxc,.OXC,.png,.PNG,.jpg,.JPG,.jpeg,.JPEG,.webp,.WEBP,.pdf,.PDF,.tm25ray,.TM25RAY,.ray,.RAY"
-                                        multiple
-                                        style="display: none;"
-                                        on:change=on_file_input
-                                        aria-label="Open LDT, IES, SPDX, XML, or JSON file"
-                                    />
-                                </label>
-                                // Project: the whole project as one file
-                                <div class="menu-divider"></div>
-                                <div class="menu-section">
-                                    {move || {
-                                        let l = locale.get();
-                                        format!(
-                                            "{} · {}",
-                                            l.ui.header.file_menu.section_project,
-                                            projects.current_name().unwrap_or_else(|| l.dashboard.projects.demo.clone())
-                                        )
-                                    }}
-                                </div>
-                                <button
-                                    class=move || if projects.is_demo() { "menu-item disabled" } else { "menu-item" }
-                                    disabled=move || projects.is_demo()
-                                    title=move || {
-                                        let fm = locale.get().ui.header.file_menu;
-                                        if projects.is_demo() { fm.project_demo_note } else { fm.export_project_tooltip }
-                                    }
-                                    on:click=move |_| projects.export_current_with(export_scenes.get_untracked())
-                                >
-                                    {move || format!("💾 {}", locale.get().ui.header.file_menu.export_project)}
-                                </button>
-                                {move || {
-                                    let n = projects.scene_count();
-                                    (n > 0 && !projects.is_demo()).then(|| view! {
-                                        <label class="menu-item checkbox-item menu-sub">
-                                            <input
-                                                type="checkbox"
-                                                prop:checked=move || export_scenes.get()
-                                                on:change=move |ev| {
-                                                    let on = ev.target().unwrap().unchecked_into::<HtmlInputElement>().checked();
-                                                    export_scenes.set(on);
-                                                    if let Some(st) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
-                                                        let _ = st.set_item(EXPORT_SCENES_KEY, if on { "1" } else { "0" });
-                                                    }
-                                                }
-                                            />
-                                            {move || format!(" {}", locale.get().ui.header.file_menu.include_scenes.replace("{n}", &n.to_string()))}
-                                        </label>
-                                    })
-                                }}
-                                // Luminaire: the one in the editor, in every format
-                                <div class="menu-divider"></div>
-                                <div class="menu-section">
-                                    {move || {
-                                        let l = locale.get();
-                                        let lum = ldc.get();
-                                        let name = [lum.luminaire_name.trim(), lum.luminaire_number.trim()]
-                                            .into_iter()
-                                            .find(|s| !s.is_empty())
-                                            .map(str::to_string)
-                                            .or_else(|| current_file.get());
-                                        match name {
-                                            Some(n) => format!("{} · {}", l.ui.header.file_menu.section_luminaire, n),
-                                            None => l.ui.header.file_menu.section_luminaire.clone(),
-                                        }
-                                    }}
-                                </div>
-                                <button class="menu-item" on:click=on_save_ldt>
-                                    {move || locale.get().ui.header.file_menu.ldt.clone()}
-                                </button>
-                                <button class="menu-item" on:click=on_export_ies>
-                                    {move || locale.get().ui.header.file_menu.ies.clone()}
-                                </button>
-                                <label class="menu-item checkbox-item menu-sub" title=move || locale.get().ui.header.rotate_c_planes_tooltip.clone()>
-                                    <input
-                                        type="checkbox"
-                                        prop:checked=move || rotate_c_planes.get()
-                                        on:change=move |ev| {
-                                            let checked = ev.target().unwrap().unchecked_into::<HtmlInputElement>().checked();
-                                            set_rotate_c_planes.set(checked);
-                                        }
-                                    />
-                                    {move || format!(" {}", locale.get().ui.header.rotate_c_planes)}
-                                </label>
-                                {move || {
-                                    let l = locale.get();
-                                    let fm = l.ui.header.file_menu.clone();
-                                    let c = tm33_contents.get();
-                                    let mut carries: Vec<String> = Vec::new();
-                                    if c.photometry { carries.push(fm.has_photometry.clone()); }
-                                    if c.spectrum { carries.push(fm.has_spectrum.clone()); }
-                                    if c.colour { carries.push(fm.has_colour.clone()); }
-                                    if c.bim { carries.push(fm.has_bim.clone()); }
-                                    if c.custom { carries.push(fm.has_custom.clone()); }
-                                    let hint = carries.join(" · ");
-                                    let tip = if c.bim { fm.tm32_tooltip.clone() } else { fm.tm33_tooltip.clone() };
-                                    let (xml, json) = if c.bim {
-                                        (fm.tm32_xml.clone(), fm.tm32_json.clone())
-                                    } else {
-                                        (fm.tm33_xml.clone(), fm.tm33_json.clone())
-                                    };
-                                    let hint2 = hint.clone();
-                                    let tip2 = tip.clone();
-                                    view! {
-                                        <button class="menu-item menu-item-2line" title=tip on:click=on_export_tm33_xml>
-                                            <span>{xml}</span>
-                                            <span class="menu-hint">{hint}</span>
-                                        </button>
-                                        <button class="menu-item menu-item-2line" title=tip2 on:click=on_export_tm33_json>
-                                            <span>{json}</span>
-                                            <span class="menu-hint">{hint2}</span>
-                                        </button>
-                                        {c.spectrum.then(|| view! {
-                                            <button class="menu-item menu-item-2line" title=fm.tm27_tooltip.clone() on:click=on_export_spdx>
-                                                <span>{fm.tm27.clone()}</span>
-                                                <span class="menu-hint">{fm.tm27_hint.clone()}</span>
-                                            </button>
-                                        })}
-                                        <div class="menu-item menu-row" title=fm.atla_tooltip.clone()>
-                                            <span class="menu-row-label">{fm.atla.clone()}</span>
-                                            <span class="menu-row-actions">
-                                                <button class="menu-chip" on:click=on_export_atla_xml>"XML"</button>
-                                                <button class="menu-chip" on:click=on_export_atla_json>"JSON"</button>
-                                            </span>
-                                        </div>
-                                        <button class="menu-item" on:click=on_export_gldf>{l.ui.app_bar.gldf.clone()}</button>
-                                    }
-                                }}
-                                <div class="menu-divider"></div>
-                                <div class="menu-section">{move || locale.get().ui.header.file_menu.section_diagram.clone()}</div>
-                                <button
-                                    class=move || {
-                                        if has_diagram.get() { "menu-item" } else { "menu-item disabled" }
-                                    }
-                                    on:click=on_export_svg
-                                    disabled=move || !has_diagram.get()
-                                >
-                                    {move || {
-                                        let tab = active_tab.get();
-                                        let loc = locale.get();
-                                        let prefix = loc.ui.header.export_svg_prefix.clone();
-                                        match tab {
-                                            Tab::Spectral => format!("{} ({})", prefix, loc.ui.tabs.spectral),
-                                            // a page with a picture: what it shows
-                                            _ => match crate::shell::shown_picture(&loc) {
-                                                Some((name, _)) => format!("{} ({})", prefix, name),
-                                                None => prefix,
-                                            },
-                                        }
-                                    }}
-                                </button>
-                                <button
-                                    class=move || {
-                                        if has_diagram.get() { "menu-item" } else { "menu-item disabled" }
-                                    }
-                                    on:click=on_export_png
-                                    disabled=move || !has_diagram.get()
-                                >
-                                    {move || locale.get().ui.header.export_png.clone()}
-                                </button>
-                                <button
-                                    class=move || {
-                                        if has_diagram.get() { "menu-item" } else { "menu-item disabled" }
-                                    }
-                                    on:click=on_export_jpeg
-                                    disabled=move || !has_diagram.get()
-                                >
-                                    {move || locale.get().ui.header.export_jpeg.clone()}
-                                </button>
-                                // PDF/Typst export - only shown on secret URL
-                                {move || export_enabled.then(|| view! {
-                                    <button
-                                        class="menu-item"
-                                        on:click=on_export_report_pdf
-                                        disabled=move || pdf_exporting.get()
-                                        title=move || locale.get().ui.header.export_pdf_tooltip.clone()
-                                    >
-                                        {move || if pdf_exporting.get() { locale.get().ui.header.generating_pdf.clone() } else { locale.get().ui.header.export_pdf.clone() }}
-                                    </button>
-                                    <button
-                                        class="menu-item"
-                                        on:click=on_export_report_typ
-                                        title=move || locale.get().ui.header.export_typ_tooltip.clone()
-                                    >
-                                        {move || locale.get().ui.header.export_typ.clone()}
-                                    </button>
-                                })}
-                                <div class="menu-divider"></div>
-                                <a
-                                    class="menu-item"
-                                    href="https://github.com/holg/eulumdat-rs"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                >
-                                    {move || locale.get().ui.header.github.clone()}
-                                </a>
-                                <button
-                                    class="menu-item"
-                                    on:click=move |_| set_show_about.set(true)
-                                >
-                                    {move || locale.get().ui.header.about.clone()}
-                                </button>
-                            </div>
-                        </div>
-                        // Project menu: the current project's luminaires and sensors
-                        // (the Demo project = the bundled templates + demo sensors)
-                        <div class="file-menu">
-                            <button class="btn btn-secondary file-menu-toggle">
-                                {move || format!("📁 {}", projects.current_name()
-                                    .unwrap_or_else(|| locale.get().dashboard.projects.demo.clone()))}
-                                <span class="dropdown-arrow">" ▾"</span>
-                            </button>
-                            <div class="file-menu-dropdown templates-dropdown">
-                                {move || {
-                                    let l = locale.get();
-                                    use crate::projects::ItemKind;
-                                    let entries = projects.entries();
-                                    let of = |k: ItemKind| -> Vec<_> {
-                                        entries.iter().filter(|e| e.kind == k).cloned().collect()
-                                    };
-                                    let (lums, sens, scenes, floors) = (
-                                        of(ItemKind::Luminaire),
-                                        of(ItemKind::Sensor),
-                                        of(ItemKind::Scene),
-                                        of(ItemKind::Floor),
-                                    );
-                                    let item = move |e: super::projects_ui::ProjectEntry, l: &Locale| {
-                                        let (label, title) = match &e.source {
-                                            super::projects_ui::EntrySource::Template(i) => {
-                                                let t = ALL_TEMPLATES[*i];
-                                                (get_template_name(t.name, l), t.description.to_string())
-                                            }
-                                            _ => (e.name.clone(), e.name.clone()),
-                                        };
-                                        view! {
-                                            <button class="menu-item" title=title
-                                                on:click=move |_| open_entry(e.clone())
-                                            >{label}</button>
-                                        }
-                                    };
-                                    let n_sens = sens.len();
-                                    let empty = (lums.is_empty() && sens.is_empty())
-                                        .then(|| l.dashboard.projects.empty.clone());
-                                    view! {
-                                        <button class="menu-item projects-overview-open" on:click=move |_| projects.overview.set(true)>
-                                            {format!("🗂 {}…", l.dashboard.projects_overview.all_projects)}
-                                        </button>
-                                        <div class="menu-section">{format!("💡 {}", l.dashboard.projects.luminaires_title)}</div>
-                                        {empty.map(|t| view! { <div class="menu-note">{t}</div> })}
-                                        {lums.into_iter().map(|e| item(e, &l)).collect_view()}
-                                        {(n_sens > 0).then(|| view! {
-                                            <div class="menu-section">{format!("📡 {}", l.dashboard.projects.sensors_title)}</div>
-                                        })}
-                                        {sens.into_iter().map(|e| item(e, &l)).collect_view()}
-                                        {(!scenes.is_empty()).then(|| view! {
-                                            <div class="menu-section">{format!("🎬 {}", l.dashboard.projects.scenes_title)}</div>
-                                        })}
-                                        {scenes.into_iter().map(|e| item(e, &l)).collect_view()}
-                                        {(!floors.is_empty()).then(|| view! {
-                                            <div class="menu-section">{format!("🏢 {}", l.dashboard.projects.floors_title)}</div>
-                                        })}
-                                        {floors.into_iter().map(|e| item(e, &l)).collect_view()}
-                                    }
-                                }}
-                            </div>
-                        </div>
-                        // Templates loading indicator
+                        {crate::shell::app_bar(crate::shell::AppBarLinks {
+                            set_theme: set_theme_mode,
+                            set_view_mode,
+                            set_tab: set_active_tab,
+                            items: host_items,
+                            on_item: host_item,
+                        })}
                         {move || templates_loading.get().then(|| view! {
                             <span class="templates-loading">{move || locale.get().ui.header.loading.clone()}</span>
                         })}
-                        // Settings
-                        <button
-                            class="btn btn-secondary theme-toggle"
-                            on:click=on_toggle_theme
-                            title=move || match theme_mode.get() {
-                                ThemeMode::Light => locale.get().ui.header.switch_to_dark.clone(),
-                                ThemeMode::Dark => locale.get().ui.header.switch_to_light.clone(),
-                            }
-                        >
-                            {move || match theme_mode.get() {
-                                ThemeMode::Light => "🌙",
-                                ThemeMode::Dark => "☀️",
-                            }}
-                        </button>
-                        <button
-                            class="btn btn-secondary"
-                            on:click=move |_| {
-                                set_unit_system.update(|u| {
-                                    *u = match u {
-                                        UnitSystem::Metric => UnitSystem::Imperial,
-                                        UnitSystem::Imperial => UnitSystem::Metric,
-                                    };
-                                });
-                            }
-                            title=move || match unit_system.get() {
-                                UnitSystem::Metric => locale.get().ui.header.switch_to_imperial.clone(),
-                                UnitSystem::Imperial => locale.get().ui.header.switch_to_metric.clone(),
-                            }
-                        >
-                            {move || match unit_system.get() {
-                                UnitSystem::Metric => locale.get().ui.header.unit_si.clone(),
-                                UnitSystem::Imperial => locale.get().ui.header.unit_imp.clone(),
-                            }}
-                        </button>
-                        <super::observer_ui::ObserverSelect/>
-                        <LanguageSelectorCompact />
                     </div>
                 </header>
 
@@ -2765,36 +2339,6 @@ pub fn App() -> impl IntoView {
             // Charts → the shared digitizer, in a dialog
             {crate::shell::chart_dialog(set_active_tab)}
 
-            // About Modal
-            {move || {
-                if show_about.get() {
-                    view! {
-                        <div class="modal-overlay" on:click=move |_| set_show_about.set(false)>
-                            <div class="modal-content about-modal" on:click=|e| e.stop_propagation()>
-                                <h2>{move || locale.get().ui.about.title.clone()}</h2>
-                                <p class="about-subtitle">{move || locale.get().ui.about.subtitle.clone()}</p>
-                                <div class="about-description">
-                                    <p>{move || locale.get().ui.about.desc_parsing.clone()}</p>
-                                    <p>{move || locale.get().ui.about.desc_diagrams.clone()}</p>
-                                    <p class="about-highlight">{move || locale.get().ui.about.desc_platforms.clone()}</p>
-                                </div>
-                                <div class="about-links">
-                                    <a href="https://github.com/holg/eulumdat-rs" target="_blank" rel="noopener noreferrer">
-                                        {move || locale.get().ui.header.github.clone()}
-                                    </a>
-                                    <span class="about-version">"v0.4.0"</span>
-                                </div>
-                                <button class="btn btn-primary" on:click=move |_| set_show_about.set(false)>
-                                    {move || locale.get().ui.about.close.clone()}
-                                </button>
-                            </div>
-                        </div>
-                    }.into_any()
-                } else {
-                    // Empty fragment when modal is hidden
-                    view! { <div style="display:none"></div> }.into_any()
-                }
-            }}
         </ThemeProvider>
     }.into_any()
 }

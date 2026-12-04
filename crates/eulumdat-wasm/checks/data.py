@@ -128,7 +128,7 @@ def editor():
 
 def spectrum_kept():
     print("== what an LDT cannot hold stays")
-    SPDX = "[...document.querySelectorAll('.file-menu-dropdown .menu-item')].some(e => e.innerText.includes('.spdx'))"
+    SPDX = "[...document.querySelectorAll('[data-screen=\"app-bar\"] [data-node=\"file\"] [data-part=menu-item]')].some(e => e.dataset.key === 'spdx' && !e.disabled)"
     p = browser.Page("wide", "en", viewport=(1400, 1000))
     p.open("/app/#tab=info&sample=demo-led-3000k", settle=8)
     check("a luminaire with a spectrum", wait(p, f"!!{N('general/name')} && {SPDX}", 30))

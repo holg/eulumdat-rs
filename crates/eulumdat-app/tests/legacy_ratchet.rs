@@ -22,8 +22,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The web crates' sources, relative to the workspace's `crates/`.
-const WEB_SOURCES: [&str; 2] = ["eulumdat-wasm/src", "eulumdat-wasm-quiz/src"];
+/// The web crate's sources, relative to the workspace's `crates/` (the
+/// separate quiz app is gone: the quiz is the shared screen `quiz`).
+const WEB_SOURCES: [&str; 1] = ["eulumdat-wasm/src"];
 
 /// Where Leptos views belong: the renderer of shared screens and the shell.
 const ALLOWED: [&str; 2] = ["eulumdat-wasm/src/screen/", "eulumdat-wasm/src/shell/"];

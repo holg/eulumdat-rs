@@ -34,6 +34,22 @@ thread_local! {
     static SHOWN: RefCell<Option<Shown>> = const { RefCell::new(None) };
     /// Counts what the menus must look at again: another page, another view.
     static SHOWN_REV: ArcRwSignal<u64> = ArcRwSignal::new(0);
+    /// Told of the app's changes (a page's luminaire arrives after the page).
+    static FOLLOW: RefCell<Option<eulumdat_app::app::Watch>> = const { RefCell::new(None) };
+}
+
+/// The menus look again when the app's luminaire changed (once the screens
+/// have taken it).
+fn follow_app() {
+    FOLLOW.with(|follow| {
+        if follow.borrow().is_some() {
+            return;
+        }
+        let watch = super::app().watch(|| {
+            set_timeout(shown_changed, std::time::Duration::ZERO);
+        });
+        *follow.borrow_mut() = Some(watch);
+    });
 }
 
 /// This page's picture is what the menus save, until the page is gone.
@@ -45,6 +61,7 @@ fn show(page: Shown) {
         _ => false,
     };
     SHOWN.with(|shown| *shown.borrow_mut() = Some(page.clone()));
+    follow_app();
     shown_changed();
     on_cleanup(move || {
         let gone = SHOWN.with(|shown| {
