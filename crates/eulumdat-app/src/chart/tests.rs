@@ -31,6 +31,7 @@ fn a_page_drawn_in_its_painting_order() {
             y: 90.0,
             size: 8.0,
             width: 30.0,
+            turn: 0,
         }],
         paths: vec![PathItem {
             subpaths: vec![vec![(0.0, 0.0), (50.0, 50.0)]],

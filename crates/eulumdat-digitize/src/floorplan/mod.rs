@@ -446,7 +446,13 @@ impl Drawing {
             let text = t.text.trim();
             if !text.is_empty() {
                 let mut l = Label::new(text.to_string(), t.x, t.y, t.size, usize::MAX);
-                l.bbox = Some((t.x, t.y - t.size, t.x + t.width.max(0.0), t.y));
+                l.turn = t.turn;
+                let w = t.width.max(0.0);
+                l.bbox = Some(match t.turn {
+                    90 => (t.x - t.size, t.y - w, t.x, t.y),
+                    -90 => (t.x, t.y, t.x + t.size, t.y + w),
+                    _ => (t.x, t.y - t.size, t.x + w, t.y),
+                });
                 d.texts.push(l);
             }
         }

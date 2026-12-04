@@ -1629,6 +1629,7 @@ mod tests {
             y,
             size: 8.0,
             width: 4.4 * t.chars().count() as f64,
+            turn: 0,
         }
     }
 

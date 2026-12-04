@@ -53,6 +53,10 @@ pub struct TextRun {
     pub y: f64,
     pub size: f64,
     pub width: f64,
+    /// Quarter turns of its baseline on the page (y down): 0 = upright,
+    /// 90 = read bottom to top, -90 = top to bottom. A turned run's `x`, `y`
+    /// are where its baseline starts and `width` its length along it.
+    pub turn: i32,
 }
 
 impl TextRun {
@@ -1696,12 +1700,29 @@ impl Interpreter<'_> {
                     let size = gs.font_size * trm.scale();
                     if !text.trim().is_empty() && size > 0.0 {
                         self.items += 1;
+                        // the baseline's direction on the page (y down)
+                        let (dx, dy) = (end.0 - origin.0, end.1 - origin.1);
+                        let turn = if dy.abs() > 2.0 * dx.abs() && dy.abs() > 0.0 {
+                            if dy < 0.0 {
+                                90
+                            } else {
+                                -90
+                            }
+                        } else {
+                            0
+                        };
+                        let (x, width) = if turn == 0 {
+                            (origin.0.min(end.0), dx.abs())
+                        } else {
+                            (origin.0, dx.hypot(dy))
+                        };
                         self.out.texts.push(TextRun {
                             text: text.trim().to_string(),
-                            x: origin.0.min(end.0),
+                            x,
                             y: origin.1,
                             size,
-                            width: (end.0 - origin.0).abs(),
+                            width,
+                            turn,
                         });
                     }
                     tm = Matrix([1.0, 0.0, 0.0, 1.0, advance, 0.0]).then(&tm);
@@ -1772,7 +1793,7 @@ fn merge_runs(mut runs: Vec<TextRun>) -> Vec<TextRun> {
     });
     let mut out: Vec<TextRun> = Vec::with_capacity(runs.len());
     for r in runs {
-        if let Some(prev) = out.last_mut() {
+        if let Some(prev) = out.last_mut().filter(|p| p.turn == 0 && r.turn == 0) {
             let same_line = (prev.y - r.y).abs() < 0.2 * prev.size.max(r.size)
                 && (prev.size - r.size).abs() < 0.3 * prev.size.max(r.size);
             let gap = r.x - (prev.x + prev.width);
@@ -1830,6 +1851,7 @@ mod tests {
             y: 100.0,
             size: 10.0,
             width: 5.5,
+            turn: 0,
         };
         let m = merge_runs(vec![
             r("0", 111.0),

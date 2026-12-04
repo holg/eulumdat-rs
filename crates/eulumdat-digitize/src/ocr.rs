@@ -570,6 +570,7 @@ pub fn text_runs(lines: &[Line]) -> Vec<TextRun> {
                 y: l.y1 as f64 - 0.2 * h,
                 size: 0.8 * h,
                 width: (l.x1 - l.x0) as f64,
+                turn: 0,
             }
         })
         .collect()
