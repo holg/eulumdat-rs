@@ -102,6 +102,14 @@ fn main() {
     for n in &d.notes {
         println!("  note: {n}");
     }
+    if let Some(ink) = &d.ink {
+        println!(
+            "  picture {}×{} px, turned edges at {:?}°",
+            ink.width,
+            ink.height,
+            eulumdat_digitize::floorplan::lines::turned_angles(ink)
+        );
+    }
     // SEGS=x0,y0,x1,y1 (drawing units): the segments inside that box
     if let Ok(b) = std::env::var("SEGS") {
         let v: Vec<f64> = b.split(',').filter_map(|x| x.parse().ok()).collect();

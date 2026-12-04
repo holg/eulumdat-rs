@@ -594,7 +594,12 @@ impl RoomFinder {
             // openings are closed along the traced lines below)
             // its straight lines: door openings closed along them (wall
             // pieces of half a metre or more; letters' strokes are shorter)
-            let traced: Vec<Line> = super::lines::picture_lines(i, 10, usize::MAX)
+            // and the lines of a wing turned off the axes
+            let mut segs = super::lines::picture_lines(i, 10, usize::MAX);
+            for a in super::lines::turned_angles(i) {
+                segs.extend(super::lines::turned_lines(i, a, 10, usize::MAX));
+            }
+            let traced: Vec<Line> = segs
                 .into_iter()
                 .filter(|g| !ignored(g.a, g.b))
                 .map(|g| Line {
