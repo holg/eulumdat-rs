@@ -638,7 +638,7 @@ impl RoomFinder {
         f.stamps = stamps
             .into_iter()
             .map(|stamp| Placed {
-                at: pl.apply(stamp.at),
+                at: pl.apply(stamp.place()),
                 stamp,
             })
             .collect();

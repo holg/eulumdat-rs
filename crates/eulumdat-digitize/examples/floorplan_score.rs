@@ -140,7 +140,22 @@ fn main() {
             let area = st["area"].as_f64().unwrap();
             let name = st["name"].as_str().unwrap_or("");
             let q = pl.apply((x, y));
-            match room_at(&rooms, q) {
+            // the room that carries this stamp (its stated area and name: a
+            // stamp beside its room points into it), else the room there
+            let carried = rooms
+                .iter()
+                .filter(|r| {
+                    r.stated_area.is_some_and(|a| (a - area).abs() < 0.006)
+                        && r.name.as_deref().is_some_and(|n| same_name(n, name))
+                })
+                .min_by(|a, b| {
+                    let d = |r: &RoomOutline| {
+                        let c = eulumdat_digitize::floorplan::rooms::centroid(&r.polygon);
+                        (c.0 - q.0).hypot(c.1 - q.1)
+                    };
+                    d(a).total_cmp(&d(b))
+                });
+            match carried.or_else(|| room_at(&rooms, q)) {
                 Some(r) => {
                     let k = rooms.iter().position(|o| std::ptr::eq(o, r)).unwrap();
                     stamped[k] = true;
@@ -238,7 +253,14 @@ fn main() {
             for st in &stamps {
                 let (x, y) = (st["x"].as_f64().unwrap() * k, st["y"].as_f64().unwrap() * k);
                 let q = pl.apply((st["x"].as_f64().unwrap(), st["y"].as_f64().unwrap()));
-                let c = match room_at(&rooms, q) {
+                let c = match rooms
+                    .iter()
+                    .find(|r| {
+                        r.stated_area
+                            .is_some_and(|a| (a - st["area"].as_f64().unwrap()).abs() < 0.006)
+                    })
+                    .or_else(|| room_at(&rooms, q))
+                {
                     Some(r) if (r.area / st["area"].as_f64().unwrap() - 1.0).abs() <= 0.05 => {
                         [0, 160, 60]
                     }

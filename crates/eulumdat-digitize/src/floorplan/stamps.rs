@@ -22,6 +22,16 @@ pub struct Stamp {
     /// The box round the stamp's lines, grown by their size: lines wholly
     /// inside are its frame and rules, no walls.
     pub bbox: (f64, f64, f64, f64),
+    /// A stamp written beside its room points into it: the end of its
+    /// leader line (at a dot or an arrowhead).
+    pub pointer: Option<(f64, f64)>,
+}
+
+impl Stamp {
+    /// Where its room is: the leader's end, else the area's line.
+    pub fn place(&self) -> (f64, f64) {
+        self.pointer.unwrap_or(self.at)
+    }
 }
 
 /// A line of text: labels on one baseline, next to each other.
@@ -341,16 +351,104 @@ pub fn find(d: &Drawing) -> Vec<Stamp> {
             );
             grow = grow.max(0.8 * o.size);
         }
+        let bbox = (b.0 - grow, b.1 - grow, b.2 + grow, b.3 + grow);
         out.push(Stamp {
             name,
             number,
             area,
             height,
             at: ((l.x0 + l.x1) / 2.0, l.y - 0.35 * l.size),
-            bbox: (b.0 - grow, b.1 - grow, b.2 + grow, b.3 + grow),
+            bbox,
+            pointer: leader(d, bbox, b, l.size),
         });
     }
     out
+}
+
+/// The end of a leader line from a stamp: a thin line starting at its
+/// frame (in the box round the stamp, not in its text), followed through up
+/// to four joined pieces, ending at a round dot — only then: lines that
+/// merely end near a stamp are not taken for leaders.
+fn leader(
+    d: &Drawing,
+    bbox: (f64, f64, f64, f64),
+    text: (f64, f64, f64, f64),
+    size: f64,
+) -> Option<(f64, f64)> {
+    let inb = |p: (f64, f64)| p.0 >= bbox.0 && p.0 <= bbox.2 && p.1 >= bbox.1 && p.1 <= bbox.3;
+    let in_text = |p: (f64, f64)| p.0 > text.0 && p.0 < text.2 && p.1 > text.1 && p.1 < text.3;
+    let eps = 0.05 * size;
+    let near = |p: (f64, f64), q: (f64, f64)| (p.0 - q.0).abs() <= eps && (p.1 - q.1).abs() <= eps;
+    let thin = |w: f64| d.paper_mm.is_none_or(|mm| w * mm <= 0.3);
+    // round dots (a flattened circle: many points, as wide as high, small)
+    let dots: Vec<(f64, f64, f64, f64)> = d
+        .fills
+        .iter()
+        .filter_map(|f| {
+            let r = f.rings.first()?;
+            let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+            for q in r {
+                x0 = x0.min(q.0);
+                y0 = y0.min(q.1);
+                x1 = x1.max(q.0);
+                y1 = y1.max(q.1);
+            }
+            let (w, h) = (x1 - x0, y1 - y0);
+            (f.rings.len() == 1
+                && r.len() >= 8
+                && w.max(h) <= 1.0 * size
+                && w.max(h) >= 0.05 * size
+                && w.max(h) <= 1.3 * w.min(h))
+            .then_some((x0, y0, x1, y1))
+        })
+        .collect();
+    let dot_at = |p: (f64, f64)| {
+        dots.iter().any(|b| {
+            let m = 0.25 * (b.2 - b.0).max(b.3 - b.1);
+            p.0 >= b.0 - m && p.0 <= b.2 + m && p.1 >= b.1 - m && p.1 <= b.3 + m
+        })
+    };
+    if dots.is_empty() {
+        return None;
+    }
+    for s in &d.segments {
+        if !thin(s.width) {
+            continue;
+        }
+        let (start, mut end) = match (inb(s.a), inb(s.b)) {
+            (true, false) => (s.a, s.b),
+            (false, true) => (s.b, s.a),
+            _ => continue,
+        };
+        if in_text(start) || ((end.0 - start.0).powi(2) + (end.1 - start.1).powi(2)).sqrt() < size {
+            continue;
+        }
+        // a bent leader: the piece joined at the far end, away from the box
+        for _ in 0..4 {
+            if dot_at(end) {
+                return Some(end);
+            }
+            let next = d.segments.iter().find_map(|o| {
+                if !thin(o.width) {
+                    None
+                } else if near(o.a, end) && !inb(o.b) && !near(o.b, end) {
+                    Some(o.b)
+                } else if near(o.b, end) && !inb(o.a) && !near(o.a, end) {
+                    Some(o.a)
+                } else {
+                    None
+                }
+            });
+            match next {
+                Some(n) => end = n,
+                None => break,
+            }
+        }
+        if dot_at(end) {
+            return Some(end);
+        }
+    }
+    None
 }
 
 #[cfg(test)]
@@ -437,6 +535,34 @@ mod tests {
         let s = find(&d);
         assert_eq!(s[0].name.as_deref(), Some("AG-RAUM"));
         assert!((s[0].area - 19.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_stamp_beside_its_room_points_into_it() {
+        let mut d = drawing(vec![
+            label("WC", 0.0, 10.0, 4.0),
+            label("8,80 m²", 0.0, 15.0, 4.0),
+        ]);
+        // a leader from the stamp's frame to a dot in the room
+        let l = d.layer("0.10 mm");
+        d.polyline(&[(17.0, 8.0), (30.0, 8.0), (40.0, 12.0)], false, l, 0.2);
+        let dot: Vec<(f64, f64)> = (0..12)
+            .map(|k| {
+                let a = k as f64 * std::f64::consts::TAU / 12.0;
+                (40.0 + 0.8 * a.cos(), 12.0 + 0.8 * a.sin())
+            })
+            .collect();
+        d.fills.push(super::super::Fill {
+            rings: vec![dot],
+            layer: l,
+            colour: Some([0, 0, 0]),
+        });
+        let s = find(&d);
+        assert_eq!(s[0].pointer, Some((40.0, 12.0)), "{s:?}");
+        assert_eq!(s[0].place(), (40.0, 12.0));
+        // without the dot: no leader
+        d.fills.clear();
+        assert_eq!(find(&d)[0].pointer, None);
     }
 
     #[test]
