@@ -10,7 +10,6 @@ use leptos::prelude::*;
 
 use super::fragment_with;
 use crate::components::app::{AttachSpectrum, RtLinkParams};
-use crate::components::spd_digitize::{self, ChartImport};
 
 /// Request for the Spectral tab to show a view (`spd`, `metrics`,
 /// `colour-quality`, `tm30-hue`, `weighting`), e.g. from a dashboard tile.
@@ -44,7 +43,6 @@ pub fn spectral_tab() -> AnyView {
     let locale = crate::i18n::use_locale();
     // (contexts are taken now: a handler cannot look them up)
     let attach = use_context::<AttachSpectrum>();
-    let chart = use_context::<ChartImport>();
     let requests = use_context::<SpectralViewRequest>();
 
     let mut model = Spectral::page();
@@ -56,11 +54,8 @@ pub fn spectral_tab() -> AnyView {
     if let Some(view) = link_view() {
         model.show(&view);
     }
-    let caps: &'static [&'static str] = if chart.is_some() {
-        &[CAP_CHART_IMPORT]
-    } else {
-        &[]
-    };
+    // (charts open the shared digitizer's dialog)
+    let caps: &'static [&'static str] = &[CAP_CHART_IMPORT];
     let screen = fragment_with(model, caps);
     super::luminaire::show_spectral(screen.clone());
     let relink = super::follow_link(&screen);
@@ -129,11 +124,7 @@ pub fn spectral_tab() -> AnyView {
                         }
                     });
                 }
-                intent::IMPORT_CHART => {
-                    if let Some(chart) = chart {
-                        spd_digitize::start(file, chart);
-                    }
-                }
+                intent::IMPORT_CHART => crate::shell::open_chart_file(file),
                 _ => {}
             }
         }

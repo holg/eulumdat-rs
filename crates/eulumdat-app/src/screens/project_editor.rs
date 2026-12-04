@@ -234,6 +234,12 @@ impl Screen for ProjectEditor {
 
         // ---- luminaires
         let luminaires = of(ItemKind::Luminaire);
+        // the luminaires a spectrum file can be attached to
+        let lamps: Vec<Opt> = luminaires
+            .iter()
+            .filter(|i| !i.is_spectrum())
+            .map(|i| Opt::new(i.id.clone(), i.name.clone()))
+            .collect();
         // the project's documents: what a spectrum can be digitized from
         let documents: Vec<Opt> = of(ItemKind::Document)
             .iter()
@@ -320,8 +326,13 @@ impl Screen for ProjectEditor {
                                     if !in_use {
                                         cx.env.app.choose_project(&project);
                                     }
-                                    if let Err(why) = cx.env.app.open_item(&open) {
-                                        m.note(why, Tone::Error);
+                                    match cx.env.app.open_item(&open) {
+                                        // the luminaire in work: shown
+                                        Ok(_) => cx.effect(Effect::Navigate {
+                                            route: "luminaire".into(),
+                                            link: vec![("item".into(), open.clone())],
+                                        }),
+                                        Err(why) => m.note(why, Tone::Error),
                                     }
                                 });
                             let attach = item_id.clone();
@@ -367,6 +378,67 @@ impl Screen for ProjectEditor {
                                                 ("again".into(), again.clone()),
                                             ],
                                         });
+                                    });
+                            }
+                            // the spectrum as IES TM-27
+                            let spectrum = item
+                                .spectrum
+                                .as_ref()
+                                .map(|s| (s.name.clone(), s.text.clone()))
+                                .or_else(|| {
+                                    item.is_spectrum()
+                                        .then(|| (item.name.clone(), item.content.clone()))
+                                });
+                            if let Some((name, text)) = spectrum {
+                                let today = env.today.clone();
+                                let (spdx_text, file) =
+                                    (spdx_of(&name, &text, &today), spdx_name(&name));
+                                if let Some(spdx_text) = spdx_text {
+                                    let res = ui.resource(
+                                        "spdx_file",
+                                        key_of(&(&item.id, spdx_text.len())),
+                                        move |_, _| Resource::Text {
+                                            mime: "application/xml".into(),
+                                            text: spdx_text.clone(),
+                                        },
+                                    );
+                                    ui.button("spdx", &pe.download_spdx).on_press(move |_, cx| {
+                                        cx.effect(Effect::SaveFile {
+                                            name: file.clone(),
+                                            mime: "application/xml".into(),
+                                            resource: res.id.clone(),
+                                        })
+                                    });
+                                }
+                            }
+                            // a spectrum file: onto a luminaire of the project
+                            if item.is_spectrum() && !lamps.is_empty() {
+                                let (name, text) = (item.name.clone(), item.content.clone());
+                                ui.button("attach_to", &pe.attach_to)
+                                    .menu(lamps.clone())
+                                    .on_item(move |m, to, cx| {
+                                        let project = m.id(cx.env);
+                                        let done = cx.env.app.update(|s| {
+                                            s.projects.attach_spectrum(&project, to, &name, &text)
+                                        });
+                                        if done {
+                                            let lamp = cx.env.app.read(|s| {
+                                                s.projects.get(&project).and_then(|p| {
+                                                    p.items
+                                                        .iter()
+                                                        .find(|i| i.id == to)
+                                                        .map(|i| i.name.clone())
+                                                })
+                                            });
+                                            let said = fill(
+                                                &cx.env.locale.ui.spectrum_attach.attached,
+                                                &[
+                                                    ("{file}", name.clone()),
+                                                    ("{luminaire}", lamp.unwrap_or_default()),
+                                                ],
+                                            );
+                                            m.note(said, Tone::Good);
+                                        }
                                     });
                             }
                             if item.spectrum.is_some() {
@@ -464,6 +536,29 @@ impl Screen for ProjectEditor {
                                 if kind == ItemKind::Document {
                                     let kb = item.document_size() / 1024;
                                     ui.hint(format!("{kb} kB")).id("size");
+                                    // the file itself
+                                    if let Some(bytes) = item.document_bytes() {
+                                        let mime = if item.name.to_lowercase().ends_with(".pdf") {
+                                            "application/pdf"
+                                        } else {
+                                            "application/octet-stream"
+                                        };
+                                        let res = ui.resource(
+                                            "file",
+                                            key_of(&(&item.id, bytes.len())),
+                                            move |_, _| Resource::bytes(mime, bytes.clone()),
+                                        );
+                                        let name = item.name.clone();
+                                        ui.button("download", &pe.download).on_press(
+                                            move |_, cx| {
+                                                cx.effect(Effect::SaveFile {
+                                                    name: name.clone(),
+                                                    mime: mime.into(),
+                                                    resource: res.id.clone(),
+                                                })
+                                            },
+                                        );
+                                    }
                                     // a spectrum or a light distribution read
                                     // from its charts
                                     for (key, label, chart) in [
@@ -544,6 +639,30 @@ impl Screen for ProjectEditor {
             });
         }
     }
+}
+
+/// A spectrum file (`.spd`, `.csv`, `.spdx`) as an IES TM-27 `.spdx`.
+fn spdx_of(name: &str, text: &str, today: &str) -> Option<String> {
+    if text.contains("<IESTM2714") {
+        return Some(text.to_string());
+    }
+    let loaded = eulumdat::parse_spd(text).ok()?;
+    let mut doc = eulumdat::atla::LuminaireOpticalData::default();
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+    doc.header.description = Some(stem.to_string());
+    doc.header.document_creator = Some("Candelabra (candelabra.eu)".into());
+    doc.emitters.push(eulumdat::atla::Emitter {
+        spectral_distribution: Some(loaded.spd),
+        ..Default::default()
+    });
+    let today = (!today.is_empty()).then(|| today.to_string());
+    eulumdat::atla::spdx::write(&doc, 0, &eulumdat::atla::spdx::WriteOptions { today })
+}
+
+/// `name.spdx` for a spectrum file's name.
+fn spdx_name(name: &str) -> String {
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+    format!("{stem}.spdx")
 }
 
 #[cfg(test)]

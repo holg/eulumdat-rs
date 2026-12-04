@@ -220,6 +220,42 @@ impl Screen for ProjectsScreen {
                         resource: PROJECT_FILE.into(),
                     })
                 });
+                // to someone else: the file through the system's share
+                // sheet, or a link that carries the whole project
+                let shared = format!("{}{FILE_SUFFIX}", name.trim());
+                ui.button("share", &po.share_file).on_press(move |_, cx| {
+                    cx.effect(Effect::Share {
+                        name: shared.clone(),
+                        mime: "application/json".into(),
+                        resource: PROJECT_FILE.into(),
+                    })
+                });
+                let linked = name.clone();
+                ui.button("link", &po.share_link).on_press(move |_, cx| {
+                    let payload = cx
+                        .env
+                        .app
+                        .read(|s| s.projects.current().map(crate::project::share_payload));
+                    let Some(payload) = payload else {
+                        return;
+                    };
+                    let po = &cx.env.locale.dashboard.projects_overview;
+                    if payload.len() > crate::project::SHARE_LINK_MAX_CHARS {
+                        let kb = payload.len().div_ceil(1024).to_string();
+                        cx.toast(fill(
+                            &po.link_too_big,
+                            &[("{name}", linked.clone()), ("{kb}", kb)],
+                        ));
+                        return;
+                    }
+                    cx.effect(Effect::CopyText {
+                        text: format!(
+                            "https://candelabra.eu/app/#{}={payload}",
+                            crate::project::SHARE_LINK_KEY
+                        ),
+                    });
+                    cx.toast(fill(&po.link_copied, &[("{name}", linked.clone())]));
+                });
                 ui.button("delete", &po.delete)
                     .danger()
                     .confirm(fill(&po.confirm_delete, &[("{name}", name.clone())]))

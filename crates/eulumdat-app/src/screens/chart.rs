@@ -146,6 +146,9 @@ pub struct ChartDigitizer {
     preset: Option<ch::Preset>,
     /// The PDF curve to choose once the box's curves are known.
     wants_colour: Option<[u8; 3]>,
+    /// A chart file opened here, kept as a document of the project in use
+    /// (its id: spectra from it can be digitized again).
+    pub recorded: Option<String>,
     /// What is read from the chart (link `kind=spectrum|light|data`).
     pub kind: ChartKind,
     pub light: Light,
@@ -192,6 +195,7 @@ impl Default for ChartDigitizer {
             opening: None,
             preset: None,
             wants_colour: None,
+            recorded: None,
             kind: ChartKind::Spectrum,
             light: Light::default(),
             data: Data::default(),
@@ -503,6 +507,28 @@ impl ChartDigitizer {
             });
     }
 
+    /// A chart file opened here (not a project's own document) is kept as a
+    /// document of the project in use, not the Demo, where the shell keeps
+    /// projects: what is digitized from it records it, to be done again.
+    fn keep_document(&mut self, name: &str, bytes: &[u8], cx: &mut Cx<'_, Self>) {
+        self.recorded = None;
+        if self.target.is_some() || bytes.len() > crate::project::DOCUMENT_MAX_BYTES {
+            return;
+        }
+        let item = crate::projects::item_of(name, bytes, crate::project::ItemKind::Document);
+        let id = item.id.clone();
+        let kept = cx.env.app.update(|s| {
+            if !s.keeps_projects || s.projects.is_demo() {
+                return false;
+            }
+            let current = s.projects.current_id().to_string();
+            s.projects.add_to(&current, item)
+        });
+        if kept {
+            self.recorded = Some(id);
+        }
+    }
+
     /// A recorded digitization back: the box, the click, the curve's colour,
     /// a picture's ticks (and a picture is traced again).
     fn apply_preset(&mut self, cx: &mut Cx<'_, Self>) {
@@ -518,9 +544,8 @@ impl ChartDigitizer {
                 if let Some((first, last)) = p.ticks {
                     (self.first_nm, self.last_nm) = (first, last);
                 }
-                if self.picked.is_some() {
-                    self.trace(cx);
-                }
+                // (it was traced once: a detected colour is found again)
+                self.trace(cx);
             }
             None => {}
         }
@@ -839,6 +864,7 @@ impl Screen for ChartDigitizer {
             );
             return;
         }
+        self.keep_document(&file, &bytes, cx);
         self.open_bytes(file, bytes, cx);
     }
 
@@ -1336,7 +1362,12 @@ impl ChartDigitizer {
                 today,
             );
             // (from a project's document: the record to do it again)
-            let spd = match self.target.as_ref().and_then(|t| t.document.as_deref()) {
+            let recorded = self
+                .target
+                .as_ref()
+                .and_then(|t| t.document.as_deref())
+                .or(self.recorded.as_deref());
+            let spd = match recorded {
                 Some(doc) => ch::with_provenance(
                     &ch::spd_text(traced, &self.name, &self.source_text),
                     &ch::provenance_line(Some(doc), &self.preset_now()),

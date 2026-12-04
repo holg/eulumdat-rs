@@ -283,3 +283,80 @@ fn digitized_from_its_documents_and_again() {
         s.table().problems()
     );
 }
+
+#[test]
+fn spectra_as_spdx_onto_a_luminaire_and_documents_downloaded() {
+    use crate::project::ItemKind;
+    use crate::projects::item_of;
+    let app = AppCtx::new();
+    let text = SAMPLES.iter().find(|s| s.0 == "road-luminaire").unwrap().3;
+    let lum = item_of("road.ldt", text.as_bytes(), ItemKind::Luminaire);
+    let spd = item_of(
+        "amber.spd",
+        b"400 0.1\n500 1\n600 0.2\n",
+        ItemKind::Luminaire,
+    );
+    let doc = item_of("sheet.pdf", b"%PDF-1.4 ...", ItemKind::Document);
+    let (lum_id, spd_id, doc_id) = (lum.id.clone(), spd.id.clone(), doc.id.clone());
+    let project = app.update(|s| {
+        s.projects = Projects::default();
+        let id = s.projects.create("Office");
+        for i in [lum, spd, doc] {
+            s.projects.add_to(&id, i);
+        }
+        id
+    });
+    let mut s = Session::<ProjectEditor>::open(Env::new("en").in_app(&app), &Vec::new());
+    let node = |s: &Session<ProjectEditor>, end: &str| {
+        s.table()
+            .nodes
+            .iter()
+            .map(|n| n.id.clone())
+            .find(|id| id.ends_with(end))
+            .unwrap_or_else(|| panic!("{end}"))
+    };
+    // the spectrum file as IES TM-27
+    s.dispatch(UiEvent::press(&node(&s, &format!("{spd_id}/spdx"))));
+    let saved = s.take_effects();
+    let Some(Effect::SaveFile { name, resource, .. }) =
+        saved.iter().find(|e| matches!(e, Effect::SaveFile { .. }))
+    else {
+        panic!("{saved:?}")
+    };
+    assert_eq!(name, "amber.spdx");
+    assert!(
+        matches!(s.resource(resource), Some(Resource::Text { text, .. }) if text.contains("IESTM2714"))
+    );
+    // onto the road luminaire
+    let menu = node(&s, &format!("{spd_id}/attach_to"));
+    s.dispatch(UiEvent::new(
+        &menu,
+        EventKind::Press {
+            item: lum_id.clone(),
+        },
+    ));
+    let attached = app.read(|st| {
+        st.projects
+            .get(&project)
+            .and_then(|p| p.items.iter().find(|i| i.id == lum_id))
+            .and_then(|i| i.spectrum.clone())
+    });
+    assert_eq!(attached.map(|a| a.name).as_deref(), Some("amber.spd"));
+    // the datasheet downloaded as it is
+    s.dispatch(UiEvent::press(&node(&s, &format!("{doc_id}/download"))));
+    let saved = s.take_effects();
+    let Some(Effect::SaveFile { name, resource, .. }) =
+        saved.iter().find(|e| matches!(e, Effect::SaveFile { .. }))
+    else {
+        panic!("{saved:?}")
+    };
+    assert_eq!(name, "sheet.pdf");
+    assert!(
+        matches!(s.resource(resource), Some(Resource::Bytes { bytes, .. }) if bytes.starts_with(b"%PDF"))
+    );
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}

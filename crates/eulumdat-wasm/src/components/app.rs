@@ -1907,14 +1907,9 @@ pub fn App() -> impl IntoView {
         set_theme_mode.update(|m| *m = m.toggle());
     };
 
-    // Chart images (PNG/JPEG/...) are digitized into an SPD via a dialog
-    // instead of being parsed as text.
-    let pending_chart = RwSignal::new(None::<super::spd_digitize::PendingChart>);
-    // "Spectrum from a chart" buttons elsewhere open the same dialog; a
+    // Charts (pictures, PDFs) open the shared digitizer in a dialog; a
     // pasted screenshot (Ctrl+V / ⌘V outside text fields) opens it too
-    let chart_import = super::spd_digitize::ChartImport::new(pending_chart);
-    provide_context(chart_import);
-    super::spd_digitize::register_paste(chart_import);
+    crate::shell::register_paste();
 
     // A file handed over by another page (the TM-25 viewer's "Open in editor"):
     // `localStorage["eulumdat_pending_file"]` = {"name","content"}, consumed once.
@@ -1955,12 +1950,10 @@ pub fn App() -> impl IntoView {
                 }
                 continue;
             }
-            if super::spd_digitize::is_chart_image(&name)
-                || super::spd_digitize::is_chart_pdf(&name)
-            {
+            if crate::shell::is_chart_file(&name) {
                 if !viewer_opened {
                     viewer_opened = true;
-                    super::spd_digitize::start(file, chart_import);
+                    crate::shell::open_chart_file(file);
                 }
                 continue;
             }
@@ -2967,37 +2960,8 @@ pub fn App() -> impl IntoView {
                 }
             })}
 
-            // Chart image → SPD digitizer dialog
-            <super::spd_digitize::DigitizeDialog
-                pending=pending_chart
-                on_spd=Callback::new(move |(name, spd): (String, String)| {
-                    load_file_content(name, spd, crate::library::LibrarySource::LocalFile);
-                })
-                on_attach=Callback::new(move |spd_text: String| {
-                    match eulumdat::atla::spd_loader::parse(&spd_text) {
-                        Ok(loaded) => {
-                            let target = selected_lamp_set.get_untracked();
-                            let mut n = 0;
-                            set_atla_doc.update(|doc| {
-                                n = eulumdat::atla::spd_loader::attach_spd(doc, &loaded.spd, Some(target));
-                            });
-                            web_sys::console::info_1(
-                                &format!("Attached digitized spectrum ({} samples) to {} emitter(s)", loaded.spd.wavelengths.len(), n).into(),
-                            );
-                        }
-                        Err(e) => web_sys::console::error_1(&format!("Attach failed: {e}").into()),
-                    }
-                })
-                luminaire=Signal::derive(move || {
-                    let doc = atla_doc.get();
-                    let has_photometry = doc.emitters.iter().any(|e| e.intensity_distribution.is_some());
-                    has_photometry.then(|| {
-                        current_file.get()
-                            .or_else(|| doc.header.description.clone())
-                            .unwrap_or_else(|| "loaded luminaire".to_string())
-                    })
-                })
-            />
+            // Charts → the shared digitizer, in a dialog
+            {crate::shell::chart_dialog(set_active_tab)}
 
             // About Modal
             {move || {

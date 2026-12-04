@@ -12,11 +12,10 @@
 //! - Documents: digitize a spectrum, download, rename, remove.
 //! - Sensors and Light scenes: rename, open, remove.
 //!
-//! Digitizing uses the chart dialog (`spd_digitize`) with the project as its
+//! Digitizing uses the shared digitizer's dialog (`shell::open_chart_link`) with the project as its
 //! target; the overview is hidden meanwhile and comes back when it closes.
 
 use super::projects_ui::ctx;
-use super::spd_digitize::{self, ChartImport, ChartKind, ChartTarget, Preset};
 use crate::i18n::use_locale;
 use crate::library::LibrarySource;
 use crate::projects::{ItemKind, ProjectItem};
@@ -77,7 +76,6 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
     let Some(pc) = ctx() else {
         return ().into_any();
     };
-    let ci = use_context::<ChartImport>();
     let open_item = use_context::<OpenProjectItem>();
     let open_files = use_context::<super::app::OpenFiles>();
     let pid = StoredValue::new(project);
@@ -93,49 +91,45 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
 
     // the chart dialog on a document of this project: a spectrum (for a
     // luminaire) or a light distribution (a new luminaire)
-    let open_chart = move |doc_id: String,
+    // the digitizer's dialog on a document of this project (`again`: redo)
+    let open_chart = move |doc_id: Option<String>,
                            luminaire: Option<String>,
-                           preset: Option<Preset>,
-                           kind: ChartKind| {
-        let Some(ci) = ci else { return };
-        let Some(doc) = pc.project(&pid.get_value()).and_then(|p| {
-            p.items
-                .iter()
-                .find(|i| i.id == doc_id && i.kind == ItemKind::Document)
-                .cloned()
-        }) else {
-            return;
-        };
-        let Some(bytes) = doc.document_bytes() else {
-            return;
-        };
-        ci.target.set(Some(ChartTarget {
-            project: pid.get_value(),
-            luminaire,
-        }));
-        ci.document.set(Some(doc_id));
-        ci.preset.set(preset);
-        ci.kind.set(kind);
+                           again: Option<String>,
+                           light: bool| {
+        let mut link = vec![("project".to_string(), pid.get_value())];
+        if let Some(l) = luminaire {
+            link.push(("luminaire".into(), l));
+        }
+        if let Some(d) = doc_id {
+            link.push(("doc".into(), d));
+        }
+        if let Some(a) = again {
+            link.push(("again".into(), a));
+        }
+        if light {
+            link.push(("kind".into(), "light".into()));
+        }
         pc.close_overview();
-        spd_digitize::start_bytes(doc.name.clone(), bytes, ci);
+        crate::shell::open_chart_link(link);
     };
-    let digitize = move |doc_id: String, luminaire: Option<String>, preset: Option<Preset>| {
-        open_chart(doc_id, luminaire, preset, ChartKind::Spectrum)
-    };
+    let digitize =
+        move |doc_id: Option<String>, luminaire: Option<String>, again: Option<String>| {
+            open_chart(doc_id, luminaire, again, false)
+        };
     // "digitize again" for a spectrum text with a recorded document of this
     // project
-    let again_of = move |text: &str| -> Option<(String, Preset)> {
-        let (doc, preset) = spd_digitize::provenance(text)?;
+    let again_of = move |text: &str| -> Option<String> {
+        let (doc, _) = eulumdat_app::chart::provenance(text)?;
         let doc = doc?;
         let here = pc
             .project(&pid.get_value())?
             .items
             .iter()
             .any(|i| i.id == doc && i.kind == ItemKind::Document);
-        here.then_some((doc, preset))
+        here.then_some(doc)
     };
     let doc_name = move |text: &str| -> Option<String> {
-        let (doc, _) = spd_digitize::provenance(text)?;
+        let (doc, _) = eulumdat_app::chart::provenance(text)?;
         let doc = doc?;
         pc.project(&pid.get_value())?
             .items
@@ -151,7 +145,7 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
         for file in files {
             let name = file.name();
             names.push(name.clone());
-            if spd_digitize::is_chart_pdf(&name) || spd_digitize::is_chart_image(&name) {
+            if crate::shell::is_chart_file(&name) {
                 let project = project.clone();
                 wasm_bindgen_futures::spawn_local(async move {
                     if let Ok(bytes) = gloo_file::futures::read_as_bytes(&file.into()).await {
@@ -232,7 +226,7 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
                 let item = ProjectItem::document(&name, &bytes, now());
                 let id = item.id.clone();
                 pc.add_to(&pid.get_value(), item);
-                digitize(id, lum, None);
+                digitize(Some(id), lum, None);
             }
         });
     };
@@ -362,15 +356,15 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
                                                             doc_for.set(Some(i_sel.clone()));
                                                             if let Some(i) = new_doc_input.get_untracked() { i.click(); }
                                                         } else if !v.is_empty() {
-                                                            digitize(v, Some(i_sel.clone()), None);
+                                                            digitize(Some(v), Some(i_sel.clone()), None);
                                                         }
                                                     }>
                                                         <option value="" selected=true>{t.from_document.clone()}</option>
                                                         {docs.iter().map(|(d, n)| view! { <option value=d.clone()>{n.clone()}</option> }).collect_view()}
                                                         <option value="new">{t.from_new.clone()}</option>
                                                     </select>
-                                                    {again.map(|(doc, preset)| view! {
-                                                        <button class="project-btn project-digitize-again" on:click=move |_| digitize(doc.clone(), Some(i_again.clone()), Some(preset.clone()))>{t.digitize_again.clone()}</button>
+                                                    {again.map(|_| view! {
+                                                        <button class="project-btn project-digitize-again" on:click=move |_| digitize(None, Some(i_again.clone()), Some(i_again.clone()))>{t.digitize_again.clone()}</button>
                                                     })}
                                                     {sp_text.map(|(n, txt)| {
                                                         let t2 = t.clone();
@@ -409,7 +403,7 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
                                         let from = doc_name(&it.content);
                                         let lum_choices = lum_choices.clone();
                                         let (name, text) = (it.name.clone(), it.content.clone());
-                                        let (i_open, i_rm) = (id.clone(), id.clone());
+                                        let (i_open, i_rm, i_again) = (id.clone(), id.clone(), id.clone());
                                         let (n2, txt2) = (name.clone(), text.clone());
                                         view! {
                                             <tr class="project-editor-row" data-kind="spectrum" data-id=id.clone() style="border-bottom: 1px solid var(--border, #30363d);">
@@ -429,8 +423,8 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
                                                             {lum_choices.iter().map(|(i, n)| view! { <option value=i.clone()>{n.clone()}</option> }).collect_view()}
                                                         </select>
                                                     })}
-                                                    {again.map(|(doc, preset)| view! {
-                                                        <button class="project-btn project-digitize-again" on:click=move |_| digitize(doc.clone(), None, Some(preset.clone()))>{t.digitize_again.clone()}</button>
+                                                    {again.map(|_| view! {
+                                                        <button class="project-btn project-digitize-again" on:click=move |_| digitize(None, None, Some(i_again.clone()))>{t.digitize_again.clone()}</button>
                                                     })}
                                                     <button class="project-btn project-spdx" on:click=move |_| {
                                                         if let Some(x) = spdx_of(&n2, &txt2) {
@@ -456,7 +450,7 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
                                     {p.documents().cloned().collect::<Vec<_>>().into_iter().map(|it| {
                                         let id = it.id.clone();
                                         let t = t.clone();
-                                        let kind = if spd_digitize::is_chart_pdf(&it.name) { t.kind_pdf.clone() } else { t.kind_picture.clone() };
+                                        let kind = if it.name.to_lowercase().ends_with(".pdf") { t.kind_pdf.clone() } else { t.kind_picture.clone() };
                                         let details = format!("{kind}, {}", size_text(it.document_size()));
                                         let (i_dig, i_ldc, i_rm) = (id.clone(), id.clone(), id.clone());
                                         let item = it.clone();
@@ -465,11 +459,11 @@ pub fn ProjectEditor(project: String) -> impl IntoView {
                                                 {name_cell(id.clone(), it.name.clone())}
                                                 <td style=format!("{cell} {muted}")>{details}</td>
                                                 <td style=format!("{cell} display: flex; gap: 4px; flex-wrap: wrap;")>
-                                                    <button class="project-btn project-digitize" on:click=move |_| digitize(i_dig.clone(), None, None)>{t.digitize.clone()}</button>
-                                                    <button class="project-btn project-digitize-ldc" on:click=move |_| open_chart(i_ldc.clone(), None, None, ChartKind::Light)>{t.digitize_ldc.clone()}</button>
+                                                    <button class="project-btn project-digitize" on:click=move |_| digitize(Some(i_dig.clone()), None, None)>{t.digitize.clone()}</button>
+                                                    <button class="project-btn project-digitize-ldc" on:click=move |_| open_chart(Some(i_ldc.clone()), None, None, true)>{t.digitize_ldc.clone()}</button>
                                                     <button class="project-btn project-download" on:click=move |_| {
                                                         if let Some(b) = item.document_bytes() {
-                                                            let mime = if spd_digitize::is_chart_pdf(&item.name) { "application/pdf" } else { "application/octet-stream" };
+                                                            let mime = if item.name.to_lowercase().ends_with(".pdf") { "application/pdf" } else { "application/octet-stream" };
                                                             super::file_handler::download_bytes(&item.name, &b, mime);
                                                         }
                                                     }>{t.download.clone()}</button>

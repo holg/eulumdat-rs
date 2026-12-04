@@ -21,11 +21,6 @@ use crate::projects::{self, ItemKind, Project, ProjectItem, ProjectMeta, DEMO_ID
 
 thread_local! {
     static CTX: Cell<Option<ProjectsCtx>> = const { Cell::new(None) };
-    /// The app's projects as mirrored last (their revision).
-    static MIRRORED: Cell<Option<u64>> = const { Cell::new(None) };
-    /// Told of the app's changes for as long as the page lives.
-    static WATCH: std::cell::RefCell<Option<eulumdat_app::app::Watch>> =
-        const { std::cell::RefCell::new(None) };
 }
 
 /// The app's projects (set up once in `App`).
@@ -77,22 +72,7 @@ impl ProjectsCtx {
             editing: RwSignal::new(None),
         };
         CTX.with(|c| c.set(Some(ctx)));
-        #[cfg(target_arch = "wasm32")]
-        eulumdat_app::projects::set_clock(js_sys::Date::now);
-        // the app's projects change elsewhere too (shared screens): follow
-        let app = crate::shell::app();
-        let watch = app.watch(move || {
-            set_timeout(move || ctx.refresh(), std::time::Duration::ZERO);
-        });
-        WATCH.with(|w| *w.borrow_mut() = Some(watch));
-        // a new project is called in the user's language
-        Effect::new(move |_| {
-            let untitled = ctx.names.get().0;
-            let app = crate::shell::app();
-            if app.read(|s| s.projects.untitled != untitled) {
-                app.update(|s| s.projects.untitled = untitled);
-            }
-        });
+        crate::shell::projects::follow(ctx);
         #[cfg(target_arch = "wasm32")]
         wasm_bindgen_futures::spawn_local(async move {
             let mut stored = projects::load_all().await;
@@ -114,40 +94,7 @@ impl ProjectsCtx {
                 }
                 projects::set_library_migrated();
             }
-            // Files opened while loading went into the app's projects (not
-            // stored yet): they join the stored ones.
-            let app = crate::shell::app();
-            let (early, early_current) = app.read(|s| {
-                (
-                    s.projects.list().to_vec(),
-                    s.projects.current_id().to_string(),
-                )
-            });
-            for p in early {
-                if !stored.iter().any(|x| x.id == p.id) {
-                    projects::save(&p).await;
-                    stored.push(p);
-                }
-            }
-            stored.sort_by(|a, b| b.modified_at.total_cmp(&a.modified_at));
-            // Nothing opened while loading: show the stored current project
-            // and its luminaire.
-            let still_demo = early_current == DEMO_ID;
-            let current = if still_demo {
-                start.filter(|id| stored.iter().any(|p| &p.id == id))
-            } else {
-                Some(early_current)
-            };
-            let mut kept = eulumdat_app::projects::Projects::kept_in(std::sync::Arc::new(
-                projects::WebStorage::new(stored, current),
-            ));
-            kept.untitled = ctx.names.get_untracked().0;
-            app.update(|s| {
-                s.projects = kept;
-                s.keeps_projects = true;
-            });
-            MIRRORED.with(|m| m.set(None));
-            ctx.refresh();
+            let still_demo = crate::shell::projects::install(ctx, stored, start).await;
             if still_demo && restore {
                 ctx.request_open();
             }
@@ -189,33 +136,12 @@ impl ProjectsCtx {
 
     /// Change the stored project `id` and write it (the app's projects).
     fn update_project(&self, id: &str, touch: bool, f: impl FnOnce(&mut Project)) {
-        if id == DEMO_ID {
-            return;
-        }
-        crate::shell::app().update(|s| {
-            s.projects.edit(id, touch, f);
-        });
-        self.refresh();
+        crate::shell::projects::edit(*self, id, touch, f);
     }
 
     /// The signals follow the app's projects (when they changed).
     pub fn refresh(&self) {
-        let app = crate::shell::app();
-        let rev = app.read(|s| s.projects.rev());
-        if MIRRORED.with(|m| m.get()) == Some(rev) {
-            return;
-        }
-        MIRRORED.with(|m| m.set(Some(rev)));
-        let (list, current) = app.read(|s| {
-            (
-                s.projects.list().to_vec(),
-                s.projects.current_id().to_string(),
-            )
-        });
-        let _ = self.projects.try_set(list);
-        if self.current_id.try_get_untracked().as_deref() != Some(current.as_str()) {
-            let _ = self.current_id.try_set(current);
-        }
+        crate::shell::projects::refresh(*self);
     }
 
     /// Ask the editor to open the current project's luminaire.
@@ -283,10 +209,7 @@ impl ProjectsCtx {
 
     /// Store a new project and make it current.
     fn start(&self, p: Project) {
-        crate::shell::app().update(|s| {
-            s.projects.start(p);
-        });
-        self.refresh();
+        crate::shell::projects::start(*self, p);
     }
 
     /// Add an opened file to the current project; while the Demo is shown
@@ -407,10 +330,7 @@ impl ProjectsCtx {
     }
 
     pub fn switch(&self, id: &str) {
-        crate::shell::app().update(|s| {
-            s.projects.choose(id);
-        });
-        self.refresh();
+        crate::shell::projects::choose(*self, id);
     }
 
     /// Close "All projects" once the click that asks for it is over: its
@@ -466,10 +386,7 @@ impl ProjectsCtx {
         if id == DEMO_ID {
             return;
         }
-        crate::shell::app().update(|s| {
-            s.projects.delete(&id);
-        });
-        self.refresh();
+        crate::shell::projects::delete(*self, &id);
     }
 
     /// A stored project by id (untracked).
@@ -502,10 +419,7 @@ impl ProjectsCtx {
         if id == DEMO_ID {
             return;
         }
-        crate::shell::app().update(|s| {
-            s.projects.delete(id);
-        });
-        self.refresh();
+        crate::shell::projects::delete(*self, id);
     }
 
     /// File name and JSON of the stored project `id` as a project file.

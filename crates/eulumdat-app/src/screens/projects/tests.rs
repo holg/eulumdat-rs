@@ -129,3 +129,37 @@ fn a_project_file_opened() {
     assert_eq!(date_of(1_764_720_000_000.0), "2025-12-03");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn shared_as_a_file_and_as_a_link() {
+    let (app, mut s, _dir) = screen("share");
+    s.dispatch(UiEvent::press("new"));
+    let id = app.read(|st| st.projects.current_id().to_string());
+    s.dispatch(UiEvent::press("current/share"));
+    let effects = s.take_effects();
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Share { resource, .. } if resource == PROJECT_FILE)),
+        "{effects:?}"
+    );
+    s.dispatch(UiEvent::press("current/link"));
+    let effects = s.take_effects();
+    let link = effects
+        .iter()
+        .find_map(|e| match e {
+            Effect::CopyText { text } => Some(text.clone()),
+            _ => None,
+        })
+        .expect("a link copied");
+    let payload = link
+        .split_once("#project=")
+        .map(|(_, p)| p.to_string())
+        .expect("the project in the link");
+    let back = crate::project::from_share_payload(&payload, 0.0).expect("it reads back");
+    assert_eq!(
+        back.name,
+        app.read(|st| st.projects.get(&id).unwrap().name.clone())
+    );
+    assert!(effects.iter().any(|e| matches!(e, Effect::Toast { .. })));
+}

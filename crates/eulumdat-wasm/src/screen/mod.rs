@@ -555,6 +555,17 @@ impl<S> ScreenHandle<S> {
         lock(&self.session).resource(id)
     }
 
+    /// Hand the screen a file as if it was dropped on it (its root takes
+    /// it and asks to read it).
+    pub fn give_file(&self, file: web_sys::File) {
+        let (name, size) = (file.name(), file.size() as u64);
+        let token = self.renderer.keep_file(file);
+        self.renderer.send(
+            eulumdat_app::ui::ROOT,
+            EventKind::File { token, name, size },
+        );
+    }
+
     /// A file the user picked, by the token its `file` event carried.
     pub fn take_file(&self, token: &str) -> Option<web_sys::File> {
         lock(&self.renderer.files).remove(token).map(|f| f.take())

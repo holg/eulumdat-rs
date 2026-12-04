@@ -485,3 +485,100 @@ fn from_a_projects_document_into_its_luminaire_and_again() {
         s2.table().problems()
     );
 }
+
+#[test]
+fn an_opened_chart_is_kept_in_the_project_and_recorded() {
+    use crate::projects::Projects;
+    let app = app_with_luminaire();
+    let project = app.update(|s| {
+        s.projects = Projects::default();
+        s.keeps_projects = true;
+        s.projects.create("Office")
+    });
+    let mut s = Session::<ChartDigitizer>::open(Env::new("en").in_app(&app), &Vec::new());
+    give_file(&mut s, "datasheet.pdf", &chart_pdf());
+    let doc = s.model().recorded.clone().expect("kept as a document");
+    assert!(app.read(|st| st
+        .projects
+        .get(&project)
+        .is_some_and(|p| p.items.iter().any(|i| i.id == doc))));
+    pointer(&mut s, PointerPhase::Down, 40.0, 30.0);
+    pointer(&mut s, PointerPhase::Up, 440.0, 380.0);
+    s.dispatch(UiEvent::change("colours", Value::Text("c0".into())));
+    // the spectrum saved carries the record
+    let spd = s
+        .table()
+        .nodes
+        .iter()
+        .find(|n| n.id == "result/save_spd")
+        .is_some();
+    assert!(spd);
+    let text = match s.resource("result/spd") {
+        Some(Resource::Text { text, .. }) => text,
+        _ => panic!("no .spd"),
+    };
+    let (recorded, _) = crate::chart::provenance(&text).expect("recorded");
+    assert_eq!(recorded.as_deref(), Some(doc.as_str()));
+    // in the Demo nothing is kept
+    let demo = AppCtx::new();
+    demo.update(|s| s.keeps_projects = true);
+    let mut d = Session::<ChartDigitizer>::open(Env::new("en").in_app(&demo), &Vec::new());
+    give_file(&mut d, "datasheet.pdf", &chart_pdf());
+    assert!(d.model().recorded.is_none());
+}
+
+#[test]
+fn a_picture_done_again_traces_by_itself() {
+    use crate::projects::Projects;
+    let app = app_with_luminaire();
+    let project = app.update(|s| {
+        s.projects = Projects::default();
+        s.keeps_projects = true;
+        s.projects.create("Office")
+    });
+    let chart =
+        include_bytes!("../../../../eulumdat-digitize/tests/fixtures/grow_lamp_chart_half.png");
+    let mut s = Session::<ChartDigitizer>::open(Env::new("en").in_app(&app), &Vec::new());
+    give_file(&mut s, "grow.png", chart);
+    pointer(&mut s, PointerPhase::Down, 30.0, 30.0);
+    pointer(&mut s, PointerPhase::Up, 1340.0, 715.0);
+    // (a grey fill: no colour is picked, the trace finds it)
+    pointer(&mut s, PointerPhase::Tap, 980.0, 400.0);
+    s.dispatch(UiEvent::change("first_nm", Value::Num(200.0)));
+    s.dispatch(UiEvent::change("last_nm", Value::Num(800.0)));
+    s.dispatch(UiEvent::press("trace"));
+    assert!(
+        s.model().result.clone().is_some_and(|r| r.is_ok()),
+        "traced"
+    );
+    // the spectrum as kept: its record has the box and the ticks
+    let text = match s.resource("result/spd") {
+        Some(Resource::Text { text, .. }) => text,
+        _ => panic!("no .spd"),
+    };
+    let (_, preset) = crate::chart::provenance(&text).expect("recorded");
+    assert!(
+        preset.rect.is_some() && preset.ticks == Some((200.0, 800.0)),
+        "{preset:?}"
+    );
+    // kept as a spectrum item, done again
+    let item = crate::projects::item_of(
+        "grow.spd",
+        text.as_bytes(),
+        crate::project::ItemKind::Luminaire,
+    );
+    let id = item.id.clone();
+    app.update(|st| st.projects.add_to(&project, item));
+    let again: LinkPairs = vec![("project".into(), project.clone()), ("again".into(), id)];
+    let s2 = Session::<ChartDigitizer>::open(Env::new("en").in_app(&app), &again);
+    assert_eq!(s2.model().area, preset.rect, "the box back");
+    assert!(
+        s2.model().result.clone().is_some_and(|r| r.is_ok()),
+        "traced by itself"
+    );
+    let (a, b) = (
+        s.model().result.clone().unwrap().unwrap(),
+        s2.model().result.clone().unwrap().unwrap(),
+    );
+    assert!((peak(&a) - peak(&b)).abs() < 1e-9, "the same spectrum");
+}

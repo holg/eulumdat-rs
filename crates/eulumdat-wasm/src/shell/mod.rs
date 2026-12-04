@@ -11,6 +11,7 @@ use crate::components::file_handler;
 use crate::screen::{web_env, ScreenHandle};
 
 mod app_bridge;
+mod chart;
 mod compare;
 mod daylight;
 mod emergency;
@@ -20,6 +21,8 @@ mod interior;
 mod lisp;
 mod luminaire;
 mod outdoor;
+pub mod pictures;
+pub mod projects;
 mod sensor_plan;
 mod spectral;
 mod spectrum_lab;
@@ -28,6 +31,7 @@ mod tabs;
 mod weighting;
 
 pub use app_bridge::{app, bridge};
+pub use chart::{chart_dialog, is_chart_file, open_chart_file, open_chart_link, register_paste};
 pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRequests};
 pub use daylight::daylight_page;
 pub(crate) use daylight::place_of;

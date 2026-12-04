@@ -32,7 +32,7 @@ use eulumdat_digitize::floorplan::{self, Drawing, Placement, PlanDimensions, Sca
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use crate::i18n::use_locale;
+use crate::{i18n::use_locale, shell::pictures};
 
 /// What the Interior tab shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,7 +332,7 @@ async fn read_plan(name: &str, bytes: &[u8], page: usize) -> Result<PlanSource, 
                 .iter()
                 .max_by_key(|i| i.width as u64 * i.height as u64)
             {
-                if let Some((dec, url)) = super::spd_digitize::decode_page_image(im).await {
+                if let Some((dec, url)) = pictures::decode_page_image(im).await {
                     d.add_picture(
                         &dec.rgba,
                         dec.width,
@@ -353,8 +353,8 @@ async fn read_plan(name: &str, bytes: &[u8], page: usize) -> Result<PlanSource, 
         } else {
             "image/jpeg"
         };
-        let blob = super::spd_digitize::bytes_blob(bytes, mime)?;
-        let (w, h, rgba) = super::spd_digitize::decode_blob(&blob, 6000).await?;
+        let blob = pictures::bytes_blob(bytes, mime)?;
+        let (w, h, rgba) = pictures::decode_blob(&blob, 6000).await?;
         picture = web_sys::Url::create_object_url_with_blob(&blob).ok();
         Drawing::from_picture(&rgba, w as usize, h as usize, 4)
     };
@@ -1158,8 +1158,8 @@ fn FloorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         reading_texts.set(true);
         leptos::task::spawn_local(async move {
             status.set(Some((false, t().rd_loading)));
-            super::spd_digitize::pause(30).await;
-            let ocr = match super::spd_digitize::ocr_models().await {
+            pictures::pause(30).await;
+            let ocr = match pictures::ocr_models().await {
                 Ok(o) => o,
                 Err(e) => {
                     status.set(Some((true, fill(&t().failed, &[("{error}", e)]))));
@@ -1168,7 +1168,7 @@ fn FloorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
                 }
             };
             status.set(Some((false, t().rd_reading)));
-            super::spd_digitize::pause(60).await;
+            pictures::pause(60).await;
             let t0 = now();
             let Some(ink) = src.drawing.ink.as_ref() else {
                 reading_texts.set(false);
@@ -1261,7 +1261,7 @@ fn FloorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     let ocr_auto = || {
         web_sys::window()
             .and_then(|w| w.local_storage().ok().flatten())
-            .and_then(|s| s.get_item(super::spd_digitize::OCR_AUTO_KEY).ok().flatten())
+            .and_then(|s| s.get_item(pictures::OCR_AUTO_KEY).ok().flatten())
             .as_deref()
             == Some("1")
     };

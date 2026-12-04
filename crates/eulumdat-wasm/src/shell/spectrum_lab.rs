@@ -9,13 +9,11 @@ use leptos::prelude::*;
 
 use super::fragment_with;
 use crate::components::app::{AttachSpectrum, RtLinkParams};
-use crate::components::spd_digitize::{self, ChartImport};
 
 /// The Spectrum Lab tab.
 pub fn spectrum_lab_page() -> AnyView {
     // (contexts are taken now: a handler cannot look them up)
     let attach = use_context::<AttachSpectrum>();
-    let chart = use_context::<ChartImport>();
     // a link's preset (`spd=luxeon-90-cri-4000k`)
     let link = use_context::<RtLinkParams>()
         .map(|p| p.0.get_value())
@@ -23,11 +21,8 @@ pub fn spectrum_lab_page() -> AnyView {
     let mut model = SpectrumLab::from_link(&link);
     model.page = true;
     model.attach.host_attaches = attach.is_some();
-    let caps: &'static [&'static str] = if chart.is_some() {
-        &[CAP_CHART_IMPORT]
-    } else {
-        &[]
-    };
+    // (charts open the shared digitizer's dialog)
+    let caps: &'static [&'static str] = &[CAP_CHART_IMPORT];
     let screen = fragment_with(model, caps);
     // (what the app's luminaire changes reaches the link by itself)
     let _ = super::follow_link(&screen);
@@ -53,11 +48,7 @@ pub fn spectrum_lab_page() -> AnyView {
                         }
                     });
                 }
-                intent::IMPORT_CHART => {
-                    if let Some(chart) = chart {
-                        spd_digitize::start(file, chart);
-                    }
-                }
+                intent::IMPORT_CHART => crate::shell::open_chart_file(file),
                 _ => {}
             }
         }
