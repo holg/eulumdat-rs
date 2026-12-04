@@ -9,10 +9,10 @@ use std::cell::{Cell, RefCell};
 use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs};
 use leptos::prelude::*;
 
-use crate::components::app::ViewMode;
-use crate::components::projects_ui::ProjectsCtx;
 use crate::projects::{Project, DEMO_ID};
 use crate::screen::ScreenHandle;
+use crate::shell::page::ViewMode;
+use crate::shell::projects_ui::ProjectsCtx;
 
 thread_local! {
     /// The app's projects as mirrored last (their revision).
@@ -157,7 +157,7 @@ pub fn projects_overlay(
             set_view_mode.set(ViewMode::Editor);
         }
     };
-    let Some(ctx) = crate::components::projects_ui::ctx() else {
+    let Some(ctx) = crate::shell::projects_ui::ctx() else {
         return ().into_any();
     };
     let close = move || {

@@ -16,11 +16,11 @@ use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs};
 use leptos::prelude::*;
 
 use super::fragment_with;
-use crate::components::app::{use_unit_system, OpenFiles, OpenLightScene};
-use crate::components::bevy_scene::save_designer_interior_to_storage;
-use crate::components::sensor_view::{add_demo, SensorFiles, SensorUi};
-use crate::components::zonal_sensors::InteriorRequests;
 use crate::screen::ScreenHandle;
+use crate::shell::bevy_scene::save_designer_interior_to_storage;
+use crate::shell::page::{use_unit_system, OpenFiles, OpenLightScene};
+use crate::shell::sensor_view::{add_demo, SensorFiles, SensorUi};
+use crate::shell::zonal_sensors::InteriorRequests;
 
 thread_local! {
     /// The design as it was left (another tab shown, the Light scene and

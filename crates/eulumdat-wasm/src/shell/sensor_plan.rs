@@ -12,9 +12,9 @@ use eulumdat_app::ui::Effect as ShellEffect;
 use leptos::prelude::*;
 
 use super::fragment;
-use crate::components::sensor_view::{add_demo, SensorFiles, SensorUi};
-use crate::components::zonal_sensors::InteriorRequests;
 use crate::screen::ScreenHandle;
+use crate::shell::sensor_view::{add_demo, SensorFiles, SensorUi};
+use crate::shell::zonal_sensors::InteriorRequests;
 
 /// What a designer shares with its sensor planning.
 pub struct SensorPlanLinks {

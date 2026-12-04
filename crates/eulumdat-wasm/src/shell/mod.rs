@@ -7,30 +7,47 @@ use std::sync::Arc;
 use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs, Resource, Screen};
 use leptos::prelude::*;
 
-use crate::components::file_handler;
 use crate::screen::{web_env, ScreenHandle};
 
 mod app_bar;
 mod app_bridge;
+pub(crate) mod bevy_scene;
 mod chart;
 mod compare;
 mod daylight;
 mod emergency;
 pub mod exports;
+pub mod file_handler;
+pub mod form;
 mod goniometer;
+pub mod greenhouse_demo;
+pub mod i18n;
 mod interior;
 mod lisp;
+pub mod location_picker;
 mod luminaire;
 mod nav;
+pub(crate) mod observer_ui;
 mod outdoor;
 mod overview;
+pub(crate) mod page;
 pub mod projects;
+pub mod projects_ui;
+pub mod rt_scene;
+pub mod rt_viewer;
 mod sensor_plan;
+pub mod sensor_view;
+pub mod skyglow_demo;
 mod spectral;
 mod spectrum_lab;
 mod street;
 mod tabs;
+pub mod templates;
+pub mod theme;
+pub mod tm25_mix;
+pub mod tm25_viewer;
 mod weighting;
+pub(crate) mod zonal_sensors;
 
 pub use app_bar::{app_bar, initial_theme, AppBarLinks};
 pub use app_bridge::{app, bridge};
@@ -106,7 +123,7 @@ pub fn run_effect<S: 'static>(handle: &ScreenHandle<S>, effect: &ShellEffect) ->
             };
             let (handle, name) = (handle.clone(), name.clone());
             let make = async move {
-                let answer = match crate::components::app::compile_typst_to_pdf(&source).await {
+                let answer = match crate::shell::page::compile_typst_to_pdf(&source).await {
                     Ok(pdf) => {
                         file_handler::download_bytes(&name, &pdf, "application/pdf");
                         serde_json::json!({"ok": true})
@@ -211,7 +228,7 @@ pub(crate) fn follow_link<S: Screen + Clone>(
 
 /// Where a screen runs in this page: the app's language, its appearance.
 fn page_env() -> impl Fn() -> eulumdat_app::ui::Env + Copy + 'static {
-    use crate::components::theme::{theme_signal, ThemeMode};
+    use crate::shell::theme::{theme_signal, ThemeMode};
     let (language, _) = crate::i18n::use_language();
     let locale = crate::i18n::use_locale();
     // (followed: the ☀ button switches it while screens are shown)
@@ -243,7 +260,7 @@ fn at_home<S: 'static>(
         }
     });
     // the photometric observer chosen in the page's header is the app's
-    if let Some(setting) = use_context::<crate::components::observer_ui::ObserverSetting>() {
+    if let Some(setting) = use_context::<crate::shell::observer_ui::ObserverSetting>() {
         Effect::new(move |_| {
             let observer = setting.0.get();
             let app = app();
@@ -281,7 +298,7 @@ pub fn mount() {
 pub fn screen_page(route: String) -> AnyView {
     let (language, _) = crate::i18n::use_language();
     let locale = crate::i18n::use_locale();
-    let dark = initial_theme() == crate::components::theme::ThemeMode::Dark;
+    let dark = initial_theme() == crate::shell::theme::ThemeMode::Dark;
     let env = move || web_env(language.get().code(), Arc::new(locale.get()), dark);
     let Some(handle) = ScreenHandle::open(&route, untrack(env), &hash_pairs()) else {
         return view! { <p class="shell-missing">"There is no screen “"{route}"”."</p> }.into_any();

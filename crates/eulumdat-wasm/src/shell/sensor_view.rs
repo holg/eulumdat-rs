@@ -141,7 +141,7 @@ impl SensorUi {
         let use_loaded = self.use_loaded.get_untracked();
         // the as-loaded file, not the ATLA round trip (that recomputes the
         // direct ratios = the sensor parameters)
-        let lossless = super::app::lossless_ldc(ldc).unwrap_or_else(|| ldc.clone());
+        let lossless = super::page::lossless_ldc(ldc).unwrap_or_else(|| ldc.clone());
         let mut m = SensorScreen::hosted();
         m.selected = Self::name_at(
             &files,
@@ -175,7 +175,7 @@ pub fn SensorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     });
     // contexts are taken now: a handler cannot look them up
     let recognised = use_context::<RecognisedSensorLdt>();
-    let report_spectrum = use_context::<super::app::ReportSpectrum>();
+    let report_spectrum = use_context::<super::page::ReportSpectrum>();
     let dark = super::theme::use_theme() == super::theme::ThemeMode::Dark;
     let env = move || {
         web_env(language.get().code(), Arc::new(locale.get()), dark).with_caps(&[CAP_CSS_VARIABLES])
@@ -229,7 +229,7 @@ pub fn SensorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
         move |_| {
             let ldt = ldc.get();
             let label = loaded_label();
-            let lossless = super::app::lossless_ldc(&ldt).unwrap_or_else(|| ldt.clone());
+            let lossless = super::page::lossless_ldc(&ldt).unwrap_or_else(|| ldt.clone());
             let luminaire = ui.luminaire_loaded.get().then(|| Arc::new(ldt));
             let spectrum = report_spectrum
                 .and_then(|s| s.0.get())

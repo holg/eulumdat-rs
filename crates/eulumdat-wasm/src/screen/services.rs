@@ -19,7 +19,7 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
 
 use super::{lock, take_in, AnySession, Cells, Files, Hooks};
-use crate::components::file_handler;
+use crate::shell::file_handler;
 
 /// A value a screen keeps under `key` lies in localStorage under this
 /// prefix + `key` (the names the older views use, so a setting made there

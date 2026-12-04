@@ -3,7 +3,7 @@
 //! `APP-SHOW`). Moved here from the editor's own component: the
 //! navigation goes over to the app's catalogue step by step.
 
-use crate::components::app::Tab;
+use crate::shell::page::Tab;
 
 /// The `tab=` id of a tab (the start-up link reads the same ids).
 pub fn tab_link_id(tab: Tab) -> Option<&'static str> {

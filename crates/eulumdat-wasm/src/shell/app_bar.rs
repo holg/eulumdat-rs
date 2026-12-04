@@ -14,10 +14,10 @@ use eulumdat_app::ui::{Effect as ShellEffect, Opt, Screen};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use crate::components::app::{OpenFiles, Tab, ViewMode};
-use crate::components::sensor_view::SensorFiles;
-use crate::components::theme::ThemeMode;
 use crate::screen::ScreenHandle;
+use crate::shell::page::{OpenFiles, Tab, ViewMode};
+use crate::shell::sensor_view::SensorFiles;
+use crate::shell::theme::ThemeMode;
 
 /// What the web offers the panel: its own File › Open, the project's
 /// sensors.
@@ -34,7 +34,7 @@ pub fn initial_theme() -> ThemeMode {
     match kept.as_deref() {
         Some("dark") => ThemeMode::Dark,
         Some("light") => ThemeMode::Light,
-        _ => crate::components::theme::detect_system_theme(),
+        _ => crate::shell::theme::detect_system_theme(),
     }
 }
 
@@ -55,7 +55,7 @@ pub fn app_bar(links: AppBarLinks) -> AnyView {
     let open_files = use_context::<OpenFiles>();
     let sensor_files = use_context::<SensorFiles>();
     let units = use_context::<(ReadSignal<UnitSystem>, WriteSignal<UnitSystem>)>();
-    let observer = use_context::<crate::components::observer_ui::ObserverSetting>();
+    let observer = use_context::<crate::shell::observer_ui::ObserverSetting>();
     let (_, set_language) = crate::i18n::use_language();
     let page_env = super::page_env();
 

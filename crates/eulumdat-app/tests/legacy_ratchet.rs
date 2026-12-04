@@ -120,11 +120,13 @@ fn no_new_leptos_components_and_the_old_ones_do_not_grow() {
         write_baseline(&now);
         return;
     }
-    let baseline = read_baseline();
+    // (an empty list is the goal reached: every view is in screen/ or
+    // shell/; a missing file is a mistake)
     assert!(
-        !baseline.is_empty(),
+        baseline_path().exists(),
         "tests/legacy_baseline.txt is missing: LEGACY_RATCHET=start writes it"
     );
+    let baseline = read_baseline();
     if mode == "update" {
         // only downwards: files that went leave, files that shrank get
         // their new size

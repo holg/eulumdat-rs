@@ -11,8 +11,8 @@ use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs, Screen};
 use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
-use crate::components::app::Tab;
 use crate::screen::ScreenHandle;
+use crate::shell::page::Tab;
 
 /// What the dialog opens with.
 enum Opening {
@@ -61,7 +61,7 @@ fn close() {
 pub fn chart_dialog(set_tab: WriteSignal<Tab>) -> AnyView {
     let shown = RwSignal::new(0u32);
     SHOWN.with(|s| s.set(Some(shown)));
-    let projects = crate::components::projects_ui::ctx();
+    let projects = crate::shell::projects_ui::ctx();
     (move || {
         shown.track();
         let Some(opening) = WANTED.with(|w| w.borrow_mut().take()) else {

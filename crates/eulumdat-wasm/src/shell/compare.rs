@@ -10,11 +10,11 @@ use eulumdat_app::ui::Effect as ShellEffect;
 use leptos::prelude::*;
 
 use super::fragment;
-use crate::components::app::{OpenFiles, RtLinkParams};
-use crate::components::projects_ui::{self, EntrySource};
-use crate::components::sensor_view::{add_demo, SensorFiles};
-use crate::components::templates::{Template, TemplateFormat, ALL_TEMPLATES};
 use crate::projects::ItemKind;
+use crate::shell::page::{OpenFiles, RtLinkParams};
+use crate::shell::projects_ui::{self, EntrySource};
+use crate::shell::sensor_view::{add_demo, SensorFiles};
+use crate::shell::templates::{Template, TemplateFormat, ALL_TEMPLATES};
 
 /// Requests to the Compare tab from the rest of the app (context, provided
 /// by `App`): show the sensor mode, select a sensor that was just opened.
@@ -187,7 +187,7 @@ pub fn compare_tab() -> AnyView {
 
     // a link picks the first view (`#tab=compare&…&diagram=isocandela`)
     let mut model = Compare::default();
-    let asked = use_context::<crate::components::app::RtLinkParams>().and_then(|p| {
+    let asked = use_context::<crate::shell::page::RtLinkParams>().and_then(|p| {
         p.0.get_value()
             .iter()
             .find(|(k, _)| k == "diagram")

@@ -8,8 +8,8 @@
 use eulumdat_app::ui::LinkPairs;
 use leptos::prelude::*;
 
-use crate::components::app::{Tab, ViewMode};
-use crate::components::sensor_view::{SensorFiles, SensorUi};
+use crate::shell::page::{Tab, ViewMode};
+use crate::shell::sensor_view::{SensorFiles, SensorUi};
 
 /// Go to one of the site's pages (beside the app).
 fn go_to(href: &str) {
@@ -28,7 +28,7 @@ pub struct Nav {
     sensor_ui: Option<SensorUi>,
     compare: Option<super::compare::CompareRequests>,
     spectral_view: Option<super::spectral::SpectralViewRequest>,
-    projects: Option<crate::components::projects_ui::ProjectsCtx>,
+    projects: Option<crate::shell::projects_ui::ProjectsCtx>,
     open_item: Option<super::projects::OpenProjectItem>,
 }
 
@@ -41,7 +41,7 @@ impl Nav {
             sensor_ui: use_context::<SensorUi>(),
             compare: use_context::<super::compare::CompareRequests>(),
             spectral_view: use_context::<super::spectral::SpectralViewRequest>(),
-            projects: crate::components::projects_ui::ctx(),
+            projects: crate::shell::projects_ui::ctx(),
             open_item: use_context::<super::projects::OpenProjectItem>(),
         }
     }

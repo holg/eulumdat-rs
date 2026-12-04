@@ -119,7 +119,7 @@ fn download_report(
         .unwrap_or(file_name.clone());
     set_busy.set(true);
     wasm_bindgen_futures::spawn_local(async move {
-        match super::app::compile_typst_to_pdf(&source).await {
+        match super::page::compile_typst_to_pdf(&source).await {
             Ok(pdf) => super::file_handler::download_bytes(
                 &format!("{stem}_report.pdf"),
                 &pdf,
@@ -632,7 +632,7 @@ pub fn Tm25Viewer() -> impl IntoView {
                         let Some(c) = &ldt_editor else { return };
                         if let Some(st) = storage() {
                             let v = serde_json::json!({ "name": format!("{n_editor}.ldt"), "content": c });
-                            let _ = st.set_item(super::app::PENDING_FILE_KEY, &v.to_string());
+                            let _ = st.set_item(super::page::PENDING_FILE_KEY, &v.to_string());
                         }
                         if let Some(loc) = web_sys::window().map(|w| w.location()) {
                             let _ = loc.set_search("");

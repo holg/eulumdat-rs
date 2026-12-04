@@ -8,9 +8,9 @@ use eulumdat_app::screens::{interior::CAP_LIGHT_SCENE, skyglow::CAP_SKYGLOW, tm2
 use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs, Screen};
 use leptos::prelude::*;
 
-use crate::components::app::{Tab, ViewMode};
-use crate::components::sensor_view::SensorFiles;
 use crate::screen::ScreenHandle;
+use crate::shell::page::{Tab, ViewMode};
+use crate::shell::sensor_view::SensorFiles;
 
 /// What the shell offers the overview: its Light scene tab, its own pages,
 /// the project's sensors.
@@ -49,7 +49,7 @@ pub fn follow_sensors() {
 /// top panel ask with [`intent::LOAD_DEMO_SENSORS`]).
 pub fn add_demo_sensors(files: Option<SensorFiles>) {
     if let Some(files) = files {
-        crate::components::sensor_view::add_demo(files.0);
+        crate::shell::sensor_view::add_demo(files.0);
     }
 }
 

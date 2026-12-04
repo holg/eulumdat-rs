@@ -90,19 +90,4 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-12 files, 7904 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
-
-| File | Lines |
-|---|---:|
-| `eulumdat-wasm/src/components/app.rs` | 2593 |
-| `eulumdat-wasm/src/components/rt_scene.rs` | 1755 |
-| `eulumdat-wasm/src/components/tm25_viewer.rs` | 871 |
-| `eulumdat-wasm/src/components/bevy_scene.rs` | 640 |
-| `eulumdat-wasm/src/components/skyglow_demo.rs` | 483 |
-| `eulumdat-wasm/src/components/tm25_mix.rs` | 372 |
-| `eulumdat-wasm/src/components/sensor_view.rs` | 302 |
-| `eulumdat-wasm/src/components/location_picker.rs` | 264 |
-| `eulumdat-wasm/src/components/rt_viewer.rs` | 204 |
-| `eulumdat-wasm/src/components/greenhouse_demo.rs` | 198 |
-| `eulumdat-wasm/src/i18n.rs` | 158 |
-| `eulumdat-wasm/src/components/theme.rs` | 64 |
+None. Every Leptos view of the web is the renderer of shared screens (`crates/eulumdat-wasm/src/screen`) or the web's shell (`crates/eulumdat-wasm/src/shell`: its chrome and the hosts of its engines); the ratchet (`crates/eulumdat-app/tests/legacy_ratchet.rs`) keeps it so.

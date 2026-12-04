@@ -18,8 +18,8 @@ use eulumdat_app::ui::Resource;
 use leptos::prelude::*;
 
 use super::fragment;
-use crate::components::app::UnitSystemSignal;
 use crate::screen::ScreenHandle;
+use crate::shell::page::UnitSystemSignal;
 
 /// The page with a picture that the editor shows now (its menus save the
 /// picture as a file).

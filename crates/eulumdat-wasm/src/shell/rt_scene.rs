@@ -807,7 +807,7 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
     let (load_state, set_load_state) = signal(LoadState::Idle);
     // A deep link (`#tab=light-scene&scene=…&mode=…`) sets the first
     // settings and counts as the visitor's own scene choice.
-    let (link_settings, link_scene, link_any) = use_context::<super::app::RtLinkParams>()
+    let (link_settings, link_scene, link_any) = use_context::<super::page::RtLinkParams>()
         .map(|p| {
             let pairs = p.0.get_value();
             let mut s = SyncSettings::default();
@@ -822,7 +822,7 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
     // The editor starts on Balanced unless a link asks for a quality.
     let link_settings = {
         let mut s = link_settings;
-        let asked = use_context::<super::app::RtLinkParams>()
+        let asked = use_context::<super::page::RtLinkParams>()
             .is_some_and(|p| p.0.get_value().iter().any(|(k, _)| k == "quality"));
         if !asked {
             s.apply_quality("balanced");
@@ -874,8 +874,8 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
     });
 
     // Panel settings → viewer; the compute choice stays in the tab.
-    let ppfd = use_context::<super::app::PpfdFactor>();
-    let mel = use_context::<super::app::MelanopicDer>();
+    let ppfd = use_context::<super::page::PpfdFactor>();
+    let mel = use_context::<super::page::MelanopicDer>();
     Effect::new(move |_| {
         let mut s = settings.get();
         s.overlay = false;
@@ -899,8 +899,8 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
 
     // A plan from the Interior / Outdoor designer: the "Planned" scene,
     // applied when it arrives and when the tab mounts with one waiting.
-    let plan_ctx = use_context::<super::app::LightScenePlan>();
-    let doc_ctx = use_context::<super::app::LightSceneDoc>();
+    let plan_ctx = use_context::<super::page::LightScenePlan>();
+    let doc_ctx = use_context::<super::page::LightSceneDoc>();
     // The scene being worked on: its document id, name, whether it is in
     // the project (then changes are saved there automatically), and the
     // plan of a planned scene (for the panel's "Plan" button).
@@ -1594,8 +1594,8 @@ struct PanelLinks {
 /// follows what the user sets in it; what only the tab can do arrives as an
 /// intent.
 fn control_panel(links: PanelLinks) -> impl IntoView {
-    use crate::components::location_picker::{GlobePicker, PickedPlace};
     use crate::screen::{web_env, ScreenHandle};
+    use crate::shell::location_picker::{GlobePicker, PickedPlace};
     use eulumdat_app::screens::light_scene::{intent, LightScenePanel, PlanInfo, CAP_PLACE_PICKER};
     use eulumdat_app::ui::Effect as ShellEffect;
 
@@ -1622,7 +1622,7 @@ fn control_panel(links: PanelLinks) -> impl IntoView {
     };
     let place_of = crate::shell::place_of;
     // contexts are taken now: a handler cannot look them up
-    let back = use_context::<super::app::OpenDesigner>().map(|b| b.0);
+    let back = use_context::<super::page::OpenDesigner>().map(|b| b.0);
     let panel = ScreenHandle::new(
         untrack(env),
         LightScenePanel {
@@ -1717,9 +1717,9 @@ fn control_panel(links: PanelLinks) -> impl IntoView {
             intent::PICK_PLACE => globe.set(true),
             intent::BACK_TO_DESIGNER => {
                 let designer = match arg.as_str() {
-                    Some("street") => super::app::Designer::Street,
-                    Some("interior") => super::app::Designer::Interior,
-                    _ => super::app::Designer::Outdoor,
+                    Some("street") => super::page::Designer::Street,
+                    Some("interior") => super::page::Designer::Interior,
+                    _ => super::page::Designer::Outdoor,
                 };
                 if let Some(back) = back {
                     back.run(designer);

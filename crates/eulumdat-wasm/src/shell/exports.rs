@@ -5,7 +5,7 @@
 
 use eulumdat::atla::{self, LuminaireOpticalData};
 
-use crate::components::file_handler;
+use crate::shell::file_handler;
 
 /// A format of the File menu's luminaire section.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

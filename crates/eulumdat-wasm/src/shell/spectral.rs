@@ -9,7 +9,7 @@ use eulumdat_app::ui::Effect as ShellEffect;
 use leptos::prelude::*;
 
 use super::fragment_with;
-use crate::components::app::{AttachSpectrum, RtLinkParams};
+use crate::shell::page::{AttachSpectrum, RtLinkParams};
 
 /// Request for the Spectral tab to show a view (`spd`, `metrics`,
 /// `colour-quality`, `tm30-hue`, `weighting`), e.g. from a dashboard tile.

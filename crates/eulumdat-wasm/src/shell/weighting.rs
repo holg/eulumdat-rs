@@ -15,10 +15,10 @@ use eulumdat_spectrum::spd::Spd;
 use leptos::prelude::*;
 
 use super::fragment;
-use crate::components::app::RtLinkParams;
-use crate::components::file_handler;
-use crate::components::projects_ui;
 use crate::projects::{ItemKind, ProjectItem};
+use crate::shell::file_handler;
+use crate::shell::page::RtLinkParams;
+use crate::shell::projects_ui;
 
 /// The weighting keys of the start-up link (`weighting=…`, or `wcmp=1`
 /// with the comparison's own), once per page load.
@@ -52,7 +52,7 @@ fn item_spectrum(item: &ProjectItem) -> Option<Spd> {
 
 /// Bundled templates with a spectrum: id, name, spectrum (read once).
 fn template_spectra() -> Vec<(String, String, Spd)> {
-    use crate::components::templates::{TemplateFormat, ALL_TEMPLATES};
+    use crate::shell::templates::{TemplateFormat, ALL_TEMPLATES};
     thread_local! {
         static READ: std::cell::RefCell<Option<Vec<(String, String, Spd)>>> =
             const { std::cell::RefCell::new(None) };

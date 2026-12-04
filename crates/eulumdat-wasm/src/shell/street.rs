@@ -10,7 +10,7 @@ use eulumdat_scene::scene::ScenePlan;
 use leptos::prelude::*;
 
 use super::fragment_with;
-use crate::components::app::{OpenLightScene, RtLinkParams};
+use crate::shell::page::{OpenLightScene, RtLinkParams};
 
 thread_local! {
     /// The design as it was left (the tab went to another one, to the Light

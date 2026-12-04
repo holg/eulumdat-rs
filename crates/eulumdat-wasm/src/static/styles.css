@@ -1005,7 +1005,7 @@ textarea::placeholder {
     color: var(--text-secondary);
 }
 
-/* Pick a place on the geodb-rs globe (components/location_picker.rs) */
+/* Pick a place on the geodb-rs globe (shell/location_picker.rs) */
 .globe-picker-backdrop {
     position: fixed;
     inset: 0;

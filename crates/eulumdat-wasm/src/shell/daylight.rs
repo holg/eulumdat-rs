@@ -8,8 +8,8 @@ use eulumdat_daylight::DstRule;
 use leptos::prelude::*;
 
 use super::fragment_with;
-use crate::components::app::RtLinkParams;
-use crate::components::location_picker::{GlobePicker, PickedPlace};
+use crate::shell::location_picker::{GlobePicker, PickedPlace};
+use crate::shell::page::RtLinkParams;
 
 /// A place of the globe as the shared screens hold one.
 pub(crate) fn place_of(picked: &PickedPlace) -> Place {

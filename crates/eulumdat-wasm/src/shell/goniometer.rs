@@ -18,8 +18,8 @@ use leptos::prelude::*;
 use wasm_bindgen::JsCast;
 
 use super::fragment_with;
-use crate::components::app::{OpenFiles, RtLinkParams};
 use crate::screen::ScreenHandle;
+use crate::shell::page::{OpenFiles, RtLinkParams};
 
 /// The picture of the room: its size and how it is sampled.
 const ROOM_PICTURE: (u32, u32) = (512, 384);
@@ -60,7 +60,7 @@ pub fn goniometer_tab() -> AnyView {
 /// The goniophotometer as the whole page (`?wasm=goniosim`): samples to
 /// choose from, and with `source=tm25` the rays the TM-25 viewer left.
 pub fn goniometer_page() -> AnyView {
-    use crate::components::theme::{detect_system_theme, ThemeMode};
+    use crate::shell::theme::{detect_system_theme, ThemeMode};
     // the page's appearance is the system's
     let (mode, _) = signal(detect_system_theme());
     provide_context(mode);

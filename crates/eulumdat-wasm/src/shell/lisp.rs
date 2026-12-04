@@ -6,8 +6,8 @@
 
 use leptos::prelude::*;
 
-use crate::components::app::Tab;
 use crate::screen::ScreenHandle;
+use crate::shell::page::Tab;
 use eulumdat_app::ui::Effect as ShellEffect;
 
 /// The tool of `route` in an element of `class`; another tool it shows is

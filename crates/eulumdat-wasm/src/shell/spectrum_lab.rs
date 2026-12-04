@@ -8,7 +8,7 @@ use eulumdat_app::ui::Effect as ShellEffect;
 use leptos::prelude::*;
 
 use super::fragment_with;
-use crate::components::app::{AttachSpectrum, RtLinkParams};
+use crate::shell::page::{AttachSpectrum, RtLinkParams};
 
 /// The Spectrum Lab tab.
 pub fn spectrum_lab_page() -> AnyView {

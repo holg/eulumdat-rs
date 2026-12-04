@@ -17,11 +17,11 @@ use leptos::prelude::*;
 
 use super::daylight::place_of;
 use super::fragment_with;
-use crate::components::app::{use_unit_system, OpenLightScene};
-use crate::components::bevy_scene::save_designer_exterior_to_storage;
-use crate::components::location_picker::{GlobePicker, PickedPlace};
-use crate::components::sensor_view::{add_demo, SensorFiles, SensorUi};
-use crate::components::zonal_sensors::InteriorRequests;
+use crate::shell::bevy_scene::save_designer_exterior_to_storage;
+use crate::shell::location_picker::{GlobePicker, PickedPlace};
+use crate::shell::page::{use_unit_system, OpenLightScene};
+use crate::shell::sensor_view::{add_demo, SensorFiles, SensorUi};
+use crate::shell::zonal_sensors::InteriorRequests;
 
 const REQUEST_KEY: &str = "eulumdat_sitemap_request";
 
