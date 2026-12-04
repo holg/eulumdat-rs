@@ -207,27 +207,34 @@ struct Line {
 
 /// Classes of what may be a wall: strong evidence (filled walls of any
 /// colour, heavy lines), the rest of what is shown, walls filled white
-/// (not masks behind texts), dashed lines, thin lines hidden at first.
+/// (not masks behind texts), dashed lines, thin lines hidden at first, and
+/// of those the ones in bundles (parallel lines a few centimetres apart:
+/// window frames, walls drawn as two thin lines; furniture is drawn in
+/// single lines).
 const STRONG: u8 = 0;
 const SHOWN: u8 = 1;
 const WHITE: u8 = 2;
 const DASHED: u8 = 3;
 const THIN: u8 = 4;
+const BUNDLE: u8 = 5;
 /// The levels of walls tried: the classes that are walls at each (a bit
 /// per class). Rooms are found at [`BASE`] (what is shown); a room stamp's
 /// stated area picks the level its room is taken from: fewer lines when
-/// furniture or grid lines cut the room up, walls drawn white or dashed,
-/// or all thin lines, when its walls are drawn so.
-/// Each level's bridges across openings are its own class too (5 + the
+/// furniture or grid lines cut the room up, walls drawn white, in bundles
+/// of thin lines or dashed, or all thin lines, when its walls are drawn so.
+/// Each level's bridges across openings are its own class too (6 + the
 /// level): a bridge found among fewer lines may run through what a level
 /// with more lines draws there.
-const LEVELS: [u16; 5] = [
-    0b00001 | 1 << 5,
-    0b00011 | 1 << 6,
-    0b00111 | 1 << 7,
-    0b01111 | 1 << 8,
-    0b10111 | 1 << 9,
+const LEVELS: [u16; 6] = [
+    0b000001 | 1 << 6,
+    0b000011 | 1 << 7,
+    0b000111 | 1 << 8,
+    0b100111 | 1 << 9,
+    0b001111 | 1 << 10,
+    0b110111 | 1 << 11,
 ];
+/// The class a level adds to the one before it (for which levels exist).
+const LEVEL_CLASS: [u8; 6] = [STRONG, SHOWN, WHITE, BUNDLE, DASHED, THIN];
 const BASE: usize = 1;
 /// Lines at least this heavy on paper (mm) are strong evidence of a wall.
 const HEAVY_MM: f64 = 0.3;
@@ -518,6 +525,7 @@ impl RoomFinder {
         if w * h > 40_000_000 {
             return Err("the plan is too large for the room search".into());
         }
+        bundle_thin(&mut lines);
         // what is hidden at first and lies beyond what is shown is left out
         lines.retain(|l| {
             l.class <= SHOWN
@@ -526,7 +534,7 @@ impl RoomFinder {
                     .all(|p| p.0 >= b.0 && p.0 <= b.2 && p.1 >= b.1 && p.1 <= b.3)
         });
         let levels: Vec<usize> = (0..LEVELS.len())
-            .filter(|&k| k <= BASE || lines.iter().any(|l| l.class as usize == k))
+            .filter(|&k| k <= BASE || lines.iter().any(|l| l.class == LEVEL_CLASS[k]))
             .collect();
         let mut f = RoomFinder {
             cell,
@@ -1066,7 +1074,7 @@ impl RoomFinder {
                 a,
                 b,
                 half: 0.0,
-                class: 5 + level as u8,
+                class: 6 + level as u8,
             };
             self.draw_line(&line);
             self.lines.push(line);
@@ -2412,6 +2420,62 @@ impl RoomFinder {
         }
         let cover = marked as f64 / inner.max(1) as f64;
         rows >= 5 && striped as f64 >= 0.6 * rows as f64 && (0.08..=0.8).contains(&cover)
+    }
+}
+
+/// Thin lines in bundles ([`BUNDLE`]): a thin line of half a metre or
+/// more with a parallel one (within 2°) 2–20 cm beside it over half the
+/// shorter's length.
+fn bundle_thin(lines: &mut [Line]) {
+    let thin: Vec<usize> = (0..lines.len())
+        .filter(|&k| lines[k].class == THIN && len(sub(lines[k].b, lines[k].a)) >= 0.5)
+        .collect();
+    let cell = 1.0;
+    let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+    for &k in &thin {
+        let l = &lines[k];
+        let m = ((l.a.0 + l.b.0) / 2.0, (l.a.1 + l.b.1) / 2.0);
+        grid.entry(((m.0 / cell).floor() as i32, (m.1 / cell).floor() as i32))
+            .or_default()
+            .push(k);
+    }
+    let sin_par = 2f64.to_radians().sin();
+    let mut bundled = vec![false; lines.len()];
+    for &k in &thin {
+        let l = lines[k];
+        let (u, lk) = (unit(sub(l.b, l.a)), len(sub(l.b, l.a)));
+        let m = ((l.a.0 + l.b.0) / 2.0, (l.a.1 + l.b.1) / 2.0);
+        let reach = (lk / 2.0 / cell).ceil() as i32 + 1;
+        let (gx, gy) = ((m.0 / cell).floor() as i32, (m.1 / cell).floor() as i32);
+        'search: for bx in gx - reach..=gx + reach {
+            for by in gy - reach..=gy + reach {
+                for &o in grid.get(&(bx, by)).map(Vec::as_slice).unwrap_or(&[]) {
+                    if o == k {
+                        continue;
+                    }
+                    let q = &lines[o];
+                    let v = unit(sub(q.b, q.a));
+                    if cross(u, v).abs() > sin_par {
+                        continue;
+                    }
+                    let off = cross(u, sub(q.a, l.a)).abs();
+                    if !(0.02..=0.2).contains(&off) {
+                        continue;
+                    }
+                    let (t0, t1) = (dot(sub(q.a, l.a), u), dot(sub(q.b, l.a), u));
+                    let overlap = (t0.max(t1).min(lk) - t0.min(t1).max(0.0)).max(0.0);
+                    if overlap >= 0.5 * lk.min(len(sub(q.b, q.a))) {
+                        bundled[k] = true;
+                        break 'search;
+                    }
+                }
+            }
+        }
+    }
+    for (l, b) in lines.iter_mut().zip(bundled) {
+        if b {
+            l.class = BUNDLE;
+        }
     }
 }
 
