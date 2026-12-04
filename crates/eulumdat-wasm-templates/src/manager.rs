@@ -2,7 +2,7 @@
 //!
 //! Reads/writes `templates-metadata.toml` and generates:
 //! - `crates/eulumdat-wasm-templates/src/lib.rs`
-//! - `crates/eulumdat-wasm/src/components/templates.rs`
+//! - `crates/eulumdat-wasm/src/shell/templates.rs`
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -548,7 +548,7 @@ pub fn generate_lib_rs(templates: &[TemplateMeta]) -> String {
     out
 }
 
-/// Generate the content for `crates/eulumdat-wasm/src/components/templates.rs`.
+/// Generate the content for `crates/eulumdat-wasm/src/shell/templates.rs`.
 pub fn generate_templates_rs(templates: &[TemplateMeta]) -> String {
     let mut sorted: Vec<&TemplateMeta> = templates.iter().collect();
     sorted.sort_by_key(|t| t.sort);
@@ -621,7 +621,7 @@ fn escape_str(s: &str) -> String {
 /// Write generated files to disk.
 pub fn build(templates: &[TemplateMeta], workspace_root: &Path) -> Result<(PathBuf, PathBuf)> {
     let lib_rs_path = workspace_root.join("crates/eulumdat-wasm-templates/src/lib.rs");
-    let templates_rs_path = workspace_root.join("crates/eulumdat-wasm/src/components/templates.rs");
+    let templates_rs_path = workspace_root.join("crates/eulumdat-wasm/src/shell/templates.rs");
 
     let lib_rs = generate_lib_rs(templates);
     let templates_rs = generate_templates_rs(templates);

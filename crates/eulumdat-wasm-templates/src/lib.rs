@@ -620,7 +620,7 @@ mod tests {
     /// The web's ordered list (`ALL_TEMPLATES`) as ids, read from its
     /// generated file.
     fn web_order() -> Vec<&'static str> {
-        let web = include_str!("../../eulumdat-wasm/src/components/templates.rs");
+        let web = include_str!("../../eulumdat-wasm/src/shell/templates.rs");
         // the consts: name → id
         let mut ids = std::collections::HashMap::new();
         for block in web.split("pub const ").skip(1) {
