@@ -1573,7 +1573,8 @@ impl RoomFinder {
             chosen.push((room, st.at));
         }
 
-        let mut found: Vec<(RoomOutline, (f64, f64), bool, Vec<usize>)> = Vec::new();
+        // a base room: outline, a point inside, stamped, its cells
+        let mut found: Vec<(RoomOutline, Point, bool, Vec<usize>)> = Vec::new();
         for (k, reg) in an.regions.iter().enumerate() {
             if an.owner[k] != Some(k) {
                 continue;
@@ -1632,7 +1633,7 @@ impl RoomFinder {
         // when walls bound it (not the thin lines of dimension chains, a
         // title block, a legend) and it lies off the drawing's edge
         let with_stamps = chosen.len() + found.iter().filter(|f| f.2).count();
-        let mut found: Vec<(RoomOutline, (f64, f64))> = found
+        let found: Vec<(RoomOutline, (f64, f64))> = found
             .into_iter()
             .filter(|(_, _, stamped, cells)| {
                 *stamped || with_stamps < 3 || (self.walled(cells) && !self.at_edge(cells))
