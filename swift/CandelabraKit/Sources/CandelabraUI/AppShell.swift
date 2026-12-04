@@ -111,14 +111,15 @@ public final class AppShell {
         if menuBar {
             caps.append("menu_bar")
         }
-        // the Light scene and the globe are the shell's own (on Metal); the
-        // globe picks the places tools ask for
+        #endif
+        // the Light scene, the globe and the Bevy tools are the shell's own
+        // (on Metal, Mac and iPhone / iPad alike); the globe picks the places
+        // tools ask for
         caps.append("light_scene")
         caps.append("globe")
         caps.append("place_picker")
         caps.append("skyglow")
         caps.append("tm25")
-        #endif
         env = ScreenEnv(
             lang: lang ?? stored["language"] ?? ScreenEnv.systemLanguage,
             dark: Self.dark(theme, system: dark), compact: compact, caps: caps, stored: stored)
@@ -583,7 +584,6 @@ public struct AppShellView: View {
             // "Interior designer", "Compare sensors" were cut)
             .navigationSplitViewColumnWidth(min: 220, ideal: 270, max: 360)
         } detail: {
-            #if os(macOS)
             if shell.route == "light-scene", let parts = shell.lightSceneParts() {
                 LightSceneToolView(session: parts.session, panel: parts.panel)
                     .background(.background)
@@ -600,9 +600,6 @@ public struct AppShellView: View {
             } else {
                 screen
             }
-            #else
-            screen
-            #endif
         }
     }
 

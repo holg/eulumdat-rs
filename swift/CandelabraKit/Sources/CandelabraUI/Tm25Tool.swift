@@ -1,9 +1,8 @@
-// The TM-25 ray viewer on the Mac (what tm25.eu shows): eulumdat-bevy's
+// The TM-25 ray viewer (Mac, iPhone, iPad) (what tm25.eu shows): eulumdat-bevy's
 // viewer (Rust, Bevy on Metal) in this view's CAMetalLayer, the shared
 // panel `tm25-panel` beside it. The two follow each other a few times a
 // second: the panel's settings into the viewer, what the viewer read (the
 // file, how far, its numbers and files) into the panel.
-#if os(macOS)
 import CandelabraKit
 import SwiftUI
 
@@ -20,7 +19,7 @@ public struct Tm25ToolView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 0) {
+        ToolSplit(panel: panel) {
             ZStack {
                 Color.black
                 if !path.isEmpty {
@@ -39,14 +38,6 @@ public struct Tm25ToolView: View {
                     .accessibilityIdentifier("tm25-picture")
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            ScrollView {
-                ScreenView(store: panel).padding(12)
-            }
-            .frame(width: 340)
-            .toasts(of: panel)
         }
     }
 }
-#endif

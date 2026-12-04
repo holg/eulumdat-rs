@@ -1,13 +1,14 @@
-// The globe of geodb-rs on the Mac: drawn by Rust (wgpu on Metal) into this
+// The globe of geodb-rs (Mac, iPhone, iPad): drawn by Rust (wgpu on Metal) into this
 // view's CAMetalLayer, the shared panel `globe-panel` beside it. Drag turns
 // the globe, scroll and pinch zoom, a click flies there and lists the cities
 // around, a double click zooms in a step. When a tool asked for a place, the
 // panel's "Use this place" hands it back (the shell does that).
-#if os(macOS)
-import AppKit
 import CandelabraKit
 import QuartzCore
 import SwiftUI
+
+#if os(macOS)
+import AppKit
 
 /// The globe's picture.
 public final class GlobeMetalView: NSView {
@@ -125,6 +126,126 @@ struct GlobePicture: NSViewRepresentable {
         view.stop()
     }
 }
+#elseif os(iOS)
+import UIKit
+
+/// The globe's picture: one finger turns the globe, pinch zooms, a tap
+/// flies there and lists the cities around, a double tap zooms in a step.
+public final class GlobeMetalView: UIView {
+    let session: GlobeSession
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private var attached = false
+
+    public override class var layerClass: AnyClass { CAMetalLayer.self }
+    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+
+    public init(session: GlobeSession) {
+        self.session = session
+        super.init(frame: .zero)
+        metalLayer.pixelFormat = .bgra8Unorm_srgb
+        isMultipleTouchEnabled = true
+        let drag = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
+        drag.maximumNumberOfTouches = 1
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
+        let twice = UITapGestureRecognizer(target: self, action: #selector(tapTwice(_:)))
+        twice.numberOfTapsRequired = 2
+        let once = UITapGestureRecognizer(target: self, action: #selector(tapOnce(_:)))
+        once.require(toFail: twice)
+        for g in [drag, pinch, twice, once] as [UIGestureRecognizer] { addGestureRecognizer(g) }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    private var layerPointer: UInt64 {
+        UInt64(UInt(bitPattern: Unmanaged.passUnretained(metalLayer).toOpaque()))
+    }
+
+    /// The layer's size in pixels, held to what a GPU texture can be.
+    private var pixelSize: (UInt32, UInt32, Float) {
+        let s = traitCollection.displayScale > 0 ? traitCollection.displayScale : 2
+        let side = { (points: CGFloat) -> UInt32 in
+            let pixels = (max(points, 1) * s).rounded()
+            return pixels.isFinite ? UInt32(min(pixels, 16384)) : 1
+        }
+        return (side(bounds.width), side(bounds.height), Float(s))
+    }
+
+    public override func layoutSubviews() {
+        super.layoutSubviews()
+        guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
+        metalLayer.contentsScale = traitCollection.displayScale
+        let (w, h, s) = pixelSize
+        if !attached {
+            guard (try? session.attach(layer: layerPointer, width: w, height: h, scale: s)) != nil else { return }
+            attached = true
+            let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+            link.add(to: .main, forMode: .common)
+            self.link = link
+        } else {
+            session.resize(width: w, height: h, scale: s)
+        }
+    }
+
+    public override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { stop() }
+    }
+
+    /// Stop drawing (before the view goes).
+    public func stop() {
+        link?.invalidate()
+        link = nil
+        if attached {
+            session.detach()
+            attached = false
+        }
+    }
+
+    @objc func tick(_ link: CADisplayLink) {
+        let now = CACurrentMediaTime()
+        let dt = Float(last == 0 ? 1.0 / 60 : min(now - last, 1.0))
+        last = now
+        _ = session.frame(dt: dt)
+    }
+
+    @objc func drag(_ g: UIPanGestureRecognizer) {
+        let t = g.translation(in: self)
+        g.setTranslation(.zero, in: self)
+        session.drag(dx: Float(t.x), dy: Float(t.y))
+    }
+
+    @objc func pinch(_ g: UIPinchGestureRecognizer) {
+        session.zoom(factor: Float(1 / max(g.scale, 0.1)))
+        g.scale = 1
+    }
+
+    @objc func tapOnce(_ g: UITapGestureRecognizer) {
+        let at = g.location(in: self)
+        session.tap(x: Float(at.x), y: Float(at.y), twice: false)
+    }
+
+    @objc func tapTwice(_ g: UITapGestureRecognizer) {
+        let at = g.location(in: self)
+        session.tap(x: Float(at.x), y: Float(at.y), twice: true)
+    }
+}
+
+struct GlobePicture: UIViewRepresentable {
+    let session: GlobeSession
+
+    func makeUIView(context: Context) -> GlobeMetalView {
+        GlobeMetalView(session: session)
+    }
+
+    func updateUIView(_ view: GlobeMetalView, context: Context) {}
+
+    static func dismantleUIView(_ view: GlobeMetalView, coordinator: ()) {
+        view.stop()
+    }
+}
+#endif
 
 /// The leading cities' names over the picture, drawn into the size the
 /// picture has: they never size anything. (They were views placed by
@@ -167,19 +288,11 @@ public struct GlobeToolView: View {
     }
 
     public var body: some View {
-        HStack(spacing: 0) {
+        ToolSplit(panel: panel) {
             GlobePicture(session: session)
                 .overlay { GlobeLabels(session: session) }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(red: 0.016, green: 0.024, blue: 0.055))
-            .accessibilityIdentifier("globe-picture")
-            Divider()
-            ScrollView {
-                ScreenView(store: panel).padding(12)
-            }
-            .frame(width: 340)
-            .toasts(of: panel)
+                .background(Color(red: 0.016, green: 0.024, blue: 0.055))
+                .accessibilityIdentifier("globe-picture")
         }
     }
 }
-#endif

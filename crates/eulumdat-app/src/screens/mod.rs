@@ -259,4 +259,41 @@ mod tests {
         }
         assert!(open("nothing", Env::new("en"), &Vec::new()).is_none());
     }
+
+    /// Every screen in every language, with a luminaire in work (a road
+    /// light, and the demo LED with its measured spectrum) and the demo
+    /// sensors at hand: a tree a renderer can draw (no id twice, no child
+    /// missing, nothing unreachable) and no error said.
+    #[test]
+    fn every_route_works_with_a_luminaire_in_every_language() {
+        use crate::ui::{Kind, Table, Tone};
+        let mut said = Vec::new();
+        for lang in ["en", "de", "fr", "es", "it", "ru", "pt-BR", "zh"] {
+            for sample_id in ["road-luminaire", "demo-led-3000k"] {
+                let app = crate::app::AppCtx::new();
+                app.set_luminaire(luminaire::sample(sample_id).expect(sample_id));
+                sensors::add_demo_sensors(&app);
+                for route in ROUTES {
+                    let env = Env::new(lang).in_app(&app);
+                    let mut session = open(route, env, &Vec::new()).expect(route);
+                    session.poll();
+                    let patch = session.snapshot();
+                    let table = Table::new(patch.root.clone(), patch.changed.clone());
+                    let problems = table.problems();
+                    assert!(problems.is_empty(), "{route} ({lang}): {problems:?}");
+                    for node in &table.nodes {
+                        if let Kind::Notice(n) = &node.kind {
+                            if node.tone == Tone::Error {
+                                said.push(format!(
+                                    "{route} ({lang}, {sample_id}) {}: {}",
+                                    node.id, n.text
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(said.is_empty(), "errors said:\n{}", said.join("\n"));
+    }
 }

@@ -14,7 +14,7 @@ use crate::shell::sensor_view::SensorFiles;
 
 /// What the shell offers the overview: its Light scene tab, its own pages,
 /// the project's sensors.
-const CAPS: [&str; 5] = [
+pub(crate) const CAPS: [&str; 5] = [
     CAP_LIGHT_SCENE,
     CAP_SKYGLOW,
     CAP_TM25,

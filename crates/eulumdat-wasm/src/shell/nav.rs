@@ -130,7 +130,57 @@ impl Nav {
                 }
                 if let Some(tab) = super::tab_of_route(route, link) {
                     self.show(tab);
+                } else {
+                    // a screen the editor has no tab for: its own page
+                    let hash = crate::link_state::encode(link);
+                    go_to(&if hash.is_empty() {
+                        format!("?screen={route}")
+                    } else {
+                        format!("?screen={route}#{hash}")
+                    });
                 }
+            }
+        }
+    }
+}
+
+/// The routes [`Nav::go`] answers itself; every other one is shown in the
+/// editor's tab of [`super::tab_of_route`].
+#[cfg(test)]
+const OWN_ROUTES: [&str; 11] = [
+    "overview",
+    "welcome",
+    "quiz",
+    "skyglow",
+    "tm25",
+    "projects",
+    "project-editor",
+    "chart-digitizer",
+    "sensors",
+    "sensor-compare",
+    "compare",
+];
+
+#[cfg(test)]
+mod tests {
+    use eulumdat_app::screens::catalog::catalog;
+    use eulumdat_app::ui::Env;
+
+    /// Every tool the web's start page and top panel offer has a place in
+    /// the web (a tool the editor forgot led nowhere: "outdoor" did).
+    #[test]
+    fn every_tool_of_the_catalogue_has_a_place() {
+        let env = Env::new("en").with_caps(&crate::shell::overview::CAPS);
+        for developer in [false, true] {
+            for tool in catalog(&env, developer) {
+                let route = tool.route;
+                assert!(
+                    super::OWN_ROUTES.contains(&route)
+                        || crate::shell::tab_of_route(route, &[]).is_some()
+                        // (the developer's gallery: its own page)
+                        || route == "gallery",
+                    "the web has no place for the tool {route}"
+                );
             }
         }
     }

@@ -100,6 +100,7 @@ pub fn tab_of_route(route: &str, link: &[(String, String)]) -> Option<Tab> {
         "daylight-sky" => Tab::DaylightSkyTab,
         "goniometer" => Tab::GonioSimTab,
         "street" => Tab::StreetDesignTab,
+        "outdoor" => Tab::AreaDesignerTab,
         "interior" | "interior-plan" => Tab::ZonalDesignerTab,
         "sensors" => Tab::SensorTab,
         "light-scene" | "light-scene-panel" => Tab::SceneRtTab,
