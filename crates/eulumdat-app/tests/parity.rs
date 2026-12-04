@@ -207,7 +207,7 @@ const SHELLS: [Shell; 4] = [
             ("store", "the app's shared preferences, `candelabra.kept`"),
             ("navigate", "opens the screen (Back returns)"),
             ("set_link", "not kept (no address bar)"),
-            ("intent", "the app: appearance, language, the Light scene's hand-overs"),
+            ("intent", "the app: appearance, language, the Light scene's and the globe's hand-overs"),
         ],
         engines: &[
             ("light_scene", "a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node)"),

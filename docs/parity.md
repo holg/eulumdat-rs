@@ -79,7 +79,7 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `store` | localStorage, `eulumdat_<key>` | the app's defaults, `candelabra.kept.<key>` | `store.json` in the system's config folder | the app's shared preferences, `candelabra.kept` |
 | `navigate` | the page of one screen: another page. In the editor: not yet | the app shell (`AppShell`): the tool's screen | opens the screen | opens the screen (Back returns) |
 | `set_link` | the address bar | not kept (no address bar) | kept (no address bar) | not kept (no address bar) |
-| `intent` | the host (the older view a fragment lives in) | the app: appearance, language, menus, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's hand-overs |
+| `intent` | the host (the older view a fragment lives in) | the app: appearance, language, menus, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's and the globe's hand-overs |
 
 ### Engines of `viewport` nodes
 

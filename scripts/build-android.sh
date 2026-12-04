@@ -9,8 +9,8 @@
 #   ./build-android.sh libs     # only the native library and the bindings
 #
 # The library is eulumdat-app-ffi (`libcandelabra.so`) with the Light scene's
-# tracer (feature `light-scene`: wgpu on Vulkan, GL as fallback); the globe
-# and the Bevy apps are not on Android yet. ABIs: arm64-v8a (phones,
+# tracer and the globe (features `light-scene`, `globe`: wgpu on Vulkan, GL
+# as fallback); the Bevy apps are not on Android yet. ABIs: arm64-v8a (phones,
 # tablets) and x86_64 (the emulator on Intel, Chromebooks); ABIS="arm64-v8a"
 # builds one. Segments are aligned to 16 KB (.cargo/config.toml): Android 15+
 # devices with 16 KB pages refuse others.
@@ -26,7 +26,7 @@ ASSETS_DIR="$ANDROID_PROJECT/app/src/main/assets"
 BUILD_TYPE="${1:-debug}"
 ABIS="${ABIS:-arm64-v8a x86_64}"
 CRATE="eulumdat-app-ffi"
-FEATURES="${FEATURES:-light-scene}"
+FEATURES="${FEATURES:-light-scene,globe}"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'

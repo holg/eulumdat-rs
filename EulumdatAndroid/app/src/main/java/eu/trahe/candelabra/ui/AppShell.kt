@@ -38,6 +38,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,7 @@ import java.time.LocalDate
 import java.util.Locale
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import uniffi.candelabra.GlobeSession
 import uniffi.candelabra.LightSceneSession
 import uniffi.candelabra.appSetLanguage
 import uniffi.candelabra.appUseProjectFolder
@@ -68,10 +70,11 @@ import uniffi.candelabra.screenCatalog
 private val LANGUAGES = setOf("en", "de", "fr", "es", "it", "ru", "pt-BR", "zh")
 
 /** What this shell can do beyond the screens (`Env::caps`): the Light scene is drawn by it. */
-val SHELL_CAPS = listOf("light_scene")
+val SHELL_CAPS = listOf("light_scene", "globe", "place_picker")
 
 /** The tools the shell draws itself (not shared screens). */
 const val LIGHT_SCENE = "light-scene"
+const val GLOBE = "globe"
 
 /** One tool of the catalogue. */
 data class Tool(val route: String, val title: String, val icon: String, val group: String, val about: String)
@@ -228,6 +231,149 @@ fun systemLanguage(): String {
     }
 }
 
+/**
+ * What the app shows and keeps: each tool's screen (made when it is first
+ * shown, kept while the app runs, as the Mac and desktop shells do), the
+ * tools the shell draws itself (the Light scene, the globe), where Back goes,
+ * the tool that asked the globe for a place.
+ */
+class AppState(private val activity: ComponentActivity, private val services: Services, start: String) {
+    var route by mutableStateOf(start)
+        private set
+    /** The environment screens are opened with (set by the app on every change). */
+    var env = ""
+        private set
+    private val history = mutableStateListOf<String>()
+    val canGoBack: Boolean get() = history.isNotEmpty()
+    private val stores = mutableMapOf<String, ScreenStore>()
+    /** Links waiting for their tool's screen to be made. */
+    private val links = mutableMapOf<String, String>()
+    var lightScene by mutableStateOf<LightSceneParts?>(null)
+        private set
+    private var pendingPlan: String? = null
+    var globe by mutableStateOf<GlobeParts?>(null)
+        private set
+    /** The tool that asked the globe for a place: its route, its screen, its title. */
+    private var asker: Triple<String, ScreenStore, String>? = null
+    /** A tool's title (the catalogue's), for the globe's "for …". */
+    var titleOf: (String) -> String = { it }
+
+    /** Show a tool; a link makes its screen anew in that state. */
+    fun go(to: String, link: String = "") {
+        if (link.isNotEmpty()) {
+            links[to] = link
+            when (to) {
+                LIGHT_SCENE -> lightScene?.close().also { lightScene = null }
+                GLOBE -> globe?.close().also { globe = null }
+                else -> stores.remove(to)?.close()
+            }
+        }
+        if (to == route) return
+        history.add(route)
+        if (history.size > 50) history.removeAt(0)
+        route = to
+    }
+
+    fun back() {
+        if (history.isNotEmpty()) route = history.removeAt(history.lastIndex)
+    }
+
+    fun setEnv(next: String) {
+        if (next == env) return
+        val first = env.isEmpty()
+        env = next
+        if (first) return
+        stores.values.forEach { it.setEnv(next) }
+        lightScene?.panel?.setEnv(next)
+        globe?.panel?.setEnv(next)
+    }
+
+    private fun watched(store: ScreenStore) = store.also { s ->
+        s.onEffect = EffectHandler { st, e -> services.handle(st, e) }
+    }
+
+    /** A tool's screen (made when first asked for); null when the route is no screen of the library. */
+    fun store(of: String): ScreenStore? = stores[of] ?: try {
+        watched(ScreenStore(openScreen(of, env, links.remove(of) ?: ""), activity)).also { stores[of] = it }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** The Light scene: made when first shown (with a designer's plan when one asked), kept while the app runs. */
+    fun lightSceneParts(): LightSceneParts? {
+        lightScene?.let { open ->
+            open.session.useAppLuminaire()
+            return open
+        }
+        return try {
+            val session = LightSceneSession()
+            session.useAppLuminaire()
+            val link = links.remove(LIGHT_SCENE) ?: ""
+            if (link.isNotEmpty()) session.applyLink(link)
+            // phone GPUs differ a lot: Balanced at start, as the web (after the link: a scene in it
+            // brings that scene's own settings), unless the link names a quality
+            if (!link.contains("quality=")) session.setQuality("balanced")
+            pendingPlan?.let { session.setPlan(it) }
+            pendingPlan = null
+            LightSceneParts(session, watched(ScreenStore(session.panel(env), activity))).also { lightScene = it }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** The globe: for itself, or to pick a place for the tool that asked. */
+    fun globeParts(): GlobeParts? {
+        globe?.let { return it }
+        return try {
+            val session = GlobeSession()
+            val panel = session.panel(env, asker?.third, links.remove(GLOBE) ?: "")
+            GlobeParts(session, watched(ScreenStore(panel, activity))).also { globe = it }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Intents that are the app's: true when taken. */
+    fun intent(store: ScreenStore, effect: ShellEffect): Boolean {
+        val arg = effect.fields.opt("arg")
+        when (effect.intent) {
+            // a designer's design in the Light scene
+            "open_light_scene", "open_floor_scene" -> {
+                val plan = try { store.session.scenePlan(effect.intent, arg?.toString() ?: "null") } catch (e: Exception) { null }
+                if (plan != null) {
+                    pendingPlan = plan
+                    lightScene?.close()
+                    lightScene = null
+                    go(LIGHT_SCENE)
+                }
+            }
+            "back_to_designer" -> go(when (arg?.toString()) { "street" -> "street"; "outdoor" -> "outdoor"; else -> "interior" })
+            // a tool asks for a place: the globe picks it (the tool stays as it is)
+            "pick_place", "pick_site" -> {
+                val from = if (store === lightScene?.panel) LIGHT_SCENE else route
+                asker = Triple(from, store, titleOf(from))
+                globe?.close()
+                globe = null
+                go(GLOBE)
+            }
+            "globe_use" -> backWith((arg as? JSONObject)?.optJSONObject("place"))
+            "globe_cancel" -> backWith(null)
+            else -> return false
+        }
+        return true
+    }
+
+    /** Back to the tool that asked the globe, with the place when one was chosen. */
+    private fun backWith(place: JSONObject?) {
+        val (from, store, _) = asker ?: return
+        asker = null
+        globe?.close()
+        globe = null
+        if (place != null) store.tell("place", place)
+        go(from)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: Boolean, asked: Pair<String, String>? = null) {
@@ -236,6 +382,8 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
     var theme by remember { mutableStateOf(kept["theme"] ?: "") }
     val dark = when (theme) { "dark" -> true; "light" -> false; else -> systemDark }
     val env = envJson(lang, dark, services.kept)
+    val app = remember { AppState(activity, services, if (kept["welcome_at_start"] == "0") "overview" else "welcome") }
+    app.setEnv(env)
     // the projects are kept in the app's folder
     LaunchedEffect(Unit) {
         appUseProjectFolder(File(activity.filesDir, "projects").absolutePath, lang)
@@ -248,74 +396,14 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
         catalog.arr("tools").objects().map { Tool(it.str("route"), it.str("title"), it.str("icon"), it.str("group"), it.str("about")) }
     }
     val groups = remember(catalog) { catalog.arr("groups").objects().map { it.str("id") to it.str("title") } }
-    val startRoute = if (kept["welcome_at_start"] == "0") "overview" else "welcome"
-    var route by remember { mutableStateOf(startRoute) }
-    var link by remember { mutableStateOf("") }
-    // where the back gesture goes
-    val history = remember { mutableStateListOf<Pair<String, String>>() }
-    fun go(r: String, l: String) {
-        if (r == route && l == link) return
-        history.add(route to link)
-        if (history.size > 50) history.removeAt(0)
-        route = r
-        link = l
-    }
-    services.navigate = { r, l -> go(r, l) }
-    // a screen asked for by the intent (`--es route … --es link …`)
-    LaunchedEffect(asked) { asked?.let { (r, l) -> go(r, l) } }
-    BackHandler(enabled = history.isNotEmpty()) {
-        val (r, l) = history.removeAt(history.lastIndex)
-        route = r
-        link = l
-    }
+    app.titleOf = { r -> tools.firstOrNull { it.route == r }?.title ?: r }
+    services.navigate = { r, l -> app.go(r, l) }
+    services.onIntent = { store, effect -> app.intent(store, effect) }
     services.setTheme = { theme = it }
     services.setLanguage = { if (it in LANGUAGES) lang = it }
-    // the Light scene: made when first shown (with a designer's plan when one asked), kept while the app runs
-    var lightScene by remember { mutableStateOf<LightSceneParts?>(null) }
-    var pendingPlan by remember { mutableStateOf<String?>(null) }
-    fun lightSceneParts(): LightSceneParts? {
-        lightScene?.let { open ->
-            open.session.useAppLuminaire()
-            return open
-        }
-        return try {
-            val session = LightSceneSession()
-            session.useAppLuminaire()
-            val asked = if (route == LIGHT_SCENE) link else ""
-            if (asked.isNotEmpty()) session.applyLink(asked)
-            // phone GPUs differ a lot: Balanced at start, as the web (after the link: a scene in it
-            // brings that scene's own settings), unless the link names a quality
-            if (!asked.contains("quality=")) session.setQuality("balanced")
-            pendingPlan?.let { session.setPlan(it) }
-            pendingPlan = null
-            val panel = ScreenStore(session.panel(env), activity)
-            panel.onEffect = EffectHandler { s, e -> services.handle(s, e) }
-            LightSceneParts(session, panel).also { lightScene = it }
-        } catch (e: Exception) {
-            null
-        }
-    }
-    services.onIntent = { store, effect ->
-        when (effect.intent) {
-            // a designer's design in the Light scene
-            "open_light_scene", "open_floor_scene" -> {
-                val arg = effect.fields.opt("arg")?.toString() ?: "null"
-                val plan = try { store.session.scenePlan(effect.intent, arg) } catch (e: Exception) { null }
-                if (plan != null) {
-                    pendingPlan = plan
-                    lightScene?.panel?.close()
-                    lightScene = null
-                    go(LIGHT_SCENE, "")
-                }
-                true
-            }
-            "back_to_designer" -> {
-                go(when (effect.fields.opt("arg")?.toString()) { "street" -> "street"; "outdoor" -> "outdoor"; else -> "interior" }, "")
-                true
-            }
-            else -> false
-        }
-    }
+    // a screen asked for by the intent (`--es route … --es link …`)
+    LaunchedEffect(asked) { asked?.let { (r, l) -> app.go(r, l) } }
+    BackHandler(enabled = app.canGoBack) { app.back() }
 
     EulumdatTheme(darkTheme = dark, dynamicColor = false) {
         val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -335,8 +423,8 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
                                 for (t in of) {
                                     NavigationDrawerItem(
                                         label = { Text("${t.icon} ${t.title}") },
-                                        selected = t.route == route,
-                                        onClick = { go(t.route, ""); scope.launch { drawer.close() } },
+                                        selected = t.route == app.route,
+                                        onClick = { app.go(t.route); scope.launch { drawer.close() } },
                                     )
                                 }
                             }
@@ -350,20 +438,15 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
                         // the top panel: the drawer, then the shared panel's menus
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
                             TextButton(onClick = { scope.launch { drawer.open() } }) { Text("☰") }
-                            HostedScreen("app-bar", "", env, services, scroll = false)
+                            app.store("app-bar")?.let { bar -> Row { NodeView(bar, bar.rootId) } }
                         }
-                        if (route == LIGHT_SCENE) {
-                            val parts = lightSceneParts()
-                            Box(Modifier.weight(1f)) {
-                                if (parts != null) {
-                                    LaunchedEffect(env) { parts.panel.setEnv(env) }
-                                    LightSceneTool(parts)
-                                } else {
-                                    Text("The Light scene could not start on this device.", modifier = Modifier.padding(16.dp))
-                                }
+                        Box(Modifier.weight(1f)) {
+                            when (val route = app.route) {
+                                LIGHT_SCENE -> app.lightSceneParts()?.let { LightSceneTool(it) } ?: NotHere(route)
+                                GLOBE -> app.globeParts()?.let { GlobeTool(it) } ?: NotHere(route)
+                                // (each tool's own scroll position: a screen per route)
+                                else -> app.store(route)?.let { store -> key(route) { ScreenView(store) } } ?: NotHere(route)
                             }
-                        } else {
-                            HostedScreen(route, link, env, services, scroll = true, modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -372,23 +455,8 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
     }
 }
 
-/** A screen by route, made again when the route or the link changes; another language or appearance goes to it. */
+/** A route this build cannot show. */
 @Composable
-fun HostedScreen(route: String, link: String, env: String, services: Services, scroll: Boolean, modifier: Modifier = Modifier) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val store = remember(route, link) {
-        try { ScreenStore(openScreen(route, env, link), context) } catch (e: Exception) { null }
-    }
-    DisposableEffect(store) { onDispose { store?.close() } }
-    if (store == null) {
-        Text("“$route”: not on this device", modifier = Modifier.padding(16.dp))
-        return
-    }
-    store.onEffect = EffectHandler { s, e -> services.handle(s, e) }
-    LaunchedEffect(env) { store.setEnv(env) }
-    if (scroll) {
-        ScreenView(store, modifier)
-    } else {
-        Row(modifier) { NodeView(store, store.rootId) }
-    }
+private fun NotHere(route: String) {
+    Text("“$route”: not on this device", modifier = Modifier.padding(16.dp))
 }
