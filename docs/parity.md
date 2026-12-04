@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (41)
+## Screens written once (42)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -22,6 +22,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `spectrum-lab` | Spectrum Lab | 20 | button, choice, file_pick, label, notice, number, screen, section, stack, value | – |
 | `goniometer` | Virtual Goniophotometer | 29 | button, choice, file_pick, label, progress, screen, section, split, stack, value | – |
 | `street` | Street Lighting Designer | 34 | button, choice, label, number, screen, section, stack | – |
+| `outdoor` | Outdoor Lighting Designer | 70 | button, choice, file_pick, graphic, label, notice, number, screen, section, split, stack, toggle | – |
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
 | `globe-panel` | 🌍 Globe | 11 | label, progress, screen, section, text, toggle | – |
 | `skyglow-panel` | 🌌 Skyglow | 10 | choice, label, screen, section, table | – |
@@ -46,7 +47,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `quiz` | Photometric Knowledge Quiz | 11 | button, choice, label, number, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
 | `welcome` | Candelabra | 303 | button, label, screen, section, stack, toggle | – |
-| `overview` | Overview | 51 | button, card, label, screen, section, stack, table, value | – |
+| `overview` | Overview | 52 | button, card, label, screen, section, stack, table, value | – |
 | `projects` | Projects on this device | 7 | button, file_pick, label, screen, stack, table | – |
 | `project-editor` | ✎ Edit project… | 3 | button, label, screen | – |
 
@@ -89,13 +90,12 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-27 files, 21998 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+26 files, 19271 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
 
 | File | Lines |
 |---|---:|
-| `eulumdat-wasm/src/components/app.rs` | 3277 |
+| `eulumdat-wasm/src/components/app.rs` | 3276 |
 | `eulumdat-wasm/src/components/floor_view.rs` | 2880 |
-| `eulumdat-wasm/src/components/area_designer.rs` | 2726 |
 | `eulumdat-wasm/src/components/spd_digitize.rs` | 2587 |
 | `eulumdat-wasm/src/components/rt_scene.rs` | 1755 |
 | `eulumdat-wasm/src/components/dashboard.rs` | 1593 |
@@ -118,4 +118,5 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `eulumdat-wasm/src/components/datasheet_view.rs` | 114 |
 | `eulumdat-wasm-quiz/src/i18n.rs` | 111 |
 | `eulumdat-wasm/src/components/observer_ui.rs` | 105 |
-| 2 more | 72 |
+| `eulumdat-wasm/src/components/theme.rs` | 64 |
+| 1 more | 8 |

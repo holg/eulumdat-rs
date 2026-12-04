@@ -252,6 +252,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             true,
         ),
         tool(
+            "outdoor",
+            &f.area_title,
+            "🌳",
+            Group::Design,
+            &f.area_desc,
+            true,
+        ),
+        tool(
             "street",
             &f.street_title,
             "🛣",

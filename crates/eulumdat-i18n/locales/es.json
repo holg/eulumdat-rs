@@ -1984,6 +1984,27 @@
       "done": "Listo",
       "no_site": "Aún no hay emplazamiento: búsquelo en el globo o introduzca sus coordenadas.",
       "style": "Estilo del mapa"
+    },
+    "screen": {
+      "plan_hint": "Toque un poste para seleccionarlo y arrástrelo para moverlo.",
+      "placement": "{poles} postes × {per} luminarias por poste = {total} luminarias",
+      "show_values": "Mostrar valores",
+      "single_bay": "Vano único",
+      "single_bay_tip": "Una celda que se repite con la luz de sus vecinas: para juzgar una separación regular (el patrón se repite sin fin).",
+      "scene_3d": "Escena 3D",
+      "turn_hint": "Arrastre para girar la vista.",
+      "card_footer": "Separación {s} · {n} postes",
+      "passes": "Cumple",
+      "polygon_hint": "Toque las esquinas del área; toque de nuevo la primera esquina o toque dos veces para cerrarla.",
+      "saved": "Guardado en este dispositivo.",
+      "loaded": "El diseño guardado ha vuelto.",
+      "nothing_saved": "Aún no hay nada guardado en este dispositivo.",
+      "add_files": "Añadir archivos de luminarias…",
+      "read_error": "No se pudo leer {name}: {error}",
+      "apply_hint": "Elija una fila para colocar los postes a su altura y separación.",
+      "compare_hint": "Marque alturas para dibujar sus isolíneas sobre la iluminancia.",
+      "run_first": "Ejecute primero el optimizador.",
+      "none_found": "Ninguna altura ni separación alcanza el objetivo."
     }
   },
   "zonal_designer": {

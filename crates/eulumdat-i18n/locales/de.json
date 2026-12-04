@@ -1984,6 +1984,27 @@
       "done": "Fertig",
       "no_site": "Noch kein Ort: auf dem Globus suchen oder die Koordinaten eingeben.",
       "style": "Kartenstil"
+    },
+    "screen": {
+      "plan_hint": "Mast antippen zum Auswählen, ziehen zum Verschieben.",
+      "placement": "{poles} Masten × {per} Leuchten je Mast = {total} Leuchten",
+      "show_values": "Werte zeigen",
+      "single_bay": "Einzelfeld",
+      "single_bay_tip": "Ein sich wiederholendes Feld mit dem Licht seiner Nachbarn: zum Beurteilen eines gleichmäßigen Abstands (das Muster wiederholt sich ohne Ende).",
+      "scene_3d": "3D-Szene",
+      "turn_hint": "Ziehen dreht die Ansicht.",
+      "card_footer": "Abstand {s} · {n} Masten",
+      "passes": "Erfüllt",
+      "polygon_hint": "Ecken der Fläche antippen; erste Ecke erneut antippen oder doppelt tippen zum Schließen.",
+      "saved": "Auf diesem Gerät gespeichert.",
+      "loaded": "Der gespeicherte Entwurf ist zurück.",
+      "nothing_saved": "Auf diesem Gerät ist noch nichts gespeichert.",
+      "add_files": "Leuchtendateien hinzufügen…",
+      "read_error": "{name} ließ sich nicht lesen: {error}",
+      "apply_hint": "Eine Zeile wählen, um die Masten in ihrer Höhe und ihrem Abstand anzuordnen.",
+      "compare_hint": "Höhen ankreuzen, um ihre Isolinien über die Beleuchtungsstärke zu legen.",
+      "run_first": "Zuerst den Optimierer laufen lassen.",
+      "none_found": "Keine Höhe und kein Abstand erreicht das Ziel."
     }
   },
   "zonal_designer": {

@@ -1,21 +1,6 @@
-//! Moving luminaires and sensors on a plan by dragging (Interior designer
-//! and outdoor area designer).
-//!
-//! A layout is computed (grid, automatic placement, …); the items the user
-//! moved are kept as [`Moves`](eulumdat_app::sensor_plan::Moves) on top of it, valid for the layout they were
-//! made in (`key`). A different layout (another count, another placement)
-//! drops them.
-
-/// What a drag on the plan moves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MoveWhat {
-    Luminaires,
-    Sensors,
-    /// Emergency luminaires (Interior designer).
-    Emergency,
-}
-
-pub use eulumdat_app::sensor_plan::nearest;
+//! The point of a plan picture under the pointer (the floor view's plan;
+//! the designers' plans are shared screens now, their renderer maps the
+//! pointer).
 
 /// The viewBox point under the pointer for the first `<svg>` in
 /// `container` (viewBox `w` × `h`, `preserveAspectRatio` "meet", the

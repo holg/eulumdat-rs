@@ -81,6 +81,7 @@ pub mod light_scene;
 pub mod lisp;
 pub mod luminaire;
 pub mod natural_light;
+pub mod outdoor;
 pub mod overview;
 pub mod picture;
 pub mod ppfd;
@@ -133,6 +134,7 @@ pub const ROUTES: &[&str] = &[
     spectrum_lab::SpectrumLab::ROUTE,
     goniometer::Goniometer::ROUTE,
     street::StreetDesigner::ROUTE,
+    outdoor::OutdoorDesigner::ROUTE,
     light_scene::LightScenePanel::ROUTE,
     globe::GlobePanel::ROUTE,
     skyglow::SkyglowPanel::ROUTE,
@@ -188,6 +190,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         spectrum_lab::SpectrumLab::ROUTE => Some(boxed::<spectrum_lab::SpectrumLab>(env, link)),
         goniometer::Goniometer::ROUTE => Some(boxed::<goniometer::Goniometer>(env, link)),
         street::StreetDesigner::ROUTE => Some(boxed::<street::StreetDesigner>(env, link)),
+        outdoor::OutdoorDesigner::ROUTE => Some(boxed::<outdoor::OutdoorDesigner>(env, link)),
         light_scene::LightScenePanel::ROUTE => {
             Some(boxed::<light_scene::LightScenePanel>(env, link))
         }

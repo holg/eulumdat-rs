@@ -1984,6 +1984,27 @@
       "done": "完成",
       "no_site": "尚无场地：请在地球仪上查找或输入坐标。",
       "style": "地图样式"
+    },
+    "screen": {
+      "plan_hint": "点按灯杆可选中，拖动可移动。",
+      "placement": "{poles} 根灯杆 × 每杆 {per} 套灯具 = {total} 套灯具",
+      "show_values": "显示数值",
+      "single_bay": "单个跨距",
+      "single_bay_tip": "一个重复单元及相邻单元的光：用于评估规则间距（图案视为无限重复）。",
+      "scene_3d": "3D 场景",
+      "turn_hint": "拖动可旋转视图。",
+      "card_footer": "间距 {s} · {n} 根灯杆",
+      "passes": "达标",
+      "polygon_hint": "点按区域的各个角点；再次点按第一个角点或双击即可闭合。",
+      "saved": "已保存在此设备上。",
+      "loaded": "已恢复保存的设计。",
+      "nothing_saved": "此设备上尚未保存任何内容。",
+      "add_files": "添加灯具文件…",
+      "read_error": "无法读取 {name}：{error}",
+      "apply_hint": "选择一行，按其高度和间距布置灯杆。",
+      "compare_hint": "勾选高度，在照度图上绘制其等值线。",
+      "run_first": "请先运行优化器。",
+      "none_found": "没有任何高度和间距能达到目标。"
     }
   },
   "zonal_designer": {

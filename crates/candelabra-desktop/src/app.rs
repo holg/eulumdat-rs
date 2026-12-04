@@ -811,6 +811,11 @@ impl DesktopApp {
         if let Some(plan) = screen.model(|m: &InteriorDesigner| m.scene_plan()) {
             return plan;
         }
+        if let Some(plan) =
+            screen.model(|m: &eulumdat_app::screens::outdoor::OutdoorDesigner| m.scene_plan())
+        {
+            return plan;
+        }
         let ldt = self.env.app.luminaire()?.ldt;
         eulumdat_app::screens::street::scene_plan_of(arg, &ldt)
     }

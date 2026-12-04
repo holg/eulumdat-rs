@@ -35,7 +35,6 @@ use eulumdat_app::screens::data::Part;
 use eulumdat_app::screens::diagrams::View;
 use eulumdat_i18n::Locale;
 
-use super::area_designer::AreaDesigner;
 use super::bevy_scene::BevySceneViewer;
 use super::dashboard::{Dashboard, Feature};
 use super::greenhouse_demo::GreenhouseDemo;
@@ -2896,7 +2895,7 @@ pub fn App() -> impl IntoView {
                                         <div class="diagram-header">
                                             <span class="diagram-title">{move || locale.get().ui.tabs.area_designer.clone()}</span>
                                         </div>
-                                        <AreaDesigner ldc=ldc />
+                                        {crate::shell::outdoor_designer(ldc)}
                                     </div>
                                 }.into_any(),
                                 Tab::ZonalDesignerTab => view! {
@@ -3179,7 +3178,14 @@ fn parse_hash_params() -> Vec<(String, String)> {
     let Ok(hash) = window.location().hash() else {
         return Vec::new();
     };
-    hash.trim_start_matches('#')
+    // (a designer's link names it first: `#designer?sample=…&…`,
+    // `#interior?…`; its first key is a key like the others)
+    let query = hash.trim_start_matches('#');
+    let query = match query.split_once('?') {
+        Some((head, rest)) if !head.contains(['=', '&']) => rest,
+        _ => query,
+    };
+    query
         .split('&')
         .filter_map(|part| {
             let (k, v) = part.split_once('=')?;

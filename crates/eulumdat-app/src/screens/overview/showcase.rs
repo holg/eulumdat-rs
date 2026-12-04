@@ -29,6 +29,8 @@ enum Live {
     Model,
     /// The sky dome of the Daylight & Sky page in the afternoon.
     Sky,
+    /// The illuminance of the Outdoor designer's first design with it.
+    Outdoor,
     /// Its spectrum weighted with the porphyrin curve.
     Weighting,
     /// A Lisp console asking it its values.
@@ -64,6 +66,7 @@ fn picture_of(route: &str) -> Picture {
         "intensity-table" => Picture::Live(Live::Heatmap),
         "gldf" | "gldf-3d" => Picture::Live(Live::Model),
         "daylight-sky" => Picture::Live(Live::Sky),
+        "outdoor" => Picture::Live(Live::Outdoor),
         "weighting" => Picture::Live(Live::Weighting),
         "lisp-console" => Picture::Live(Live::Console),
         "validation" => Picture::Live(Live::Validation),
@@ -187,6 +190,17 @@ fn live(kind: Live, luminaire: &Luminaire, env: &Env) -> Option<Resource> {
             }
             #[cfg(not(feature = "gldf"))]
             return None;
+        }
+        Live::Outdoor => {
+            let p = crate::outdoor::Params::new(Some(ldt));
+            let result = p.compute(ldt, &[]);
+            Resource::svg(eulumdat::area::AreaSvg::iso_view(
+                &result,
+                600.0,
+                450.0,
+                &theme,
+                env.app.read(|app| app.units),
+            ))
         }
         Live::Sky => {
             use crate::ui::Screen;

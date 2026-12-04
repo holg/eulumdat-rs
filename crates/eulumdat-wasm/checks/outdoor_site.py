@@ -1,5 +1,6 @@
-"""The Outdoor designer's site map and natural light are the shared fragments `site-map`,
-`natural-light` and `natural-light-results` of eulumdat_app: OpenStreetMap tiles under the plan
+"""The Outdoor designer's site map and natural light are the parts `m`, `n` and `nr` of the
+shared screen `outdoor` (the fragments `site-map`, `natural-light` and
+`natural-light-results` of eulumdat_app): OpenStreetMap tiles under the plan
 from the settings (a link's site, style and opacity; the map dragged; a site typed; a site
 found on the globe, simulated), the natural light of a night and a noon next to the
 luminaires' results, the dashboard's request for the map; the fragments by themselves.
@@ -31,12 +32,13 @@ def wait(p, js, secs=10):
 
 
 HASH = "decodeURIComponent(location.hash)"
-PLAN = "document.querySelector('.area-plan-svg, .area-plan')"
-TILES = "[...document.querySelectorAll('.area-views image')].map(i => i.getAttribute('href') || i.getAttribute('xlink:href') || '')"
+SCREEN = ".outdoor-designer [data-screen=\"outdoor\"]"
+PLAN = "document.querySelector('.outdoor-plan [data-part=graphic]')"
+TILES = "[...document.querySelectorAll('.outdoor-plan image')].map(i => i.getAttribute('href') || i.getAttribute('xlink:href') || '')"
 
 
-def tools(p, root):
-    N = lambda node: f"document.querySelector('{root} [data-node=\"{node}\"]')"
+def tools(p, root, prefix=""):
+    N = lambda node: f"document.querySelector('{root} [data-node=\"{prefix}{node}\"]')"
     TEXT = lambda node: f"(({N(node)} || {{innerText: ''}}).innerText || '').trim()"
     VALUE = lambda node: f"(({N(node)} || document.createElement('i')).querySelector('select, input') || {{value: null}}).value"
     FACT = lambda node, key: f"(({N(node)} || {{dataset: {{}}}}).dataset.{key} || '')"
@@ -83,11 +85,11 @@ def site_map():
     print("== the Outdoor designer's site map")
     p = browser.Page("wide", "en", viewport=(1500, 1500))
     p.open(LINK, settle=10)
-    N, TEXT, VALUE, FACT, choose, typed, click = tools(p, ".site-map [data-screen=\"site-map\"]")
+    N, TEXT, VALUE, FACT, choose, typed, click = tools(p, SCREEN, "m/")
     check("the sidebar's section is the shared fragment", wait(p, f"!!{N('sitemap/show')} && !!{N('sitemap/pick')} && !!{N('sitemap/lat')}", 40))
     check("the link's site is the fragment's", p.ev(FACT("sitemap/site", "site")) == "52.520008,13.404954" and p.ev(VALUE("sitemap/lat")) == "52.52001", p.ev(TEXT("sitemap/site")))
     check("OpenStreetMap tiles under the plan, with the credit", wait(p, f"{TILES}.filter(h => h.includes('tile.openstreetmap.org')).length >= 2", 20)
-          and p.ev("document.querySelector('.area-views').innerHTML.includes('OpenStreetMap contributors')"), str(p.ev(f"{TILES}.length")))
+          and p.ev("document.querySelector('.outdoor-plan').innerHTML.includes('OpenStreetMap contributors')"), str(p.ev(f"{TILES}.length")))
     check("style, opacity and the mover are offered while the map shows", p.ev(f"!!{N('sitemap/style')} && !!{N('sitemap/opacity')} && !!{N('sitemap/move')}"))
     check("the link keeps the site", wait(p, f"{HASH}.includes('site=52.520008,13.404954&map=1')", 8), p.ev(HASH)[-120:])
     shot(p, "map")
@@ -102,9 +104,9 @@ def site_map():
     # the map moved under the plan
     click("sitemap/move")
     check("moving the map: said so", wait(p, f"!!{N('sitemap/move_hint')}", 5))
-    p.ev("document.querySelector('.area-views svg').scrollIntoView({block: 'center'})")
+    p.ev(f"{PLAN}.scrollIntoView({{block: 'center'}})")
     p.pump(0.4)
-    box = rect(p, "document.querySelector('.area-views svg')")
+    box = rect(p, PLAN)
     before = site_of(p)
     x0, y0 = box[0] + box[2] * 0.5, box[1] + box[3] * 0.5
     mouse(p, "mouseMoved", x0, y0)
@@ -129,7 +131,7 @@ def site_map():
         timezone: 'Europe/Zurich', view_lat: 47.3771, view_lon: 8.5423, view_dist: 1.0003}, location.origin)""")
     check("the spot looked at is the site, named after the place", wait(p, f"{HASH}.includes('site=47.377100,8.542300') && {TEXT('sitemap/site')}.includes('Zürich')", 8), p.ev(TEXT("sitemap/site")))
     check("the globe is closed", wait(p, "!document.querySelector('.globe-picker')", 5))
-    M = lambda node: f"document.querySelector('.natural-light [data-screen=\"natural-light\"] [data-node=\"{node}\"]')"
+    M = lambda node: f"document.querySelector('{SCREEN} [data-node=\"n/{node}\"]')"
     p.ev(f"{M('natural/on')}.querySelector('input').click()")
     check("the natural light takes the place too", wait(p, f"({M('natural/place')} || {{innerText: ''}}).innerText.includes('Zürich')", 8),
           p.ev(f"({M('natural/place')} || {{innerText: ''}}).innerText"))
@@ -146,7 +148,7 @@ def site_map():
     p.open("/app/", settle=4)
     p.ev("localStorage.setItem('eulumdat_site', '[52.52,13.4,\"Berlin\"]'); localStorage.setItem('eulumdat_sitemap_request', '1')")
     p.open("/app/#designer?sample=road-luminaire&sensor=none", settle=10)
-    N, TEXT, VALUE, FACT, choose, typed, click = tools(p, ".site-map [data-screen=\"site-map\"]")
+    N, TEXT, VALUE, FACT, choose, typed, click = tools(p, SCREEN, "m/")
     check("asked for: the map is on at the site kept, named", wait(p, f"!!{N('sitemap/style')} && {TEXT('sitemap/site')}.includes('Berlin')", 40), p.ev(TEXT("sitemap/site")))
     check("the request is used up", p.ev("localStorage.getItem('eulumdat_sitemap_request')") is None)
     errors = p.page_errors()
@@ -158,9 +160,9 @@ def natural_light():
     print("== the Outdoor designer's natural light")
     p = browser.Page("wide", "en", viewport=(1500, 1500))
     p.open("/app/#designer?sample=road-luminaire&sensor=none", settle=10)
-    N, TEXT, VALUE, FACT, choose, typed, click = tools(p, ".natural-light [data-screen=\"natural-light\"]")
+    N, TEXT, VALUE, FACT, choose, typed, click = tools(p, SCREEN, "n/")
     check("the sidebar's section is the shared fragment", wait(p, f"!!{N('natural/on')} && !!{N('natural/desc')}", 40))
-    check("off: nothing under the luminaires' results", p.ev("!document.querySelector('.natural-light-results [data-node=\"natural/with\"]')") and p.ev(f"!{N('natural/date')}"))
+    check("off: nothing under the luminaires' results", p.ev(f"!document.querySelector('{SCREEN} [data-node=\"nr/natural/with\"]')") and p.ev(f"!{N('natural/date')}"))
     click("natural/on", "input")
     check("on: tonight at 23:00, in Berlin", wait(p, f"!!{N('natural/date')} && !!{N('natural/readout')}", 8) and "Berlin" in p.ev(TEXT("natural/place")), p.ev(TEXT("natural")))
     today = p.ev("new Date().toISOString().slice(0, 10)")
@@ -169,24 +171,24 @@ def natural_light():
     check("the date field and the full moon button have their room", p.ev(f"{N('natural/date')}.querySelector('input').getBoundingClientRect().width > 90"))
     typed("natural/date", "2026-01-03")
     check("a full-moon night: the moon and its light", wait(p, f"{FACT('natural/readout', 'kind')} === 'moon' && parseFloat({FACT('natural/readout', 'lux')}) > 0.05", 8), p.ev(TEXT("natural/readout")))
-    R = "document.querySelector('.natural-light-results [data-screen=\"natural-light-results\"]')"
-    check("next to the luminaires' results: with the moon", wait(p, f"!!{R} && !!{R}.querySelector('[data-node=\"natural/with\"]')", 8))
+    R = f"document.querySelector('{SCREEN} [data-node=\"nr/natural\"]')"
+    check("next to the luminaires' results: with the moon", wait(p, f"!!{R} && !!{R}.querySelector('[data-node=\"nr/natural/with\"]')", 8))
     block = p.ev(f"({R} || {{innerText: ''}}).innerText")
-    check("minimum and average with it, and what could be dimmed", "lx" in block and "Min" in block and "Avg" in block and p.ev(f"!!{R}.querySelector('[data-node=\"natural/dim\"]')"), block)
+    check("minimum and average with it, and what could be dimmed", "lx" in block and "Min" in block and "Avg" in block and p.ev(f"!!{R}.querySelector('[data-node=\"nr/natural/dim\"]')"), block)
     shot(p, "moon")
     typed("natural/date", "2026-01-10")
     click("natural/full")
     check("the next full moon", wait(p, f"{VALUE('natural/date')}.startsWith('2026-02-0')", 6), p.ev(VALUE("natural/date")))
     p.ev(f"""(() => {{ const i = {N('natural/time')}.querySelector('input'); i.value = '12'; i.dispatchEvent(new Event('input', {{bubbles: true}})); i.dispatchEvent(new Event('change', {{bubbles: true}})); }})()""")
     check("noon: the sun", wait(p, f"{FACT('natural/readout', 'kind')} === 'sun' && parseFloat({FACT('natural/readout', 'lux')}) > 3000", 8), p.ev(TEXT("natural/readout")))
-    check("by day the natural light alone is enough", wait(p, f"!{R}.querySelector('[data-node=\"natural/alone\"]') && !!{R}.querySelector('[data-node=\"natural/dim\"]')", 6), p.ev(f"{R}.innerText"))
+    check("by day the natural light alone is enough", wait(p, f"!{R}.querySelector('[data-node=\"nr/natural/alone\"]') && !!{R}.querySelector('[data-node=\"nr/natural/dim\"]')", 6), p.ev(f"{R}.innerText"))
     click("natural/pick")
     check("the globe to pick the place on", wait(p, "!!document.querySelector('.globe-picker iframe') && !document.querySelector('.globe-picker iframe').src.includes('tiles=osm')", 8))
     p.ev("""window.postMessage({type: 'geodb-pick', name: 'Sydney', state: 'New South Wales', country: 'Australia', emoji: '🇦🇺', lat: -33.8688, lon: 151.2093,
         timezone: 'Australia/Sydney'}, location.origin)""")
     check("a picked place", wait(p, f"{TEXT('natural/place')}.includes('Sydney')", 8), p.ev(TEXT("natural/place")))
     click("natural/on", "input")
-    check("off again: nothing under the results", wait(p, f"!{R}.querySelector('[data-node=\"natural/with\"]') && !{N('natural/date')}", 6))
+    check("off again: nothing under the results", wait(p, f"(!{R} || !{R}.querySelector('[data-node=\"nr/natural/with\"]')) && !{N('natural/date')}", 6))
     p.ev("(() => { const s = [...document.querySelectorAll('select')].find(s => [...s.options].some(o => o.value === 'de') && [...s.options].some(o => o.value === 'en')); s.value = 'de'; s.dispatchEvent(new Event('change', {bubbles: true})); })()")
     check("in German", wait(p, f"!{TEXT('natural/on')}.includes('Daylight')", 8), p.ev(TEXT("natural/on")))
     errors = p.page_errors()

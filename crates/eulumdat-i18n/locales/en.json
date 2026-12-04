@@ -1984,6 +1984,27 @@
       "done": "Done",
       "no_site": "No site yet: find it on the globe or enter its coordinates.",
       "style": "Map style"
+    },
+    "screen": {
+      "plan_hint": "Tap a pole to select it, drag it to move it.",
+      "placement": "{poles} poles × {per} luminaires per pole = {total} luminaires",
+      "show_values": "Show values",
+      "single_bay": "Single bay",
+      "single_bay_tip": "One repeating cell with its neighbours' light: for judging a regular spacing (the pattern is taken to repeat without end).",
+      "scene_3d": "3D scene",
+      "turn_hint": "Drag to turn the view.",
+      "card_footer": "Spacing {s} · {n} poles",
+      "passes": "Passes",
+      "polygon_hint": "Tap the corners of the area; tap the first corner again or double-tap to close it.",
+      "saved": "Saved on this device.",
+      "loaded": "The saved design is back.",
+      "nothing_saved": "Nothing saved on this device yet.",
+      "add_files": "Add luminaire files…",
+      "read_error": "{name} could not be read: {error}",
+      "apply_hint": "Pick a row to lay out the poles at its height and spacing.",
+      "compare_hint": "Tick heights to draw their contours over the illuminance.",
+      "run_first": "Run the optimizer first.",
+      "none_found": "No height and spacing reaches the target."
     }
   },
   "zonal_designer": {

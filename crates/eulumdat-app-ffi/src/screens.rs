@@ -283,6 +283,10 @@ impl ScreenSession {
                 .flatten()
         } else if let Some(plan) = self.read(|m: &InteriorDesigner| m.scene_plan()) {
             plan
+        } else if let Some(plan) =
+            self.read(|m: &eulumdat_app::screens::outdoor::OutdoorDesigner| m.scene_plan())
+        {
+            plan
         } else if self.read(|_: &StreetDesigner| ()).is_some() {
             let arg: serde_json::Value = serde_json::from_str(&arg).ok()?;
             let ldt = app().luminaire()?.ldt;

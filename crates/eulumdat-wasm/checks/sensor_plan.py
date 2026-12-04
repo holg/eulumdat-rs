@@ -32,6 +32,8 @@ def wait(p, js, secs=10):
 SIDE = ".sensor-planning [data-screen=\"sensor-planning\"]"
 # (in the Interior designer the planning is the designer's part `s`)
 DESIGNER = ".interior-designer [data-screen=\"interior\"]"
+# (in the Outdoor designer it is its part `s` too)
+OUTDOOR = ".outdoor-designer [data-screen=\"outdoor\"]"
 ALONE = "[data-screen=\"sensor-planning\"]"
 COVERAGE = "(document.querySelector('.sensor-plan-coverage') || {dataset: {}}).dataset"
 ENERGY = "(document.querySelector('.sensor-plan-energy') || {dataset: {}}).dataset"
@@ -127,7 +129,7 @@ def outdoor():
     print("== the Outdoor designer's motion detectors")
     p = browser.Page("wide", "en", viewport=(1500, 1500))
     p.open("/app/#designer?sample=road-luminaire&sensor=demo0", settle=10)
-    N, TEXT, VALUE, choose, typed, click = tools(p)
+    N, TEXT, VALUE, choose, typed, click = tools(p, OUTDOOR, "s/")
     check("the sidebar's section is the shared fragment", wait(p, f"!!{N('sensors/sensor')} && !!{N('sensors/height')}", 40))
     poles = p.ev(f"parseInt({COVERAGE}.sensors || '0')")
     check("a sensor on every pole, planned for walking across", poles >= 2 and p.ev(VALUE("sensors/placement")) == "lum" and p.ev(f"{COVERAGE}.planned") == "tangential", str(poles))

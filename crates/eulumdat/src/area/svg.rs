@@ -12,6 +12,51 @@ use crate::units::UnitSystem;
 /// SVG output for area lighting views.
 pub struct AreaSvg;
 
+/// The ground, text and grid colours of an area picture: a theme that
+/// follows the page (CSS variables, the web) keeps its variables, else a
+/// light or a dark set.
+struct Ink<'t> {
+    bg: &'t str,
+    text: &'t str,
+    grid: &'t str,
+    dark: bool,
+}
+
+impl<'t> Ink<'t> {
+    fn follows_page(theme: &SvgTheme) -> bool {
+        theme.background.starts_with("var(")
+    }
+
+    fn of(theme: &'t SvgTheme) -> Self {
+        if Self::follows_page(theme) {
+            return Self {
+                bg: &theme.background,
+                text: &theme.text,
+                grid: &theme.grid,
+                dark: false,
+            };
+        }
+        let dark = theme.background.contains("0f172a")
+            || theme.background.contains("1e1e")
+            || theme.background.contains("dark");
+        if dark {
+            Self {
+                bg: "#1e1e1e",
+                text: "#e0e0e0",
+                grid: "rgba(255,255,255,0.15)",
+                dark,
+            }
+        } else {
+            Self {
+                bg: "#ffffff",
+                text: "#333333",
+                grid: "rgba(0,0,0,0.1)",
+                dark,
+            }
+        }
+    }
+}
+
 impl AreaSvg {
     /// Render a top-down plan view showing pole positions and area outline.
     ///
@@ -107,14 +152,8 @@ impl AreaSvg {
         let scale_x = plot_w / area_width;
         let scale_y = plot_h / area_depth;
 
-        let is_dark = theme.background.contains("0f172a")
-            || theme.background.contains("1e1e")
-            || theme.background.contains("dark");
-        let (bg, text_color, grid_color) = if is_dark {
-            ("#1e1e1e", "#e0e0e0", "rgba(255,255,255,0.15)")
-        } else {
-            ("#ffffff", "#333333", "rgba(0,0,0,0.1)")
-        };
+        let ink = Ink::of(theme);
+        let (bg, text_color, grid_color) = (ink.bg, ink.text, ink.grid);
 
         let mut svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_width} {svg_height}" font-family="sans-serif">
@@ -311,14 +350,8 @@ impl AreaSvg {
         let scale_x = plot_w / bbox_w;
         let scale_y = plot_h / bbox_h;
 
-        let is_dark = theme.background.contains("0f172a")
-            || theme.background.contains("1e1e")
-            || theme.background.contains("dark");
-        let (bg, text_color, grid_color) = if is_dark {
-            ("#1e1e1e", "#e0e0e0", "rgba(255,255,255,0.15)")
-        } else {
-            ("#ffffff", "#333333", "rgba(0,0,0,0.1)")
-        };
+        let ink = Ink::of(theme);
+        let (bg, text_color, grid_color) = (ink.bg, ink.text, ink.grid);
 
         let mut svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_width} {svg_height}" font-family="sans-serif">
@@ -502,14 +535,8 @@ impl AreaSvg {
 
         let max_lux = result.max_lux;
 
-        let is_dark = theme.background.contains("0f172a")
-            || theme.background.contains("1e1e")
-            || theme.background.contains("dark");
-        let (bg, text_color) = if is_dark {
-            ("#1e1e1e", "#e0e0e0")
-        } else {
-            ("#ffffff", "#333333")
-        };
+        let ink = Ink::of(theme);
+        let (bg, text_color) = (ink.bg, ink.text);
 
         let mut svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_width} {svg_height}" font-family="sans-serif">
@@ -597,7 +624,7 @@ impl AreaSvg {
             let font_size = (cell_w * label_step as f64 * 0.35)
                 .min(cell_h * label_step as f64 * 0.4)
                 .clamp(5.0, 11.0);
-            let bg_stroke = if is_dark { "#1e1e1e" } else { "#ffffff" };
+            let bg_stroke = bg;
             for (row, grid_row) in result.lux_grid.iter().enumerate() {
                 for (col, &lux) in grid_row.iter().enumerate() {
                     if row % label_step == label_step / 2 && col % label_step == label_step / 2 {
@@ -710,10 +737,7 @@ impl AreaSvg {
         let plot_w = svg_width - margin_left - margin_right;
         let plot_h = svg_height - margin_top - margin_bottom;
 
-        let is_dark = theme.background.contains("0f172a")
-            || theme.background.contains("1e1e")
-            || theme.background.contains("dark");
-        let text_color = if is_dark { "#e0e0e0" } else { "#333333" };
+        let text_color = Ink::of(theme).text;
 
         for overlay in overlays {
             let n = overlay.result.grid_resolution;
@@ -804,10 +828,14 @@ impl AreaSvg {
         theme: &SvgTheme,
         units: UnitSystem,
     ) -> String {
-        let is_dark = theme.background.contains("0f172a")
-            || theme.background.contains("1e1e")
-            || theme.background.contains("dark");
-        let (bg, text_color, wall_stroke, ceiling_fill) = if is_dark {
+        let (bg, text_color, wall_stroke, ceiling_fill) = if Ink::follows_page(theme) {
+            (
+                theme.surface.as_str(),
+                theme.text.as_str(),
+                theme.axis.as_str(),
+                theme.grid.as_str(),
+            )
+        } else if Ink::of(theme).dark {
             ("#1a1a2e", "#d0d0d0", "#444466", "#252540")
         } else {
             ("#f0f4f8", "#333333", "#99aabb", "#c8d4e0")

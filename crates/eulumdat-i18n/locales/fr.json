@@ -1984,6 +1984,27 @@
       "done": "Terminé",
       "no_site": "Pas encore de site : trouvez-le sur le globe ou saisissez ses coordonnées.",
       "style": "Style de carte"
+    },
+    "screen": {
+      "plan_hint": "Touchez un mât pour le sélectionner, faites-le glisser pour le déplacer.",
+      "placement": "{poles} mâts × {per} luminaires par mât = {total} luminaires",
+      "show_values": "Afficher les valeurs",
+      "single_bay": "Travée unique",
+      "single_bay_tip": "Une cellule répétée avec la lumière de ses voisines : pour juger un espacement régulier (le motif se répète sans fin).",
+      "scene_3d": "Scène 3D",
+      "turn_hint": "Faites glisser pour tourner la vue.",
+      "card_footer": "Espacement {s} · {n} mâts",
+      "passes": "Conforme",
+      "polygon_hint": "Touchez les coins de la zone ; touchez à nouveau le premier coin ou touchez deux fois pour la fermer.",
+      "saved": "Enregistré sur cet appareil.",
+      "loaded": "La conception enregistrée est rétablie.",
+      "nothing_saved": "Rien n'est encore enregistré sur cet appareil.",
+      "add_files": "Ajouter des fichiers de luminaires…",
+      "read_error": "{name} n'a pas pu être lu : {error}",
+      "apply_hint": "Choisissez une ligne pour disposer les mâts à sa hauteur et à son espacement.",
+      "compare_hint": "Cochez des hauteurs pour tracer leurs isolignes sur l'éclairement.",
+      "run_first": "Lancez d'abord l'optimiseur.",
+      "none_found": "Aucune hauteur ni aucun espacement n'atteint l'objectif."
     }
   },
   "zonal_designer": {

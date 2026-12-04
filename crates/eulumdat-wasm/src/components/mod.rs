@@ -1,5 +1,4 @@
 pub(crate) mod app;
-mod area_designer;
 pub(crate) mod bevy_scene;
 mod dashboard;
 pub mod datasheet_view;

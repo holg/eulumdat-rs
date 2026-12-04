@@ -1984,6 +1984,27 @@
       "done": "Fatto",
       "no_site": "Nessun sito: trovalo sul globo o inserisci le coordinate.",
       "style": "Stile della mappa"
+    },
+    "screen": {
+      "plan_hint": "Tocca un palo per selezionarlo, trascinalo per spostarlo.",
+      "placement": "{poles} pali × {per} apparecchi per palo = {total} apparecchi",
+      "show_values": "Mostra i valori",
+      "single_bay": "Campata singola",
+      "single_bay_tip": "Una cella ripetuta con la luce delle vicine: per valutare un passo regolare (lo schema si ripete senza fine).",
+      "scene_3d": "Scena 3D",
+      "turn_hint": "Trascina per ruotare la vista.",
+      "card_footer": "Passo {s} · {n} pali",
+      "passes": "Conforme",
+      "polygon_hint": "Tocca gli angoli dell'area; tocca di nuovo il primo angolo o tocca due volte per chiuderla.",
+      "saved": "Salvato su questo dispositivo.",
+      "loaded": "Il progetto salvato è stato ripristinato.",
+      "nothing_saved": "Ancora nulla di salvato su questo dispositivo.",
+      "add_files": "Aggiungi file di apparecchi…",
+      "read_error": "Impossibile leggere {name}: {error}",
+      "apply_hint": "Scegli una riga per disporre i pali alla sua altezza e al suo passo.",
+      "compare_hint": "Seleziona le altezze per tracciarne le isolinee sull'illuminamento.",
+      "run_first": "Esegui prima l'ottimizzatore.",
+      "none_found": "Nessuna altezza né passo raggiunge l'obiettivo."
     }
   },
   "zonal_designer": {

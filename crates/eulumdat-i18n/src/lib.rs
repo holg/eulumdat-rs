@@ -1249,6 +1249,61 @@ pub struct AreaDesignerLocale {
     /// The OpenStreetMap site map under the plan.
     #[serde(default)]
     pub sitemap: AreaDesignerSiteMap,
+    /// The designer's screen of every app (English when a locale lacks it).
+    #[serde(default)]
+    pub screen: AreaDesignerScreen,
+}
+
+/// The Outdoor designer's own lines (the shared screen).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AreaDesignerScreen {
+    pub plan_hint: String,
+    pub placement: String,
+    pub show_values: String,
+    pub single_bay: String,
+    pub single_bay_tip: String,
+    pub scene_3d: String,
+    pub turn_hint: String,
+    pub card_footer: String,
+    pub passes: String,
+    pub polygon_hint: String,
+    pub saved: String,
+    pub loaded: String,
+    pub nothing_saved: String,
+    pub add_files: String,
+    pub read_error: String,
+    pub apply_hint: String,
+    pub compare_hint: String,
+    pub run_first: String,
+    pub none_found: String,
+}
+
+impl Default for AreaDesignerScreen {
+    fn default() -> Self {
+        let s = |t: &str| t.to_string();
+        Self {
+            plan_hint: s("Tap a pole to select it, drag it to move it."),
+            placement: s("{poles} poles × {per} luminaires per pole = {total} luminaires"),
+            show_values: s("Show values"),
+            single_bay: s("Single bay"),
+            single_bay_tip: s("One repeating cell with its neighbours' light: for judging a regular spacing (the pattern is taken to repeat without end)."),
+            scene_3d: s("3D scene"),
+            turn_hint: s("Drag to turn the view."),
+            card_footer: s("Spacing {s} · {n} poles"),
+            passes: s("Passes"),
+            polygon_hint: s("Tap the corners of the area; tap the first corner again or double-tap to close it."),
+            saved: s("Saved on this device."),
+            loaded: s("The saved design is back."),
+            nothing_saved: s("Nothing saved on this device yet."),
+            add_files: s("Add luminaire files…"),
+            read_error: s("{name} could not be read: {error}"),
+            apply_hint: s("Pick a row to lay out the poles at its height and spacing."),
+            compare_hint: s("Tick heights to draw their contours over the illuminance."),
+            run_first: s("Run the optimizer first."),
+            none_found: s("No height and spacing reaches the target."),
+        }
+    }
 }
 
 /// The site map (OpenStreetMap) in the Outdoor designer.

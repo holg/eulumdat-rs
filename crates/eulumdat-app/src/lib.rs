@@ -36,6 +36,7 @@ pub mod library;
 pub mod links;
 pub mod observer;
 pub mod ocr_reader;
+pub mod outdoor;
 pub mod project;
 pub mod project_files;
 pub mod projects;

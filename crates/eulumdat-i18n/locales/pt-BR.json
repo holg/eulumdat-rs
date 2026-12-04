@@ -1984,6 +1984,27 @@
       "done": "Pronto",
       "no_site": "Ainda sem local: encontre-o no globo ou digite as coordenadas.",
       "style": "Estilo do mapa"
+    },
+    "screen": {
+      "plan_hint": "Toque num poste para o selecionar, arraste-o para o mover.",
+      "placement": "{poles} postes × {per} luminárias por poste = {total} luminárias",
+      "show_values": "Mostrar valores",
+      "single_bay": "Vão único",
+      "single_bay_tip": "Uma célula repetida com a luz das vizinhas: para avaliar um espaçamento regular (o padrão repete-se sem fim).",
+      "scene_3d": "Cena 3D",
+      "turn_hint": "Arraste para rodar a vista.",
+      "card_footer": "Espaçamento {s} · {n} postes",
+      "passes": "Cumpre",
+      "polygon_hint": "Toque nos cantos da área; toque de novo no primeiro canto ou toque duas vezes para a fechar.",
+      "saved": "Guardado neste dispositivo.",
+      "loaded": "O projeto guardado foi reposto.",
+      "nothing_saved": "Ainda não há nada guardado neste dispositivo.",
+      "add_files": "Adicionar ficheiros de luminárias…",
+      "read_error": "Não foi possível ler {name}: {error}",
+      "apply_hint": "Escolha uma linha para dispor os postes à sua altura e espaçamento.",
+      "compare_hint": "Assinale alturas para desenhar as suas isolinhas sobre a iluminância.",
+      "run_first": "Execute primeiro o otimizador.",
+      "none_found": "Nenhuma altura nem espaçamento atinge o objetivo."
     }
   },
   "zonal_designer": {
