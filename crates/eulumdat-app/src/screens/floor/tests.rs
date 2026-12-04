@@ -627,3 +627,65 @@ fn the_floor_as_an_ifc_storey() {
     let b = eulumdat_ifc::Building::parse(&text).unwrap();
     assert_eq!(b.rooms.len(), 12);
 }
+
+/// A scanned PDF page knows its paper: the scale note read on the scan
+/// ("M 1:100") gives the scale, and the offices are found at their areas.
+/// Needs the text recognition's files (`crates/eulumdat-wasm/src/static/
+/// ocr`, not in git): skipped without them.
+#[test]
+fn a_scanned_page_takes_its_scale_from_the_note_read() {
+    let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../eulumdat-wasm/src/static");
+    if !std::path::Path::new(&format!("{dir}/ocr/det.onnx")).exists() {
+        eprintln!("no text recognition files: skipped");
+        return;
+    }
+    let app = app();
+    let mut s = Session::<FloorPart>::open(Env::new("en").in_app(&app), &Vec::new());
+    give_file(
+        &mut s,
+        "open",
+        "floor_scan.pdf",
+        plan_file("floor_scan.pdf"),
+    );
+    let m = s.model();
+    assert!(m
+        .plan
+        .as_ref()
+        .expect("the scan read")
+        .drawing
+        .ink
+        .is_some());
+    assert_eq!(m.floor.plan.as_ref().unwrap().scale_from, "unknown");
+    s.take_effects();
+    s.dispatch(UiEvent::press("read"));
+    let wanted: Vec<String> = s
+        .take_effects()
+        .into_iter()
+        .filter_map(|e| match e {
+            Effect::Fetch { id, .. } => Some(id),
+            _ => None,
+        })
+        .collect();
+    assert!(!wanted.is_empty(), "the recognition's files asked for");
+    for f in wanted {
+        s.give(&f, std::fs::read(format!("{dir}/{f}")).unwrap());
+    }
+    for _ in 0..200 {
+        if !s.working() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+        s.poll();
+    }
+    let from = s.model().floor.plan.as_ref().unwrap().scale_from.clone();
+    assert_eq!(from, "note:100", "{}", status(&s, ""));
+    s.dispatch(UiEvent::press("find"));
+    let rooms = &s.model().floor.rooms;
+    for (name, area) in oracle().into_iter().filter(|(n, _)| n.starts_with("Büro")) {
+        assert!(
+            rooms.iter().any(|r| (r.area() / area - 1.0).abs() < 0.05),
+            "{name} {area} m²: {:?}",
+            rooms.iter().map(|r| r.area()).collect::<Vec<_>>()
+        );
+    }
+}

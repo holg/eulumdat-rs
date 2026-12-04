@@ -1408,43 +1408,80 @@ impl RoomFinder {
     }
 
     /// The scale the room stamps give, as a factor on the placement's
-    /// (metres per unit × this) and how many stamps agree on it: the
-    /// stated areas against the regions at the stamps, when at least three
-    /// agree (within 15 % of their median area ratio, and they are most of
-    /// those measured). For a plan whose scale is unknown (a scan, a sheet
-    /// without a note).
+    /// (metres per unit × this) and how many stamps agree on it: each
+    /// stamp's stated area against the closed regions at it, at every level
+    /// of walls (a room may leak at one and be cut at another); the area
+    /// ratio most stamps share (within 12 %, three or more, and at least
+    /// two in five of those measured) gives the scale. For a plan whose scale
+    /// is unknown (a scan, a sheet without a note).
     pub fn stamp_scale(&self) -> Option<(f64, usize)> {
         let n_cells = self.w * self.h;
         let cell2 = self.cell * self.cell;
         let mut mark = vec![0u32; n_cells];
         let mut gen = 0u32;
-        let mut ratios: Vec<f64> = Vec::new();
+        // per stamp: the area ratios of its closed regions, one per level
+        let mut per_stamp: Vec<Vec<f64>> = Vec::new();
         for st in &self.stamps {
-            // the base level's closed region there (any size)
-            let Some(i0) = self.free_near(st.at, 0.3, BASE) else {
-                continue;
-            };
-            gen += 1;
-            let Some((cells, open)) = self.flood(i0, BASE, n_cells / 4, &mut mark, gen) else {
-                continue;
-            };
-            if open || cells.len() < 50 {
-                continue;
+            let mut rs: Vec<f64> = Vec::new();
+            for &k in &self.levels {
+                let Some(i0) = self.free_near(st.at, 0.3, k) else {
+                    continue;
+                };
+                gen += 1;
+                let Some((cells, open)) = self.flood(i0, k, n_cells / 4, &mut mark, gen) else {
+                    continue;
+                };
+                if open || cells.len() < 50 {
+                    continue;
+                }
+                let a = self.filled(&cells).len() as f64 * cell2;
+                let r = st.stamp.area / a;
+                if !rs.iter().any(|q| (q / r - 1.0).abs() < 0.02) {
+                    rs.push(r);
+                }
             }
-            let a = self.filled(&cells).len() as f64 * cell2;
-            ratios.push(st.stamp.area / a);
+            if !rs.is_empty() {
+                per_stamp.push(rs);
+            }
         }
-        if ratios.len() < 3 {
+        if per_stamp.len() < 3 {
             return None;
         }
-        let mut sorted = ratios.clone();
-        sorted.sort_by(f64::total_cmp);
-        let median = sorted[sorted.len() / 2];
-        let agree = ratios
+        // the ratio most stamps share: each candidate's support = stamps
+        // with a ratio within 12 % of it
+        let mut best: Option<(usize, f64, f64)> = None; // support, spread, ratio
+        for c in per_stamp.iter().flatten() {
+            let near: Vec<f64> = per_stamp
+                .iter()
+                .filter_map(|rs| {
+                    rs.iter()
+                        .map(|r| r / c)
+                        .filter(|q| (q - 1.0).abs() <= 0.12)
+                        .min_by(|a, b| (a - 1.0).abs().total_cmp(&(b - 1.0).abs()))
+                })
+                .collect();
+            let support = near.len();
+            let spread = near.iter().map(|q| (q - 1.0).abs()).sum::<f64>() / support.max(1) as f64;
+            if best.is_none_or(|b| support > b.0 || (support == b.0 && spread < b.1)) {
+                best = Some((support, spread, *c));
+            }
+        }
+        let (support, _, c) = best?;
+        if support < 3 || 5 * support < 2 * per_stamp.len() {
+            return None;
+        }
+        // the median of the agreeing ratios
+        let mut agree: Vec<f64> = per_stamp
             .iter()
-            .filter(|r| (*r / median - 1.0).abs() <= 0.15)
-            .count();
-        (agree >= 3 && 2 * agree > ratios.len()).then(|| (median.sqrt(), agree))
+            .filter_map(|rs| {
+                rs.iter()
+                    .copied()
+                    .filter(|r| (r / c - 1.0).abs() <= 0.12)
+                    .min_by(|a, b| (a / c - 1.0).abs().total_cmp(&(b / c - 1.0).abs()))
+            })
+            .collect();
+        agree.sort_by(f64::total_cmp);
+        Some((agree[agree.len() / 2].sqrt(), support))
     }
 
     /// Half or more of the region's edge runs along strong walls (fills,

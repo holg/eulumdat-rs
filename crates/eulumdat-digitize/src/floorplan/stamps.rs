@@ -25,6 +25,10 @@ pub struct Stamp {
     /// A stamp written beside its room points into it: the end of its
     /// leader line (at a dot or an arrowhead).
     pub pointer: Option<(f64, f64)>,
+    /// The box round its text lines (not grown).
+    pub text_box: (f64, f64, f64, f64),
+    /// Read from a picture by text recognition.
+    pub read: bool,
 }
 
 impl Stamp {
@@ -43,6 +47,8 @@ struct Line {
     /// Baseline.
     y: f64,
     size: f64,
+    /// Read from a picture by text recognition (a raised "2" is lost there).
+    read: bool,
 }
 
 /// Field labels that may stand before a room's area.
@@ -100,6 +106,7 @@ fn lines(texts: &[Label]) -> Vec<Line> {
                 }
                 l.text.push_str(t.text.trim());
                 l.x1 = l.x1.max(x1);
+                l.read |= t.read;
             }
             None => {
                 out.push(Line {
@@ -108,6 +115,7 @@ fn lines(texts: &[Label]) -> Vec<Line> {
                     x1,
                     y: t.y,
                     size,
+                    read: t.read,
                 });
                 open.push(out.len() - 1);
             }
@@ -149,11 +157,15 @@ fn raised_two(texts: &[Label], right: f64, y: f64, size: f64) -> bool {
     })
 }
 
-/// The stated area of a line (m²), if it is a room's area.
-fn area_of(l: &Line, texts: &[Label]) -> Option<f64> {
+/// The stated area of a line (m²), if it is a room's area, and whether it
+/// says so itself (a unit of square metres). A line read by text recognition
+/// often loses the raised "2" ("5,18m", "31,35", "13,84.m²"): such a line
+/// gives its number too, with two decimals when no unit is left (`false`:
+/// only taken under a name, see [`find`]).
+fn area_of(l: &Line, texts: &[Label]) -> Option<(f64, bool)> {
     let t = l.text.trim();
     let lower = t.to_lowercase();
-    let body = lower
+    let strict = lower
         .strip_suffix("m²")
         .or_else(|| lower.strip_suffix("m2"))
         .or_else(|| lower.strip_suffix("qm"))
@@ -161,8 +173,25 @@ fn area_of(l: &Line, texts: &[Label]) -> Option<f64> {
             lower
                 .strip_suffix('m')
                 .filter(|_| raised_two(texts, l.x1, l.y, l.size))
-        })?;
-    let body = body.trim_end();
+        });
+    if let Some(body) = strict {
+        return area_number(body.trim_end().trim_end_matches('.'), 0).map(|v| (v, true));
+    }
+    if !l.read {
+        return None;
+    }
+    let loose = ["m?", "mz", "m'", "m*", "m"]
+        .iter()
+        .find_map(|u| lower.strip_suffix(u));
+    match loose {
+        Some(body) => area_number(body.trim_end().trim_end_matches('.'), 1).map(|v| (v, false)),
+        None => area_number(lower.trim(), 2).map(|v| (v, false)),
+    }
+}
+
+/// The number at the end of a line's body, a field label (or nothing)
+/// before it; at least `decimals` digits after its decimal sign.
+fn area_number(body: &str, decimals: usize) -> Option<f64> {
     // the number at the end, a field label before it
     let k = body
         .char_indices()
@@ -170,7 +199,17 @@ fn area_of(l: &Line, texts: &[Label]) -> Option<f64> {
         .take_while(|(_, c)| c.is_ascii_digit() || *c == ',' || *c == '.')
         .last()
         .map(|(i, _)| i)?;
-    let value = number(&body[k..])?;
+    let digits = &body[k..];
+    let after = digits.rsplit([',', '.']).next().unwrap_or("");
+    let shown = if after.len() == digits.len() {
+        0
+    } else {
+        after.len()
+    };
+    if shown < decimals || shown > 2 && decimals > 0 {
+        return None;
+    }
+    let value = number(digits)?;
     let field = body[..k]
         .trim()
         .trim_end_matches([':', '='])
@@ -246,7 +285,7 @@ pub fn find(d: &Drawing) -> Vec<Stamp> {
     let ls = lines(&d.texts);
     let mut out = Vec::new();
     for (i, l) in ls.iter().enumerate() {
-        let Some(area) = area_of(l, &d.texts) else {
+        let Some((area, strict)) = area_of(l, &d.texts) else {
             continue;
         };
         // the stamp's column: lines starting near the area's, or across it
@@ -351,6 +390,10 @@ pub fn find(d: &Drawing) -> Vec<Stamp> {
             );
             grow = grow.max(0.8 * o.size);
         }
+        // an area recognised without its unit: only under a room's name
+        if !strict && name.is_none() {
+            continue;
+        }
         let bbox = (b.0 - grow, b.1 - grow, b.2 + grow, b.3 + grow);
         out.push(Stamp {
             name,
@@ -360,6 +403,8 @@ pub fn find(d: &Drawing) -> Vec<Stamp> {
             at: ((l.x0 + l.x1) / 2.0, l.y - 0.35 * l.size),
             bbox,
             pointer: leader(d, bbox, b, l.size),
+            text_box: b,
+            read: l.read,
         });
     }
     out

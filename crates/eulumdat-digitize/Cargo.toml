@@ -61,3 +61,7 @@ required-features = ["plan"]
 [[example]]
 name = "floorplan_score"
 required-features = ["plan"]
+
+[[example]]
+name = "floorplan_scan_score"
+required-features = ["plan", "ocr"]

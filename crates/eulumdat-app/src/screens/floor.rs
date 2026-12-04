@@ -767,6 +767,12 @@ impl FloorPart {
             r.texts = texts;
         }
         let dims = Arc::new(drawing.dimensions());
+        // a scanned PDF page knows its paper: a scale note read on it
+        // ("M 1:100") gives the scale before any dimension does
+        let note = drawing
+            .paper_mm
+            .zip(drawing.scale_note())
+            .filter(|_| !known);
         self.plan = Some(Arc::new(PlanSource {
             name: src.name.clone(),
             drawing,
@@ -781,7 +787,16 @@ impl FloorPart {
             &t.rd_done,
             &[("{n}", n.to_string()), ("{s}", format!("{secs:.1}"))],
         );
-        if dims.scale.is_some() {
+        if let Some((mm, n)) = note {
+            if let (Some(old), Some(src)) = (self.placement(), self.plan.clone()) {
+                let hid = self.hidden().unwrap_or_default();
+                let new =
+                    Placement::fit(&src.drawing, &hid, mm * n as f64 / 1000.0, old.rotation_deg);
+                self.replace_placement(new, Some(format!("note:{n}")));
+                text.push_str(" · ");
+                text.push_str(&fill(&t.scale_note, &[("{n}", n.to_string())]));
+            }
+        } else if dims.scale.is_some() {
             if !(auto && known) {
                 if let Some(k) = self.use_dimensions() {
                     text.push_str(" · ");
