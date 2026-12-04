@@ -234,6 +234,17 @@ impl Screen for ProjectEditor {
 
         // ---- luminaires
         let luminaires = of(ItemKind::Luminaire);
+        // the project's documents: what a spectrum can be digitized from
+        let documents: Vec<Opt> = of(ItemKind::Document)
+            .iter()
+            .map(|d| Opt::new(d.id.clone(), d.name.clone()))
+            .collect();
+        let document_name = |id: &str| {
+            documents
+                .iter()
+                .find(|o| o.key == id)
+                .map(|o| o.label.clone())
+        };
         ui.section("luminaires", &pe.luminaires, |ui| {
             if luminaires.is_empty() {
                 ui.hint(&pe.empty).id("empty");
@@ -255,6 +266,20 @@ impl Screen for ProjectEditor {
                             .as_ref()
                             .map_or_else(|| pe.no_spectrum.clone(), |s| s.name.clone());
                         ui.value("spectrum", &pe.col_spectrum, spectrum);
+                        // digitized from a document of the project: said, and
+                        // it can be done again
+                        let recorded = item
+                            .spectrum
+                            .as_ref()
+                            .map(|s| s.text.as_str())
+                            .or_else(|| item.is_spectrum().then_some(item.content.as_str()))
+                            .and_then(crate::chart::provenance)
+                            .and_then(|(doc, _)| doc)
+                            .and_then(|doc| document_name(&doc));
+                        if let Some(doc) = &recorded {
+                            ui.hint(fill(&pe.digitized_from, &[("{doc}", doc.clone())]))
+                                .id("digitized_from");
+                        }
                         let linked = env
                             .app
                             .read(|s| s.projects.linked_in(&project.id, &item.id));
@@ -312,6 +337,38 @@ impl Screen for ProjectEditor {
                                         token: file.token.to_string(),
                                     });
                                 });
+                            // a spectrum for it from a document of the project
+                            if !documents.is_empty() {
+                                let luminaire = item_id.clone();
+                                ui.button("digitize", &pe.from_document)
+                                    .menu(documents.clone())
+                                    .on_item(move |m, doc, cx| {
+                                        let project = m.id(cx.env);
+                                        cx.effect(Effect::Navigate {
+                                            route: "chart-digitizer".into(),
+                                            link: vec![
+                                                ("project".into(), project),
+                                                ("luminaire".into(), luminaire.clone()),
+                                                ("doc".into(), doc.to_string()),
+                                            ],
+                                        });
+                                    });
+                            }
+                            if recorded.is_some() {
+                                let again = item_id.clone();
+                                ui.button("again", &pe.digitize_again)
+                                    .on_press(move |m, cx| {
+                                        let project = m.id(cx.env);
+                                        cx.effect(Effect::Navigate {
+                                            route: "chart-digitizer".into(),
+                                            link: vec![
+                                                ("project".into(), project),
+                                                ("luminaire".into(), again.clone()),
+                                                ("again".into(), again.clone()),
+                                            ],
+                                        });
+                                    });
+                            }
                             if item.spectrum.is_some() {
                                 let detach = item_id.clone();
                                 ui.button("detach", &pe.remove_spectrum)
@@ -407,6 +464,27 @@ impl Screen for ProjectEditor {
                                 if kind == ItemKind::Document {
                                     let kb = item.document_size() / 1024;
                                     ui.hint(format!("{kb} kB")).id("size");
+                                    // a spectrum or a light distribution read
+                                    // from its charts
+                                    for (key, label, chart) in [
+                                        ("spectrum", &pe.digitize, None),
+                                        ("light", &pe.digitize_ldc, Some("light")),
+                                    ] {
+                                        let doc = item_id.clone();
+                                        ui.button(key, label).on_press(move |m, cx| {
+                                            let mut link = vec![
+                                                ("project".into(), m.id(cx.env)),
+                                                ("doc".into(), doc.clone()),
+                                            ];
+                                            if let Some(kind) = chart {
+                                                link.push(("kind".into(), kind.into()));
+                                            }
+                                            cx.effect(Effect::Navigate {
+                                                route: "chart-digitizer".into(),
+                                                link,
+                                            });
+                                        });
+                                    }
                                 }
                                 if kind == ItemKind::Floor {
                                     let floor = item_id

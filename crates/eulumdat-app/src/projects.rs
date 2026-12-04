@@ -113,6 +113,9 @@ impl Storage for Folder {
 /// The time now (ms since 1970), what projects are dated with; the web has
 /// no shared clock here (its projects are still its own).
 pub fn now() -> f64 {
+    if let Some(clock) = CLOCK.get() {
+        return clock();
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         std::time::SystemTime::now()
@@ -123,6 +126,16 @@ pub fn now() -> f64 {
     {
         0.0
     }
+}
+
+/// The shell's clock (ms since 1970). Rust's own clock panics in a browser:
+/// the web sets `js_sys::Date::now` here once; elsewhere the system's is
+/// used.
+static CLOCK: std::sync::OnceLock<fn() -> f64> = std::sync::OnceLock::new();
+
+/// Use the shell's clock for every time a project is stamped with.
+pub fn set_clock(clock: fn() -> f64) {
+    let _ = CLOCK.set(clock);
 }
 
 /// What is in a project file of the user's: a luminaire, a sensor, a
@@ -217,6 +230,8 @@ pub struct Projects {
     pub untitled: String,
     /// The last thing that could not be written (a full disk).
     pub error: Option<String>,
+    /// Counts the changes (a shell that mirrors the projects compares it).
+    rev: u64,
 }
 
 impl Projects {
@@ -233,7 +248,41 @@ impl Projects {
             storage: Some(storage),
             untitled: "Untitled project".to_string(),
             error: None,
+            rev: 0,
         }
+    }
+
+    /// Counts every change of the projects or of the one in use.
+    pub fn rev(&self) -> u64 {
+        self.rev
+    }
+
+    /// Change a project of the user's with `f` and write it; `touch`:
+    /// count it as a change (its time now, the top of the list). False
+    /// when there is no such project (the Demo).
+    pub fn edit(&mut self, id: &str, touch: bool, f: impl FnOnce(&mut Project)) -> bool {
+        let Some(p) = self.list.iter_mut().find(|p| p.id == id) else {
+            return false;
+        };
+        f(p);
+        if touch {
+            self.touched(id);
+        } else {
+            self.keep(id);
+        }
+        true
+    }
+
+    /// A project made elsewhere (a copy, one shared by a link, a project
+    /// file the shell read) becomes one of the user's, the one in use. Its
+    /// id.
+    pub fn start(&mut self, p: Project) -> String {
+        let id = p.id.clone();
+        self.list.retain(|q| q.id != id);
+        self.list.insert(0, p);
+        self.keep(&id);
+        self.set_current(&id);
+        id
     }
 
     /// The user's projects, the newest change first.
@@ -269,6 +318,7 @@ impl Projects {
 
     /// Write a project (and say so when that fails).
     fn keep(&mut self, id: &str) {
+        self.rev += 1;
         let Some(storage) = self.storage.clone() else {
             return;
         };
@@ -288,6 +338,7 @@ impl Projects {
     }
 
     fn set_current(&mut self, id: &str) {
+        self.rev += 1;
         self.current = id.to_string();
         if let Some(storage) = &self.storage {
             storage.set_current(if id.is_empty() { DEMO_ID } else { id });
@@ -376,6 +427,7 @@ impl Projects {
             return false;
         };
         self.list.remove(i);
+        self.rev += 1;
         if let Some(storage) = &self.storage {
             self.error = storage.delete(id).err();
         }

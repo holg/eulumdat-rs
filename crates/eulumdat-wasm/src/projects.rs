@@ -82,6 +82,56 @@ pub async fn delete(id: &str) {
     }
 }
 
+/// The app's projects ([`eulumdat_app::projects::Projects`], what every
+/// screen works on) kept in this browser: each project a record in
+/// IndexedDB, the one in use in localStorage. IndexedDB answers later, so
+/// the projects are read before ([`load_all`]) and handed in; writes go
+/// out beside the UI in the order they were made.
+#[cfg(target_arch = "wasm32")]
+pub struct WebStorage {
+    loaded: std::sync::Mutex<Vec<Project>>,
+    /// The project in use to start with (`None`: the Demo; a link may ask
+    /// for it without it being written).
+    current: Option<String>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl WebStorage {
+    pub fn new(loaded: Vec<Project>, current: Option<String>) -> Self {
+        Self {
+            loaded: std::sync::Mutex::new(loaded),
+            current,
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl eulumdat_app::projects::Storage for WebStorage {
+    fn load(&self) -> Vec<Project> {
+        std::mem::take(&mut *self.loaded.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
+    fn save(&self, project: &Project) -> Result<(), String> {
+        let p = project.clone();
+        wasm_bindgen_futures::spawn_local(async move { save(&p).await });
+        Ok(())
+    }
+
+    fn delete(&self, id: &str) -> Result<(), String> {
+        let id = id.to_string();
+        wasm_bindgen_futures::spawn_local(async move { delete(&id).await });
+        Ok(())
+    }
+
+    fn current(&self) -> Option<String> {
+        self.current.clone()
+    }
+
+    fn set_current(&self, id: &str) {
+        save_current_id(id);
+    }
+}
+
 /// Id of the current project from localStorage.
 #[cfg(target_arch = "wasm32")]
 pub fn load_current_id() -> Option<String> {

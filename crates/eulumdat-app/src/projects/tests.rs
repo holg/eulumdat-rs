@@ -250,3 +250,38 @@ fn a_luminaire_copied_and_linked() {
     let again = Projects::kept_in(Arc::new(Folder::new(&dir)));
     assert_eq!(again.linked_in(&new, &item), vec!["Office".to_string()]);
 }
+
+#[test]
+fn edited_started_and_counted() {
+    let mut p = Projects::default();
+    let r0 = p.rev();
+    let office = p.create("Office");
+    assert!(p.rev() > r0, "a change counts");
+    // a closure edits a project; touched: stamped and on top
+    let hall = p.create("Hall");
+    assert_eq!(p.list()[0].id, hall);
+    let r1 = p.rev();
+    assert!(p.edit(&office, true, |x| x.name = "Office 2".into()));
+    assert!(p.rev() > r1);
+    assert_eq!(p.list()[0].id, office, "touched goes to the top");
+    assert_eq!(p.get(&office).unwrap().name, "Office 2");
+    // not touched: the order stays
+    assert!(p.edit(&hall, false, |x| x.active = None));
+    assert_eq!(p.list()[0].id, office);
+    // no such project (the Demo)
+    assert!(!p.edit(crate::project::DEMO_ID, true, |_| {}));
+    // a project made elsewhere is one of the user's, the one in use
+    let copy = p.get(&office).unwrap().duplicate("Office copy", now());
+    let id = p.start(copy);
+    assert_eq!(p.current_id(), id);
+    assert_eq!(p.list()[0].id, id);
+    assert_eq!(p.list().len(), 3);
+    // the same again replaces it
+    let again = p.get(&id).unwrap().clone();
+    p.start(again);
+    assert_eq!(p.list().len(), 3);
+    // a deletion counts too
+    let r2 = p.rev();
+    assert!(p.delete(&hall));
+    assert!(p.rev() > r2);
+}

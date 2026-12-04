@@ -123,9 +123,29 @@ struct InBox {
     candidates: Vec<Candidate>,
 }
 
+/// Where a digitization goes (the project editor's "Digitize from…"): a
+/// project, its luminaire a spectrum is meant for, the document read.
+/// Link `project=<id>&luminaire=<item>&doc=<item>`, or `again=<item>` (a
+/// spectrum of the project whose `# digitize:` line is done again).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Target {
+    pub project: String,
+    pub luminaire: Option<String>,
+    pub document: Option<String>,
+}
+
 /// The digitizer's state.
 #[derive(Clone)]
 pub struct ChartDigitizer {
+    /// Where the result goes (`None`: the app's luminaire, the project in
+    /// use).
+    pub target: Option<Target>,
+    /// A document of the target's project to open (in `derive`).
+    opening: Option<(String, String)>,
+    /// A recorded digitization to apply once its page or picture is there.
+    preset: Option<ch::Preset>,
+    /// The PDF curve to choose once the box's curves are known.
+    wants_colour: Option<[u8; 3]>,
     /// What is read from the chart (link `kind=spectrum|light|data`).
     pub kind: ChartKind,
     pub light: Light,
@@ -168,6 +188,10 @@ pub struct ChartDigitizer {
 impl Default for ChartDigitizer {
     fn default() -> Self {
         Self {
+            target: None,
+            opening: None,
+            preset: None,
+            wants_colour: None,
             kind: ChartKind::Spectrum,
             light: Light::default(),
             data: Data::default(),
@@ -268,7 +292,13 @@ impl ChartDigitizer {
                     m.ticks_note = None;
                     m.source = Some(source);
                     m.note = None;
-                    let _ = cx;
+                    if let Some(p) = m.preset.clone() {
+                        if matches!(m.source, Some(Source::Pdf { .. })) {
+                            m.page_index = p.page;
+                        } else {
+                            m.apply_preset(cx);
+                        }
+                    }
                 }
                 Err(why) => {
                     let t = &cx.env.locale.ui.digitize;
@@ -326,6 +356,9 @@ impl ChartDigitizer {
                 Ok(page) if page.index == m.page_index => {
                     m.reset_marks();
                     m.page = Some(page);
+                    if m.preset.is_some() {
+                        m.apply_preset(cx);
+                    }
                 }
                 Ok(_) => {}
                 Err(why) => {
@@ -352,6 +385,11 @@ impl ChartDigitizer {
         }
         let mut candidates = vector_candidates(&page.items.paths, r);
         candidates.extend(image_candidates(&page.items, &page.decoded, r));
+        if let Some(c) = self.wants_colour.take() {
+            if let Some(k) = candidates.iter().position(|x| x.colour == c) {
+                self.choice = Some(k);
+            }
+        }
         self.in_box = Some(InBox {
             key,
             calibration: calibrate(&page.items.texts, r),
@@ -405,6 +443,109 @@ impl ChartDigitizer {
             sample_page(&page.items, &page.decoded, cand, &cal, r, self.seed, t)
                 .ok_or_else(|| t.no_curves.clone()),
         );
+    }
+
+    /// The spectrum into the target's project: attached to its luminaire,
+    /// or kept as a spectrum of its own.
+    fn send_to_project(&self, ui: &mut Ui<'_, Self>, target: &Target, file: &str, text: &str) {
+        let env = ui.env();
+        let t = &env.locale.ui.digitize;
+        let project = target.project.clone();
+        let named = target.luminaire.as_ref().and_then(|id| {
+            env.app.read(|s| {
+                s.projects
+                    .get(&project)?
+                    .items
+                    .iter()
+                    .find(|i| &i.id == id)
+                    .map(|i| (id.clone(), i.name.clone()))
+            })
+        });
+        if let Some((item, name)) = named {
+            let (project, file, text) = (project.clone(), file.to_string(), text.to_string());
+            ui.button("attach", fill(&t.attach, &[("{name}", name)]))
+                .primary()
+                .help(&t.attach_title)
+                .hook("chart-attach")
+                .on_press(move |m, cx| {
+                    // the luminaire in work too, when it is that one
+                    let in_work = cx.env.app.read(|s| {
+                        s.projects.current_id() == project
+                            && s.projects.current().and_then(|p| p.active.as_deref())
+                                == Some(item.as_str())
+                    });
+                    let done = if in_work {
+                        cx.env.app.attach_spectrum(&file, &text).is_ok()
+                    } else {
+                        cx.env
+                            .app
+                            .update(|s| s.projects.attach_spectrum(&project, &item, &file, &text))
+                    };
+                    let t = &cx.env.locale.ui.digitize;
+                    m.note = Some(if done {
+                        (t.saved_note.clone(), Tone::Good)
+                    } else {
+                        (t.attach_title.clone(), Tone::Error)
+                    });
+                });
+        }
+        let (project, file, text) = (project.clone(), file.to_string(), text.to_string());
+        ui.button("keep", &t.save_project)
+            .hook("chart-keep")
+            .on_press(move |m, cx| {
+                let item = crate::projects::item_of(
+                    &file,
+                    text.as_bytes(),
+                    crate::project::ItemKind::Luminaire,
+                );
+                cx.env.app.update(|s| s.projects.add_to(&project, item));
+                m.note = Some((cx.env.locale.ui.digitize.saved_note.clone(), Tone::Good));
+            });
+    }
+
+    /// A recorded digitization back: the box, the click, the curve's colour,
+    /// a picture's ticks (and a picture is traced again).
+    fn apply_preset(&mut self, cx: &mut Cx<'_, Self>) {
+        let Some(p) = self.preset.take() else {
+            return;
+        };
+        self.area = p.rect;
+        self.seed = p.seed;
+        match &self.source {
+            Some(Source::Pdf { .. }) => self.wants_colour = p.colour,
+            Some(Source::Picture { .. }) => {
+                self.picked = p.colour;
+                if let Some((first, last)) = p.ticks {
+                    (self.first_nm, self.last_nm) = (first, last);
+                }
+                if self.picked.is_some() {
+                    self.trace(cx);
+                }
+            }
+            None => {}
+        }
+    }
+
+    /// What this digitization is, to do it again: page, box, curve, click,
+    /// ticks.
+    fn preset_now(&self) -> ch::Preset {
+        let picture = matches!(self.source, Some(Source::Picture { .. }));
+        let colour = if picture {
+            self.picked
+        } else {
+            self.in_box
+                .as_ref()
+                .zip(self.choice)
+                .and_then(|(b, k)| b.candidates.get(k))
+                .map(|c| c.colour)
+        };
+        ch::Preset {
+            page: self.page_index,
+            rect: self.area,
+            colour,
+            seed: self.seed,
+            ticks: picture.then_some((self.first_nm, self.last_nm)),
+        }
     }
 
     /// Trace the picture (beside the UI).
@@ -569,25 +710,79 @@ impl ChartDigitizer {
 impl Screen for ChartDigitizer {
     const ROUTE: &'static str = "chart-digitizer";
 
-    fn open(_env: &Env, link: &LinkPairs) -> Self {
-        let kind = link
-            .iter()
-            .find(|(k, _)| k == "kind")
-            .map_or(ChartKind::Spectrum, |(_, v)| ChartKind::of(v));
-        Self {
+    fn open(env: &Env, link: &LinkPairs) -> Self {
+        let get = |key: &str| link.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());
+        let kind = get("kind").map_or(ChartKind::Spectrum, |v| ChartKind::of(&v));
+        let mut m = Self {
             kind,
             ..Self::default()
+        };
+        if let Some(project) = get("project") {
+            let mut document = get("doc");
+            // done again: what the spectrum's `# digitize:` line recorded
+            if let Some(item) = get("again") {
+                let text = env.app.read(|s| {
+                    let p = s.projects.get(&project)?;
+                    let i = p.items.iter().find(|i| i.id == item)?;
+                    Some(
+                        i.spectrum
+                            .as_ref()
+                            .map_or_else(|| i.content.clone(), |sp| sp.text.clone()),
+                    )
+                });
+                if let Some((doc, preset)) = text.as_deref().and_then(ch::provenance) {
+                    document = document.or(doc);
+                    m.preset = Some(preset);
+                }
+            }
+            if let Some(doc) = &document {
+                m.opening = Some((project.clone(), doc.clone()));
+            }
+            m.target = Some(Target {
+                project,
+                luminaire: get("luminaire"),
+                document,
+            });
         }
+        m
     }
 
     fn link(&self) -> LinkPairs {
-        match self.kind {
+        let mut out = match self.kind {
             ChartKind::Spectrum => Vec::new(),
             kind => vec![("kind".into(), kind.key().into())],
+        };
+        if let Some(t) = &self.target {
+            out.push(("project".into(), t.project.clone()));
+            if let Some(l) = &t.luminaire {
+                out.push(("luminaire".into(), l.clone()));
+            }
+            if let Some(d) = &t.document {
+                out.push(("doc".into(), d.clone()));
+            }
         }
+        out
     }
 
     fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        // a document of the project: read from the project itself
+        if let Some((project, doc)) = self.opening.take() {
+            let file = cx.env.app.read(|s| {
+                let p = s.projects.get(&project)?;
+                let i = p.items.iter().find(|i| i.id == doc)?;
+                Some((i.name.clone(), i.document_bytes()))
+            });
+            match file {
+                Some((name, Some(bytes))) => self.open_bytes(name, bytes, cx),
+                _ => {
+                    let t = &cx.env.locale;
+                    self.error = fill(
+                        &t.ui.digitize.failed,
+                        &[("{error}", t.ui.messages.no_file.clone())],
+                    );
+                }
+            }
+        }
         self.follow_page(cx);
         match self.kind {
             ChartKind::Spectrum => {
@@ -664,6 +859,17 @@ impl Screen for ChartDigitizer {
                     token: file.token.to_string(),
                 });
             });
+        // from the project editor: back to it
+        if let Some(target) = &self.target {
+            let project = target.project.clone();
+            ui.button("back", &env.locale.dashboard.project_editor.back)
+                .on_press(move |_, cx| {
+                    cx.effect(Effect::Navigate {
+                        route: "project-editor".into(),
+                        link: vec![("project".into(), project.clone())],
+                    })
+                });
+        }
         ui.hint(&t.open_hint_any).id("hint");
         ui.file_pick("open", &t.open_any)
             .accept(&CHART_FILES)
@@ -1129,7 +1335,14 @@ impl ChartDigitizer {
                 &self.source_text,
                 today,
             );
-            let spd = ch::spd_text(traced, &self.name, &self.source_text);
+            // (from a project's document: the record to do it again)
+            let spd = match self.target.as_ref().and_then(|t| t.document.as_deref()) {
+                Some(doc) => ch::with_provenance(
+                    &ch::spd_text(traced, &self.name, &self.source_text),
+                    &ch::provenance_line(Some(doc), &self.preset_now()),
+                ),
+                None => ch::spd_text(traced, &self.name, &self.source_text),
+            };
             let files_key = key_of(&(key, &self.name, &self.manufacturer, &self.source_text));
             let spdx_res = spdx.clone().map(|text| {
                 ui.resource("spdx", files_key, move |_, _| Resource::Text {
@@ -1143,7 +1356,9 @@ impl ChartDigitizer {
             });
             let luminaire = env.app.luminaire().map(|l| l.name);
             ui.row(|ui| {
-                if let Some(name) = &luminaire {
+                if let Some(target) = &self.target {
+                    self.send_to_project(ui, target, &format!("{base}.spd"), &spd);
+                } else if let Some(name) = &luminaire {
                     let (file, text) = (format!("{base}.spd"), spd.clone());
                     ui.button("attach", fill(&t.attach, &[("{name}", name.clone())]))
                         .primary()

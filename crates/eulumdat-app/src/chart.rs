@@ -707,5 +707,118 @@ pub fn preview_svg(t: &Traced) -> String {
     s
 }
 
+/// A digitization to redo: what a spectrum's `# digitize:` line recorded
+/// (the project editor's "Digitize again").
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Preset {
+    /// 0-based page (PDF).
+    pub page: usize,
+    pub rect: Option<Rect>,
+    pub colour: Option<[u8; 3]>,
+    pub seed: Option<(f64, f64)>,
+    /// First / last tick wavelength (pictures).
+    pub ticks: Option<(f64, f64)>,
+}
+
+/// The `# digitize:` line of a spectrum digitized from a project's
+/// document: the document item, page, box, colour, click, ticks.
+pub fn provenance_line(doc: Option<&str>, p: &Preset) -> String {
+    let mut parts = Vec::new();
+    if let Some(d) = doc {
+        parts.push(format!("doc={d}"));
+    }
+    parts.push(format!("page={}", p.page + 1));
+    if let Some(r) = p.rect {
+        parts.push(format!(
+            "box={:.2},{:.2},{:.2},{:.2}",
+            r.x0, r.y0, r.x1, r.y1
+        ));
+    }
+    if let Some(c) = p.colour {
+        parts.push(format!("colour={}", hex(c)));
+    }
+    if let Some((x, y)) = p.seed {
+        parts.push(format!("seed={x:.2},{y:.2}"));
+    }
+    if let Some((a, b)) = p.ticks {
+        parts.push(format!("ticks={a},{b}"));
+    }
+    format!("# digitize: {}", parts.join("; "))
+}
+
+/// The recorded digitization of a spectrum text: its document item and
+/// the preset (`None` when the spectrum was not digitized from one).
+pub fn provenance(text: &str) -> Option<(Option<String>, Preset)> {
+    let line = text
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("# digitize:"))?;
+    let mut doc = None;
+    let mut p = Preset::default();
+    let nums =
+        |v: &str| -> Vec<f64> { v.split(',').filter_map(|x| x.trim().parse().ok()).collect() };
+    for part in line.split(';') {
+        let Some((k, v)) = part.trim().split_once('=') else {
+            continue;
+        };
+        match k.trim() {
+            "doc" => doc = Some(v.trim().to_string()),
+            "page" => p.page = v.trim().parse::<usize>().unwrap_or(1).saturating_sub(1),
+            "box" => {
+                let n = nums(v);
+                if n.len() == 4 {
+                    p.rect = Some(Rect::new((n[0], n[1]), (n[2], n[3])));
+                }
+            }
+            "colour" => {
+                let h = v.trim().trim_start_matches('#');
+                if h.len() == 6 {
+                    let c = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+                    if let (Some(r), Some(g), Some(b)) = (c(0), c(2), c(4)) {
+                        p.colour = Some([r, g, b]);
+                    }
+                }
+            }
+            "seed" => {
+                let n = nums(v);
+                if n.len() == 2 {
+                    p.seed = Some((n[0], n[1]));
+                }
+            }
+            "ticks" => {
+                let n = nums(v);
+                if n.len() == 2 {
+                    p.ticks = Some((n[0], n[1]));
+                }
+            }
+            _ => {}
+        }
+    }
+    Some((doc, p))
+}
+
+/// A spectrum text with its `# digitize:` line put after the comment lines
+/// it starts with (an older line replaced).
+pub fn with_provenance(text: &str, line: &str) -> String {
+    let mut out = String::with_capacity(text.len() + line.len() + 1);
+    let mut put = false;
+    for l in text.lines() {
+        if l.trim().starts_with("# digitize:") {
+            continue;
+        }
+        if !put && !l.trim_start().starts_with('#') {
+            out.push_str(line);
+            out.push('\n');
+            put = true;
+        }
+        out.push_str(l);
+        out.push('\n');
+    }
+    if !put {
+        out.push_str(line);
+        out.push('\n');
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests;

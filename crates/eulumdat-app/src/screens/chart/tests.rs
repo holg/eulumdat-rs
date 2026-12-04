@@ -405,3 +405,83 @@ fn datasheet_values_fill_the_light_distribution() {
         s.table().problems()
     );
 }
+
+#[test]
+fn from_a_projects_document_into_its_luminaire_and_again() {
+    use crate::project::ItemKind;
+    use crate::projects::{item_of, Projects};
+    // a project with a luminaire and a datasheet
+    let app = AppCtx::new();
+    let text = SAMPLES
+        .iter()
+        .find(|s| s.0 == "fluorescent-luminaire")
+        .unwrap()
+        .3;
+    let lum = item_of("fluorescent.ldt", text.as_bytes(), ItemKind::Luminaire);
+    let doc = item_of("datasheet.pdf", &chart_pdf(), ItemKind::Document);
+    let (lum_id, doc_id) = (lum.id.clone(), doc.id.clone());
+    let project = app.update(|s| {
+        s.projects = Projects::default();
+        let id = s.projects.create("Office");
+        s.projects.add_to(&id, lum);
+        s.projects.add_to(&id, doc);
+        // another project is in use: the result goes to the target
+        s.projects.create("Hall");
+        id
+    });
+    let link: LinkPairs = vec![
+        ("project".into(), project.clone()),
+        ("luminaire".into(), lum_id.clone()),
+        ("doc".into(), doc_id.clone()),
+    ];
+    let mut s = Session::<ChartDigitizer>::open(Env::new("en").in_app(&app), &link);
+    // the document opens from the project itself
+    assert!(s.model().page.is_some(), "{}", s.model().error);
+    assert!(s.table().get("back").is_some());
+    pointer(&mut s, PointerPhase::Down, 40.0, 30.0);
+    pointer(&mut s, PointerPhase::Up, 440.0, 380.0);
+    s.dispatch(UiEvent::change("colours", Value::Text("c0".into())));
+    assert!(s.model().result.clone().unwrap().is_ok());
+    // attached to the project's luminaire, with the record to do it again
+    s.dispatch(UiEvent::press("result/attach"));
+    let attached = app.read(|st| {
+        st.projects
+            .get(&project)
+            .and_then(|p| p.items.iter().find(|i| i.id == lum_id))
+            .and_then(|i| i.spectrum.clone())
+    });
+    let attached = attached.expect("attached to the project's luminaire");
+    let (recorded_doc, preset) =
+        crate::chart::provenance(&attached.text).expect("the record is in the spectrum");
+    assert_eq!(recorded_doc.as_deref(), Some(doc_id.as_str()));
+    assert!(preset.rect.is_some() && preset.colour.is_some());
+    // kept as a spectrum of its own too
+    s.dispatch(UiEvent::press("result/keep"));
+    let spectra = app.read(|st| {
+        st.projects
+            .get(&project)
+            .map_or(0, |p| p.items.iter().filter(|i| i.is_spectrum()).count())
+    });
+    assert_eq!(spectra, 1);
+    // done again: the box and the curve come back by themselves
+    let again: LinkPairs = vec![
+        ("project".into(), project.clone()),
+        ("luminaire".into(), lum_id.clone()),
+        ("again".into(), lum_id.clone()),
+    ];
+    let s2 = Session::<ChartDigitizer>::open(Env::new("en").in_app(&app), &again);
+    assert_eq!(s2.model().area, preset.rect);
+    let redone = s2
+        .model()
+        .result
+        .clone()
+        .expect("sampled")
+        .expect("a curve");
+    let first = s.model().result.clone().unwrap().unwrap();
+    assert!((peak(&redone) - peak(&first)).abs() < 1e-9);
+    assert!(
+        s2.table().problems().is_empty(),
+        "{:?}",
+        s2.table().problems()
+    );
+}

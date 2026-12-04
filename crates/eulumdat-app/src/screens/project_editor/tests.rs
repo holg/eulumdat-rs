@@ -204,3 +204,82 @@ fn copy_link_gldf_and_everything() {
         s.table().problems()
     );
 }
+
+#[test]
+fn digitized_from_its_documents_and_again() {
+    use crate::project::ItemKind;
+    use crate::projects::item_of;
+    let app = AppCtx::new();
+    let text = SAMPLES.iter().find(|s| s.0 == "road-luminaire").unwrap().3;
+    let lum = item_of("road.ldt", text.as_bytes(), ItemKind::Luminaire);
+    let doc = item_of("sheet.png", b"\x89PNG....", ItemKind::Document);
+    let (lum_id, doc_id) = (lum.id.clone(), doc.id.clone());
+    let project = app.update(|s| {
+        s.projects = Projects::default();
+        let id = s.projects.create("Office");
+        s.projects.add_to(&id, lum);
+        s.projects.add_to(&id, doc);
+        id
+    });
+    let mut s = Session::<ProjectEditor>::open(Env::new("en").in_app(&app), &Vec::new());
+    let node = |s: &Session<ProjectEditor>, end: &str| {
+        s.table()
+            .nodes
+            .iter()
+            .map(|n| n.id.clone())
+            .find(|id| id.ends_with(end))
+            .unwrap_or_else(|| panic!("{end}"))
+    };
+    // a spectrum for the luminaire from the datasheet
+    let menu = node(&s, &format!("{lum_id}/digitize"));
+    s.dispatch(UiEvent::new(
+        &menu,
+        EventKind::Press {
+            item: doc_id.clone(),
+        },
+    ));
+    let to = s.take_effects();
+    assert!(
+        to.contains(&Effect::Navigate {
+            route: "chart-digitizer".into(),
+            link: vec![
+                ("project".into(), project.clone()),
+                ("luminaire".into(), lum_id.clone()),
+                ("doc".into(), doc_id.clone()),
+            ],
+        }),
+        "{to:?}"
+    );
+    // the document's own: a light distribution
+    let light = node(&s, &format!("{doc_id}/light"));
+    s.dispatch(UiEvent::press(&light));
+    let to = s.take_effects();
+    assert!(to
+        .iter()
+        .any(|e| matches!(e, Effect::Navigate { route, link }
+        if route == "chart-digitizer" && link.contains(&("kind".into(), "light".into())))));
+    // a spectrum digitized from it: said, and done again
+    let line = crate::chart::provenance_line(Some(&doc_id), &Default::default());
+    app.update(|st| {
+        st.projects
+            .attach_spectrum(&project, &lum_id, "road.spd", &format!("{line}\n400 1\n"))
+    });
+    s.poll();
+    assert!(s
+        .table()
+        .nodes
+        .iter()
+        .any(|n| n.id.ends_with("/digitized_from")));
+    let again = node(&s, &format!("{lum_id}/again"));
+    s.dispatch(UiEvent::press(&again));
+    assert!(s
+        .take_effects()
+        .iter()
+        .any(|e| matches!(e, Effect::Navigate { link, .. }
+        if link.contains(&("again".into(), lum_id.clone())))));
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}

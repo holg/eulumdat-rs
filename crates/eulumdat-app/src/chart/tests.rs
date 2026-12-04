@@ -166,3 +166,24 @@ fn box_edges_give_an_axis() {
     assert!((cal.x.value(250.0) - 580.0).abs() < 1e-9);
     assert!(edges_calibration(r, 700.0, 400.0).is_none());
 }
+
+#[test]
+fn a_digitization_recorded_and_read_back() {
+    let p = Preset {
+        page: 2,
+        rect: Some(Rect::new((10.0, 20.0), (300.0, 200.0))),
+        colour: Some([0xff, 0xd1, 0x1e]),
+        seed: Some((120.5, 80.25)),
+        ticks: Some((380.0, 780.0)),
+    };
+    let line = provenance_line(Some("doc-1"), &p);
+    let text = with_provenance("# name: amber\n400 0.1\n500 1\n", &line);
+    assert!(text.starts_with("# name: amber\n# digitize: doc=doc-1; page=3"));
+    let (doc, back) = provenance(&text).expect("recorded");
+    assert_eq!(doc.as_deref(), Some("doc-1"));
+    assert_eq!(back, p);
+    // done again: one line
+    let again = with_provenance(&text, &line);
+    assert_eq!(again.matches("# digitize:").count(), 1);
+    assert!(provenance("400 0.1\n").is_none());
+}

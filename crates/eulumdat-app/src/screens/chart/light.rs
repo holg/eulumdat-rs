@@ -516,6 +516,23 @@ impl ChartDigitizer {
                             Err(why) => m.light.note = Some((why, Tone::Error)),
                         },
                     );
+                // from the project editor: a luminaire of that project
+                if let Some(target) = &self.target {
+                    let (project, name, text) =
+                        (target.project.clone(), file.clone(), b.text.clone());
+                    ui.button("keep", &t.save_luminaire)
+                        .hook("chart-ldc-keep")
+                        .on_press(move |m, cx| {
+                            let item = crate::projects::item_of(
+                                &name,
+                                text.as_bytes(),
+                                crate::project::ItemKind::Luminaire,
+                            );
+                            cx.env.app.update(|s| s.projects.add_to(&project, item));
+                            m.light.note =
+                                Some((cx.env.locale.ui.digitize.ldc_note.clone(), Tone::Good));
+                        });
+                }
                 let id = ldt.id.clone();
                 ui.button("save_ldt", &t.download_ldt)
                     .hook("chart-ldc-save")
