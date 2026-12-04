@@ -1,5 +1,5 @@
 import SwiftUI
-import EulumdatKit
+import CandelabraKit
 
 /// Persistent store of named custom SVG themes.
 ///

@@ -1,5 +1,5 @@
 import SwiftUI
-import EulumdatKit
+import CandelabraKit
 import UniformTypeIdentifiers
 
 #if os(macOS)
@@ -71,11 +71,11 @@ struct BatchConvertView: View {
         }
     }
 
-    /// Sentinel tag for "use the theme currently being edited in the Theme tab".
+    /// Sentinel tag for "the theme last edited" (kept from earlier versions of the app).
     private static let currentThemeTag = "__current__"
 
     /// Resolve the theme to use for SVG export:
-    ///   • the live Theme-tab theme (sentinel), or
+    ///   • the theme last edited (sentinel), or
     ///   • a saved preset by name, or
     ///   • the built-in Light preset (empty selection / fallback).
     private var exportTheme: SvgThemeConfig {
@@ -151,7 +151,7 @@ struct BatchConvertView: View {
                         Picker("Theme", selection: $selectedPreset) {
                             Text("Light (built-in)").tag("")
                             if presetStore.current != nil {
-                                Text("Current theme (from Theme tab)").tag(Self.currentThemeTag)
+                                Text("Last edited theme").tag(Self.currentThemeTag)
                             }
                             if !presetStore.names.isEmpty {
                                 Divider()
@@ -160,7 +160,7 @@ struct BatchConvertView: View {
                                 }
                             }
                         }
-                        .help("Edit in the Theme tab and pick “Current theme”, or save named presets there.")
+                        .help("Themes saved with earlier versions of the app.")
 
                         VStack(alignment: .leading, spacing: 4) {
                             Text("Diagrams")

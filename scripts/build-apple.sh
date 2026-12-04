@@ -7,7 +7,9 @@
 #   scripts/build-apple.sh --dev       macOS arm64 only, debug (fast; swift test)
 #   scripts/build-apple.sh --mac       macOS arm64 only, release (timings)
 #   scripts/build-apple.sh --device    iOS devices + macOS, release (no simulator)
-#   scripts/build-apple.sh --release   iOS, iOS simulator, macOS; profile release
+#   scripts/build-apple.sh --store     iOS devices + macOS for Apple silicon and
+#                                      Intel (universal), release: the App Store app
+#   scripts/build-apple.sh --release   iOS, iOS simulator, macOS universal; release
 #
 # Then: (cd swift/CandelabraKit && swift test)
 set -euo pipefail
@@ -25,8 +27,9 @@ case "$MODE" in
   --dev) PROFILE="debug"; CARGO_PROFILE=(); TARGETS=(aarch64-apple-darwin) ;;
   --mac) PROFILE="release"; CARGO_PROFILE=(--release); TARGETS=(aarch64-apple-darwin) ;;
   --device) PROFILE="release"; CARGO_PROFILE=(--release); TARGETS=(aarch64-apple-ios aarch64-apple-darwin) ;;
-  --release) PROFILE="release"; CARGO_PROFILE=(--release); TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin) ;;
-  *) echo "usage: $0 --dev | --mac | --device | --release"; exit 2 ;;
+  --store) PROFILE="release"; CARGO_PROFILE=(--release); TARGETS=(aarch64-apple-ios aarch64-apple-darwin x86_64-apple-darwin) ;;
+  --release) PROFILE="release"; CARGO_PROFILE=(--release); TARGETS=(aarch64-apple-ios aarch64-apple-ios-sim aarch64-apple-darwin x86_64-apple-darwin) ;;
+  *) echo "usage: $0 --dev | --mac | --device | --store | --release"; exit 2 ;;
 esac
 
 cd "$ROOT"
@@ -75,7 +78,19 @@ done
 echo "▸ xcframework"
 rm -rf "$XCF"
 ARGS=()
+# the Mac's two architectures go into one slice (an xcframework takes one
+# library per platform): lipo
+if [[ " ${TARGETS[*]} " == *" x86_64-apple-darwin "* ]]; then
+  UNIVERSAL="$TARGET_DIR/universal-apple-darwin/$PROFILE"
+  mkdir -p "$UNIVERSAL"
+  lipo -create "$TARGET_DIR/aarch64-apple-darwin/$PROFILE/$LIB.a" "$TARGET_DIR/x86_64-apple-darwin/$PROFILE/$LIB.a" \
+    -output "$UNIVERSAL/$LIB.a"
+  ARGS+=(-library "$UNIVERSAL/$LIB.a" -headers "$HDR")
+fi
 for t in "${TARGETS[@]}"; do
+  case "$t" in
+    *-apple-darwin) [[ " ${TARGETS[*]} " == *" x86_64-apple-darwin "* ]] && continue ;;
+  esac
   ARGS+=(-library "$TARGET_DIR/$t/$PROFILE/$LIB.a" -headers "$HDR")
 done
 xcodebuild -create-xcframework "${ARGS[@]}" -output "$XCF" >/dev/null

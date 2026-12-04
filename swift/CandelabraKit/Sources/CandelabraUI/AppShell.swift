@@ -93,10 +93,12 @@ public final class AppShell {
 
     /// `lang`: the language asked for; else the one kept, else the system's.
     /// `projects`: where the user's projects are kept (`nil`: the app's
-    /// own folder in Application Support).
+    /// own folder in Application Support). `menuBar`: the Mac's menu bar is
+    /// the shell's (`MenuBar.install`), so the panel's File and Project menus
+    /// may go there; false in an app whose menu bar SwiftUI makes.
     public init(
         lang: String? = nil, dark: Bool, compact: Bool = false, developer: Bool = false, kept: KeptValues = KeptValues(),
-        projects: URL? = nil
+        projects: URL? = nil, menuBar: Bool = true
     ) {
         self.kept = kept
         self.developer = developer
@@ -106,7 +108,9 @@ public final class AppShell {
         menusInBar = stored["menus"] == "menubar"
         var caps: [String] = []
         #if os(macOS)
-        caps.append("menu_bar")
+        if menuBar {
+            caps.append("menu_bar")
+        }
         // the Light scene and the globe are the shell's own (on Metal); the
         // globe picks the places tools ask for
         caps.append("light_scene")

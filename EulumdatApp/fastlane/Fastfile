@@ -42,7 +42,7 @@ platform :ios do
       destination: "generic/platform=iOS",
       export_method: "app-store",
       output_directory: "build/fastlane",
-      output_name: "Eulumdat-iOS.ipa",
+      output_name: "Candelabra-iOS.ipa",
       clean: true
     )
     upload_to_testflight(
@@ -63,7 +63,7 @@ platform :mac do
       destination: "generic/platform=macOS",
       export_method: "app-store",
       output_directory: "build/fastlane",
-      output_name: "Eulumdat-macOS.pkg",
+      output_name: "Candelabra-macOS.pkg",
       clean: true
     )
     upload_to_testflight(
