@@ -82,7 +82,8 @@ pub const SKYGLOW: &str = "skyglow";
 
 /// The TM-25 ray viewer (what tm25.eu shows): run by the shell (eulumdat-bevy
 /// in a view of its own), the shared panel ([`super::tm25::Tm25Panel`])
-/// beside it.
+/// beside it. A shell without the viewer lists the panel by itself
+/// (`tm25-panel`: it reads ray files itself, no 3D view of the rays).
 pub const TM25: &str = "tm25";
 
 /// The capability a shell route needs (a shell without it has no such tool).
@@ -414,9 +415,15 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
         &t.ui.lisp.about,
         false,
     ));
-    // the Light scene is drawn by the shell itself (an engine of its own,
-    // the shared panel beside it): only where the shell can
-    // the shell's own tools only where the shell has them
+    // the TM-25 panel reads ray files itself where no viewer runs beside it
+    // (no 3D view of the rays there, everything else)
+    if !env.has(super::tm25::CAP_TM25) {
+        for t in tools.iter_mut().filter(|t| t.route == TM25) {
+            t.route = <super::tm25::Tm25Panel as crate::ui::Screen>::ROUTE;
+        }
+    }
+    // the shell's own tools (the Light scene, the globe, the Bevy tools: an
+    // engine of the shell, the shared panel beside it) only where it has them
     tools.retain(|t| shell_capability(t.route).is_none_or(|cap| env.has(cap)));
     if developer {
         tools.push(tool(
@@ -465,11 +472,12 @@ mod tests {
 
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
-        // parts of other screens: no tools of their own
-        const PARTS: [&str; 20] = [
+        // parts of other screens: no tools of their own (the TM-25 panel
+        // is a tool by itself where no viewer runs: so here, without
+        // capabilities)
+        const PARTS: [&str; 19] = [
             "app-bar",
             "skyglow-panel",
-            "tm25-panel",
             "scene3d-panel",
             "globe-panel",
             "gldf-3d-panel",
@@ -496,6 +504,15 @@ mod tests {
             assert!(tools.iter().all(|t| t.route != LIGHT_SCENE));
             let with = catalog(&env.clone().with_caps(&["light_scene"]), true);
             assert!(with.iter().any(|t| t.route == LIGHT_SCENE));
+            // the TM-25 viewer where the shell runs one, else the panel
+            // reading ray files itself; never both
+            let has = |tools: &[Tool], route: &str| tools.iter().any(|t| t.route == route);
+            assert!(has(&tools, "tm25-panel") && !has(&tools, TM25));
+            let viewer = catalog(
+                &env.clone().with_caps(&[super::super::tm25::CAP_TM25]),
+                true,
+            );
+            assert!(has(&viewer, TM25) && !has(&viewer, "tm25-panel"));
             let mut routes: Vec<&str> = tools.iter().map(|t| t.route).collect();
             for tool in &tools {
                 assert!(ROUTES.contains(&tool.route), "{}", tool.route);

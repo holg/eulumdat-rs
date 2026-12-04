@@ -45,4 +45,7 @@ pub use node::{
 };
 pub use patch::{Patch, Table};
 pub use resource::{fnv1a, key_of, ResRef, Resource};
-pub use session::{Cx, DynSession, Env, Handler, LinkPairs, ResMaker, Screen, Session, ROOT};
+pub use session::{
+    read_whole, Cx, DynSession, Env, FileStream, Handler, LinkPairs, ResMaker, Screen, Session,
+    ROOT,
+};

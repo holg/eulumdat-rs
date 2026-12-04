@@ -69,8 +69,9 @@ class ScreenStore(val session: ScreenSession, private val context: Context) {
     private val slots = mutableMapOf<String, Slot>()
     private val images = mutableMapOf<ImageKey, ImageBitmap?>()
     private val pictures = mutableMapOf<ResRef, ImageBitmap?>()
-    /** Files the user picked, by the token the screen knows them by. */
+    /** Files the user picked, by the token the screen knows them by, and their sizes. */
     private val files = mutableMapOf<String, Uri>()
+    private val sizes = mutableMapOf<String, Long>()
     private var remoteSeen = remoteGeneration()
     private var closed = false
 
@@ -187,6 +188,7 @@ class ScreenStore(val session: ScreenSession, private val context: Context) {
                 if (s >= 0) size = c.getLong(s)
             }
         }
+        sizes[token] = size
         send { UIEvent.file(it, node, token, name, size) }
     }
 
@@ -204,6 +206,21 @@ class ScreenStore(val session: ScreenSession, private val context: Context) {
             "read_file" -> {
                 val token = effect.fields.str("token")
                 val uri = files[token] ?: Uri.parse(token)
+                // the open file to Rust (it reads it, in pieces where the screen can: a ray file
+                // of gigabytes never passes through the app's memory); its bytes where the
+                // provider gives no descriptor
+                val fd = try {
+                    context.contentResolver.openFileDescriptor(uri, "r")
+                } catch (e: Exception) { null }
+                if (fd != null) {
+                    val size = fd.statSize.takeIf { it > 0 } ?: sizes[token] ?: 0L
+                    val raw = fd.detachFd()
+                    queue.execute {
+                        val reply = session.giveFd("file:$token", raw, size.toULong())
+                        main.post { if (!closed) UIReply.decode(reply)?.let(::apply) }
+                    }
+                    return true
+                }
                 drawing.execute {
                     val bytes = try {
                         context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)

@@ -43,6 +43,7 @@ The native bridge (`crates/eulumdat-app-ffi/src/screens.rs`, uniffi):
 | `dispatch(event_json) -> reply` | may be called from any thread; calls are answered in order |
 | `take_changes() -> reply` | what changed since the last reply (after `changed()` of the observer) |
 | `give(name, bytes) -> reply` | the answer to `read_file` / `fetch` |
+| `give_fd(name, fd, size) -> reply` | the answer to `read_file` as an open file descriptor (unix; the session reads and closes it): Android `ParcelFileDescriptor.detachFd()`, Apple a `dup()` |
 | `set_env(env_json) -> reply` | another language or appearance |
 | `resource(id) -> {mime, text, bytes, width, height}` | |
 | `rasterize(id, width, height, ink) -> RGBA` | an SVG resource as pixels; text in `currentColor` gets `ink` |
@@ -263,7 +264,7 @@ What a screen asks its shell to do. `{"fx": …}`:
 | `fx` | Fields | |
 |---|---|---|
 | `open_file` | `node`, `accept`, `multiple` | the file dialog; the files come as `file` events on `node` |
-| `read_file` | `token` | give the picked file's bytes: `give("file:<token>", bytes)` |
+| `read_file` | `token` | give the picked file's bytes: `give("file:<token>", bytes)`; a native shell may give it open instead (`give_fd`, or `Session::give_stream` in Rust), so a screen that reads big files in pieces (`Screen::stream`: ray files of gigabytes) never has them in memory; other screens get it read whole |
 | `fetch` | `id`, `url` | give the bytes: `give(id, bytes)`. A `url` without a scheme (`ocr/det.onnx`) is one of the app's own files: beside the app on the web, among a native app's assets |
 | `save_file` | `name`, `mime`, `resource` | save / download the resource as a file of type `mime`. When `mime` is `image/png` and the resource is a picture drawn as SVG, the shell saves the picture drawn (twice its size), not the SVG's text (the web also for `image/jpeg`) |
 | `share` | `name`, `mime`, `resource` | the system's share sheet; where there is none, save |

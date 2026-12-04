@@ -115,6 +115,17 @@ pub fn in_app(href: &str, env: &crate::ui::Env) -> Option<Target> {
 pub fn target_for(href: &str, env: &crate::ui::Env) -> Target {
     let target = target(href);
     match &target {
+        // the TM-25 panel by itself where the shell runs no viewer
+        Target::Screen { route, .. }
+            if route == crate::screens::catalog::TM25
+                && !env.has(crate::screens::tm25::CAP_TM25) =>
+        {
+            Target::Screen {
+                route: <crate::screens::tm25::Tm25Panel as crate::ui::Screen>::ROUTE.into(),
+                link: Vec::new(),
+                sample: None,
+            }
+        }
         Target::Screen { route, .. }
             if crate::screens::catalog::shell_capability(route)
                 .is_some_and(|cap| !env.has(cap)) =>
@@ -377,7 +388,8 @@ mod tests {
     }
 
     /// The TM-25 viewer (tm25.eu and the web app's `?wasm=tm25`) is a tool
-    /// of the shells that run it; elsewhere tm25.eu stays a link to that site.
+    /// of the shells that run it; elsewhere the TM-25 panel by itself (it
+    /// reads ray files itself, no 3D view of the rays).
     #[test]
     fn the_tm25_viewer() {
         assert_eq!(target("app/?wasm=tm25"), screen("tm25", &[], None));
@@ -385,9 +397,12 @@ mod tests {
         let plain = crate::ui::Env::new("en");
         assert_eq!(
             in_app("https://tm25.eu", &plain),
-            Some(Target::Web("https://tm25.eu".into()))
+            Some(screen("tm25-panel", &[], None))
         );
-        assert!(in_app("app/?wasm=tm25", &plain).is_none());
+        assert_eq!(
+            in_app("app/?wasm=tm25", &plain),
+            Some(screen("tm25-panel", &[], None))
+        );
         let with = crate::ui::Env::new("en").with_caps(&[crate::screens::tm25::CAP_TM25]);
         assert_eq!(
             in_app("https://tm25.eu", &with),

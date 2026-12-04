@@ -371,6 +371,42 @@ impl ScreenSession {
         Self::reply(&mut inner)
     }
 
+    /// A file the screen asked to read (`read_file`: `name` = `file:<token>`)
+    /// as an open file descriptor, `size` bytes (0: asked of the file): the
+    /// session reads it, in pieces where the screen can (ray files), and
+    /// closes it, so a big file never passes through the app's memory as
+    /// one piece. Android: `ParcelFileDescriptor.detachFd()`; Apple: a
+    /// `dup()` of a `FileHandle`'s descriptor. Gives the reply.
+    pub fn give_fd(&self, name: String, fd: i32, size: u64) -> String {
+        #[cfg(unix)]
+        let stream: Option<(u64, eulumdat_app::ui::FileStream)> = {
+            use std::os::fd::FromRawFd;
+            // SAFETY: the shell hands the descriptor over (detached / a
+            // dup): it is open and nothing else closes it.
+            let file = unsafe { std::fs::File::from_raw_fd(fd) };
+            let size = if size > 0 {
+                size
+            } else {
+                file.metadata().map_or(0, |m| m.len())
+            };
+            let reader = std::io::BufReader::with_capacity(1 << 20, file);
+            Some((size, Box::new(reader)))
+        };
+        #[cfg(not(unix))]
+        let stream: Option<(u64, eulumdat_app::ui::FileStream)> = {
+            let _ = (fd, size);
+            None
+        };
+        let mut inner = self.inner.lock().unwrap();
+        let patch = match stream {
+            Some((size, reader)) => inner.session.give_stream(&name, size, reader),
+            None => inner.session.give(&name, Vec::new()),
+        };
+        merge(&mut inner.waiting, patch);
+        self.collect_effects(&mut inner);
+        Self::reply(&mut inner)
+    }
+
     /// Another language or appearance
     /// (`{"lang":"de","dark":true,"compact":false,"today":"2026-12-02","caps":[]}`);
     /// gives the reply.

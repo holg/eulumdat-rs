@@ -1643,7 +1643,13 @@
       "mix_two": "La résolution de la température de couleur demande exactement deux canaux.",
       "mix_outside": "{target} K est hors de ce que ces deux canaux peuvent mélanger ({lo}–{hi} K).",
       "mix_no_pairs": "{name} : aucune paire « nm valeur » trouvée.",
-      "mix_no_rays": "{name} : aucun rayon."
+      "mix_no_rays": "{name} : aucun rayon.",
+      "view_c": "Vu depuis le plan C (°)",
+      "view_gamma": "À cet angle de l'axe, γ (°)",
+      "reads_here": "Le fichier de rayons est lu sur cet appareil : son contenu, les cartes et les fichiers qui en sont tirés. Cette application ne dessine pas de vue 3D des rayons.",
+      "map_section": "Carte de luminance depuis une direction",
+      "map_on": "Calculer la carte",
+      "seen_line": "{selected} rayons sur {total} partent dans cette direction ({pct} %)"
     },
     "lisp": {
       "title": "λ Console Lisp",

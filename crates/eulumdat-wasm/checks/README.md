@@ -34,6 +34,7 @@ to a native renderer.
 | `interior_plan.py` | the Interior plan: luminaires, sensors and emergency luminaires dragged; drawing tools; zoom |
 | `light_panel.py` | the Light scene's panel inside the Light scene tab |
 | `tm25_page.py` | the TM-25 viewer's page (`?wasm=tm25`) with the shared panel over the Bevy bundle: a sample read, the analysis (quality, far field, cross sections, spectrum), the far field's files and the PDF report, the camera's luminance map, two channels mixed and opened, the kept rays to the goniometer, the far field as the editor's luminaire |
+| `tm25_panel.py` | the TM-25 panel by itself (`?screen=tm25-panel`), reading ray files itself as on Android: the sample, its files, the luminance map from the direction set in the panel (its section stays open when the map arrives) |
 | `scene3d_tab.py` | the 3D Scene tab: the shared panel `scene3d-panel` beside the Bevy viewer, its settings in the browser's storage for the bundle, the road scene and its sizes, the bundle loaded and drawing |
 
 ```bash

@@ -1643,7 +1643,13 @@
       "mix_two": "Die Farbtemperatur lässt sich nur mit genau zwei Kanälen lösen.",
       "mix_outside": "{target} K liegt außerhalb dessen, was diese zwei Kanäle mischen können ({lo}–{hi} K).",
       "mix_no_pairs": "{name}: keine Paare „nm Wert“ gefunden.",
-      "mix_no_rays": "{name}: keine Strahlen."
+      "mix_no_rays": "{name}: keine Strahlen.",
+      "view_c": "Gesehen aus der C-Ebene (°)",
+      "view_gamma": "Unter diesem Winkel zur Achse, γ (°)",
+      "reads_here": "Die Strahlendatei wird auf diesem Gerät gelesen: was sie enthält, die Bilder und die Dateien daraus. Eine 3D-Ansicht der Strahlen zeichnet diese App nicht.",
+      "map_section": "Leuchtdichtebild aus einer Richtung",
+      "map_on": "Bild berechnen",
+      "seen_line": "{selected} von {total} Strahlen gehen in diese Richtung ({pct} %)"
     },
     "lisp": {
       "title": "λ Lisp-Konsole",

@@ -26,9 +26,18 @@ pub use host::{host_file, host_state, set_settings, HostState};
 use crate::photometric::{
     photometric_solid_material, photometric_solid_mesh, PhotometricData, PhotometricMeshResolution,
 };
-use eulumdat_tm25::{
-    to_bevy, FarField, FarFieldBuilder, FluxKind, Header, ParseOptions, Ray, RayLayout, Reservoir,
-    SpectralTable, Tm25Error,
+use eulumdat_tm25::to_bevy;
+#[cfg(target_arch = "wasm32")]
+use eulumdat_tm25::Tm25Error;
+use eulumdat_tm25::{FarField, Ray};
+
+// What the viewer works with lives in eulumdat-tm25 (shared with the app's
+// TM-25 panel, which reads files itself where no viewer runs).
+pub use eulumdat_tm25::viewer::{
+    camera_view_json, exports_json, jet, luminance_json, parse_header_prefix, ray_color,
+    spectrum_color, spectrum_of, status_json, subset_lighttools_bytes,
+    subset_lighttools_sampled_bytes, subset_tm25_bytes, ColorMode, Ingest, IrradianceGrid,
+    LoadedRays, ViewSettings, DEFAULT_KEEP,
 };
 
 /// localStorage keys shared with the Leptos shell.
@@ -36,360 +45,19 @@ pub const SETTINGS_KEY: &str = "tm25_settings";
 pub const STATUS_KEY: &str = "tm25_status";
 pub const STATUS_TS_KEY: &str = "tm25_status_ts";
 
-/// Rays kept for analysis and display.
-const DEFAULT_KEEP: usize = 200_000;
-
 // ---------------------------------------------------------------------------
 // Settings (JSON in localStorage, written by the shell)
 // ---------------------------------------------------------------------------
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum ColorMode {
-    /// Blue on the axis, red at 90°.
-    #[default]
-    Gamma,
-    /// Start height z: separates chip from reflector walls.
-    Height,
-    /// Per-ray flux.
-    Flux,
-    /// Colour of the header spectrum (false colour for UV / IR).
-    Spectrum,
-}
+/// The viewer's settings as a resource: eulumdat-tm25's [`ViewSettings`]
+/// (the same JSON).
+#[derive(Resource, Clone, Debug, Default, PartialEq, Serialize, Deserialize, Deref, DerefMut)]
+#[serde(transparent)]
+pub struct Tm25Settings(pub ViewSettings);
 
-#[derive(Resource, Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Tm25Settings {
-    /// Rays drawn as segments.
-    pub display_count: usize,
-    pub ray_length_mm: f32,
-    pub show_rays: bool,
-    pub show_points: bool,
-    pub show_solid: bool,
-    /// Radius of the far-field solid at peak intensity, mm.
-    pub solid_scale_mm: f32,
-    /// Half size of a point cross, mm.
-    pub point_size_mm: f32,
-    pub color_mode: ColorMode,
-    pub seed: u64,
-    /// Bumped by the shell to request a camera reset.
-    pub reset_camera: u32,
-    /// Target-plane irradiance map (near field).
-    pub show_plane: bool,
-    /// Plane distance above the coordinate origin along the emission axis, mm.
-    pub plane_z_mm: f32,
-    /// Half width of the plane, mm; 0 = automatic from distance and source size.
-    pub plane_size_mm: f32,
-    /// Cells per side of the irradiance grid.
-    pub plane_cells: usize,
-    /// Highlight the start points of rays heading towards the camera.
-    pub show_camera_view: bool,
-    /// Half angle of the acceptance cone, degrees.
-    pub camera_cone_deg: f32,
-    /// Pixel side of the luminance map drawn for the camera view, mm.
-    pub luminance_pixel_mm: f32,
-}
-
-impl Default for Tm25Settings {
-    fn default() -> Self {
-        Self {
-            display_count: 50_000,
-            ray_length_mm: 3.0,
-            show_rays: true,
-            show_points: true,
-            show_solid: false,
-            solid_scale_mm: 8.0,
-            point_size_mm: 0.01,
-            color_mode: ColorMode::Gamma,
-            seed: 1,
-            reset_camera: 0,
-            show_plane: false,
-            plane_z_mm: 0.1,
-            plane_size_mm: 0.0,
-            plane_cells: 96,
-            show_camera_view: false,
-            camera_cone_deg: 8.0,
-            luminance_pixel_mm: 0.05,
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Target-plane irradiance
-// ---------------------------------------------------------------------------
-
-/// Flux of the kept (flux-rescaled) rays splatted onto the plane z = `z_mm`.
-#[derive(Clone, Debug)]
-pub struct IrradianceGrid {
-    pub n: usize,
-    pub half_mm: f32,
-    pub z_mm: f32,
-    /// Row-major `n × n`, W/m² (radiometric) or lm/m² = lx (photometric).
-    pub cells: Vec<f64>,
-    pub peak: f64,
-    /// Mean over cells that received any flux.
-    pub mean_lit: f64,
-    /// Fraction of the file flux that reached the plane inside the grid.
-    pub captured: f64,
-    /// Radial profile `(r mm, E)` averaged over rings from the centre.
-    pub radial: Vec<(f64, f64)>,
-    pub rays_hit: u64,
-}
-
-impl IrradianceGrid {
-    pub fn compute(l: &LoadedRays, z_mm: f32, half_mm: f32, n: usize) -> Self {
-        let n = n.clamp(8, 512);
-        let kind = l.flux_kind();
-        let cell = 2.0 * half_mm / n as f32;
-        let cell_area_m2 = (cell as f64 * 1e-3).powi(2);
-        let mut cells = vec![0.0f64; n * n];
-        let mut hit = 0u64;
-        let mut total = 0.0f64;
-        let mut captured = 0.0f64;
-        for r in &l.rays {
-            let f = r.flux(kind) as f64;
-            total += f;
-            if r.kz <= 1e-6 {
-                continue;
-            }
-            let t = (z_mm - r.z) / r.kz;
-            if t < 0.0 {
-                continue;
-            }
-            let x = r.x + r.kx * t;
-            let y = r.y + r.ky * t;
-            if x.abs() >= half_mm || y.abs() >= half_mm {
-                continue;
-            }
-            let ix = ((x + half_mm) / cell) as usize;
-            let iy = ((y + half_mm) / cell) as usize;
-            cells[iy.min(n - 1) * n + ix.min(n - 1)] += f;
-            captured += f;
-            hit += 1;
-        }
-        for c in cells.iter_mut() {
-            *c /= cell_area_m2;
-        }
-        let peak = cells.iter().cloned().fold(0.0, f64::max);
-        let lit: Vec<f64> = cells.iter().cloned().filter(|v| *v > 0.0).collect();
-        let mean_lit = if lit.is_empty() {
-            0.0
-        } else {
-            lit.iter().sum::<f64>() / lit.len() as f64
-        };
-        // Radial profile: 24 rings out to the half width.
-        let rings = 24usize;
-        let mut sum = vec![0.0f64; rings];
-        let mut cnt = vec![0u32; rings];
-        for iy in 0..n {
-            for ix in 0..n {
-                let x = (ix as f32 + 0.5) * cell - half_mm;
-                let y = (iy as f32 + 0.5) * cell - half_mm;
-                let r = (x * x + y * y).sqrt();
-                let ri = ((r / half_mm) * rings as f32) as usize;
-                if ri < rings {
-                    sum[ri] += cells[iy * n + ix];
-                    cnt[ri] += 1;
-                }
-            }
-        }
-        let radial = (0..rings)
-            .map(|i| {
-                let r = (i as f64 + 0.5) / rings as f64 * half_mm as f64;
-                (
-                    r,
-                    if cnt[i] > 0 {
-                        sum[i] / cnt[i] as f64
-                    } else {
-                        0.0
-                    },
-                )
-            })
-            .collect();
-        Self {
-            n,
-            half_mm,
-            z_mm,
-            cells,
-            peak,
-            mean_lit,
-            captured: if total > 0.0 { captured / total } else { 0.0 },
-            radial,
-            rays_hit: hit,
-        }
-    }
-
-    /// Automatic half width: the source footprint plus the spread of a
-    /// ±72° cone from the lowest start point to the plane.
-    pub fn auto_half_mm(l: &LoadedRays, z_mm: f32) -> f32 {
-        let footprint = l.extent_mm() * 0.6;
-        let rise = (z_mm - l.min[2]).max(0.0);
-        (footprint + rise * 3.0).clamp(1.0, 400.0)
-    }
-
-    /// RGBA8 texture, jet-like map, transparent where nothing arrived.
-    pub fn to_rgba(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(self.n * self.n * 4);
-        for v in &self.cells {
-            let t = if self.peak > 0.0 {
-                (v / self.peak) as f32
-            } else {
-                0.0
-            };
-            let [r, g, b] = jet(t);
-            let a = if *v > 0.0 { 225 } else { 90 };
-            out.extend_from_slice(&[(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8, a]);
-        }
-        out
-    }
-}
-
-/// Blue → cyan → green → yellow → red, like the vendor plots.
-pub fn jet(t: f32) -> [f32; 3] {
-    let t = t.clamp(0.0, 1.0);
-    let r = (1.5 - (4.0 * t - 3.0).abs()).clamp(0.0, 1.0);
-    let g = (1.5 - (4.0 * t - 2.0).abs()).clamp(0.0, 1.0);
-    let b = (1.5 - (4.0 * t - 1.0).abs()).clamp(0.0, 1.0);
-    [r, g, b]
-}
-
-// ---------------------------------------------------------------------------
-// Loaded data
-// ---------------------------------------------------------------------------
-
-/// Everything the viewer keeps from a file.
-#[derive(Clone, Debug)]
-pub struct LoadedRays {
-    pub name: String,
-    pub header: Header,
-    /// Flux-rescaled analysis subset (≤ `DEFAULT_KEEP` rays).
-    pub rays: Vec<Ray>,
-    /// Far field over every ray of the file.
-    pub far_field: FarField,
-    /// Start-point bounds in TM-25 coordinates (mm).
-    pub min: [f32; 3],
-    pub max: [f32; 3],
-    pub ray_count: u64,
-    pub max_ray_flux: f32,
-    /// Consistency checks over every ray (`tm25ray::quality`).
-    pub quality: eulumdat_tm25::QualityReport,
-}
-
-impl LoadedRays {
-    pub fn flux_kind(&self) -> FluxKind {
-        self.header.flux_kind()
-    }
-
-    pub fn centre_bevy(&self) -> Vec3 {
-        let c = [
-            (self.min[0] + self.max[0]) * 0.5,
-            (self.min[1] + self.max[1]) * 0.5,
-            (self.min[2] + self.max[2]) * 0.5,
-        ];
-        Vec3::from(to_bevy(c))
-    }
-
-    pub fn extent_mm(&self) -> f32 {
-        (self.max[0] - self.min[0])
-            .max(self.max[1] - self.min[1])
-            .max(self.max[2] - self.min[2])
-            .max(0.5)
-    }
-}
-
-/// Streaming ingest shared by the native thread and the browser task.
-pub struct Ingest {
-    pub header: Header,
-    layout: RayLayout,
-    ff: FarFieldBuilder,
-    res: Reservoir,
-    count: u64,
-    min: [f32; 3],
-    max: [f32; 3],
-    max_flux: f32,
-    carry: Vec<u8>,
-    quality: eulumdat_tm25::QualityAccumulator,
-}
-
-impl Ingest {
-    pub fn new(header: Header, keep: usize, seed: u64) -> Self {
-        let kind = header.flux_kind();
-        Self {
-            layout: RayLayout::from_header(&header),
-            ff: FarFieldBuilder::new(10.0, 5.0, kind),
-            res: Reservoir::new(keep, seed),
-            count: 0,
-            min: [f32::MAX; 3],
-            max: [f32::MIN; 3],
-            max_flux: 0.0,
-            carry: Vec::new(),
-            quality: eulumdat_tm25::QualityAccumulator::new(&header),
-            header,
-        }
-    }
-
-    /// Feed raw ray-block bytes (any chunking; partial records are carried over).
-    pub fn feed(&mut self, bytes: &[u8]) {
-        let rs = self.layout.record_size;
-        let kind = self.header.flux_kind();
-        let data: std::borrow::Cow<[u8]> = if self.carry.is_empty() {
-            std::borrow::Cow::Borrowed(bytes)
-        } else {
-            let mut v = std::mem::take(&mut self.carry);
-            v.extend_from_slice(bytes);
-            std::borrow::Cow::Owned(v)
-        };
-        let whole = data.len() / rs * rs;
-        for rec in data[..whole].chunks_exact(rs) {
-            let r = self.layout.decode(rec);
-            self.ff.add(&r);
-            let p = r.position();
-            for ((lo, hi), v) in self.min.iter_mut().zip(self.max.iter_mut()).zip(p) {
-                *lo = lo.min(v);
-                *hi = hi.max(v);
-            }
-            self.max_flux = self.max_flux.max(r.flux(kind));
-            self.quality.add(&r);
-            self.res.push(r);
-            self.count += 1;
-        }
-        self.carry = data[whole..].to_vec();
-    }
-
-    pub fn count(&self) -> u64 {
-        self.count
-    }
-
-    pub fn finish(self, name: String) -> LoadedRays {
-        LoadedRays {
-            name,
-            header: self.header,
-            rays: self.res.finish(),
-            far_field: self.ff.finish(),
-            min: self.min,
-            max: self.max,
-            ray_count: self.count,
-            max_ray_flux: self.max_flux,
-            quality: self.quality.finish(),
-        }
-    }
-}
-
-/// Grow-and-retry header parse over a prefix of the file.
-/// Parse the header at the start of a ray file: TM-25, or a LightTools
-/// binary ray file (`LTRF`), which comes back as a synthesised TM-25 header
-/// whose column layout, `ray_start` and `n_rays` (from `file_size`) let the
-/// same record decoder stream it. `name` fills the synthesised name field.
-pub fn parse_header_prefix(
-    prefix: &[u8],
-    name: &str,
-    file_size: Option<u64>,
-) -> Result<Header, Tm25Error> {
-    if eulumdat_tm25::is_lighttools(prefix) {
-        let lt = eulumdat_tm25::LightToolsHeader::parse(prefix)?;
-        return Ok(lt.to_tm25_header(name, file_size));
-    }
-    Header::parse(prefix, &ParseOptions::default())
+/// The middle of the start points in Bevy's frame.
+fn centre_bevy(l: &LoadedRays) -> Vec3 {
+    Vec3::from(to_bevy(l.centre()))
 }
 
 // ---------------------------------------------------------------------------
@@ -565,69 +233,22 @@ fn setup(mut commands: Commands) {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn load_native_blocking(path: &str, tx: &Sender<LoadMsg>) -> Result<LoadedRays, String> {
-    use std::io::Read;
-    let mut file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
-    let total = file.metadata().map(|m| m.len()).unwrap_or(0);
-    // Header: read a growing prefix until it parses.
-    let mut prefix = Vec::with_capacity(64 * 1024);
-    let mut need = 64 * 1024usize;
-    let header = loop {
-        let old = prefix.len();
-        prefix.resize(need, 0);
-        let mut filled = old;
-        while filled < need {
-            let n = file
-                .read(&mut prefix[filled..need])
-                .map_err(|e| e.to_string())?;
-            if n == 0 {
-                break;
-            }
-            filled += n;
-        }
-        prefix.truncate(filled);
-        match parse_header_prefix(&prefix, &file_name_of(path), Some(total)) {
-            Ok(h) => break h,
-            Err(Tm25Error::Truncated { needed, .. }) if needed > prefix.len() && filled == need => {
-                need = needed
-            }
-            Err(e) => return Err(e.to_string()),
-        }
-    };
-    if total > 0 {
-        eulumdat_tm25::check_file_size(&header, total)?;
-    }
-    let mut ingest = Ingest::new(header.clone(), DEFAULT_KEEP, 1);
-    if prefix.len() > header.ray_start {
-        ingest.feed(&prefix[header.ray_start..]);
-    }
-    let mut buf = vec![0u8; 4 << 20];
+    let file = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+    let total = file.metadata().map(|m| m.len()).ok();
     let mut last_report = 0u64;
-    // Stop at the end of the ray block: a LightTools file has a trailer.
-    let mut left = header
-        .ray_block_size()
-        .saturating_sub(ingest.count() * header.record_size() as u64);
-    while left > 0 {
-        let want = (left.min(buf.len() as u64)) as usize;
-        let n = file.read(&mut buf[..want]).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
-        }
-        left -= n as u64;
-        ingest.feed(&buf[..n]);
-        if ingest.count() - last_report > 1_000_000 {
-            last_report = ingest.count();
-            let _ = tx.send(LoadMsg::Progress(ingest.count(), header.n_rays));
-        }
-    }
-    if ingest.count() != header.n_rays {
-        return Err(format!(
-            "ray count mismatch: header {} vs file {} ({} bytes)",
-            header.n_rays,
-            ingest.count(),
-            total
-        ));
-    }
-    Ok(ingest.finish(file_name_of(path)))
+    eulumdat_tm25::viewer::read_rays(
+        std::io::BufReader::with_capacity(1 << 20, file),
+        &file_name_of(path),
+        total,
+        DEFAULT_KEEP,
+        |done, all| {
+            if done - last_report > 1_000_000 {
+                last_report = done;
+                let _ = tx.send(LoadMsg::Progress(done, all));
+            }
+            true
+        },
+    )
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -825,7 +446,7 @@ fn receive_loads(
                     l.flux_kind(),
                     l.rays.len()
                 );
-                orbit.target = l.centre_bevy();
+                orbit.target = centre_bevy(&l);
                 orbit.distance = l.extent_mm() * 4.0;
                 publish_status(&status_json(&l, None));
                 publish_exports(&l);
@@ -846,157 +467,6 @@ fn json_str(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
 }
 
-/// Status for the shell's info panel.
-fn status_json(l: &LoadedRays, irr: Option<&IrradianceGrid>) -> String {
-    let h = &l.header;
-    // Actinic UV weighting of the header spectrum (safety check for UV sources).
-    let uv = h.shared_spectrum().filter(|t| t.is_ultraviolet()).map(|t| {
-        let spd = eulumdat_spectrum::Spd::new(
-            &t.wavelengths_nm.iter().map(|w| *w as f64).collect::<Vec<_>>(),
-            &t.values.iter().map(|v| *v as f64).collect::<Vec<_>>(),
-        );
-        let action = eulumdat_spectrum::ActionSpectrum::actinic_uv_hazard();
-        let k = action.effective_fraction(&spd);
-        let peak_eff = irr.map(|g| g.peak * k);
-        serde_json::json!({
-            "action_spectrum": action.name,
-            "effective_fraction": k,
-            "limit_j_per_m2": eulumdat_spectrum::ACTINIC_LIMIT_J_PER_M2,
-            "plane_peak_effective_w_per_m2": peak_eff,
-            "seconds_to_limit_at_peak": peak_eff.and_then(|e| eulumdat_spectrum::uv::seconds_to_limit(e, eulumdat_spectrum::ACTINIC_LIMIT_J_PER_M2)),
-        })
-    });
-    // Horticulture: photon quantities whenever the spectrum overlaps PAR.
-    let horticulture = h.shared_spectrum().and_then(|t| {
-        let spd = eulumdat_spectrum::Spd::new(
-            &t.wavelengths_nm
-                .iter()
-                .map(|w| *w as f64)
-                .collect::<Vec<_>>(),
-            &t.values.iter().map(|v| *v as f64).collect::<Vec<_>>(),
-        );
-        let m = eulumdat_spectrum::SpectralMetrics::from_spd(&spd);
-        if m.ppfd_per_watt <= 0.0 {
-            return None;
-        }
-        // Radiant watts of the file: direct, or lumens / efficacy of radiation.
-        let radiant_w = match l.flux_kind() {
-            FluxKind::Photometric => {
-                if m.ler_lm_per_w > 0.0 {
-                    h.luminous_flux_lm as f64 / m.ler_lm_per_w
-                } else {
-                    0.0
-                }
-            }
-            _ => h.radiant_flux_w as f64,
-        };
-        let to_w = |v: f64| match l.flux_kind() {
-            FluxKind::Photometric => {
-                if m.ler_lm_per_w > 0.0 {
-                    v / m.ler_lm_per_w
-                } else {
-                    0.0
-                }
-            }
-            _ => v,
-        };
-        Some(serde_json::json!({
-            "ppfd_per_watt": m.ppfd_per_watt,
-            "ler_lm_per_w": m.ler_lm_per_w,
-            "radiant_w": radiant_w,
-            "ppf_umol_s": radiant_w * m.ppfd_per_watt,
-            "ppfd_peak_umol_m2_s": irr.map(|g| to_w(g.peak) * m.ppfd_per_watt),
-            "blue_fraction": m.blue_fraction,
-        }))
-    });
-    let irradiance = irr.map(|g| {
-        serde_json::json!({
-            "z_mm": g.z_mm,
-            "half_mm": g.half_mm,
-            "cells": g.n,
-            "peak": g.peak,
-            "mean_lit": g.mean_lit,
-            "captured": g.captured,
-            "rays_hit": g.rays_hit,
-            "unit": match l.flux_kind() { FluxKind::Photometric => "lx", _ => "W/m²" },
-            "radial": g.radial,
-        })
-    });
-    let prof = l.far_field.azimuthal_average();
-    let max = prof.iter().cloned().fold(0.0, f64::max);
-    let rel: Vec<f64> = prof
-        .iter()
-        .map(|v| if max > 0.0 { v / max } else { 0.0 })
-        .collect();
-    // PDF-style cross sections through the emission axis: x cut is C = 0
-    // (positive angles) / C = 180 (negative), y cut is C = 90 / 270, from a
-    // lightly smoothed grid so single-bin noise does not dominate.
-    let sm = l.far_field.smoothed(1, 0, 6.0);
-    let cut = |c_pos: f64, c_neg: f64| -> Vec<(f64, f64)> {
-        let mut v = Vec::new();
-        let mut a = -90.0;
-        while a <= 90.0 + 1e-9 {
-            let val = if a < 0.0 {
-                sm.sample(c_neg, -a)
-            } else {
-                sm.sample(c_pos, a)
-            };
-            v.push((a, val));
-            a += 2.5;
-        }
-        v
-    };
-    let cut_x = cut(0.0, 180.0);
-    let cut_y = cut(90.0, 270.0);
-    let spectrum = spectrum_of(l).map(|t| {
-        serde_json::json!({
-            "wavelengths": t.wavelengths_nm,
-            "values": t.values,
-            "peak": t.peak(),
-            "centroid": t.centroid_nm(),
-            "uv": t.is_ultraviolet(),
-        })
-    });
-    serde_json::json!({
-        "name": l.name,
-        "rays": l.ray_count,
-        "kept": l.rays.len(),
-        "flux_kind": format!("{:?}", l.flux_kind()),
-        "radiant_flux_w": h.radiant_flux_w,
-        "luminous_flux_lm": h.luminous_flux_lm,
-        "date": h.date_time,
-        "text": h.text.raw,
-        "columns": h.columns.iter().map(|c| format!("{c:?}")).collect::<Vec<_>>(),
-        "bounds_mm": {"min": l.min, "max": l.max},
-        "far_field": {
-            "unit": format!("{:?}", l.far_field.unit),
-            "peak": max,
-            "gamma": l.far_field.g_angles(),
-            "relative": rel,
-            "half_intensity_deg": l.far_field.half_intensity_gamma(),
-            "cut_x": cut_x,
-            "cut_y": cut_y,
-        },
-        "spectrum": spectrum,
-        "quality": {
-            "verdict": l.quality.verdict(),
-            "errors": l.quality.errors(),
-            "warnings": l.quality.warnings(),
-            "noise": l.quality.far_field_noise,
-            "duplicates": l.quality.stats.duplicates,
-            "findings": l.quality.findings.iter().map(|f| serde_json::json!({
-                "severity": f.severity.as_str(),
-                "code": f.code,
-                "message": f.message,
-            })).collect::<Vec<_>>(),
-        },
-        "irradiance": irradiance,
-        "uv": uv,
-        "horticulture": horticulture,
-    })
-    .to_string()
-}
-
 /// Key of the export bundle for the shell's download buttons.
 pub const EXPORTS_KEY: &str = "tm25_exports";
 /// IndexedDB key (via the loader's `tm25StashFile`) of the ray subset that
@@ -1009,77 +479,6 @@ pub const LIGHTTOOLS_STASH_KEY: &str = "lighttools";
 /// ray drawn from the shared spectral table: the explicit second option,
 /// since LightTools cannot reassign a spectrum that is hard-wired into rays.
 pub const LIGHTTOOLS_SAMPLED_STASH_KEY: &str = "lighttools_sampled";
-
-/// The spectrum to show and to export: the header's shared table, or a
-/// flux-weighted 5 nm histogram of the kept rays' wavelengths for a file
-/// with a wavelength per ray (spectral identifier 2).
-pub fn spectrum_of(l: &LoadedRays) -> Option<eulumdat_tm25::SpectralTable> {
-    l.header
-        .shared_spectrum()
-        .cloned()
-        .or_else(|| eulumdat_tm25::spectrum_from_rays(&l.rays, l.flux_kind(), 5.0))
-}
-
-/// Files the shell can hand out for the loaded ray set: LDT / IES / ATLA of
-/// the far field (the same smoothed grid the solid shows) and the header
-/// spectrum as `.spd`. Also stashes the flux-rescaled ray subset as a small
-/// TM-25 file so the virtual goniometer can replay the near field.
-pub fn exports_json(l: &LoadedRays) -> String {
-    let ff = l.far_field.smoothed(1, 1, 12.0);
-    let e = eulumdat_tm25::exports(&ff, &l.header, Some((l.min, l.max)));
-    let stem = l
-        .name
-        .rsplit_once('.')
-        .map(|(a, _)| a.to_string())
-        .unwrap_or_else(|| l.name.clone());
-    serde_json::json!({
-        "name": stem,
-        "lamp_lumens": e.lamp_lumens,
-        "ldt": e.ldt,
-        "ies": e.ies,
-        "atla_xml": e.atla_xml,
-        "spd": e.spd,
-        "rays_kept": l.rays.len(),
-        "lighttools": eulumdat_tm25::LightToolsHeader::from_tm25(&l.header).is_ok(),
-        // LightTools .sre beside the .ray: the spectrum stays reassignable there.
-        "sre": spectrum_of(l).map(|t| eulumdat_tm25::write_sre(&t, &stem)),
-        // The sampled-wavelength .ray exists only for a shared table + radiant flux.
-        "lighttools_sampled": l.header.shared_spectrum().is_some() && l.header.flags.radiant_flux,
-        "quality_txt": l.quality.to_text(&l.name),
-    })
-    .to_string()
-}
-
-/// The kept rays as a LightTools file with a wavelength per ray drawn from
-/// the shared spectral table (see [`LIGHTTOOLS_SAMPLED_STASH_KEY`]). Empty
-/// when the file has no table or no radiant flux.
-pub fn subset_lighttools_sampled_bytes(l: &LoadedRays) -> Vec<u8> {
-    eulumdat_tm25::to_lighttools_bytes_sampled(&l.header, &l.rays, 1).unwrap_or_default()
-}
-
-/// The kept rays as a LightTools binary ray file (`.ray`): radiometric or
-/// photometric as the file is, with the wavelength per ray when it has one.
-/// Empty when the header cannot be mapped (no flux column).
-pub fn subset_lighttools_bytes(l: &LoadedRays) -> Vec<u8> {
-    match eulumdat_tm25::to_lighttools_bytes(&l.header, &l.rays) {
-        Ok(b) => b,
-        Err(e) => {
-            warn!("LightTools subset write failed: {e}");
-            Vec::new()
-        }
-    }
-}
-
-/// The kept rays as a TM-25 file (header copied, flux already rescaled to the
-/// file total by the reservoir).
-pub fn subset_tm25_bytes(l: &LoadedRays) -> Vec<u8> {
-    let mut buf = Vec::with_capacity(40_000 + l.rays.len() * 32);
-    if let Err(e) = eulumdat_tm25::write_tm25(&mut buf, &l.header, &l.rays) {
-        warn!("tm25 subset write failed: {e}");
-        buf.clear();
-    }
-    buf
-}
 
 fn publish_exports(l: &LoadedRays) {
     let json = exports_json(l);
@@ -1188,12 +587,7 @@ fn keyboard(
         changed = true;
     }
     if keys.just_pressed(KeyCode::KeyC) {
-        settings.color_mode = match settings.color_mode {
-            ColorMode::Gamma => ColorMode::Height,
-            ColorMode::Height => ColorMode::Flux,
-            ColorMode::Flux => ColorMode::Spectrum,
-            ColorMode::Spectrum => ColorMode::Gamma,
-        };
+        settings.color_mode = settings.color_mode.next();
         changed = true;
     }
     if keys.just_pressed(KeyCode::BracketRight) {
@@ -1251,73 +645,6 @@ impl PhotometricData for RaySolid {
     }
     fn beam_angle(&self) -> f64 {
         self.half_gamma_rad
-    }
-}
-
-fn spectrum_color(t: Option<&SpectralTable>) -> [f32; 3] {
-    let Some(t) = t else {
-        return [0.9, 0.9, 0.9];
-    };
-    if t.is_ultraviolet() {
-        return [0.65, 0.25, 1.0];
-    }
-    let centroid = t.centroid_nm().unwrap_or(555.0);
-    if centroid > 720.0 {
-        return [0.75, 0.12, 0.12];
-    }
-    let spd = eulumdat_spectrum::Spd::new(
-        &t.wavelengths_nm
-            .iter()
-            .map(|w| *w as f64)
-            .collect::<Vec<_>>(),
-        &t.values.iter().map(|v| *v as f64).collect::<Vec<_>>(),
-    );
-    let c = eulumdat_spectrum::colorimetry::analyze(&spd);
-    // XYZ (Y = 1) → linear sRGB, then a soft normalisation.
-    let (x, y, z) = if c.y_tri > 0.0 {
-        (c.x_tri / c.y_tri, 1.0, c.z_tri / c.y_tri)
-    } else {
-        (0.95, 1.0, 1.09)
-    };
-    let r = 3.2406 * x - 1.5372 * y - 0.4986 * z;
-    let g = -0.9689 * x + 1.8758 * y + 0.0415 * z;
-    let b = 0.0557 * x - 0.2040 * y + 1.0570 * z;
-    let m = r.max(g).max(b).max(1e-6);
-    [
-        (r / m).clamp(0.0, 1.0) as f32,
-        (g / m).clamp(0.0, 1.0) as f32,
-        (b / m).clamp(0.0, 1.0) as f32,
-    ]
-}
-
-fn lerp3(a: [f32; 3], b: [f32; 3], t: f32) -> [f32; 3] {
-    let t = t.clamp(0.0, 1.0);
-    [
-        a[0] + (b[0] - a[0]) * t,
-        a[1] + (b[1] - a[1]) * t,
-        a[2] + (b[2] - a[2]) * t,
-    ]
-}
-
-fn ray_color(r: &Ray, l: &LoadedRays, mode: ColorMode, spectrum: [f32; 3]) -> [f32; 3] {
-    match mode {
-        ColorMode::Gamma => {
-            let (_, g) = r.c_gamma();
-            lerp3([0.25, 0.45, 1.0], [1.0, 0.3, 0.1], (g / 90.0) as f32)
-        }
-        ColorMode::Height => {
-            let span = (l.max[2] - l.min[2]).max(1e-6);
-            lerp3([0.1, 0.8, 0.8], [1.0, 0.9, 0.2], (r.z - l.min[2]) / span)
-        }
-        ColorMode::Flux => {
-            let t = if l.max_ray_flux > 0.0 {
-                r.flux(l.flux_kind()) / l.max_ray_flux
-            } else {
-                1.0
-            };
-            lerp3([0.3, 0.3, 0.35], [1.0, 1.0, 1.0], t)
-        }
-        ColorMode::Spectrum => spectrum,
     }
 }
 
@@ -1503,7 +830,7 @@ fn rebuild_scene(
         commands.spawn((
             Mesh3d(meshes.add(mesh)),
             MeshMaterial3d(materials.add(material)),
-            Transform::from_translation(l.centre_bevy()),
+            Transform::from_translation(centre_bevy(l)),
             Tm25Entity,
         ));
     }
@@ -1528,7 +855,7 @@ fn orbit_camera(
         sync.last_reset = settings.reset_camera;
         let mut o = Orbit::default();
         if let Some(l) = data.loaded.as_ref() {
-            o.target = l.centre_bevy();
+            o.target = centre_bevy(l);
             o.distance = l.extent_mm() * 4.0;
         }
         *orbit = o;
@@ -1658,40 +985,6 @@ fn camera_view(
     }
 }
 
-/// The luminance map as JSON (parameters, statistics and the row-major
-/// pixel values): what the shell shows beside the viewer.
-pub fn luminance_json(m: &eulumdat_tm25::LuminanceMap) -> String {
-    // 4 significant digits keep a 96 × 96 map under 100 KB.
-    let values: Vec<f64> = m
-        .values
-        .iter()
-        .map(|v| {
-            if *v == 0.0 {
-                0.0
-            } else {
-                let e = 10f64.powi(3 - v.abs().log10().floor() as i32);
-                (v * e).round() / e
-            }
-        })
-        .collect();
-    serde_json::json!({
-        "unit": m.unit(),
-        "pixel_mm": m.pixel_mm,
-        "cone_deg": m.cone_deg,
-        "width": m.width,
-        "height": m.height,
-        "origin_mm": m.origin_mm,
-        "direction": m.direction,
-        "peak": m.peak,
-        "mean_lit": m.mean_lit,
-        "lit_pixels": m.lit_pixels,
-        "rays": m.rays,
-        "rays_per_lit_pixel": m.rays_per_lit_pixel,
-        "values": values,
-    })
-    .to_string()
-}
-
 /// The luminance map for the shell: in the host's [`HostViews`], and on the
 /// web in `localStorage["tm25_luminance"]`.
 fn publish_luminance(views: &mut HostViews, m: Option<&eulumdat_tm25::LuminanceMap>) {
@@ -1716,7 +1009,7 @@ fn publish_luminance(views: &mut HostViews, m: Option<&eulumdat_tm25::LuminanceM
 /// How many of the kept rays head towards the camera: in the host's
 /// [`HostViews`], and on the web in `localStorage["tm25_camera_view"]`.
 fn publish_camera_view(views: &mut HostViews, selected: usize, total: usize, cone: f32) {
-    let json = format!("{{\"selected\":{selected},\"total\":{total},\"cone_deg\":{cone}}}");
+    let json = camera_view_json(selected, total, cone);
     #[cfg(target_arch = "wasm32")]
     if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
         let _ = storage.set_item("tm25_camera_view", &json);
@@ -1765,99 +1058,7 @@ fn draw_gizmos(mut gizmos: Gizmos, data: Res<Tm25Data>) {
 mod tests {
     use super::*;
     use bevy::mesh::VertexAttributeValues;
-
-    fn vendor_file() -> Option<Vec<u8>> {
-        let home = std::env::var_os("HOME")?;
-        let path = std::path::PathBuf::from(home).join(
-            "Downloads/rayfile_SU_CULCP1_VC_20260512_IES_TM25/rayfile_SU_CULCP1_VC_100k_20260512_IES_TM25.TM25RAY",
-        );
-        std::fs::read(&path).ok()
-    }
-
-    /// A LightTools .ray written from a file loads through the same
-    /// header + ingest path as the TM-25 subset it came from, and gives the
-    /// same far field, flux and bounds: the round trip the viewer shows.
-    #[test]
-    fn lighttools_round_trip_loads_the_same() {
-        let Some(bytes) = vendor_file() else {
-            return;
-        };
-        let f = eulumdat_tm25::Tm25File::parse(&bytes).unwrap();
-        let mut ingest = Ingest::new(f.header.clone(), 5_000, 1);
-        ingest.feed(&bytes[f.header.ray_start..]);
-        let l = ingest.finish("rayfile_100k.TM25RAY".into());
-
-        let load = |bytes: &[u8], name: &str| {
-            let h = parse_header_prefix(
-                &bytes[..bytes.len().min(65_536)],
-                name,
-                Some(bytes.len() as u64),
-            )
-            .unwrap();
-            eulumdat_tm25::check_file_size(&h, bytes.len() as u64).unwrap();
-            let mut ing = Ingest::new(h.clone(), 5_000, 1);
-            let end = h.ray_start + h.ray_block_size() as usize;
-            for chunk in bytes[h.ray_start..end].chunks(10_007) {
-                ing.feed(chunk);
-            }
-            ing.finish(name.into())
-        };
-        let a = load(&subset_tm25_bytes(&l), "subset.TM25RAY");
-        let b = load(&subset_lighttools_bytes(&l), "subset.ray");
-        assert!(b.header.is_lighttools());
-        assert!(!a.header.is_lighttools());
-        assert_eq!(a.ray_count, b.ray_count);
-        assert_eq!(a.rays.len(), b.rays.len());
-        assert_eq!(a.rays, b.rays);
-        assert_eq!(a.min, b.min);
-        assert_eq!(a.max, b.max);
-        assert_eq!(a.header.flux_kind(), b.header.flux_kind());
-        assert_eq!(a.header.radiant_flux_w, b.header.radiant_flux_w);
-        let fa = a.far_field.smoothed(1, 1, 12.0);
-        let fb = b.far_field.smoothed(1, 1, 12.0);
-        assert_eq!(fa.half_intensity_gamma(), fb.half_intensity_gamma());
-        assert_eq!(fa.max_intensity(), fb.max_intensity());
-        assert_eq!(fa.azimuthal_average(), fb.azimuthal_average());
-        assert_eq!(b.header.text.name(), "subset.ray");
-    }
-
-    /// The export bundle carries every format and the stashed subset is a
-    /// valid TM-25 file whose flux still sums to the header total.
-    #[test]
-    fn exports_and_subset_round_trip() {
-        let Some(bytes) = vendor_file() else {
-            return;
-        };
-        let f = eulumdat_tm25::Tm25File::parse(&bytes).unwrap();
-        let mut ingest = Ingest::new(f.header.clone(), 5_000, 1);
-        for chunk in bytes[f.header.ray_start..].chunks(65_536) {
-            ingest.feed(chunk);
-        }
-        let l = ingest.finish("rayfile_100k.TM25RAY".into());
-        assert_eq!(l.rays.len(), 5_000);
-
-        let json = exports_json(&l);
-        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert_eq!(v["name"], "rayfile_100k");
-        assert_eq!(v["rays_kept"], 5_000);
-        let ldt = eulumdat::Eulumdat::parse(v["ldt"].as_str().unwrap()).unwrap();
-        assert_eq!(ldt.c_angles.len(), 36);
-        assert!(v["ies"].as_str().unwrap().contains("LM-63"));
-        assert!(v["atla_xml"]
-            .as_str()
-            .unwrap()
-            .contains("SpectralDistribution"));
-        assert!(v["spd"].as_str().unwrap().contains("266"));
-
-        let sub = subset_tm25_bytes(&l);
-        let back = eulumdat_tm25::Tm25File::parse(&sub).unwrap();
-        assert_eq!(back.header.n_rays, 5_000);
-        assert_eq!(back.header.text.name(), f.header.text.name());
-        let kind = back.header.flux_kind();
-        let flux: f64 = back.rays.iter().map(|r| r.flux(kind) as f64).sum();
-        let total = f.header.radiant_flux_w as f64;
-        assert!((flux - total).abs() / total < 0.01, "{flux} vs {total}");
-    }
+    use eulumdat_tm25::FluxKind;
 
     #[test]
     fn solid_mesh_has_no_collapsed_sector() {

@@ -9,8 +9,14 @@
 //! header spectrum attached), [`spectral_table_to_atla`],
 //! [`spectral_table_to_spd_text`] and the one-call [`exports`] used by the CLI
 //! and the web viewer's download buttons.
+//!
+//! [`viewer`]: what a viewer of a ray file works with, without a renderer
+//! (the file read as a stream, the analysis and files as the panels show
+//! them, the display settings, the colours of the rays).
 
 pub use tm25ray::*;
+
+pub mod viewer;
 
 use eulumdat::atla::{LuminaireOpticalData, SpectralDistribution, SpectralUnits};
 use eulumdat::{Eulumdat, IesExporter, LampSet, Symmetry, TypeIndicator};

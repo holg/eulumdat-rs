@@ -1643,7 +1643,13 @@
       "mix_two": "Il calcolo della temperatura di colore funziona con esattamente due canali.",
       "mix_outside": "{target} K è fuori da ciò che questi due canali possono miscelare ({lo}–{hi} K).",
       "mix_no_pairs": "{name}: nessuna coppia «nm valore» trovata.",
-      "mix_no_rays": "{name}: nessun raggio."
+      "mix_no_rays": "{name}: nessun raggio.",
+      "view_c": "Visto dal piano C (°)",
+      "view_gamma": "A questo angolo dall'asse, γ (°)",
+      "reads_here": "Il file di raggi viene letto su questo dispositivo: ciò che contiene, le mappe e i file ricavati. Questa app non disegna una vista 3D dei raggi.",
+      "map_section": "Mappa di luminanza da una direzione",
+      "map_on": "Calcola la mappa",
+      "seen_line": "{selected} di {total} raggi escono verso questa direzione ({pct} %)"
     },
     "lisp": {
       "title": "λ Console Lisp",

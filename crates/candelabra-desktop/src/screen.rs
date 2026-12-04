@@ -479,9 +479,18 @@ impl ScreenUi {
             }
             for effect in fresh {
                 match effect {
+                    // the open file as a stream: a screen that reads big
+                    // files in pieces (ray files) never has them whole
                     Effect::ReadFile { token } => {
-                        let bytes = std::fs::read(&token).unwrap_or_default();
-                        let patch = self.session.give(&format!("file:{token}"), bytes);
+                        let name = format!("file:{token}");
+                        let patch = match std::fs::File::open(&token) {
+                            Ok(file) => {
+                                let size = file.metadata().map_or(0, |m| m.len());
+                                let reader = std::io::BufReader::with_capacity(1 << 20, file);
+                                self.session.give_stream(&name, size, Box::new(reader))
+                            }
+                            Err(_) => self.session.give(&name, Vec::new()),
+                        };
                         self.apply(patch);
                     }
                     // one of the app's own files (elsewhere: not fetched here)

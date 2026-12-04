@@ -171,7 +171,7 @@ const SHELLS: [Shell; 5] = [
         kinds: "all: a `match` on the kind without a wildcard",
         effects: &[
             ("open_file", "the system's file dialog"),
-            ("read_file", "the file at the picked path"),
+            ("read_file", "the file at the picked path, handed over open (a stream: `Screen::stream`)"),
             ("fetch", "the app's asset folders (nothing from the net)"),
             ("save_file", "the system's save dialog"),
             ("share", "saved (a desktop shares a file by saving it)"),
@@ -196,7 +196,7 @@ const SHELLS: [Shell; 5] = [
         kinds: "all: a `when` on the kind with no other branch; the golden files are read with no kind unknown",
         effects: &[
             ("open_file", "the system's document picker"),
-            ("read_file", "the picked content URI"),
+            ("read_file", "the picked content URI, handed over as an open file descriptor (`give_fd`; its bytes where the provider has none)"),
             ("fetch", "the APK's assets (nothing from the net)"),
             ("save_file", "the system's create-document dialog (an SVG picture as PNG when asked)"),
             ("share", "the share sheet, through the app's file provider"),
@@ -211,7 +211,7 @@ const SHELLS: [Shell; 5] = [
         ],
         engines: &[
             ("light_scene", "a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node)"),
-            ("bevy:*", "not yet"),
+            ("bevy:*", "not yet; the TM-25 panel reads ray files itself there (`tm25-panel`, no 3D view of the rays)"),
         ],
         tests: "`./gradlew testDebugUnitTest` (the golden files); `EulumdatAndroid/checks` drive the app with adb",
     },
@@ -234,7 +234,10 @@ const SHELLS: [Shell; 5] = [
             ("set_link", "not kept (no address bar)"),
             ("intent", "the app: appearance, language"),
         ],
-        engines: &[("light_scene", "not yet"), ("bevy:*", "not yet")],
+        engines: &[
+            ("light_scene", "not yet"),
+            ("bevy:*", "not yet; the TM-25 panel reads ray files itself there (`tm25-panel`, no 3D view of the rays)"),
+        ],
         tests: "`scripts/build-harmonyos.sh` (compiled; not yet run on a device)",
     },
 ];

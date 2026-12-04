@@ -1643,7 +1643,13 @@
       "mix_two": "色温求解只适用于恰好两个通道。",
       "mix_outside": "{target} K 超出这两个通道能混合的范围（{lo}–{hi} K）。",
       "mix_no_pairs": "{name}：没有找到“nm 值”数对。",
-      "mix_no_rays": "{name}：没有光线。"
+      "mix_no_rays": "{name}：没有光线。",
+      "view_c": "观察所在的 C 平面 (°)",
+      "view_gamma": "与轴线的夹角 γ (°)",
+      "reads_here": "光线文件在本设备上读取：显示其内容、各种图以及由它生成的文件。本应用不绘制光线的三维视图。",
+      "map_section": "从某一方向看的亮度图",
+      "map_on": "生成亮度图",
+      "seen_line": "{total} 条光线中有 {selected} 条射向此方向（{pct} %）"
     },
     "lisp": {
       "title": "λ Lisp 控制台",

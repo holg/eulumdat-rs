@@ -74,7 +74,7 @@ fn picture_of(route: &str) -> Picture {
         "spectrum-lab" => Picture::Live(Live::Spectrum),
         "goniometer" => Picture::Landing("cone.svg"),
         "globe" => Picture::Live(Live::Globe),
-        "tm25" => Picture::Live(Live::Rays),
+        "tm25" | "tm25-panel" => Picture::Live(Live::Rays),
         "chart-digitizer" => Picture::Live(Live::Digitizer),
         "quiz" => Picture::Live(Live::Quiz),
         "ppfd" => Picture::Landing("greenhouse.svg"),

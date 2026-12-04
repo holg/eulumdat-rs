@@ -1643,7 +1643,13 @@
       "mix_two": "The CCT solver works with exactly two channels.",
       "mix_outside": "{target} K is outside what these two channels can mix ({lo}–{hi} K).",
       "mix_no_pairs": "{name}: no 'nm value' pairs found.",
-      "mix_no_rays": "{name}: no rays."
+      "mix_no_rays": "{name}: no rays.",
+      "view_c": "Seen from the C-plane (°)",
+      "view_gamma": "At this angle from the axis, γ (°)",
+      "reads_here": "The ray file is read on this device: what it holds, the maps and the files made of it. This app draws no 3D view of the rays.",
+      "map_section": "Luminance map from a direction",
+      "map_on": "Make the map",
+      "seen_line": "{selected} of {total} rays leave towards this direction ({pct} %)"
     },
     "lisp": {
       "title": "λ Lisp console",

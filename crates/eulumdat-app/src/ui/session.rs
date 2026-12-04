@@ -308,6 +308,29 @@ pub trait Screen: Sized + Send + 'static {
     /// (`Effect::ReadFile`, named `file:<token>`), a fetched URL
     /// (`Effect::Fetch`, named by its id). Empty when the shell could not.
     fn bytes(&mut self, _name: &str, _bytes: Vec<u8>, _cx: &mut Cx<'_, Self>) {}
+
+    /// A file the screen asked to read (`Effect::ReadFile`, named
+    /// `file:<token>`) handed over as a stream of `size` bytes instead of
+    /// its bytes: what a native shell does with a file it opened, so a
+    /// screen that reads big files in pieces never has them in memory.
+    /// Read it in a job ([`Cx::spawn`]), not here. The default reads it
+    /// whole and passes it to [`Screen::bytes`].
+    fn stream(&mut self, name: &str, size: u64, reader: FileStream, cx: &mut Cx<'_, Self>) {
+        let bytes = read_whole(reader, size);
+        self.bytes(name, bytes, cx);
+    }
+}
+
+/// A file a shell hands over as a stream ([`Screen::stream`]).
+pub type FileStream = Box<dyn std::io::Read + Send>;
+
+/// A stream read to its end (empty when it fails part way).
+pub fn read_whole(mut reader: FileStream, size: u64) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(size.min(256 << 20) as usize);
+    match reader.read_to_end(&mut bytes) {
+        Ok(_) => bytes,
+        Err(_) => Vec::new(),
+    }
 }
 
 /// A handler a control registers: the model, the node as it stands (its
@@ -510,6 +533,12 @@ impl<S: Screen> Session<S> {
     /// fetched URL); gives what changed.
     pub fn give(&mut self, name: &str, bytes: Vec<u8>) -> Patch {
         self.update(|m, cx| m.bytes(name, bytes, cx))
+    }
+
+    /// A file the screen asked to read, as a stream of `size` bytes (a
+    /// native shell's open file: [`Screen::stream`]); gives what changed.
+    pub fn give_stream(&mut self, name: &str, size: u64, reader: FileStream) -> Patch {
+        self.update(|m, cx| m.stream(name, size, reader, cx))
     }
 
     /// What changed since the last answer because of work beside the UI
@@ -722,6 +751,8 @@ pub trait DynSession: Send {
     fn ack(&self) -> u64;
     /// Bytes for the screen: a file it asked to read, a fetched URL.
     fn give(&mut self, name: &str, bytes: Vec<u8>) -> Patch;
+    /// A file it asked to read, as a stream ([`Screen::stream`]).
+    fn give_stream(&mut self, name: &str, size: u64, reader: FileStream) -> Patch;
     /// What changed because of work beside the UI (after a wake).
     fn poll(&mut self) -> Patch;
     /// True while work beside the UI runs or waits to be taken in.
@@ -763,6 +794,9 @@ impl<S: Screen> DynSession for Session<S> {
     }
     fn give(&mut self, name: &str, bytes: Vec<u8>) -> Patch {
         Session::give(self, name, bytes)
+    }
+    fn give_stream(&mut self, name: &str, size: u64, reader: FileStream) -> Patch {
+        Session::give_stream(self, name, size, reader)
     }
     fn poll(&mut self) -> Patch {
         Session::poll(self)

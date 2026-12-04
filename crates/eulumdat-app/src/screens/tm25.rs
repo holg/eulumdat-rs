@@ -18,13 +18,22 @@
 //! Also here: the channel mixer ([`mixer`]: blue and yellow ray files of a
 //! white LED into one), the PDF report and the hand-over of the kept rays to
 //! the goniometer.
+//!
+//! Where no viewer runs beside it (a shell without [`CAP_TM25`]: Android,
+//! HarmonyOS) the panel reads ray files itself ([`Tm25Panel::reads_itself`],
+//! eulumdat-tm25's [`viewer`] module, the same code the viewer runs): in
+//! pieces, beside the UI, a native shell's file as a stream
+//! ([`Screen::stream`]); the status, the files and the luminance map (seen
+//! from a direction set in the panel) are made here.
 
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use eulumdat_tm25::viewer::{self, LoadedRays};
+
 use crate::ui::node::{Column, Row};
-use crate::ui::{fill, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};
+use crate::ui::{fill, Cx, Effect, Env, FileStream, LinkPairs, Opt, Resource, Screen, Tone, Ui};
 
 pub mod analysis;
 pub mod mixer;
@@ -74,77 +83,12 @@ pub mod intent {
     pub const GONIOMETER: &str = "tm25_goniometer";
 }
 
-/// How the rays are coloured (the viewer's `ColorMode`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ColourBy {
-    #[default]
-    Gamma,
-    Height,
-    Flux,
-    Spectrum,
-}
+/// How the rays are coloured (eulumdat-tm25's [`viewer::ColorMode`]).
+pub use eulumdat_tm25::viewer::ColorMode as ColourBy;
 
-impl ColourBy {
-    const ALL: [ColourBy; 4] = [Self::Gamma, Self::Height, Self::Flux, Self::Spectrum];
-
-    fn key(self) -> &'static str {
-        match self {
-            Self::Gamma => "gamma",
-            Self::Height => "height",
-            Self::Flux => "flux",
-            Self::Spectrum => "spectrum",
-        }
-    }
-}
-
-/// The viewer's settings, field for field as eulumdat-bevy's `Tm25Settings`
-/// (the host passes them over as JSON).
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Tm25View {
-    pub display_count: usize,
-    pub ray_length_mm: f32,
-    pub show_rays: bool,
-    pub show_points: bool,
-    pub show_solid: bool,
-    pub solid_scale_mm: f32,
-    pub point_size_mm: f32,
-    pub color_mode: ColourBy,
-    pub seed: u64,
-    pub reset_camera: u32,
-    pub show_plane: bool,
-    pub plane_z_mm: f32,
-    pub plane_size_mm: f32,
-    pub plane_cells: usize,
-    pub show_camera_view: bool,
-    pub camera_cone_deg: f32,
-    pub luminance_pixel_mm: f32,
-}
-
-impl Default for Tm25View {
-    fn default() -> Self {
-        Self {
-            display_count: 50_000,
-            ray_length_mm: 3.0,
-            show_rays: true,
-            show_points: true,
-            show_solid: false,
-            solid_scale_mm: 8.0,
-            point_size_mm: 0.01,
-            color_mode: ColourBy::Gamma,
-            seed: 1,
-            reset_camera: 0,
-            show_plane: false,
-            plane_z_mm: 0.1,
-            plane_size_mm: 0.0,
-            plane_cells: 96,
-            show_camera_view: false,
-            camera_cone_deg: 8.0,
-            luminance_pixel_mm: 0.05,
-        }
-    }
-}
+/// How the viewer shows the rays: eulumdat-tm25's [`viewer::ViewSettings`],
+/// the JSON every viewer reads.
+pub use eulumdat_tm25::viewer::ViewSettings as Tm25View;
 
 /// What the loaded file holds (the host's).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -225,11 +169,32 @@ impl Tm25Exports {
 /// What a file picked in the panel is for.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reading {
+    /// A ray file the panel reads itself (its name).
+    Rays(String),
     /// A channel of the mixer (its file name).
     Channel(String),
     /// A bin spectrum for the mixer's channel at this place.
     Spectrum(usize),
 }
+
+/// The rays the panel read itself (shared, compared by identity).
+#[derive(Clone)]
+pub struct Rays(pub Arc<LoadedRays>);
+
+impl PartialEq for Rays {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl std::fmt::Debug for Rays {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Rays({}, {} kept)", self.0.name, self.0.rays.len())
+    }
+}
+
+/// The job slot of the panel's own reading.
+const READ: &str = "read";
 
 /// The panel's state.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -260,6 +225,17 @@ pub struct Tm25Panel {
     pub reading: Vec<(String, Reading)>,
     /// The name of the bin spectrum file being read.
     pub spectrum_name: String,
+    /// The panel reads ray files itself: no viewer runs beside it (a shell
+    /// without [`CAP_TM25`]). It keeps the rays it read and makes the
+    /// status, the files and the luminance map.
+    pub reads_itself: bool,
+    pub rays: Option<Rays>,
+    /// Where the luminance map is seen from when the panel reads itself:
+    /// the C-plane and the angle from the axis (degrees).
+    pub view_c: f32,
+    pub view_gamma: f32,
+    /// What its own status and map were last made for.
+    made: (u64, u64),
 }
 
 /// The counts of rays drawn offered.
@@ -351,8 +327,107 @@ impl Tm25Panel {
             mixer: std::mem::take(&mut self.mixer),
             exposure_s: self.exposure_s,
             reading: std::mem::take(&mut self.reading),
+            reads_itself: self.reads_itself,
+            view_c: self.view_c,
+            view_gamma: self.view_gamma,
             ..Self::default()
         };
+    }
+
+    /// Read a ray file beside the UI (the panel reads itself): in pieces,
+    /// the rays kept, the files made of them.
+    fn read(&mut self, name: String, size: u64, reader: FileStream, cx: &mut Cx<'_, Self>) {
+        self.new_file(name.clone());
+        cx.spawn(
+            READ,
+            move |job| {
+                viewer::read_rays(
+                    reader,
+                    &name,
+                    Some(size),
+                    viewer::DEFAULT_KEEP,
+                    |done, all| {
+                        if all > 0 {
+                            job.progress(done as f32 / all as f32, "");
+                        }
+                        !job.cancelled()
+                    },
+                )
+                .map(|l| {
+                    let exports = viewer::exports_json(&l);
+                    (Arc::new(l), exports)
+                })
+            },
+            |m, result, _| {
+                m.loading = None;
+                match result {
+                    Ok((rays, exports)) => {
+                        m.exports = Tm25Exports::from_json(&exports);
+                        m.exports_raw = Some(Arc::new(exports));
+                        m.rays = Some(Rays(rays));
+                        m.made = (0, 0);
+                    }
+                    Err(e) if e == viewer::STOPPED => {}
+                    Err(e) => m.error = e,
+                }
+            },
+        );
+    }
+
+    /// The panel's own status and luminance map (it reads itself), made
+    /// anew when the rays or what they are made with changed.
+    fn refresh_own(&mut self) {
+        let Some(rays) = &self.rays else {
+            return;
+        };
+        let l = rays.0.clone();
+        let s = &self.settings;
+        let id = Arc::as_ptr(&l) as usize;
+        let status_key = crate::ui::key_of(&(
+            id,
+            s.show_plane,
+            s.plane_z_mm.to_bits(),
+            s.plane_size_mm.to_bits(),
+            s.plane_cells,
+        ));
+        if status_key != self.made.0 {
+            self.made.0 = status_key;
+            let grid = s.irradiance(&l);
+            let status = viewer::status_json(&l, grid.as_ref());
+            self.info = Tm25Info::from_status(&status);
+            self.analysis = Analysis::from_status(&status).map(Arc::new);
+            self.status = Some(Arc::new(status));
+        }
+        let (cone, pixel) = s.camera_cone_and_pixel();
+        let map_key = crate::ui::key_of(&(
+            id,
+            s.show_camera_view,
+            self.view_c.to_bits(),
+            self.view_gamma.to_bits(),
+            cone.to_bits(),
+            pixel.to_bits(),
+        ));
+        if map_key != self.made.1 {
+            self.made.1 = map_key;
+            if s.show_camera_view {
+                let v = viewer::direction(self.view_c, self.view_gamma);
+                let json = l
+                    .luminance(v, s)
+                    .map(|m| viewer::luminance_json(&m))
+                    .unwrap_or_default();
+                self.luminance = LuminanceMap::from_json(&json).map(Arc::new);
+                self.luminance_raw = (!json.is_empty()).then(|| Arc::new(json));
+                self.camera_view = CameraView::from_json(&viewer::camera_view_json(
+                    l.towards(v, cone),
+                    l.rays.len(),
+                    cone,
+                ));
+            } else {
+                self.luminance = None;
+                self.luminance_raw = None;
+                self.camera_view = None;
+            }
+        }
     }
 
     /// The PDF report's Typst source: the file's header, quality, far
@@ -390,8 +465,11 @@ impl Tm25Panel {
 impl Screen for Tm25Panel {
     const ROUTE: &'static str = "tm25-panel";
 
-    fn open(_env: &Env, _link: &LinkPairs) -> Self {
-        Self::default()
+    fn open(env: &Env, _link: &LinkPairs) -> Self {
+        Self {
+            reads_itself: !env.has(CAP_TM25),
+            ..Self::default()
+        }
     }
 
     fn view(&self, ui: &mut Ui<'_, Self>) {
@@ -401,21 +479,51 @@ impl Screen for Tm25Panel {
         ui.screen().title(format!("✨ {}", words.get("a4_3")));
         ui.hint(words.get("a4_3s")).id("about");
         ui.row(|ui| {
-            ui.button("open", &t.open)
-                .primary()
-                .hook("tm25-open")
-                .on_press(|_, cx| cx.intent(intent::OPEN));
-            ui.button("sample", &t.sample)
-                .help(&t.sample_hint)
-                .hook("tm25-sample")
-                .on_press(|_, cx| cx.intent(intent::SAMPLE));
+            if self.reads_itself {
+                ui.file_pick("open", &t.open)
+                    .accept(&TM25_FILES)
+                    .hook("tm25-open")
+                    .on_file(|m, file, cx| {
+                        m.reading
+                            .push((file.token.to_string(), Reading::Rays(file.name.to_string())));
+                        cx.effect(Effect::ReadFile {
+                            token: file.token.to_string(),
+                        });
+                    });
+                ui.button("sample", &t.sample)
+                    .help(&t.sample_hint)
+                    .hook("tm25-sample")
+                    .on_press(|m, cx| {
+                        let reader: FileStream = Box::new(std::io::Cursor::new(SAMPLE));
+                        m.read(SAMPLE_NAME.into(), SAMPLE.len() as u64, reader, cx);
+                    });
+            } else {
+                ui.button("open", &t.open)
+                    .primary()
+                    .hook("tm25-open")
+                    .on_press(|_, cx| cx.intent(intent::OPEN));
+                ui.button("sample", &t.sample)
+                    .help(&t.sample_hint)
+                    .hook("tm25-sample")
+                    .on_press(|_, cx| cx.intent(intent::SAMPLE));
+            }
         })
         .wrap()
         .id("open_row");
+        if self.reads_itself {
+            ui.hint(&t.reads_here).id("reads_here");
+        }
         if let Some(progress) = self.loading {
-            let p = ui.progress("loading", &t.loading);
-            if let Some(f) = progress {
-                p.fraction(f);
+            let fraction = progress.or_else(|| ui.job(READ).and_then(|j| j.fraction));
+            let mut p = ui.progress("loading", &t.loading);
+            if let Some(f) = fraction {
+                p = p.fraction(f);
+            }
+            if self.reads_itself {
+                p.on_cancel(|m, cx| {
+                    cx.cancel(READ);
+                    m.loading = None;
+                });
             }
         }
         if !self.error.is_empty() {
@@ -460,58 +568,32 @@ impl Screen for Tm25Panel {
             self.analysis_view(ui, a);
         }
         let s = &self.settings;
-        ui.section("display", &t.display, |ui| {
-            let counts: Vec<Opt> = COUNTS
-                .iter()
-                .map(|n| Opt::new(n.to_string(), count_text(*n)))
-                .collect();
-            ui.choice("count", &t.count, &s.display_count.to_string(), counts)
-                .chips()
-                .on_change(|m, key, _| {
-                    if let Ok(n) = key.parse() {
-                        m.settings.display_count = n;
-                    }
-                });
-            ui.slider("length", &t.length, f64::from(s.ray_length_mm), 1.0..=40.0)
-                .step(1.0)
-                .live()
-                .on_change(|m, v, _| m.settings.ray_length_mm = v as f32);
-            ui.slider("point", &t.point, f64::from(s.point_size_mm), 0.002..=0.05)
-                .step(0.001)
-                .live()
-                .on_change(|m, v, _| m.settings.point_size_mm = v as f32);
-            ui.toggle("rays", &t.show_rays, s.show_rays)
-                .on_change(|m, on, _| m.settings.show_rays = on);
-            ui.toggle("points", &t.show_points, s.show_points)
-                .on_change(|m, on, _| m.settings.show_points = on);
-            ui.toggle("solid", &t.show_solid, s.show_solid)
-                .on_change(|m, on, _| m.settings.show_solid = on);
-            let colours: Vec<Opt> = ColourBy::ALL
-                .iter()
-                .map(|c| {
-                    let label = match c {
-                        ColourBy::Gamma => &t.by_gamma,
-                        ColourBy::Height => &t.by_height,
-                        ColourBy::Flux => &t.by_flux,
-                        ColourBy::Spectrum => &t.by_spectrum,
-                    };
-                    Opt::new(c.key(), label)
-                })
-                .collect();
-            ui.choice("colour", &t.colour, s.color_mode.key(), colours)
-                .segmented()
-                .on_change(|m, key, _| {
-                    if let Some(c) = ColourBy::ALL.into_iter().find(|c| c.key() == key) {
-                        m.settings.color_mode = c;
-                    }
-                });
-            ui.button("reset", &t.reset)
-                .on_press(|m, _| m.settings.reset_camera = m.settings.reset_camera.wrapping_add(1));
-        })
-        .collapsible();
-        ui.section("camera", &t.camera, |ui| {
-            ui.toggle("on", &t.camera_on, s.show_camera_view)
+        if !self.reads_itself {
+            self.display_view(ui);
+        }
+        let (camera, camera_on) = if self.reads_itself {
+            (&t.map_section, &t.map_on)
+        } else {
+            (&t.camera, &t.camera_on)
+        };
+        ui.section("camera", camera, |ui| {
+            ui.toggle("on", camera_on, s.show_camera_view)
                 .on_change(|m, on, _| m.settings.show_camera_view = on);
+            if self.reads_itself {
+                ui.slider("view_c", &t.view_c, f64::from(self.view_c), 0.0..=360.0)
+                    .step(5.0)
+                    .enabled(s.show_camera_view)
+                    .on_change(|m, v, _| m.view_c = v as f32);
+                ui.slider(
+                    "view_gamma",
+                    &t.view_gamma,
+                    f64::from(self.view_gamma),
+                    0.0..=180.0,
+                )
+                .step(5.0)
+                .enabled(s.show_camera_view)
+                .on_change(|m, v, _| m.view_gamma = v as f32);
+            }
             ui.slider("cone", &t.cone, f64::from(s.camera_cone_deg), 1.0..=30.0)
                 .step(1.0)
                 .enabled(s.show_camera_view)
@@ -615,19 +697,49 @@ impl Screen for Tm25Panel {
                             })
                         });
                 }
-                if e.lighttools {
-                    ui.button("save_ray", &t.save_ray).on_press(|_, cx| {
-                        cx.intent_with(intent::SAVE, serde_json::json!({ "kind": "lighttools" }))
-                    });
-                }
-                if e.lighttools_sampled {
-                    ui.button("save_ray_sampled", &t.save_ray_sampled)
-                        .on_press(|_, cx| {
-                            cx.intent_with(
-                                intent::SAVE,
-                                serde_json::json!({ "kind": "lighttools_sampled" }),
-                            )
+                let kinds = [
+                    ("lighttools", e.lighttools, "save_ray", &t.save_ray, ""),
+                    (
+                        "lighttools_sampled",
+                        e.lighttools_sampled,
+                        "save_ray_sampled",
+                        &t.save_ray_sampled,
+                        "_sampled",
+                    ),
+                ];
+                for (kind, offered, id, label, suffix) in kinds {
+                    if !offered {
+                        continue;
+                    }
+                    if self.reads_itself {
+                        let rays_key = self.rays.as_ref().map(|r| Arc::as_ptr(&r.0) as usize);
+                        let res = ui.resource(
+                            &format!("file_{kind}"),
+                            crate::ui::key_of(&(rays_key, kind)),
+                            move |m, _| {
+                                let bytes = m.rays.as_ref().map(|r| match kind {
+                                    "lighttools" => viewer::subset_lighttools_bytes(&r.0),
+                                    _ => viewer::subset_lighttools_sampled_bytes(&r.0),
+                                });
+                                Resource::bytes(
+                                    "application/octet-stream",
+                                    bytes.unwrap_or_default(),
+                                )
+                            },
+                        );
+                        let name = format!("{stem}{suffix}.ray");
+                        ui.button(id, label).on_press(move |_, cx| {
+                            cx.effect(Effect::SaveFile {
+                                name: name.clone(),
+                                mime: "application/octet-stream".into(),
+                                resource: res.id.clone(),
+                            })
                         });
+                    } else {
+                        ui.button(id, label).on_press(move |_, cx| {
+                            cx.intent_with(intent::SAVE, serde_json::json!({ "kind": kind }))
+                        });
+                    }
                 }
             })
             .wrap()
@@ -673,7 +785,24 @@ impl Screen for Tm25Panel {
                     });
                 ui.button("goniometer", &t.goniometer)
                     .hook("tm25-goniometer")
-                    .on_press(|_, cx| cx.intent(intent::GONIOMETER));
+                    .on_press(|m, cx| {
+                        if !m.reads_itself {
+                            cx.intent(intent::GONIOMETER);
+                            return;
+                        }
+                        if let Some(r) = &m.rays {
+                            let name = m.file.clone().unwrap_or_else(|| "rays.TM25RAY".into());
+                            crate::screens::goniometer::hand_over(
+                                &cx.env.app,
+                                &name,
+                                viewer::subset_tm25_bytes(&r.0),
+                            );
+                            cx.effect(Effect::Navigate {
+                                route: "goniometer".into(),
+                                link: Vec::new(),
+                            });
+                        }
+                    });
             })
             .wrap()
             .id("more");
@@ -695,6 +824,26 @@ impl Screen for Tm25Panel {
 
     fn derive(&mut self, _cx: &mut Cx<'_, Self>) {
         self.mixer.refresh();
+        if self.reads_itself {
+            self.refresh_own();
+        }
+    }
+
+    fn stream(&mut self, name: &str, size: u64, reader: FileStream, cx: &mut Cx<'_, Self>) {
+        // a ray file the panel reads itself: in pieces, never whole
+        let token = name.strip_prefix("file:").unwrap_or_default();
+        let at = self
+            .reading
+            .iter()
+            .position(|(t, r)| t == token && matches!(r, Reading::Rays(_)));
+        if let Some(at) = at {
+            if let (_, Reading::Rays(file)) = self.reading.remove(at) {
+                self.read(file, size, reader, cx);
+            }
+            return;
+        }
+        let bytes = crate::ui::read_whole(reader, size);
+        self.bytes(name, bytes, cx);
     }
 
     fn data(&mut self, name: &str, _data: &serde_json::Value, _cx: &mut Cx<'_, Self>) {
@@ -715,6 +864,15 @@ impl Screen for Tm25Panel {
         let env = cx.env;
         let t = &env.locale.ui.tm25;
         match reading {
+            Reading::Rays(file) => {
+                if bytes.is_empty() {
+                    self.error = file;
+                    return;
+                }
+                let size = bytes.len() as u64;
+                let reader: FileStream = Box::new(std::io::Cursor::new(bytes));
+                self.read(file, size, reader, cx);
+            }
             Reading::Channel(file) => {
                 if bytes.is_empty() {
                     self.mixer.reading.retain(|n| *n != file);
@@ -1101,6 +1259,62 @@ impl Tm25Panel {
         .hook("tm25-analysis");
     }
 
+    /// How the viewer beside the panel draws the rays.
+    fn display_view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = &env.locale.ui.tm25;
+        let s = &self.settings;
+        ui.section("display", &t.display, |ui| {
+            let counts: Vec<Opt> = COUNTS
+                .iter()
+                .map(|n| Opt::new(n.to_string(), count_text(*n)))
+                .collect();
+            ui.choice("count", &t.count, &s.display_count.to_string(), counts)
+                .chips()
+                .on_change(|m, key, _| {
+                    if let Ok(n) = key.parse() {
+                        m.settings.display_count = n;
+                    }
+                });
+            ui.slider("length", &t.length, f64::from(s.ray_length_mm), 1.0..=40.0)
+                .step(1.0)
+                .live()
+                .on_change(|m, v, _| m.settings.ray_length_mm = v as f32);
+            ui.slider("point", &t.point, f64::from(s.point_size_mm), 0.002..=0.05)
+                .step(0.001)
+                .live()
+                .on_change(|m, v, _| m.settings.point_size_mm = v as f32);
+            ui.toggle("rays", &t.show_rays, s.show_rays)
+                .on_change(|m, on, _| m.settings.show_rays = on);
+            ui.toggle("points", &t.show_points, s.show_points)
+                .on_change(|m, on, _| m.settings.show_points = on);
+            ui.toggle("solid", &t.show_solid, s.show_solid)
+                .on_change(|m, on, _| m.settings.show_solid = on);
+            let colours: Vec<Opt> = ColourBy::ALL
+                .iter()
+                .map(|c| {
+                    let label = match c {
+                        ColourBy::Gamma => &t.by_gamma,
+                        ColourBy::Height => &t.by_height,
+                        ColourBy::Flux => &t.by_flux,
+                        ColourBy::Spectrum => &t.by_spectrum,
+                    };
+                    Opt::new(c.key(), label)
+                })
+                .collect();
+            ui.choice("colour", &t.colour, s.color_mode.key(), colours)
+                .segmented()
+                .on_change(|m, key, _| {
+                    if let Some(c) = ColourBy::ALL.into_iter().find(|c| c.key() == key) {
+                        m.settings.color_mode = c;
+                    }
+                });
+            ui.button("reset", &t.reset)
+                .on_press(|m, _| m.settings.reset_camera = m.settings.reset_camera.wrapping_add(1));
+        })
+        .collapsible();
+    }
+
     /// The luminance map the camera sees, and how many rays head its way.
     fn luminance_view(&self, ui: &mut Ui<'_, Self>) {
         let env = ui.env();
@@ -1143,8 +1357,13 @@ impl Tm25Panel {
             .id("luminance_line");
         }
         if let Some(cv) = self.camera_view {
+            let line = if self.reads_itself {
+                &t.seen_line
+            } else {
+                &t.camera_line
+            };
             ui.hint(fill(
-                &t.camera_line,
+                line,
                 &[
                     ("{selected}", cv.selected.to_string()),
                     ("{total}", cv.total.to_string()),
@@ -1338,11 +1557,24 @@ impl Tm25Panel {
                     ui.button("open", &t.mix_open)
                         .primary()
                         .hook("tm25-mix-open")
-                        .on_press(move |_, cx| {
-                            cx.intent_with(
-                                intent::OPEN_MIX,
-                                serde_json::json!({ "name": open_name, "resource": open_res }),
-                            )
+                        .on_press(move |m, cx| {
+                            if !m.reads_itself {
+                                cx.intent_with(
+                                    intent::OPEN_MIX,
+                                    serde_json::json!({ "name": open_name, "resource": open_res }),
+                                );
+                                return;
+                            }
+                            let built = mixer::build(
+                                &m.mixer.channels,
+                                &m.mixer.fractions,
+                                m.mixer.indexed,
+                            );
+                            if let Ok((_, bytes)) = built {
+                                let size = bytes.len() as u64;
+                                let reader: FileStream = Box::new(std::io::Cursor::new(bytes));
+                                m.read(open_name.clone(), size, reader, cx);
+                            }
                         });
                     let (save_name, save_res) = (name.clone(), file.id.clone());
                     ui.button("save", &t.mix_save).on_press(move |_, cx| {

@@ -26,7 +26,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
 | `globe-panel` | 🌍 Globe | 11 | label, progress, screen, section, text, toggle | – |
 | `skyglow-panel` | 🌌 Skyglow | 10 | choice, label, screen, section, table | – |
-| `tm25-panel` | ✨ TM-25 ray files | 9 | button, file_pick, label, screen, section, stack | – |
+| `tm25-panel` | ✨ TM-25 ray files | 10 | button, file_pick, label, screen, section, stack | – |
 | `scene3d-panel` | (a fragment: its host gives the title) | 10 | choice, label, number, screen, toggle | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
 | `sensor-compare` | Compare sensors | 11 | button, choice, file_pick, label, notice, screen, stack | – |
@@ -48,7 +48,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `quiz` | Photometric Knowledge Quiz | 11 | button, choice, label, number, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
 | `welcome` | Candelabra | 303 | button, label, screen, section, stack, toggle | – |
-| `overview` | Overview | 62 | button, card, choice, label, screen, section, stack, table, value | – |
+| `overview` | Overview | 63 | button, card, choice, label, screen, section, stack, table, value | – |
 | `projects` | Projects on this device | 7 | button, file_pick, label, screen, stack, table | – |
 | `project-editor` | ✎ Edit project… | 3 | button, label, screen | – |
 
@@ -69,7 +69,7 @@ ArkUI (HarmonyOS) is compiled, not yet run on a device.
 | Effect | Web (Leptos) | SwiftUI | egui (desktop) | Compose (Android) | ArkUI (HarmonyOS) |
 |---|---|---|---|---|---|
 | `open_file` | the browser's file dialog | the system's file importer | the system's file dialog | the system's document picker | the system's document picker |
-| `read_file` | the picked `File` | the picked URL, inside its security scope | the file at the picked path | the picked content URI | the picked document URI |
+| `read_file` | the picked `File` | the picked URL, inside its security scope | the file at the picked path, handed over open (a stream: `Screen::stream`) | the picked content URI, handed over as an open file descriptor (`give_fd`; its bytes where the provider has none) | the picked document URI |
 | `fetch` | beside the app; any URL | the app's resources; any URL | the app's asset folders (nothing from the net) | the APK's assets (nothing from the net) | the app's raw files (nothing from the net) |
 | `save_file` | a download | the system's file exporter | the system's save dialog | the system's create-document dialog (an SVG picture as PNG when asked) | the system's save dialog (an SVG picture as PNG when asked) |
 | `share` | the share sheet; a download where files cannot be shared | the file exporter (a share sheet: not yet) | saved (a desktop shares a file by saving it) | the share sheet, through the app's file provider | saved (a share sheet: not yet) |
@@ -87,7 +87,7 @@ ArkUI (HarmonyOS) is compiled, not yet run on a device.
 | Engine | Web (Leptos) | SwiftUI | egui (desktop) | Compose (Android) | ArkUI (HarmonyOS) |
 |---|---|---|---|---|---|
 | `light_scene` | the Light scene tab draws beside its panel (not yet through a `viewport` node) | a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on the Mac, iPhone and iPad (frames on a thread of their own there; not yet through a `viewport` node) | a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node) | a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node) | not yet |
-| `bevy:*` | lazy bundles: the 3D Scene tab, the TM-25, Skyglow and greenhouse pages; the TM-25 viewer and the 3D scene with the shared panels (not yet through a `viewport` node) | `BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene (the greenhouse demo hosted but not offered: it draws nothing natively yet) | a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene (GLDF 3D in the local build; the greenhouse demo hosted but not offered: it draws nothing natively yet) | not yet | not yet |
+| `bevy:*` | lazy bundles: the 3D Scene tab, the TM-25, Skyglow and greenhouse pages; the TM-25 viewer and the 3D scene with the shared panels (not yet through a `viewport` node) | `BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene (the greenhouse demo hosted but not offered: it draws nothing natively yet) | a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene (GLDF 3D in the local build; the greenhouse demo hosted but not offered: it draws nothing natively yet) | not yet; the TM-25 panel reads ray files itself there (`tm25-panel`, no 3D view of the rays) | not yet; the TM-25 panel reads ray files itself there (`tm25-panel`, no 3D view of the rays) |
 
 ## Still to move: the web's older components
 

@@ -6855,6 +6855,12 @@ pub struct UiTm25 {
     pub mix_outside: String,
     pub mix_no_pairs: String,
     pub mix_no_rays: String,
+    pub view_c: String,
+    pub view_gamma: String,
+    pub reads_here: String,
+    pub map_section: String,
+    pub map_on: String,
+    pub seen_line: String,
 }
 
 impl Default for UiTm25 {
@@ -6968,6 +6974,12 @@ impl Default for UiTm25 {
             mix_outside: s("{target} K is outside what these two channels can mix ({lo}–{hi} K)."),
             mix_no_pairs: s("{name}: no 'nm value' pairs found."),
             mix_no_rays: s("{name}: no rays."),
+            view_c: s("Seen from the C-plane (°)"),
+            view_gamma: s("At this angle from the axis, γ (°)"),
+            reads_here: s("The ray file is read on this device: what it holds, the maps and the files made of it. This app draws no 3D view of the rays."),
+            map_section: s("Luminance map from a direction"),
+            map_on: s("Make the map"),
+            seen_line: s("{selected} of {total} rays leave towards this direction ({pct} %)"),
         }
     }
 }

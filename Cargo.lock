@@ -5117,6 +5117,8 @@ dependencies = [
  "eulumdat",
  "eulumdat-spectrum",
  "eulumdat-typst",
+ "serde",
+ "serde_json",
  "tm25ray",
 ]
 

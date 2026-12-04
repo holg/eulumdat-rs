@@ -17,6 +17,8 @@ mmap = ["tm25ray/mmap"]
 [dependencies]
 eulumdat.workspace = true
 eulumdat-spectrum.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json = "1"
 tm25ray = "0.2"
 
 [dev-dependencies]

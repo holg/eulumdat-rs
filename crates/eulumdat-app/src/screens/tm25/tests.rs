@@ -6,7 +6,16 @@ use super::*;
 use crate::app::AppCtx;
 use crate::ui::{Session, UiEvent, Value};
 
+/// The panel beside a viewer the shell runs: it follows the viewer.
 fn panel(lang: &str, app: &AppCtx) -> Session<Tm25Panel> {
+    Session::<Tm25Panel>::open(
+        Env::new(lang).in_app(app).with_caps(&[CAP_TM25]),
+        &Vec::new(),
+    )
+}
+
+/// The panel in a shell without the viewer: it reads ray files itself.
+fn reading_itself(lang: &str, app: &AppCtx) -> Session<Tm25Panel> {
     Session::<Tm25Panel>::open(Env::new(lang).in_app(app), &Vec::new())
 }
 
@@ -337,4 +346,167 @@ fn analysis_report_goniometer_and_the_mixer() {
         &Vec::new(),
     );
     assert!(gonio.model().rays.is_some());
+}
+
+/// Where no viewer runs the panel reads ray files itself: the sample, what
+/// it holds, the irradiance plane, the luminance map seen from a direction
+/// set in the panel, the LightTools subset and the goniometer's rays, all
+/// without asking the shell.
+#[test]
+fn the_panel_reads_ray_files_itself() {
+    let app = AppCtx::new();
+    let mut s = reading_itself("en", &app);
+    assert!(s.model().reads_itself);
+    assert!(s.table().get("reads_here").is_some());
+    // no settings of a 3D view without one
+    assert!(s.table().get("display").is_none());
+    s.dispatch(UiEvent::press("sample"));
+    assert!(s.take_effects().is_empty());
+    let m = s.model();
+    assert_eq!(m.file.as_deref(), Some(SAMPLE_NAME));
+    assert_eq!(m.loading, None);
+    assert!(m.error.is_empty(), "{}", m.error);
+    let info = m.info.clone().expect("what the file holds");
+    assert_eq!((info.rays, info.kept), (2000, 2000));
+    assert!(m.analysis.is_some());
+    let e = m.exports.clone().expect("its files");
+    assert_eq!(e.name, "two_colours");
+    assert!(!e.ldt.is_empty());
+    // the plane: the status made anew with it
+    s.dispatch(UiEvent::change("plane/on", Value::Bool(true)));
+    let status = s.model().status.clone().unwrap();
+    let v: serde_json::Value = serde_json::from_str(&status).unwrap();
+    assert!(v["irradiance"]["peak"].as_f64().unwrap() > 0.0);
+    // the map seen along the axis, then from the side
+    s.dispatch(UiEvent::change("camera/on", Value::Bool(true)));
+    let along = s.model().camera_view.expect("rays towards the axis");
+    assert!(s.model().luminance.is_some());
+    assert!(along.selected > 0);
+    assert!(s.table().get("camera/view_gamma").is_some());
+    s.dispatch(UiEvent::change("camera/view_gamma", Value::Num(90.0)));
+    let side = s.model().camera_view.unwrap();
+    assert!(side.selected < along.selected, "{side:?} {along:?}");
+    // the LightTools subset: saved by the panel itself
+    if e.lighttools {
+        s.dispatch(UiEvent::press("files/save_ray"));
+        match s.take_effects().as_slice() {
+            [Effect::SaveFile { name, resource, .. }] => {
+                assert_eq!(name, "two_colours.ray");
+                match s.resource(resource) {
+                    Some(Resource::Bytes { bytes, .. }) => assert!(bytes.len() > 2000 * 20),
+                    other => panic!("{other:?}"),
+                }
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+    // the kept rays to the goniometer
+    s.dispatch(UiEvent::press("files/goniometer"));
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::Navigate {
+            route: "goniometer".into(),
+            link: Vec::new()
+        }]
+    );
+    let gonio = Session::<crate::screens::goniometer::Goniometer>::open(
+        Env::new("en").in_app(&app),
+        &Vec::new(),
+    );
+    assert!(gonio.model().rays.is_some());
+    // the report's source (Typst escapes the underscore of the name)
+    let report = s.model().report_source();
+    assert!(
+        report.contains("two\\_colours"),
+        "{}",
+        &report[..report.len().min(400)]
+    );
+}
+
+/// A picked ray file: the panel asks the shell for it and reads what comes,
+/// a native shell's stream (in pieces) or the bytes; the same rays either
+/// way. A file that cannot be read says so; one being read can be stopped.
+#[test]
+fn a_picked_file_as_a_stream_or_whole() {
+    use crate::ui::EventKind;
+    let app = AppCtx::new();
+    let pick = |s: &mut Session<Tm25Panel>, token: &str| {
+        s.dispatch(UiEvent::new(
+            "open",
+            EventKind::File {
+                token: token.into(),
+                name: "led.TM25RAY".into(),
+                size: SAMPLE.len() as u64,
+            },
+        ));
+        assert_eq!(
+            s.take_effects(),
+            vec![Effect::ReadFile {
+                token: token.into()
+            }]
+        );
+    };
+    // a stream that hands out a few bytes at a time
+    struct Trickle(std::io::Cursor<&'static [u8]>);
+    impl std::io::Read for Trickle {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(4093);
+            self.0.read(&mut buf[..n])
+        }
+    }
+    let mut streamed = reading_itself("en", &app);
+    pick(&mut streamed, "a");
+    streamed.give_stream(
+        "file:a",
+        SAMPLE.len() as u64,
+        Box::new(Trickle(std::io::Cursor::new(SAMPLE))),
+    );
+    let mut whole = reading_itself("en", &app);
+    pick(&mut whole, "b");
+    whole.give("file:b", SAMPLE.to_vec());
+    let rays = |s: &Session<Tm25Panel>| s.model().rays.clone().expect("rays read").0;
+    assert_eq!(streamed.model().file.as_deref(), Some("led.TM25RAY"));
+    assert_eq!(rays(&streamed).rays, rays(&whole).rays);
+    assert_eq!(streamed.model().info, whole.model().info);
+    // the shell could not read it
+    let mut failed = reading_itself("en", &app);
+    pick(&mut failed, "c");
+    failed.give("file:c", Vec::new());
+    assert!(failed.model().rays.is_none());
+    assert_eq!(failed.model().error, "led.TM25RAY");
+    assert!(failed.table().get("error").is_some());
+    // not a ray file
+    let mut wrong = reading_itself("en", &app);
+    pick(&mut wrong, "d");
+    wrong.give("file:d", b"not a ray file at all".to_vec());
+    assert!(wrong.model().rays.is_none());
+    assert!(!wrong.model().error.is_empty());
+    // a reading told to stop (the progress' cancel button) shows nothing
+    let mut stopped = reading_itself("en", &app);
+    stopped.update(|m, cx| {
+        let reader: FileStream = Box::new(std::io::Cursor::new(SAMPLE));
+        m.read("x.TM25RAY".into(), SAMPLE.len() as u64, reader, cx);
+        cx.cancel(READ);
+    });
+    assert!(stopped.model().rays.is_none());
+    assert!(stopped.model().error.is_empty());
+}
+
+/// Every language, with the panel reading itself and a file read.
+#[test]
+fn reading_itself_in_every_language() {
+    let app = AppCtx::new();
+    for lang in ["en", "de", "fr", "es", "it", "ru", "pt-BR", "zh"] {
+        let mut s = reading_itself(lang, &app);
+        s.dispatch(UiEvent::press("sample"));
+        s.dispatch(UiEvent::change("camera/on", Value::Bool(true)));
+        s.dispatch(UiEvent::change("plane/on", Value::Bool(true)));
+        assert!(
+            s.table().problems().is_empty(),
+            "{lang}: {:?}",
+            s.table().problems()
+        );
+        assert!(s.table().get("camera/view_c").is_some(), "{lang}");
+        assert!(s.table().get("files/save_ldt").is_some(), "{lang}");
+    }
 }

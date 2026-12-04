@@ -165,7 +165,9 @@ pub fn Tm25Viewer() -> impl IntoView {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let file_input = NodeRef::<leptos::html::Input>::new();
 
-    let screen = super::fragment(Tm25Panel::open(&super::env_now(), &Vec::new()));
+    // (the bundle beside it reads the files: the panel follows it)
+    let env = super::env_now().with_caps(&[eulumdat_app::screens::tm25::CAP_TM25]);
+    let screen = super::fragment(Tm25Panel::open(&env, &Vec::new()));
 
     // the panel's settings → the bundle (it polls them)
     let write_settings = {

@@ -1643,7 +1643,13 @@
       "mix_two": "O cálculo da temperatura de cor funciona com exatamente dois canais.",
       "mix_outside": "{target} K está fora do que esses dois canais podem misturar ({lo}–{hi} K).",
       "mix_no_pairs": "{name}: nenhum par “nm valor” encontrado.",
-      "mix_no_rays": "{name}: nenhum raio."
+      "mix_no_rays": "{name}: nenhum raio.",
+      "view_c": "Visto do plano C (°)",
+      "view_gamma": "Neste ângulo em relação ao eixo, γ (°)",
+      "reads_here": "O arquivo de raios é lido neste dispositivo: o que ele contém, os mapas e os arquivos gerados a partir dele. Este app não desenha uma vista 3D dos raios.",
+      "map_section": "Mapa de luminância a partir de uma direção",
+      "map_on": "Calcular o mapa",
+      "seen_line": "{selected} de {total} raios saem nesta direção ({pct} %)"
     },
     "lisp": {
       "title": "λ Console Lisp",
