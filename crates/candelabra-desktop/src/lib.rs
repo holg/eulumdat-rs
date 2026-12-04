@@ -9,10 +9,12 @@
 pub mod app;
 pub mod gldf3d;
 pub mod globe;
+pub mod greenhouse;
 pub mod hooks;
 pub mod light_scene;
 pub mod paint;
 pub mod run;
+pub mod scene3d;
 pub mod screen;
 pub mod skyglow;
 pub mod tm25;

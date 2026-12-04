@@ -75,13 +75,23 @@ pub struct BevyView {
     thread: ThreadId,
     /// What the TM-25 viewer and its panel have handed each other.
     tm25: std::sync::Mutex<Tm25Follow>,
+    /// The 3D scene's settings and luminaire the viewer has.
+    scene3d: std::sync::Mutex<Scene3dFollow>,
+}
+
+/// The 3D scene's settings (JSON) and the app's luminaire (its revision)
+/// the viewer has.
+#[derive(Default)]
+struct Scene3dFollow {
+    settings: String,
+    luminaire: Option<u64>,
 }
 
 /// The TM-25 viewer's loads and status changes its panel has, and the
 /// settings the viewer has.
 #[derive(Default)]
 struct Tm25Follow {
-    seen: (u64, u64),
+    seen: (u64, u64, u64),
     sent: Option<serde_json::Value>,
 }
 
@@ -136,6 +146,7 @@ fn host(
         id,
         thread: std::thread::current().id(),
         tm25: Default::default(),
+        scene3d: Default::default(),
     }))
 }
 
@@ -188,6 +199,68 @@ impl BevyView {
                 ..Default::default()
             });
         })
+    }
+
+    /// eulumdat-bevy's 3D scene viewer in the view at `view` (as
+    /// [`BevyView::tm25`]): a room, a road, a parking lot or an outdoor area
+    /// lit by the app's luminaire; its panel ([`scene3d_panel`]) and the
+    /// app follow it ([`BevyView::scene3d_follow`]).
+    #[uniffi::constructor]
+    pub fn scene3d(
+        view: u64,
+        width: u32,
+        height: u32,
+        scale: f32,
+        options: String,
+    ) -> Result<Arc<Self>, CandelabraError> {
+        let ldt = crate::screens::app().luminaire().map(|l| (*l.ldt).clone());
+        host(view, (width, height, scale), &options, None, move |app| {
+            app.add_plugins(eulumdat_bevy::viewer::EulumdatViewerPlugin {
+                initial_ldc: ldt,
+                ..Default::default()
+            });
+        })
+    }
+
+    /// eulumdat-bevy's greenhouse demo in the view at `view` (as
+    /// [`BevyView::tm25`]; its own panel is inside it).
+    #[uniffi::constructor]
+    pub fn greenhouse(
+        view: u64,
+        width: u32,
+        height: u32,
+        scale: f32,
+        options: String,
+    ) -> Result<Arc<Self>, CandelabraError> {
+        host(view, (width, height, scale), &options, None, |app| {
+            app.add_plugins(eulumdat_bevy::greenhouse::GreenhousePlugin::default());
+        })
+    }
+
+    /// The 3D scene viewer follows its panel (the settings) and the app (its
+    /// luminaire). Call a few times a second, on the view's thread.
+    pub fn scene3d_follow(&self, panel: Arc<crate::screens::ScreenSession>) {
+        use eulumdat_app::screens::scene3d::Scene3dPanel;
+        let settings = panel
+            .read(|m: &Scene3dPanel| m.settings.to_json())
+            .unwrap_or_default();
+        let app = crate::screens::app();
+        let luminaire = app.luminaire();
+        let rev = app.read(|s| s.luminaire_rev);
+        let mut follow = self.scene3d.lock().unwrap();
+        self.with(|h| {
+            let world = h.app.world_mut();
+            if !settings.is_empty() && follow.settings != settings {
+                eulumdat_bevy::viewer::host::set_settings_json(world, &settings);
+                follow.settings = settings;
+            }
+            if follow.luminaire != Some(rev) {
+                if let Some(l) = &luminaire {
+                    eulumdat_bevy::viewer::host::set_luminaire(world, (*l.ldt).clone());
+                }
+                follow.luminaire = Some(rev);
+            }
+        });
     }
 
     /// One display refresh: run the app once (update, render, present).
@@ -264,6 +337,8 @@ impl BevyView {
             error: state.error,
             status: state.status,
             exports: state.exports,
+            luminance: state.luminance,
+            camera_view: state.camera_view,
         };
         // (the panel's renderer is told only when something shows)
         panel.update(|m: &mut Tm25Panel| {
@@ -272,8 +347,10 @@ impl BevyView {
     }
 
     /// A file only the TM-25 viewer has: `kind` = `lighttools` (the rays
-    /// kept, as a LightTools `.ray`) or `lighttools_sampled` (a wavelength
-    /// drawn per ray). Empty when there is none.
+    /// kept, as a LightTools `.ray`), `lighttools_sampled` (a wavelength
+    /// drawn per ray) or `gonio` (the rays kept as a TM-25 file: the
+    /// goniometer's source, [`crate::screens::app_hand_rays_to_goniometer`]).
+    /// Empty when there is none.
     pub fn tm25_file(&self, kind: String) -> Vec<u8> {
         self.with(|h| eulumdat_bevy::tm25::host_file(h.app.world(), &kind))
             .flatten()
@@ -350,6 +427,20 @@ pub fn skyglow_scenes(assets: String) -> Vec<String> {
         .filter(|s| scene_files(s).iter().all(|f| folder.join(f).is_file()))
         .map(|s| s.to_string())
         .collect()
+}
+
+/// The 3D scene viewer's panel (`scene3d-panel`) in the state of `link`
+/// (`scene3d=road` …).
+#[uniffi::export]
+pub fn scene3d_panel(
+    env: String,
+    link: String,
+) -> Result<Arc<crate::screens::ScreenSession>, CandelabraError> {
+    use eulumdat_app::screens::scene3d::Scene3dPanel;
+    use eulumdat_app::ui::Screen;
+    let env = crate::screens::env_from_json(&env)?;
+    let model = Scene3dPanel::open(&env, &eulumdat_app::links::pairs(&link));
+    Ok(crate::screens::ScreenSession::with_model(env, model))
 }
 
 /// The Skyglow demo's panel (`skyglow-panel`) in the state of `link`

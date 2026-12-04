@@ -44,7 +44,6 @@ mod street;
 mod tabs;
 pub mod templates;
 pub mod theme;
-pub mod tm25_mix;
 pub mod tm25_viewer;
 mod weighting;
 pub(crate) mod zonal_sensors;

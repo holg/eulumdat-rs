@@ -50,6 +50,10 @@ pub enum Wanted {
     },
     /// The TM-25 viewer with a ray file.
     Tm25 { path: String, title: String },
+    /// eulumdat-bevy's 3D scene viewer, lit by the app's luminaire.
+    Scene3d { title: String },
+    /// eulumdat-bevy's greenhouse demo.
+    Greenhouse { title: String },
     /// gldf.icu's 3D viewer with a variant of a GLDF (the GLDF editor's
     /// document as it would be saved; another revision opens it again).
     Gldf {
@@ -83,9 +87,11 @@ impl Wanted {
     /// The window's title.
     pub fn title(&self) -> &str {
         match self {
-            Self::Skyglow { title, .. } | Self::Tm25 { title, .. } | Self::Gldf { title, .. } => {
-                title
-            }
+            Self::Skyglow { title, .. }
+            | Self::Tm25 { title, .. }
+            | Self::Scene3d { title }
+            | Self::Greenhouse { title }
+            | Self::Gldf { title, .. } => title,
         }
     }
 }

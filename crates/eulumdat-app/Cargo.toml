@@ -68,7 +68,7 @@ eulumdat-spectrum = { workspace = true }
 eulumdat-tm25 = { workspace = true }
 # the reports' Typst source (compiled by the shell: Typst in Rust natively,
 # its wasm build on the web)
-eulumdat-typst = { workspace = true }
+eulumdat-typst = { workspace = true, features = ["json"] }
 eulumdat-wasm-templates = { path = "../eulumdat-wasm-templates", version = "0.8.1", default-features = false, optional = true }
 # GLDF containers of luminaires (what gldf.icu makes)
 gldf-rs = { version = "0.5.1", default-features = false, features = ["eulumdat"], optional = true }

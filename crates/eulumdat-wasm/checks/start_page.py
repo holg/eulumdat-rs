@@ -140,8 +140,8 @@ def run():
     p.ev(f"(() => {{ const b = document.querySelector('{n('showcase')} [data-part=fold]'); if (b && b.getAttribute('aria-expanded') === 'false') b.click(); }})()")
     tools = p.ev(f"document.querySelectorAll('{n('showcase')} [data-kind=card]').length") or 0
     check("every tool as a card", tools >= 20, tools)
-    page = p.ev(f"(document.querySelector('{S} [data-node$=\"/page_greenhouse_demo\"]') || {{dataset: {{}}}}).dataset.page")
-    check("the web's own pages (the greenhouse demo)", page == "?wasm=greenhouse_demo", page)
+    demos = p.ev(f"[...document.querySelectorAll('{n('showcase')} [data-kind=card]')].map(c => c.dataset.node).filter(n => /\\/(greenhouse|scene3d|skyglow|tm25)$/.test(n))") or []
+    check("the Bevy tools as cards (greenhouse, 3D scene, Skyglow, TM-25)", len(demos) == 4, demos)
     lab = p.ev(f"(document.querySelector('{S} [data-node$=\"/spectrum-lab\"]') || {{dataset: {{}}}}).dataset.node")
     p.ev(f"document.querySelector('{n(lab)}').querySelector('[data-part]').click()" if lab else "0")
     check("a tool's card opens its tab", wait(p, "!!document.querySelector('[data-screen=\"spectrum-lab\"]')", 10), lab)

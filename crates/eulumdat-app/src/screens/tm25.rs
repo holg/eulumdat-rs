@@ -6,14 +6,31 @@
 //! IES / ATLA, the spectrum, LightTools ray subsets, the quality report);
 //! the far field can become the app's luminaire.
 //!
-//! The host fills what only it knows (`file`, `info`, `loading`, `error`,
-//! `exports`), follows [`Tm25Panel::settings`] after the panel's events (it
-//! writes them into the viewer) and answers the intents ([`intent`]).
+//! The host hands over what the viewer says ([`Tm25Panel::take_viewer`]:
+//! the file, how far its reading is, its status (the analysis: quality,
+//! far field, cross sections, irradiance, horticulture, UV, spectrum), its
+//! files, the luminance map of the camera view), follows
+//! [`Tm25Panel::settings`] after the panel's events (it writes them into the
+//! viewer) and answers the intents ([`intent`]). The web page of the viewer
+//! (`?wasm=tm25`) hosts this panel too; there the viewer runs as a lazily
+//! loaded bundle and talks through the browser's storage.
+//!
+//! Also here: the channel mixer ([`mixer`]: blue and yellow ray files of a
+//! white LED into one), the PDF report and the hand-over of the kept rays to
+//! the goniometer.
+
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
 use crate::ui::node::{Column, Row};
 use crate::ui::{fill, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};
+
+pub mod analysis;
+pub mod mixer;
+
+use analysis::{colours, line_chart, short, Analysis, CameraView, LuminanceMap, Series, CHART};
+use mixer::{MixChannel, Mixer, SolveError};
 
 /// A shell that runs the TM-25 viewer.
 pub const CAP_TM25: &str = "tm25";
@@ -48,6 +65,13 @@ pub mod intent {
     /// Save a file only the viewer has: `{kind}` = `lighttools`,
     /// `lighttools_sampled` (binary ray subsets).
     pub const SAVE: &str = "tm25_save";
+    /// Open the mixer's file in the viewer: `{name, resource}` (the
+    /// resource holds the TM-25 bytes).
+    pub const OPEN_MIX: &str = "tm25_open_mix";
+    /// The kept rays as the goniometer's near-field source: the shell takes
+    /// them from the viewer (its file `gonio`), hands them over
+    /// ([`crate::screens::goniometer::hand_over`]) and opens the goniometer.
+    pub const GONIOMETER: &str = "tm25_goniometer";
 }
 
 /// How the rays are coloured (the viewer's `ColorMode`).
@@ -198,6 +222,15 @@ impl Tm25Exports {
     }
 }
 
+/// What a file picked in the panel is for.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Reading {
+    /// A channel of the mixer (its file name).
+    Channel(String),
+    /// A bin spectrum for the mixer's channel at this place.
+    Spectrum(usize),
+}
+
 /// The panel's state.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Tm25Panel {
@@ -208,6 +241,25 @@ pub struct Tm25Panel {
     pub loading: Option<Option<f32>>,
     pub error: String,
     pub exports: Option<Tm25Exports>,
+    /// The viewer's status (JSON) and what it says, typed.
+    pub status: Option<Arc<String>>,
+    pub analysis: Option<Arc<Analysis>>,
+    /// The viewer's files as JSON (for the report).
+    pub exports_raw: Option<Arc<String>>,
+    /// The luminance map the camera sees (JSON, typed) and how many rays
+    /// head towards it.
+    pub luminance_raw: Option<Arc<String>>,
+    pub luminance: Option<Arc<LuminanceMap>>,
+    pub camera_view: Option<CameraView>,
+    /// Seconds of exposure for the UV dose (0: one second).
+    pub exposure_s: f64,
+    /// The shell is making the PDF report.
+    pub report_busy: bool,
+    pub mixer: Mixer,
+    /// Files picked in the panel, by token, being read.
+    pub reading: Vec<(String, Reading)>,
+    /// The name of the bin spectrum file being read.
+    pub spectrum_name: String,
 }
 
 /// The counts of rays drawn offered.
@@ -235,6 +287,10 @@ pub struct ViewerState {
     pub error: Option<String>,
     pub status: Option<String>,
     pub exports: Option<String>,
+    /// The luminance map (JSON; empty: none) and the camera view (JSON;
+    /// empty: off), when they changed.
+    pub luminance: Option<String>,
+    pub camera_view: Option<String>,
 }
 
 impl Tm25Panel {
@@ -264,13 +320,70 @@ impl Tm25Panel {
         }
         if let Some(status) = v.status {
             self.info = Tm25Info::from_status(&status);
+            self.analysis = Analysis::from_status(&status).map(Arc::new);
+            self.status = Some(Arc::new(status));
             changed = true;
         }
         if let Some(exports) = v.exports {
             self.exports = Tm25Exports::from_json(&exports);
+            self.exports_raw = Some(Arc::new(exports));
+            changed = true;
+        }
+        if let Some(json) = v.luminance {
+            self.luminance = LuminanceMap::from_json(&json).map(Arc::new);
+            self.luminance_raw = (!json.is_empty()).then(|| Arc::new(json));
+            changed = true;
+        }
+        if let Some(json) = v.camera_view {
+            self.camera_view = CameraView::from_json(&json);
             changed = true;
         }
         changed
+    }
+
+    /// Another file is opened (its name): what was read of the last one
+    /// goes (the settings and the mixer stay).
+    pub fn new_file(&mut self, name: String) {
+        *self = Self {
+            file: Some(name),
+            loading: Some(None),
+            settings: std::mem::take(&mut self.settings),
+            mixer: std::mem::take(&mut self.mixer),
+            exposure_s: self.exposure_s,
+            reading: std::mem::take(&mut self.reading),
+            ..Self::default()
+        };
+    }
+
+    /// The PDF report's Typst source: the file's header, quality, far
+    /// field, spectrum, irradiance plane and (with the camera view on) the
+    /// luminance map.
+    pub fn report_source(&self) -> String {
+        let parse = |s: &Option<Arc<String>>| {
+            s.as_ref()
+                .and_then(|j| serde_json::from_str::<serde_json::Value>(j).ok())
+        };
+        let Some(status) = parse(&self.status) else {
+            return String::new();
+        };
+        let exports = parse(&self.exports_raw);
+        let luminance = parse(&self.luminance_raw).filter(|_| self.settings.show_camera_view);
+        let name = self.file.clone().unwrap_or_else(|| "rayfile".into());
+        let data = eulumdat_typst::tm25_report::from_json(
+            &status,
+            exports.as_ref(),
+            luminance.as_ref(),
+            &name,
+        );
+        eulumdat_typst::generate_tm25_report(&data)
+    }
+
+    /// The file's name without its ending.
+    fn stem(&self) -> String {
+        let name = self.file.clone().unwrap_or_else(|| "rayfile".into());
+        name.rsplit_once('.')
+            .map(|(a, _)| a.to_string())
+            .unwrap_or(name)
     }
 }
 
@@ -309,6 +422,7 @@ impl Screen for Tm25Panel {
             ui.notice("error", fill(&t.error, &[("{error}", self.error.clone())]))
                 .tone(Tone::Error);
         }
+        self.mixer_view(ui);
         let Some(file) = &self.file else {
             ui.hint(&t.none).id("none");
             return;
@@ -341,6 +455,9 @@ impl Screen for Tm25Panel {
             })
             .fact("rays", info.rays)
             .fact("kept", info.kept);
+        }
+        if let Some(a) = &self.analysis {
+            self.analysis_view(ui, a);
         }
         let s = &self.settings;
         ui.section("display", &t.display, |ui| {
@@ -404,6 +521,9 @@ impl Screen for Tm25Panel {
                 .decimals(3)
                 .enabled(s.show_camera_view)
                 .on_change(|m, v, _| m.settings.luminance_pixel_mm = v as f32);
+            if s.show_camera_view {
+                self.luminance_view(ui);
+            }
         })
         .collapsible()
         .closed();
@@ -535,12 +655,716 @@ impl Screen for Tm25Panel {
                         vec![t.lamp_lumens.clone(), format!("{:.1} lm", e.lamp_lumens)],
                     )],
                 );
+            } else {
+                ui.hint(&t.radiometric_note).id("radiometric");
             }
+            ui.row(|ui| {
+                let busy = self.report_busy;
+                ui.button("report", if busy { &t.report_busy } else { &t.report })
+                    .help(&t.report_hint)
+                    .hook("tm25-report")
+                    .enabled(!busy && self.status.is_some())
+                    .on_press(|m, cx| {
+                        m.report_busy = true;
+                        cx.effect(Effect::Report {
+                            name: format!("{}_report.pdf", m.stem()),
+                            typst: "report_typst".into(),
+                        });
+                    });
+                ui.button("goniometer", &t.goniometer)
+                    .hook("tm25-goniometer")
+                    .on_press(|_, cx| cx.intent(intent::GONIOMETER));
+            })
+            .wrap()
+            .id("more");
+            let kept = self.info.as_ref().map_or(0, |i| i.kept);
+            ui.hint(fill(&t.goniometer_hint, &[("{kept}", kept.to_string())]))
+                .id("goniometer_hint");
         })
         .hook("tm25-files");
+        let key = crate::ui::key_of(&(
+            self.status.as_ref().map(|s| s.len()),
+            self.exports_raw.as_ref().map(|s| s.len()),
+            self.luminance_raw.as_ref().map(|s| s.len()),
+            s.show_camera_view,
+        ));
+        ui.resource("report_typst", key, |m, _| {
+            Resource::text(m.report_source())
+        });
     }
 
-    fn derive(&mut self, _cx: &mut Cx<'_, Self>) {}
+    fn derive(&mut self, _cx: &mut Cx<'_, Self>) {
+        self.mixer.refresh();
+    }
+
+    fn data(&mut self, name: &str, _data: &serde_json::Value, _cx: &mut Cx<'_, Self>) {
+        // the shell is done with the report (made or failed)
+        if name == "report" {
+            self.report_busy = false;
+        }
+    }
+
+    fn bytes(&mut self, name: &str, bytes: Vec<u8>, cx: &mut Cx<'_, Self>) {
+        let Some(token) = name.strip_prefix("file:") else {
+            return;
+        };
+        let Some(at) = self.reading.iter().position(|(t, _)| t == token) else {
+            return;
+        };
+        let (_, reading) = self.reading.remove(at);
+        let env = cx.env;
+        let t = &env.locale.ui.tm25;
+        match reading {
+            Reading::Channel(file) => {
+                if bytes.is_empty() {
+                    self.mixer.reading.retain(|n| *n != file);
+                    return;
+                }
+                // a big file: read beside the UI
+                let slot = format!("mix_{}", crate::ui::key_of(&(token, file.as_str())));
+                let no_rays = fill(&t.mix_no_rays, &[("{name}", file.clone())]);
+                cx.spawn(
+                    &slot,
+                    move |_| mixer::load_channel(&file, bytes).map_err(|e| (file, e)),
+                    move |m, result, _| match result {
+                        Ok(loaded) => {
+                            m.mixer.reading.retain(|n| *n != loaded.name);
+                            m.mixer.channels.push(MixChannel(Arc::new(loaded)));
+                            m.mixer.own_split();
+                            m.mixer.message.clear();
+                        }
+                        Err((file, error)) => {
+                            m.mixer.reading.retain(|n| *n != file);
+                            m.mixer.message = if error.is_empty() {
+                                no_rays
+                            } else {
+                                format!("{file}: {error}")
+                            };
+                        }
+                    },
+                );
+            }
+            Reading::Spectrum(i) => {
+                let text = String::from_utf8_lossy(&bytes);
+                match mixer::parse_spectrum_txt(&text) {
+                    Some(table) => {
+                        if let Some(c) = self.mixer.channels.get_mut(i) {
+                            let old = &c.0;
+                            *c = MixChannel(Arc::new(mixer::Loaded {
+                                name: old.name.clone(),
+                                label: old.label.clone(),
+                                header: old.header.clone(),
+                                rays: old.rays.clone(),
+                                spectrum: Some((self.spectrum_name.clone(), table)),
+                            }));
+                        }
+                    }
+                    None => {
+                        self.mixer.message =
+                            fill(&t.mix_no_pairs, &[("{name}", self.spectrum_name.clone())])
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Tm25Panel {
+    /// What the status says: the quality check, the far field and its
+    /// cross sections, the irradiance on the plane, horticulture, UV, the
+    /// spectrum.
+    fn analysis_view(&self, ui: &mut Ui<'_, Self>, a: &Analysis) {
+        let env = ui.env();
+        let t = &env.locale.ui.tm25;
+        let [first, second] = colours(env.dark);
+        let key = crate::ui::key_of(&(self.status.as_ref().map(|s| s.len()), env.dark));
+        if let Some(error) = &a.error {
+            ui.notice(
+                "status_error",
+                fill(&t.error, &[("{error}", error.clone())]),
+            )
+            .tone(Tone::Error);
+            return;
+        }
+        ui.section("analysis", &t.analysis, |ui| {
+            if !a.title.is_empty() || !a.subtitle.is_empty() {
+                ui.label(&a.title).id("title");
+                if !a.subtitle.is_empty() {
+                    ui.hint(&a.subtitle).id("subtitle");
+                }
+            }
+            if let Some(q) = &a.quality {
+                ui.heading(&t.quality).id("quality_title");
+                let tone = if q.errors > 0 {
+                    Tone::Error
+                } else if q.warnings > 0 {
+                    Tone::Warning
+                } else {
+                    Tone::Good
+                };
+                ui.label(fill(
+                    &t.quality_line,
+                    &[
+                        ("{verdict}", q.verdict.clone()),
+                        ("{noise}", format!("{:.0}", q.noise * 100.0)),
+                    ],
+                ))
+                .id("verdict")
+                .tone(tone)
+                .fact("errors", q.errors)
+                .fact("warnings", q.warnings);
+                if !q.findings.is_empty() {
+                    let rows = q
+                        .findings
+                        .iter()
+                        .enumerate()
+                        .map(|(i, f)| {
+                            let tone = match f.severity.as_str() {
+                                "error" => Tone::Error,
+                                "warning" => Tone::Warning,
+                                _ => Tone::Muted,
+                            };
+                            Row::new(format!("f{i}"), vec![f.code.clone(), f.message.clone()])
+                                .tone(tone)
+                        })
+                        .collect();
+                    ui.table(
+                        "findings",
+                        vec![
+                            Column::new("code", &t.finding_code),
+                            Column::new("message", &t.finding_message),
+                        ],
+                        rows,
+                    );
+                }
+            }
+            if let Some(ff) = &a.far_field {
+                ui.heading(&t.far_field).id("far_field_title");
+                ui.svg("far_field", CHART, key, move |m, _| {
+                    let Some(ff) = m.analysis.as_ref().and_then(|a| a.far_field.as_ref()) else {
+                        return Resource::svg("");
+                    };
+                    let points = ff
+                        .gamma
+                        .iter()
+                        .copied()
+                        .zip(ff.relative.iter().copied())
+                        .collect();
+                    Resource::svg(line_chart(
+                        &[Series {
+                            points,
+                            colour: first,
+                            name: None,
+                        }],
+                        (0.0, 180.0),
+                        1.0,
+                        &[
+                            (0.0, "0°".into()),
+                            (90.0, "90°".into()),
+                            (180.0, "180°".into()),
+                        ],
+                        Some("100 %".into()),
+                    ))
+                })
+                .alt(&t.far_field)
+                .height(CHART.1 as f32);
+                ui.hint(fill(
+                    &t.far_field_line,
+                    &[
+                        ("{peak}", short(ff.peak)),
+                        ("{unit}", ff.unit.clone()),
+                        (
+                            "{half}",
+                            ff.half_deg
+                                .map_or_else(|| "–".to_string(), |h| format!("{h:.0}")),
+                        ),
+                    ],
+                ))
+                .id("far_field_line");
+                if !ff.cut_x.is_empty() {
+                    ui.heading(fill(&t.cuts, &[("{unit}", ff.unit.clone())]))
+                        .id("cuts_title");
+                    let (name_x, name_y) = (t.cut_x.clone(), t.cut_y.clone());
+                    ui.svg("cuts", CHART, key, move |m, _| {
+                        let Some(ff) = m.analysis.as_ref().and_then(|a| a.far_field.as_ref())
+                        else {
+                            return Resource::svg("");
+                        };
+                        let max = ff
+                            .cut_x
+                            .iter()
+                            .chain(&ff.cut_y)
+                            .map(|p| p.1)
+                            .fold(0.0, f64::max)
+                            .max(1e-12);
+                        Resource::svg(line_chart(
+                            &[
+                                Series {
+                                    points: ff.cut_x.clone(),
+                                    colour: first,
+                                    name: Some(name_x.as_str()),
+                                },
+                                Series {
+                                    points: ff.cut_y.clone(),
+                                    colour: second,
+                                    name: Some(name_y.as_str()),
+                                },
+                            ],
+                            (-90.0, 90.0),
+                            max,
+                            &[
+                                (-90.0, "−90°".into()),
+                                (0.0, "0°".into()),
+                                (90.0, "+90°".into()),
+                            ],
+                            Some(format!("{} {}", short(max), ff.unit)),
+                        ))
+                    })
+                    .alt(fill(&t.cuts, &[("{unit}", ff.unit.clone())]))
+                    .height(CHART.1 as f32);
+                    let axis = ff.cut_x.iter().find(|p| p.0 == 0.0).map_or(0.0, |p| p.1);
+                    let max = ff
+                        .cut_x
+                        .iter()
+                        .chain(&ff.cut_y)
+                        .map(|p| p.1)
+                        .fold(0.0, f64::max);
+                    ui.hint(fill(
+                        &t.cuts_line,
+                        &[
+                            ("{axis}", short(axis)),
+                            ("{max}", short(max)),
+                            ("{unit}", ff.unit.clone()),
+                        ],
+                    ))
+                    .id("cuts_line");
+                }
+            }
+            if let Some(ir) = &a.irradiance {
+                ui.heading(fill(&t.irradiance, &[("{z}", short(ir.z_mm))]))
+                    .id("irradiance_title");
+                if ir.radial.len() > 1 {
+                    ui.svg("irradiance", CHART, key, move |m, _| {
+                        let Some(ir) = m.analysis.as_ref().and_then(|a| a.irradiance.as_ref())
+                        else {
+                            return Resource::svg("");
+                        };
+                        let r_max = ir.radial.last().map_or(1.0, |p| p.0).max(1e-6);
+                        let p_max = ir.radial.iter().map(|p| p.1).fold(0.0, f64::max).max(1e-12);
+                        Resource::svg(line_chart(
+                            &[Series {
+                                points: ir.radial.clone(),
+                                colour: first,
+                                name: None,
+                            }],
+                            (0.0, r_max),
+                            p_max,
+                            &[
+                                (0.0, "r = 0".into()),
+                                (r_max, format!("{} mm", short(r_max))),
+                            ],
+                            Some(format!("{} {}", short(p_max), ir.unit)),
+                        ))
+                    })
+                    .alt(fill(&t.irradiance, &[("{z}", short(ir.z_mm))]))
+                    .height(CHART.1 as f32);
+                }
+                ui.hint(fill(
+                    &t.irradiance_line,
+                    &[
+                        ("{peak}", short(ir.peak)),
+                        ("{unit}", ir.unit.clone()),
+                        ("{captured}", format!("{:.0}", ir.captured * 100.0)),
+                        ("{half}", format!("{:.1}", ir.half_mm)),
+                    ],
+                ))
+                .id("irradiance_line");
+            }
+            if let Some(h) = &a.horticulture {
+                ui.heading(&t.horticulture).id("horticulture_title");
+                ui.label(fill(
+                    &t.ppf_line,
+                    &[
+                        ("{ppf}", format!("{:.2}", h.ppf)),
+                        ("{per_w}", format!("{:.2}", h.per_watt)),
+                    ],
+                ))
+                .id("ppf");
+                match h.ppfd_peak {
+                    Some(ppfd) => {
+                        ui.label(fill(&t.ppfd_line, &[("{ppfd}", format!("{ppfd:.1}"))]))
+                            .id("ppfd");
+                    }
+                    None => {
+                        ui.hint(&t.ppfd_hint).id("ppfd_hint");
+                    }
+                }
+            }
+            if let Some(uv) = &a.uv {
+                ui.heading(&t.uv).id("uv_title");
+                ui.hint(fill(
+                    &t.uv_line,
+                    &[
+                        ("{action}", uv.action.clone()),
+                        ("{k}", format!("{:.3}", uv.fraction)),
+                    ],
+                ))
+                .id("uv_line");
+                match uv.peak_effective {
+                    Some(peak) => {
+                        let seconds = if self.exposure_s > 0.0 {
+                            self.exposure_s
+                        } else {
+                            1.0
+                        };
+                        ui.number("exposure", &t.exposure, seconds)
+                            .range(1.0..=28_800.0)
+                            .decimals(0)
+                            .on_change(|m, v, _| m.exposure_s = v);
+                        let dose = peak * seconds;
+                        let share = dose / uv.limit.max(1e-12);
+                        ui.label(fill(
+                            &t.dose_line,
+                            &[
+                                ("{peak}", format!("{peak:.3e}")),
+                                ("{dose}", format!("{:.3}", dose / 10.0)),
+                                ("{pct}", format!("{:.0}", share * 100.0)),
+                                ("{limit}", format!("{:.0}", uv.limit)),
+                            ],
+                        ))
+                        .id("dose")
+                        .tone(if share >= 1.0 {
+                            Tone::Error
+                        } else {
+                            Tone::Good
+                        });
+                        if let Some(limit_s) = uv.seconds_to_limit {
+                            let text = if limit_s < 60.0 {
+                                fill(&t.limit_seconds, &[("{s}", format!("{limit_s:.1}"))])
+                            } else {
+                                fill(
+                                    &t.limit_minutes,
+                                    &[("{min}", format!("{:.1}", limit_s / 60.0))],
+                                )
+                            };
+                            ui.hint(text).id("limit");
+                        }
+                    }
+                    None => {
+                        ui.hint(&t.uv_hint).id("uv_hint");
+                    }
+                }
+            }
+            if let Some(sp) = &a.spectrum {
+                ui.heading(&t.spectrum_title).id("spectrum_title");
+                ui.svg("spectrum_chart", CHART, key, move |m, _| {
+                    let Some(sp) = m.analysis.as_ref().and_then(|a| a.spectrum.as_ref()) else {
+                        return Resource::svg("");
+                    };
+                    let (w0, w1) = (sp.wavelengths[0], sp.wavelengths[sp.wavelengths.len() - 1]);
+                    let max = sp.values.iter().copied().fold(0.0, f64::max).max(1e-12);
+                    let points = sp
+                        .wavelengths
+                        .iter()
+                        .copied()
+                        .zip(sp.values.iter().map(|v| v / max))
+                        .collect();
+                    Resource::svg(line_chart(
+                        &[Series {
+                            points,
+                            colour: first,
+                            name: None,
+                        }],
+                        (w0, w1),
+                        1.0,
+                        &[(w0, format!("{w0:.0} nm")), (w1, format!("{w1:.0} nm"))],
+                        Some("100 %".into()),
+                    ))
+                })
+                .alt(&t.spectrum_title)
+                .height(CHART.1 as f32);
+                let mut line = fill(
+                    &t.spectrum_line,
+                    &[(
+                        "{peak}",
+                        sp.peak_nm
+                            .map_or_else(|| "–".to_string(), |p| format!("{p:.0}")),
+                    )],
+                );
+                if sp.uv {
+                    line.push_str(&t.uv_false_colour);
+                }
+                ui.hint(line).id("spectrum_line");
+            }
+        })
+        .collapsible()
+        .hook("tm25-analysis");
+    }
+
+    /// The luminance map the camera sees, and how many rays head its way.
+    fn luminance_view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = &env.locale.ui.tm25;
+        if let Some(map) = &self.luminance {
+            ui.heading(fill(&t.luminance, &[("{unit}", map.unit.clone())]))
+                .id("luminance_title");
+            let key = crate::ui::key_of(&self.luminance_raw.as_ref().map(|s| s.len()));
+            let picture = ui.resource("luminance_png", key, |m, _| {
+                Resource::bytes(
+                    "image/png",
+                    m.luminance.as_ref().map(|l| l.png()).unwrap_or_default(),
+                )
+            });
+            ui.graphic("luminance", [0.0, 0.0, map.width as f64, map.height as f64])
+                .image(picture)
+                .alt(fill(&t.luminance, &[("{unit}", map.unit.clone())]))
+                .height(240.0)
+                .hook("tm25-luminance");
+            ui.hint(fill(
+                &t.luminance_range,
+                &[("{peak}", short(map.peak)), ("{unit}", map.unit.clone())],
+            ))
+            .id("luminance_range");
+            let rays = map.rays_per_lit_pixel;
+            ui.hint(fill(
+                &t.luminance_line,
+                &[
+                    ("{w}", map.width.to_string()),
+                    ("{h}", map.height.to_string()),
+                    ("{px}", format!("{:.3}", map.pixel_mm)),
+                    ("{ww}", format!("{:.2}", map.width as f64 * map.pixel_mm)),
+                    ("{hh}", format!("{:.2}", map.height as f64 * map.pixel_mm)),
+                    ("{mean}", short(map.mean_lit)),
+                    ("{unit}", map.unit.clone()),
+                    ("{rays}", format!("{rays:.0}")),
+                    ("{noise}", format!("{:.0}", 100.0 / rays.max(1e-9).sqrt())),
+                ],
+            ))
+            .id("luminance_line");
+        }
+        if let Some(cv) = self.camera_view {
+            ui.hint(fill(
+                &t.camera_line,
+                &[
+                    ("{selected}", cv.selected.to_string()),
+                    ("{total}", cv.total.to_string()),
+                    (
+                        "{pct}",
+                        format!("{:.2}", cv.selected as f64 / cv.total.max(1) as f64 * 100.0),
+                    ),
+                ],
+            ))
+            .id("camera_line");
+        }
+    }
+
+    /// The channel mixer: blue and yellow ray files of a white LED into one.
+    fn mixer_view(&self, ui: &mut Ui<'_, Self>) {
+        let env = ui.env();
+        let t = &env.locale.ui.tm25;
+        let mx = &self.mixer;
+        ui.section("mixer", &t.mixer, |ui| {
+            ui.hint(&t.mixer_about).id("about");
+            ui.file_pick("add", &t.mix_add)
+                .accept(&[".tm25ray", ".TM25RAY"])
+                .multiple()
+                .on_file(|m, file, cx| {
+                    m.reading.push((
+                        file.token.to_string(),
+                        Reading::Channel(file.name.to_string()),
+                    ));
+                    m.mixer.reading.push(file.name.to_string());
+                    cx.effect(Effect::ReadFile {
+                        token: file.token.to_string(),
+                    });
+                });
+            for name in &mx.reading {
+                ui.progress(
+                    &format!("reading_{}", crate::ui::key_of(name)),
+                    fill(&t.mix_reading, &[("{name}", name.clone())]),
+                );
+            }
+            for (i, c) in mx.channels.iter().enumerate() {
+                let l = &c.0;
+                ui.group(&format!("c{i}"), |ui| {
+                    ui.row(|ui| {
+                        ui.label(&l.label).id("label").tone(Tone::Accent);
+                        ui.button("remove", &t.mix_remove).on_press(move |m, _| {
+                            if i < m.mixer.channels.len() {
+                                m.mixer.channels.remove(i);
+                                m.mixer.own_split();
+                            }
+                        });
+                    })
+                    .id("head");
+                    let flux = if l.header.flags.luminous_flux {
+                        format!("{:.2} lm", l.lumens())
+                    } else {
+                        format!("{:.4} W", l.watts())
+                    };
+                    ui.hint(fill(
+                        &t.mix_channel_line,
+                        &[("{rays}", l.rays.len().to_string()), ("{flux}", flux)],
+                    ))
+                    .id("rays");
+                    let spectrum = match (&l.spectrum, l.header.shared_spectrum()) {
+                        (Some((name, table)), _) => fill(
+                            &t.mix_spectrum_file,
+                            &[("{name}", name.clone()), ("{n}", table.len().to_string())],
+                        ),
+                        (None, Some(table)) if table.len() > 1 => fill(
+                            &t.mix_spectrum_header,
+                            &[
+                                ("{from}", format!("{:.0}", table.wavelengths_nm[0])),
+                                (
+                                    "{to}",
+                                    format!("{:.0}", table.wavelengths_nm[table.len() - 1]),
+                                ),
+                            ],
+                        ),
+                        _ => t.mix_no_spectrum.clone(),
+                    };
+                    ui.hint(spectrum).id("spectrum");
+                    let share = mx.fractions.get(i).copied().unwrap_or(0.0) * 100.0;
+                    ui.number("share", &t.mix_share, share)
+                        .range(0.0..=100.0)
+                        .decimals(2)
+                        .on_change(move |m, v, _| {
+                            if let Some(f) = m.mixer.fractions.get_mut(i) {
+                                *f = (v / 100.0).max(0.0);
+                            }
+                        });
+                    ui.file_pick("bin", &t.mix_bin)
+                        .accept(&[".txt", ".sre", ".csv"])
+                        .on_file(move |m, file, cx| {
+                            m.spectrum_name = file.name.to_string();
+                            m.reading
+                                .push((file.token.to_string(), Reading::Spectrum(i)));
+                            cx.effect(Effect::ReadFile {
+                                token: file.token.to_string(),
+                            });
+                        });
+                })
+                .hook("tm25-mix-channel");
+            }
+            if mx.channels.len() >= 2 {
+                ui.row(|ui| {
+                    ui.number("target", &t.mix_target, mx.target_cct)
+                        .range(1500.0..=20_000.0)
+                        .decimals(0)
+                        .on_change(|m, v, _| m.mixer.target_cct = v);
+                    ui.button("solve", &t.mix_solve).on_press(|m, cx| {
+                        let t = &cx.env.locale.ui.tm25;
+                        match mixer::solve_split(&m.mixer.channels, m.mixer.target_cct) {
+                            Ok(f) => {
+                                m.mixer.fractions = vec![f, 1.0 - f];
+                                m.mixer.message.clear();
+                            }
+                            Err(SolveError::NotTwo) => m.mixer.message = t.mix_two.clone(),
+                            Err(SolveError::Outside(lo, hi)) => {
+                                m.mixer.message = fill(
+                                    &t.mix_outside,
+                                    &[
+                                        ("{target}", format!("{:.0}", m.mixer.target_cct)),
+                                        ("{lo}", format!("{lo:.0}")),
+                                        ("{hi}", format!("{hi:.0}")),
+                                    ],
+                                )
+                            }
+                        }
+                    });
+                    ui.button("own", &t.mix_own)
+                        .on_press(|m, _| m.mixer.own_split());
+                })
+                .wrap()
+                .id("split");
+                if let Some(p) = &mx.preview {
+                    let lmw = if p.lumens > 0.0 && p.watts > 0.0 {
+                        fill(
+                            &t.mix_preview_lmw,
+                            &[("{lmw}", format!("{:.1}", p.lumens / p.watts))],
+                        )
+                    } else {
+                        String::new()
+                    };
+                    let (text, far) = match p.colour {
+                        Some((cct, duv, x, y)) => (
+                            fill(
+                                &t.mix_preview,
+                                &[
+                                    ("{cct}", format!("{cct:.0}")),
+                                    ("{duv}", format!("{duv:+.4}")),
+                                    ("{x}", format!("{x:.4}")),
+                                    ("{y}", format!("{y:.4}")),
+                                    ("{lm}", format!("{:.2}", p.lumens)),
+                                    ("{w}", format!("{:.4}", p.watts)),
+                                ],
+                            ),
+                            duv.abs() > 0.006,
+                        ),
+                        None => (
+                            fill(
+                                &t.mix_no_common,
+                                &[
+                                    ("{lm}", format!("{:.2}", p.lumens)),
+                                    ("{w}", format!("{:.4}", p.watts)),
+                                ],
+                            ),
+                            false,
+                        ),
+                    };
+                    ui.label(text + &lmw)
+                        .id("preview")
+                        .tone(if far { Tone::Warning } else { Tone::Normal })
+                        .fact(
+                            "cct",
+                            p.colour.map_or_else(String::new, |c| format!("{:.0}", c.0)),
+                        );
+                    if far {
+                        ui.hint(&t.mix_duv_far).id("duv_far");
+                    }
+                }
+                ui.toggle("indexed", &t.mix_indexed, mx.indexed)
+                    .on_change(|m, on, _| m.mixer.indexed = on);
+                let name = mixer::mix_name(&mx.channels);
+                let file = ui.resource("mix_file", mx.key(), |m, _| {
+                    match mixer::build(&m.mixer.channels, &m.mixer.fractions, m.mixer.indexed) {
+                        Ok((_, bytes)) => Resource::bytes("application/octet-stream", bytes),
+                        Err(_) => Resource::bytes("application/octet-stream", Vec::new()),
+                    }
+                });
+                ui.row(|ui| {
+                    let (open_name, open_res) = (name.clone(), file.id.clone());
+                    ui.button("open", &t.mix_open)
+                        .primary()
+                        .hook("tm25-mix-open")
+                        .on_press(move |_, cx| {
+                            cx.intent_with(
+                                intent::OPEN_MIX,
+                                serde_json::json!({ "name": open_name, "resource": open_res }),
+                            )
+                        });
+                    let (save_name, save_res) = (name.clone(), file.id.clone());
+                    ui.button("save", &t.mix_save).on_press(move |_, cx| {
+                        cx.effect(Effect::SaveFile {
+                            name: save_name.clone(),
+                            mime: "application/octet-stream".into(),
+                            resource: save_res.clone(),
+                        })
+                    });
+                })
+                .wrap()
+                .id("actions");
+            }
+            if !mx.message.is_empty() {
+                ui.notice("message", &mx.message).tone(Tone::Warning);
+            }
+        })
+        .collapsible()
+        .closed()
+        .hook("tm25-mixer")
+        .fact("channels", mx.channels.len());
+    }
 }
 
 #[cfg(test)]

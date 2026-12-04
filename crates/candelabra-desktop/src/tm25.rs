@@ -17,12 +17,14 @@ pub struct Tm25Tool {
     path: Option<std::path::PathBuf>,
     /// The user closed the viewer's window (until a file is opened again).
     closed: bool,
-    /// The viewer's loads and status changes the panel has, and the
-    /// settings the viewer has.
-    seen: (u64, u64),
+    /// The viewer's loads, status and camera-view changes the panel has,
+    /// and the settings the viewer has.
+    seen: (u64, u64, u64),
     sent: Option<Tm25View>,
     /// A file only the viewer has, asked for (`lighttools` …).
     save: Option<String>,
+    /// The kept rays are asked for by the goniometer.
+    to_goniometer: bool,
     /// Where files are written without asking (scripted runs).
     pub save_dir: Option<std::path::PathBuf>,
     /// The panel's effects the app answers (saving a text file, another
@@ -37,9 +39,10 @@ impl Tm25Tool {
             env: env.clone(),
             path: None,
             closed: false,
-            seen: (0, 0),
+            seen: (0, 0, 0),
             sent: None,
             save: None,
+            to_goniometer: false,
             save_dir: None,
             pending: Vec::new(),
         };
@@ -67,15 +70,9 @@ impl Tm25Tool {
             .unwrap_or_default();
         self.path = Some(path);
         self.closed = false;
-        self.seen = (0, 0);
+        self.seen = (0, 0, 0);
         self.sent = None;
-        self.panel.update::<Tm25Panel>(|m| {
-            m.file = Some(name);
-            m.info = None;
-            m.exports = None;
-            m.error.clear();
-            m.loading = Some(None);
-        });
+        self.panel.update::<Tm25Panel>(|m| m.new_file(name));
     }
 
     /// The viewer for the event loop (none before a file, or after the user
@@ -133,6 +130,26 @@ impl Tm25Tool {
                 Effect::Intent { name, arg } if name == intent::SAVE => {
                     self.save = arg.get("kind").and_then(|k| k.as_str()).map(str::to_string);
                 }
+                // the mixer's file: written where the viewer can stream it
+                Effect::Intent { name, arg } if name == intent::OPEN_MIX => {
+                    let text = |k: &str| arg.get(k).and_then(|v| v.as_str()).unwrap_or_default();
+                    let bytes = match self.panel.resource(text("resource")) {
+                        Some(eulumdat_app::ui::Resource::Bytes { bytes, .. }) => bytes,
+                        _ => Vec::new(),
+                    };
+                    if !bytes.is_empty() {
+                        let dir = std::env::temp_dir().join("candelabra");
+                        let path = dir.join(text("name"));
+                        if std::fs::create_dir_all(&dir).is_ok()
+                            && std::fs::write(&path, bytes).is_ok()
+                        {
+                            self.open(path);
+                        }
+                    }
+                }
+                Effect::Intent { name, .. } if name == intent::GONIOMETER => {
+                    self.to_goniometer = true;
+                }
                 other => self.pending.push(other),
             }
         }
@@ -163,6 +180,8 @@ impl Tm25Tool {
             error: state.error,
             status: state.status,
             exports: state.exports,
+            luminance: state.luminance,
+            camera_view: state.camera_view,
         };
         let changed = self.panel.model(|m: &Tm25Panel| {
             let mut copy = m.clone();
@@ -171,6 +190,21 @@ impl Tm25Tool {
         let shown = matches!(changed, Some(Some(_)));
         if let Some(Some(model)) = changed {
             self.panel.update::<Tm25Panel>(|m| *m = model);
+        }
+        // the kept rays to the goniometer, which is shown next
+        if std::mem::take(&mut self.to_goniometer) {
+            if let Some(bytes) = eulumdat_bevy::tm25::host_file(world, "gonio") {
+                let name = self
+                    .panel
+                    .model(|m: &Tm25Panel| m.file.clone())
+                    .flatten()
+                    .unwrap_or_else(|| "rays.TM25RAY".into());
+                eulumdat_app::screens::goniometer::hand_over(&self.env.app, &name, bytes);
+                self.pending.push(Effect::Navigate {
+                    route: "goniometer".into(),
+                    link: Vec::new(),
+                });
+            }
         }
         if let Some(kind) = self.save.take() {
             if let Some(bytes) = eulumdat_bevy::tm25::host_file(world, &kind) {

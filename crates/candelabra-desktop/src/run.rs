@@ -123,6 +123,8 @@ impl Options {
             eulumdat_app::screens::light_scene::CAP_PLACE_PICKER,
             eulumdat_app::screens::skyglow::CAP_SKYGLOW,
             eulumdat_app::screens::tm25::CAP_TM25,
+            eulumdat_app::screens::scene3d::CAP_SCENE3D,
+            eulumdat_app::screens::catalog::CAP_GREENHOUSE,
         ]);
         // what a build with more in it adds (gldf.icu's 3D viewer)
         if crate::hooks::bevy().is_some() {
@@ -198,7 +200,10 @@ impl BevyWindow {
         let options = eulumdat_bevy::host::HostOptions {
             assets: match &wanted {
                 Wanted::Skyglow { assets, .. } => assets.clone(),
-                Wanted::Tm25 { .. } | Wanted::Gldf { .. } => None,
+                Wanted::Tm25 { .. }
+                | Wanted::Scene3d { .. }
+                | Wanted::Greenhouse { .. }
+                | Wanted::Gldf { .. } => None,
             },
             ..Default::default()
         };
@@ -219,6 +224,13 @@ impl BevyWindow {
                 Wanted::Tm25 { path, .. } => {
                     app.add_plugins(eulumdat_bevy::tm25::Tm25ViewerPlugin)
                         .insert_resource(eulumdat_bevy::tm25::Tm25StartFile(Some(path)));
+                }
+                // (its luminaire and settings follow from the app: Scene3dTool)
+                Wanted::Scene3d { .. } => {
+                    app.add_plugins(eulumdat_bevy::viewer::EulumdatViewerPlugin::default());
+                }
+                Wanted::Greenhouse { .. } => {
+                    app.add_plugins(eulumdat_bevy::greenhouse::GreenhousePlugin::default());
                 }
                 Wanted::Gldf { .. } => {}
             },

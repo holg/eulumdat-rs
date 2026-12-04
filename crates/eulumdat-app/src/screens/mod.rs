@@ -88,6 +88,7 @@ pub mod ppfd;
 pub mod project_editor;
 pub mod projects;
 pub mod quiz;
+pub mod scene3d;
 pub mod sensor_compare;
 pub mod sensor_planning;
 pub mod sensors;
@@ -139,6 +140,7 @@ pub const ROUTES: &[&str] = &[
     globe::GlobePanel::ROUTE,
     skyglow::SkyglowPanel::ROUTE,
     tm25::Tm25Panel::ROUTE,
+    scene3d::Scene3dPanel::ROUTE,
     #[cfg(feature = "lisp")]
     lisp::LispConsole::ROUTE,
     #[cfg(feature = "gldf")]
@@ -197,6 +199,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         globe::GlobePanel::ROUTE => Some(boxed::<globe::GlobePanel>(env, link)),
         skyglow::SkyglowPanel::ROUTE => Some(boxed::<skyglow::SkyglowPanel>(env, link)),
         tm25::Tm25Panel::ROUTE => Some(boxed::<tm25::Tm25Panel>(env, link)),
+        scene3d::Scene3dPanel::ROUTE => Some(boxed::<scene3d::Scene3dPanel>(env, link)),
         #[cfg(feature = "lisp")]
         lisp::LispConsole::ROUTE => Some(boxed::<lisp::LispConsole>(env, link)),
         #[cfg(feature = "gldf")]

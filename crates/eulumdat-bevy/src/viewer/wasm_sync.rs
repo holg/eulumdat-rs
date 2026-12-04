@@ -4,8 +4,6 @@
 //! When the editor saves LDT data to localStorage, the viewer picks it up.
 //! ViewerSettings can also be synced via localStorage for UI controls.
 
-#[cfg(all(target_arch = "wasm32", feature = "wasm-sync"))]
-use super::SceneType;
 use super::ViewerSettings;
 use bevy::prelude::*;
 use eulumdat::Eulumdat;
@@ -200,8 +198,11 @@ pub fn load_viewer_settings_from_local_storage(
 
 /// Parse ViewerSettings from JSON string.
 /// Preserves ldc_data from current settings since it's synced separately.
-#[cfg(all(target_arch = "wasm32", feature = "wasm-sync"))]
-fn parse_viewer_settings_json(json: &str, current: &ViewerSettings) -> Option<ViewerSettings> {
+/// (Also what a native host hands over: [`super::host::set_settings_json`].)
+pub(crate) fn parse_viewer_settings_json(
+    json: &str,
+    current: &ViewerSettings,
+) -> Option<ViewerSettings> {
     // Simple JSON parsing without serde dependency
     // Format: {"scene_type":0,"room_width":4.0,"room_length":5.0,...}
 
@@ -231,13 +232,13 @@ fn parse_viewer_settings_json(json: &str, current: &ViewerSettings) -> Option<Vi
     };
 
     let scene_type = match get_u8("scene_type")? {
-        0 => SceneType::Room,
-        1 => SceneType::Road,
-        2 => SceneType::Parking,
-        3 => SceneType::Outdoor,
-        4 => SceneType::DesignerExterior,
-        5 => SceneType::DesignerInterior,
-        _ => SceneType::Room,
+        0 => super::SceneType::Room,
+        1 => super::SceneType::Road,
+        2 => super::SceneType::Parking,
+        3 => super::SceneType::Outdoor,
+        4 => super::SceneType::DesignerExterior,
+        5 => super::SceneType::DesignerInterior,
+        _ => super::SceneType::Room,
     };
 
     Some(ViewerSettings {

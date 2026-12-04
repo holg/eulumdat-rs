@@ -429,6 +429,16 @@ pub struct Tm25Data {
     changes: u64,
 }
 
+/// The luminance map and the camera view as JSON for a host that runs the
+/// viewer in a view of its own (the web page reads the same from the
+/// browser's storage), with a count of their changes ([`host_state`]).
+#[derive(Resource, Default)]
+pub struct HostViews {
+    pub luminance: Option<String>,
+    pub camera: Option<String>,
+    pub changes: u64,
+}
+
 #[derive(Resource, Default)]
 #[allow(dead_code)] // `last_json` is only used on wasm32
 struct SettingsSync {
@@ -502,6 +512,7 @@ impl Plugin for Tm25ViewerPlugin {
                 file: None,
             })
             .init_resource::<Tm25StartFile>()
+            .init_resource::<HostViews>()
             .insert_resource(ClearColor(Color::srgb(0.05, 0.06, 0.08)))
             .add_systems(Startup, setup)
             .add_systems(
@@ -1563,6 +1574,7 @@ fn camera_view(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     existing: Query<Entity, With<CamViewEntity>>,
+    mut views: ResMut<HostViews>,
 ) {
     let clear = |commands: &mut Commands| {
         for e in &existing {
@@ -1580,8 +1592,8 @@ fn camera_view(
         if state.last_dir.is_some() {
             clear(&mut commands);
             state.last_dir = None;
-            publish_camera_view(0, 0, 0.0);
-            publish_luminance(None);
+            publish_camera_view(&mut views, 0, 0, 0.0);
+            publish_luminance(&mut views, None);
         }
         return;
     }
@@ -1610,6 +1622,7 @@ fn camera_view(
     clear(&mut commands);
     // Luminance map of the kept rays from this direction (docs/luminance.md).
     publish_luminance(
+        &mut views,
         eulumdat_tm25::luminance_map(&l.rays, l.flux_kind(), v, cone, pixel, 96).as_ref(),
     );
 
@@ -1635,7 +1648,7 @@ fn camera_view(
         }
     }
     state.last_count = n;
-    publish_camera_view(n, l.rays.len(), cone);
+    publish_camera_view(&mut views, n, l.rays.len(), cone);
     if !pos.is_empty() {
         commands.spawn((
             Mesh3d(meshes.add(line_mesh(pos, col))),
@@ -1645,76 +1658,73 @@ fn camera_view(
     }
 }
 
-/// The luminance map as JSON in `localStorage["tm25_luminance"]` for the
-/// shell: parameters, statistics and the row-major pixel values.
-fn publish_luminance(m: Option<&eulumdat_tm25::LuminanceMap>) {
+/// The luminance map as JSON (parameters, statistics and the row-major
+/// pixel values): what the shell shows beside the viewer.
+pub fn luminance_json(m: &eulumdat_tm25::LuminanceMap) -> String {
+    // 4 significant digits keep a 96 × 96 map under 100 KB.
+    let values: Vec<f64> = m
+        .values
+        .iter()
+        .map(|v| {
+            if *v == 0.0 {
+                0.0
+            } else {
+                let e = 10f64.powi(3 - v.abs().log10().floor() as i32);
+                (v * e).round() / e
+            }
+        })
+        .collect();
+    serde_json::json!({
+        "unit": m.unit(),
+        "pixel_mm": m.pixel_mm,
+        "cone_deg": m.cone_deg,
+        "width": m.width,
+        "height": m.height,
+        "origin_mm": m.origin_mm,
+        "direction": m.direction,
+        "peak": m.peak,
+        "mean_lit": m.mean_lit,
+        "lit_pixels": m.lit_pixels,
+        "rays": m.rays,
+        "rays_per_lit_pixel": m.rays_per_lit_pixel,
+        "values": values,
+    })
+    .to_string()
+}
+
+/// The luminance map for the shell: in the host's [`HostViews`], and on the
+/// web in `localStorage["tm25_luminance"]`.
+fn publish_luminance(views: &mut HostViews, m: Option<&eulumdat_tm25::LuminanceMap>) {
+    let json = m.map(luminance_json);
     #[cfg(target_arch = "wasm32")]
-    {
-        let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else {
-            return;
-        };
-        match m {
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        match &json {
             None => {
                 let _ = storage.remove_item("tm25_luminance");
             }
-            Some(m) => {
-                // 4 significant digits keep a 96 × 96 map under 100 KB.
-                let values: Vec<f64> = m
-                    .values
-                    .iter()
-                    .map(|v| {
-                        if *v == 0.0 {
-                            0.0
-                        } else {
-                            let e = 10f64.powi(3 - v.abs().log10().floor() as i32);
-                            (v * e).round() / e
-                        }
-                    })
-                    .collect();
-                let json = serde_json::json!({
-                    "unit": m.unit(),
-                    "pixel_mm": m.pixel_mm,
-                    "cone_deg": m.cone_deg,
-                    "width": m.width,
-                    "height": m.height,
-                    "origin_mm": m.origin_mm,
-                    "direction": m.direction,
-                    "peak": m.peak,
-                    "mean_lit": m.mean_lit,
-                    "lit_pixels": m.lit_pixels,
-                    "rays": m.rays,
-                    "rays_per_lit_pixel": m.rays_per_lit_pixel,
-                    "values": values,
-                });
-                let _ = storage.set_item("tm25_luminance", &json.to_string());
+            Some(json) => {
+                let _ = storage.set_item("tm25_luminance", json);
             }
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Some(m) = m {
-        debug!(
-            "luminance map {}×{} px, peak {:.4} {}",
-            m.width,
-            m.height,
-            m.peak,
-            m.unit()
-        );
+    if views.luminance != json {
+        views.luminance = json;
+        views.changes += 1;
     }
 }
 
-fn publish_camera_view(selected: usize, total: usize, cone: f32) {
+/// How many of the kept rays head towards the camera: in the host's
+/// [`HostViews`], and on the web in `localStorage["tm25_camera_view"]`.
+fn publish_camera_view(views: &mut HostViews, selected: usize, total: usize, cone: f32) {
+    let json = format!("{{\"selected\":{selected},\"total\":{total},\"cone_deg\":{cone}}}");
     #[cfg(target_arch = "wasm32")]
-    {
-        if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
-            let _ = storage.set_item(
-                "tm25_camera_view",
-                &format!("{{\"selected\":{selected},\"total\":{total},\"cone_deg\":{cone}}}"),
-            );
-        }
+    if let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) {
+        let _ = storage.set_item("tm25_camera_view", &json);
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        debug!("camera view: {selected}/{total} within {cone}°");
+    let json = (total > 0).then_some(json);
+    if views.camera != json {
+        views.camera = json;
+        views.changes += 1;
     }
 }
 

@@ -130,13 +130,13 @@ const SHELLS: [Shell; 5] = [
             ("open_url", "a new tab"),
             ("toast", "at the foot of the page"),
             ("store", "localStorage, `eulumdat_<key>`"),
-            ("navigate", "the page of one screen: another page. In the editor: not yet"),
+            ("navigate", "the page of one screen: another page. In the editor: the tool's tab, else its own page (`?screen=`), the web's demo pages"),
             ("set_link", "the address bar"),
             ("intent", "the host (the older view a fragment lives in)"),
         ],
         engines: &[
             ("light_scene", "the Light scene tab draws beside its panel (not yet through a `viewport` node)"),
-            ("bevy:*", "lazy bundles of their own pages (not yet through a `viewport` node)"),
+            ("bevy:*", "lazy bundles: the 3D Scene tab, the TM-25, Skyglow and greenhouse pages; the TM-25 viewer and the 3D scene with the shared panels (not yet through a `viewport` node)"),
         ],
         tests: "`crates/eulumdat-wasm/checks` in a browser (real mouse and key input), in process and with `?wire=1`",
     },
@@ -160,8 +160,8 @@ const SHELLS: [Shell; 5] = [
             ("intent", "the app: appearance, language, menus, the Light scene's, the globe's and the Bevy tools' hand-overs"),
         ],
         engines: &[
-            ("light_scene", "a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on macOS (not yet through a `viewport` node)"),
-            ("bevy:*", "`BevyView` in the app's view: TM-25 viewer, Skyglow"),
+            ("light_scene", "a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on the Mac, iPhone and iPad (frames on a thread of their own there; not yet through a `viewport` node)"),
+            ("bevy:*", "`BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene, greenhouse"),
         ],
         tests: "`swift test` (the store against the real session; the golden files)",
     },
@@ -186,7 +186,7 @@ const SHELLS: [Shell; 5] = [
         ],
         engines: &[
             ("light_scene", "a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node)"),
-            ("bevy:*", "a second window of the app's event loop: Skyglow, TM-25 viewer (GLDF 3D in the local build)"),
+            ("bevy:*", "a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene, greenhouse (GLDF 3D in the local build)"),
         ],
         tests: "`cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree)",
     },
@@ -334,7 +334,7 @@ fn page() -> String {
     let _ = writeln!(w, "| Tested by | {} |", SHELLS.map(|s| s.tests).join(" | "));
     let _ = writeln!(
         w,
-        "\nCompose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.\n"
+        "\nArkUI (HarmonyOS) is compiled, not yet run on a device.\n"
     );
 
     let _ = writeln!(w, "### What each does for a screen's effects\n");

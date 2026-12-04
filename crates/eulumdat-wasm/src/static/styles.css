@@ -2685,6 +2685,165 @@ button.ui-section-head {
     font-size: 12px;
 }
 
+/* the 3D Scene tab (shell::bevy_scene): the shared panel beside the
+   canvas the Bevy bundle draws on */
+.bevy-scene-container {
+    width: 100%;
+    height: 100%;
+    min-height: 560px;
+    position: relative;
+    display: flex;
+}
+
+.scene3d-panel {
+    width: 280px;
+    flex: none;
+    padding: 10px 12px;
+    overflow-y: auto;
+    font-size: 13px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+}
+
+.scene3d-panel.folded {
+    width: 44px;
+    padding: 8px 6px;
+}
+
+.scene3d-fold {
+    width: 100%;
+    margin-bottom: 10px;
+    padding: 5px;
+    color: var(--text-primary);
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.scene3d-stage {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+}
+
+.scene3d-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+}
+
+.scene3d-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.8);
+}
+
+.scene3d-overlay.clickable {
+    cursor: pointer;
+}
+
+.scene3d-overlay-icon {
+    font-size: 44px;
+}
+
+.scene3d-overlay-title {
+    font-size: 18px;
+}
+
+.scene3d-overlay-note {
+    font-size: 13px;
+    color: #aaa;
+    max-width: 420px;
+    text-align: center;
+}
+
+.scene3d-overlay-button {
+    padding: 10px 22px;
+    font-size: 15px;
+    color: #fff;
+    background: #2a78d6;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.scene3d-error {
+    color: #e66767;
+}
+
+.scene3d-keys {
+    position: absolute;
+    left: 50%;
+    bottom: 10px;
+    transform: translateX(-50%);
+    padding: 6px 12px;
+    font-size: 12px;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.6);
+    border-radius: 4px;
+    pointer-events: none;
+}
+
+/* the TM-25 viewer's page (?wasm=tm25): the Bevy bundle draws the whole
+   window, the shared panel (shell::tm25_viewer) floats over it */
+.tm25-page {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: #0d0f14;
+}
+
+.tm25-canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+}
+
+.tm25-file-input {
+    display: none;
+}
+
+.tm25-panel {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    padding: 12px 14px;
+    font-size: 13px;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    opacity: 0.96;
+}
+
+.tm25-loader {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    padding: 12px 18px;
+    border-radius: 10px;
+    color: var(--text-primary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+}
+
+.tm25-loader-error {
+    color: var(--error, #d03b3b);
+}
+
 /* the Street Design tab: a shared screen (shell::street_tab) */
 .street-page {
     font-size: 13px;

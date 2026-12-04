@@ -33,7 +33,7 @@ egui-winit = { version = "0.38", default-features = false, features = ["clipboar
 egui_system_font_provider = "0.38"
 eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export", "templates", "gldf", "lisp", "gldf-lisp"] }
 # the Bevy demos (Skyglow) in a window of the app's own event loop
-eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["host", "post-process", "bevy-ui", "tm25"] }
+eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["host", "post-process", "bevy-ui", "tm25", "viewer"] }
 eulumdat-i18n.workspace = true
 # the Light scene: the web's viewer and path tracer, on this app's wgpu device
 eulumdat-rt = { workspace = true, features = ["native"] }

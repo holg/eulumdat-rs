@@ -86,6 +86,8 @@ public final class AppShell {
     public private(set) var skyglowScene = "urban"
     /// The TM-25 viewer's panel while it is shown.
     @ObservationIgnored public private(set) var tm25Store: ScreenStore?
+    /// The 3D scene viewer's panel while it is shown.
+    @ObservationIgnored public private(set) var scene3dStore: ScreenStore?
     /// The ray file the TM-25 viewer shows (another one starts it again).
     public private(set) var tm25Path = ""
     /// The TM-25 viewer running now (its files are asked from it).
@@ -120,6 +122,8 @@ public final class AppShell {
         caps.append("place_picker")
         caps.append("skyglow")
         caps.append("tm25")
+        caps.append("scene3d")
+        caps.append("greenhouse")
         env = ScreenEnv(
             lang: lang ?? stored["language"] ?? ScreenEnv.systemLanguage,
             dark: Self.dark(theme, system: dark), compact: compact, caps: caps, stored: stored)
@@ -281,6 +285,23 @@ public final class AppShell {
         return store
     }
 
+    /// The 3D scene viewer's panel, made when it is first shown (the link it
+    /// was asked with: a scene).
+    public func scene3dParts() -> ScreenStore? {
+        if let open = scene3dStore { return open }
+        var env = env
+        env.stored = kept.all
+        guard let session = try? scene3dPanel(env: env.json, link: links["scene3d"] ?? "") else { return nil }
+        let store = ScreenStore(session: session)
+        store.kept = kept
+        store.onEffect = { [weak self, weak store] effect in
+            guard let self, let store else { return }
+            self.answer(effect, of: store)
+        }
+        scene3dStore = store
+        return store
+    }
+
     /// The TM-25 viewer's panel, made when it is first shown.
     public func tm25Parts() -> ScreenStore? {
         if let open = tm25Store { return open }
@@ -320,6 +341,7 @@ public final class AppShell {
         case "globe": return globe?.panel
         case "skyglow": return skyglowStore
         case "tm25": return tm25Store
+        case "scene3d": return scene3dStore
         case let route?: return store(for: route)
         case nil: return nil
         }
@@ -384,6 +406,24 @@ public final class AppShell {
                 store.exporting = FileToExport(
                     id: Int.random(in: 1...Int.max), name: stem + (kind == "lighttools_sampled" ? "_sampled.ray" : ".ray"),
                     mime: "application/octet-stream", data: data, share: false)
+            }
+        // the mixer's file: written where the viewer can stream it
+        case "intent" where effect.intent == "tm25_open_mix":
+            let name = effect.arg.string("name")
+            if let found = store.session.resource(id: effect.arg.string("resource")), !found.bytes.isEmpty {
+                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("candelabra")
+                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appendingPathComponent(name.isEmpty ? "mix.TM25RAY" : name)
+                if (try? Data(found.bytes).write(to: file)) != nil {
+                    tm25Path = file.path
+                }
+            }
+        // the viewer's kept rays to the goniometer
+        case "intent" where effect.intent == "tm25_goniometer":
+            if let data = tm25View?.tm25File(kind: "gonio"), !data.isEmpty {
+                let name = URL(fileURLWithPath: tm25Path).lastPathComponent
+                appHandRaysToGoniometer(name: name.isEmpty ? "rays.TM25RAY" : name, bytes: data)
+                go("goniometer")
             }
         case "intent" where effect.intent == "globe_use":
             back(with: effect.arg["place"])
@@ -513,6 +553,7 @@ public final class AppShell {
     private var allStores: [ScreenStore] {
         Array(stores.values) + (bar.map { [$0] } ?? []) + (lightScene.map { [$0.panel] } ?? [])
             + (globe.map { [$0.panel] } ?? []) + (skyglowStore.map { [$0] } ?? []) + (tm25Store.map { [$0] } ?? [])
+            + (scene3dStore.map { [$0] } ?? [])
     }
 }
 
@@ -592,6 +633,11 @@ public struct AppShellView: View {
                 SkyglowToolView(panel: panel, scene: shell.skyglowScene, assets: AppShell.bevyAssets)
             } else if shell.route == "tm25", let panel = shell.tm25Parts() {
                 Tm25ToolView(panel: panel, path: shell.tm25Path, onMake: { shell.tm25View = $0 })
+                    .background(.background)
+            } else if shell.route == "greenhouse" {
+                GreenhouseToolView()
+            } else if shell.route == "scene3d", let panel = shell.scene3dParts() {
+                Scene3dToolView(panel: panel)
                     .background(.background)
             } else if shell.route == "globe", let parts = shell.globeParts() {
                 GlobeToolView(session: parts.session, panel: parts.panel)

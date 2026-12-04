@@ -65,6 +65,7 @@ impl Nav {
                 None => "?wasm=skyglow_demo".to_string(),
             }),
             "tm25" => go_to("?wasm=tm25"),
+            "greenhouse" => go_to("?wasm=greenhouse_demo"),
             "projects" | "project-editor" => {
                 if let Some(ctx) = self.projects {
                     ctx.editing
@@ -147,7 +148,8 @@ impl Nav {
 /// The routes [`Nav::go`] answers itself; every other one is shown in the
 /// editor's tab of [`super::tab_of_route`].
 #[cfg(test)]
-const OWN_ROUTES: [&str; 11] = [
+const OWN_ROUTES: [&str; 12] = [
+    "greenhouse",
     "overview",
     "welcome",
     "quiz",

@@ -315,7 +315,8 @@ impl Goniometer {
     }
 
     /// A ray file takes the luminaire's place (a host that has one at hand;
-    /// a picked file comes by itself).
+    /// a picked file comes by itself; another tool hands one over with
+    /// [`hand_over`]).
     pub fn take_rays(&mut self, name: &str, bytes: &[u8]) {
         match load_rays(name, bytes) {
             Ok(rays) => {
@@ -668,6 +669,25 @@ impl Goniometer {
     }
 }
 
+/// Rays one tool hands to the goniometer (a file's name and bytes), taken
+/// when the goniometer is shown next.
+#[derive(Default)]
+pub struct HandOver(pub std::sync::Mutex<Option<(String, Vec<u8>)>>);
+
+const HAND_OVER: &str = "goniometer_rays";
+
+/// Hand a ray file to the goniometer of `app` as its source (the TM-25
+/// viewer's kept rays: the shell takes them from the viewer and opens the
+/// goniometer).
+pub fn hand_over(app: &crate::app::AppCtx, name: &str, bytes: Vec<u8>) {
+    let handed = app.kept::<HandOver>(HAND_OVER);
+    if let Ok(mut h) = handed.0.lock() {
+        *h = Some((name.to_string(), bytes));
+    }
+    // (a goniometer already open looks again)
+    app.update(|_| {});
+}
+
 impl Screen for Goniometer {
     const ROUTE: &'static str = "goniometer";
 
@@ -676,6 +696,12 @@ impl Screen for Goniometer {
     }
 
     fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        // rays another tool handed over (the TM-25 viewer's kept rays)
+        let handed = cx.env.app.kept::<HandOver>(HAND_OVER);
+        let taken = handed.0.lock().ok().and_then(|mut h| h.take());
+        if let Some((name, bytes)) = taken {
+            self.take_rays(&name, &bytes);
+        }
         let luminaire = cx.env.app.luminaire();
         let same = match (&self.luminaire, &luminaire) {
             (Some(a), Some(b)) => Arc::ptr_eq(&a.doc, &b.doc) && Arc::ptr_eq(&a.ldt, &b.ldt),

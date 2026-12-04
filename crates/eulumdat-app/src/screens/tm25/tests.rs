@@ -188,3 +188,153 @@ fn a_sample_to_try() {
     assert_eq!(std::fs::read(&path).unwrap(), SAMPLE);
     assert!(SAMPLE.len() > 50_000);
 }
+
+/// What the viewer says becomes the analysis, the luminance map and the
+/// report; the kept rays go to the goniometer; two channel files read in
+/// the mixer become a mix to open.
+#[test]
+fn analysis_report_goniometer_and_the_mixer() {
+    use crate::ui::EventKind;
+    let app = AppCtx::new();
+    let mut s = panel("en", &app);
+    let status = r#"{"name":"led","rays":2000,"kept":2000,"text":["Two colours","Candelabra","","","","","test"],
+        "flux_kind":"Radiometric","radiant_flux_w":0.2,"luminous_flux_lm":0,"date":"2026-12-04",
+        "far_field":{"unit":"WattsPerSteradian","peak":0.08,"gamma":[0,45,90],"relative":[1,0.6,0],
+          "half_intensity_deg":55,"cut_x":[[-90,0],[0,0.08],[90,0]],"cut_y":[[-90,0],[0,0.075],[90,0]]},
+        "spectrum":{"wavelengths":[450,500,550,600],"values":[1,0.2,0.6,0.3],"peak":[450,1],"uv":false},
+        "quality":{"verdict":"usable","errors":0,"warnings":1,"noise":0.05,
+          "findings":[{"severity":"warning","code":"Q3","message":"few rays"}]},
+        "irradiance":{"unit":"W/m²","peak":12.5,"radial":[[0,12.5],[1,6],[2,0.5]],"z_mm":5,"half_mm":2,"captured":0.9},
+        "uv":null,"horticulture":{"ppf_umol_s":0.7,"ppfd_per_watt":3.5,"ppfd_peak_umol_m2_s":43.75}}"#;
+    s.update(|m, _| {
+        m.new_file("two_colours.TM25RAY".into());
+        m.take_viewer(ViewerState {
+            status: Some(status.into()),
+            exports: Some(r#"{"name":"two_colours","ldt":"","ies":"","atla_xml":""}"#.into()),
+            luminance: Some(
+                r#"{"unit":"W/(sr·m²)","pixel_mm":0.05,"width":2,"height":2,"peak":4,
+                "mean_lit":2,"rays_per_lit_pixel":100,"values":[0,1,4,2]}"#
+                    .into(),
+            ),
+            camera_view: Some(r#"{"selected":40,"total":2000,"cone_deg":8}"#.into()),
+            ..Default::default()
+        });
+        m.settings.show_camera_view = true;
+    });
+    let t = s.table();
+    for id in [
+        "analysis/verdict",
+        "analysis/findings",
+        "analysis/far_field",
+        "analysis/cuts",
+        "analysis/irradiance",
+        "analysis/ppfd",
+        "analysis/spectrum_chart",
+        "camera/luminance",
+        "camera/camera_line",
+        "files/report",
+        "files/goniometer",
+    ] {
+        assert!(t.get(id).is_some(), "{id} missing");
+    }
+    assert!(t.problems().is_empty(), "{:?}", t.problems());
+    // the charts are pictures; the map a PNG
+    match s.resource("analysis/cuts").unwrap() {
+        Resource::Text { mime, text } => {
+            assert_eq!(mime, "image/svg+xml");
+            assert!(text.contains("<polyline"));
+        }
+        other => panic!("{other:?}"),
+    }
+    match s.resource("camera/luminance_png").unwrap() {
+        Resource::Bytes { mime, bytes } => {
+            assert_eq!(mime, "image/png");
+            assert!(bytes.starts_with(b"\x89PNG"));
+        }
+        other => panic!("{other:?}"),
+    }
+    // the report: Typst from the status, the map with the camera view on
+    s.dispatch(UiEvent::press("files/report"));
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::Report {
+            name: "two_colours_report.pdf".into(),
+            typst: "report_typst".into()
+        }]
+    );
+    assert!(s.model().report_busy);
+    match s.resource("report_typst").unwrap() {
+        Resource::Text { text, .. } => assert!(text.contains("Two colours"), "{text}"),
+        other => panic!("{other:?}"),
+    }
+    s.dispatch(UiEvent::new(
+        "root",
+        EventKind::Data {
+            name: "report".into(),
+            data: serde_json::json!({"ok": true}),
+        },
+    ));
+    assert!(!s.model().report_busy);
+    // the goniometer: the shell takes the rays from the viewer
+    s.dispatch(UiEvent::press("files/goniometer"));
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::Intent {
+            name: intent::GONIOMETER.into(),
+            arg: serde_json::Value::Null
+        }]
+    );
+    // the mixer: two channel files (the sample twice, as blue and yellow)
+    let pick = |s: &mut Session<Tm25Panel>, name: &str, token: &str| {
+        s.dispatch(UiEvent::new(
+            "mixer/add",
+            EventKind::File {
+                token: token.into(),
+                name: name.into(),
+                size: SAMPLE.len() as u64,
+            },
+        ));
+    };
+    pick(&mut s, "led_blue.TM25RAY", "b");
+    pick(&mut s, "led_yellow.TM25RAY", "y");
+    assert_eq!(
+        s.take_effects(),
+        vec![
+            Effect::ReadFile { token: "b".into() },
+            Effect::ReadFile { token: "y".into() }
+        ]
+    );
+    s.give("file:b", SAMPLE.to_vec());
+    s.give("file:y", SAMPLE.to_vec());
+    s.poll();
+    assert_eq!(s.model().mixer.channels.len(), 2);
+    assert_eq!(s.model().mixer.channels[0].0.label, "blue");
+    let t = s.table();
+    assert!(t.get("mixer/c0/share").is_some() && t.get("mixer/actions").is_some());
+    // half and half (the files' own split: the same file twice)
+    assert!((s.model().mixer.fractions[0] - 0.5).abs() < 1e-9);
+    s.dispatch(UiEvent::change("mixer/c0/share", Value::Num(25.0)));
+    assert!((s.model().mixer.fractions[0] - 0.25).abs() < 1e-9);
+    s.dispatch(UiEvent::press("mixer/open"));
+    let effects = s.take_effects();
+    let Some(Effect::Intent { name, arg }) = effects.first() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(name, intent::OPEN_MIX);
+    assert_eq!(arg["name"], "led_blue_mix.TM25RAY");
+    let resource = arg["resource"].as_str().unwrap().to_string();
+    match s.resource(&resource).unwrap() {
+        Resource::Bytes { bytes, .. } => {
+            let mixed = mixer::load_channel("mix", bytes).unwrap();
+            assert_eq!(mixed.rays.len(), 4000);
+        }
+        other => panic!("{other:?}"),
+    }
+    // the rays handed to the goniometer are taken when it is shown
+    crate::screens::goniometer::hand_over(&app, "two_colours.TM25RAY", SAMPLE.to_vec());
+    let gonio = Session::<crate::screens::goniometer::Goniometer>::open(
+        Env::new("en").in_app(&app),
+        &Vec::new(),
+    );
+    assert!(gonio.model().rays.is_some());
+}

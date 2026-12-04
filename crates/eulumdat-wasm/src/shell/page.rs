@@ -2252,11 +2252,6 @@ pub fn App() -> impl IntoView {
                                         <div class="scene-container" style="height: 600px; position: relative;">
                                             <BevySceneViewer />
                                         </div>
-                                        <div class="scene-controls">
-                                            <p class="text-muted">
-                                                {move || locale.get().ui.diagram.scene_controls.clone()}
-                                            </p>
-                                        </div>
                                     </div>
                                 }.into_any(),
                                 Tab::AreaDesignerTab => view! {

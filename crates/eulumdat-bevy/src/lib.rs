@@ -99,6 +99,10 @@ pub mod tm25;
 #[cfg(feature = "post-process")]
 pub mod skyglow;
 
+// The greenhouse demo as a plugin (its binary, the web bundle, host apps).
+#[cfg(all(feature = "post-process", feature = "bevy-ui"))]
+pub mod greenhouse;
+
 // A Bevy app of this crate inside a host application's window or view.
 #[cfg(feature = "host")]
 pub mod host;

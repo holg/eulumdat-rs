@@ -123,9 +123,13 @@ impl Plugin for EulumdatViewerPlugin {
             );
         }
 
-        // Add sync system for non-wasm builds (no ordering conflict)
+        // Without the browser's storage: the settings and the luminaire a
+        // host sets (`viewer::host`) or the keys change
         #[cfg(not(feature = "wasm-sync"))]
-        app.add_systems(Update, sync_viewer_to_lights);
+        app.add_systems(
+            Update,
+            (sync_ldt_to_light, ApplyDeferred, sync_viewer_to_lights).chain(),
+        );
 
         // Add egui settings panel for native builds only (not WASM - causes font init panic)
         #[cfg(all(feature = "egui-ui", not(target_arch = "wasm32")))]
@@ -161,7 +165,6 @@ fn setup_viewer_light(mut commands: Commands, settings: Res<ViewerSettings>) {
 
 /// System to sync LDT data changes to the light entities.
 /// Despawns existing lights and respawns with new configuration.
-#[cfg(feature = "wasm-sync")]
 fn sync_ldt_to_light(
     mut commands: Commands,
     settings: Res<ViewerSettings>,
@@ -180,7 +183,7 @@ fn sync_ldt_to_light(
         // Spawn new lights with updated configuration
         let transforms = calculate_all_luminaire_transforms(&settings, new_ldc);
 
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(all(target_arch = "wasm32", feature = "wasm-sync"))]
         web_sys::console::log_1(&format!("[Bevy] Spawning {} luminaires", transforms.len()).into());
 
         for transform in transforms {

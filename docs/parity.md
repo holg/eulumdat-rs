@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (42)
+## Screens written once (43)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -26,7 +26,8 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `light-scene-panel` | (a fragment: its host gives the title) | 48 | button, choice, label, number, screen, section, stack, text, toggle | – |
 | `globe-panel` | 🌍 Globe | 11 | label, progress, screen, section, text, toggle | – |
 | `skyglow-panel` | 🌌 Skyglow | 10 | choice, label, screen, section, table | – |
-| `tm25-panel` | ✨ TM-25 ray files | 6 | button, label, screen, stack | – |
+| `tm25-panel` | ✨ TM-25 ray files | 9 | button, file_pick, label, screen, section, stack | – |
+| `scene3d-panel` | (a fragment: its host gives the title) | 10 | choice, label, number, screen, toggle | – |
 | `sensors` | Presence & motion sensors | 11 | button, choice, label, screen, split, stack, toggle | – |
 | `sensor-compare` | Compare sensors | 11 | button, choice, file_pick, label, notice, screen, stack | – |
 | `sensor-planning` | Presence sensors | 6 | button, choice, label, screen, section | – |
@@ -61,7 +62,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | The 24 node kinds | all: a `match` on the kind without a wildcard | all: a `switch` without default; the golden files are read with no kind unknown | all: a `match` on the kind without a wildcard | all: a `when` on the kind with no other branch; the golden files are read with no kind unknown | all: one branch per kind in `NodeView`; the ArkTS compiler checks the types |
 | Tested by | `crates/eulumdat-wasm/checks` in a browser (real mouse and key input), in process and with `?wire=1` | `swift test` (the store against the real session; the golden files) | `cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree) | `./gradlew testDebugUnitTest` (the golden files); `EulumdatAndroid/checks` drive the app with adb | `scripts/build-harmonyos.sh` (compiled; not yet run on a device) |
 
-Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
+ArkUI (HarmonyOS) is compiled, not yet run on a device.
 
 ### What each does for a screen's effects
 
@@ -77,7 +78,7 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 | `open_url` | a new tab | the system | the system's browser | the system | the system (`openLink`) |
 | `toast` | at the foot of the page | `.toasts(of:)` on what fills the window | at the foot of the window | a system toast | a system toast |
 | `store` | localStorage, `eulumdat_<key>` | the app's defaults, `candelabra.kept.<key>` | `store.json` in the system's config folder | the app's shared preferences, `candelabra.kept` | the app's preferences, `candelabra.kept` |
-| `navigate` | the page of one screen: another page. In the editor: not yet | the app shell (`AppShell`): the tool's screen | opens the screen | opens the screen (Back returns) | opens the screen (Back returns) |
+| `navigate` | the page of one screen: another page. In the editor: the tool's tab, else its own page (`?screen=`), the web's demo pages | the app shell (`AppShell`): the tool's screen | opens the screen | opens the screen (Back returns) | opens the screen (Back returns) |
 | `set_link` | the address bar | not kept (no address bar) | kept (no address bar) | not kept (no address bar) | not kept (no address bar) |
 | `intent` | the host (the older view a fragment lives in) | the app: appearance, language, menus, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's and the globe's hand-overs | the app: appearance, language |
 
@@ -85,8 +86,8 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 | Engine | Web (Leptos) | SwiftUI | egui (desktop) | Compose (Android) | ArkUI (HarmonyOS) |
 |---|---|---|---|---|---|
-| `light_scene` | the Light scene tab draws beside its panel (not yet through a `viewport` node) | a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on macOS (not yet through a `viewport` node) | a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node) | a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node) | not yet |
-| `bevy:*` | lazy bundles of their own pages (not yet through a `viewport` node) | `BevyView` in the app's view: TM-25 viewer, Skyglow | a second window of the app's event loop: Skyglow, TM-25 viewer (GLDF 3D in the local build) | not yet | not yet |
+| `light_scene` | the Light scene tab draws beside its panel (not yet through a `viewport` node) | a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on the Mac, iPhone and iPad (frames on a thread of their own there; not yet through a `viewport` node) | a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node) | a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node) | not yet |
+| `bevy:*` | lazy bundles: the 3D Scene tab, the TM-25, Skyglow and greenhouse pages; the TM-25 viewer and the 3D scene with the shared panels (not yet through a `viewport` node) | `BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene, greenhouse | a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene, greenhouse (GLDF 3D in the local build) | not yet | not yet |
 
 ## Still to move: the web's older components
 

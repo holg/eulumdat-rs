@@ -4,7 +4,10 @@
 //! tool as a card). Where it leads the web goes ([`super::nav::Nav`]).
 
 use eulumdat_app::screens::overview::{intent, Overview, CAP_HOST_SENSORS, CAP_WEB_PAGES};
-use eulumdat_app::screens::{interior::CAP_LIGHT_SCENE, skyglow::CAP_SKYGLOW, tm25::CAP_TM25};
+use eulumdat_app::screens::{
+    catalog::CAP_GREENHOUSE, interior::CAP_LIGHT_SCENE, scene3d::CAP_SCENE3D, skyglow::CAP_SKYGLOW,
+    tm25::CAP_TM25,
+};
 use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs, Screen};
 use leptos::prelude::*;
 
@@ -14,8 +17,10 @@ use crate::shell::sensor_view::SensorFiles;
 
 /// What the shell offers the overview: its Light scene tab, its own pages,
 /// the project's sensors.
-pub(crate) const CAPS: [&str; 5] = [
+pub(crate) const CAPS: [&str; 7] = [
     CAP_LIGHT_SCENE,
+    CAP_SCENE3D,
+    CAP_GREENHOUSE,
     CAP_SKYGLOW,
     CAP_TM25,
     CAP_WEB_PAGES,

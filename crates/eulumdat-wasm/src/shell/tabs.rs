@@ -104,6 +104,7 @@ pub fn tab_of_route(route: &str, link: &[(String, String)]) -> Option<Tab> {
         "interior" | "interior-plan" => Tab::ZonalDesignerTab,
         "sensors" => Tab::SensorTab,
         "light-scene" | "light-scene-panel" => Tab::SceneRtTab,
+        "scene3d" | "scene3d-panel" => Tab::Scene3DTab,
         "lisp-console" => Tab::LispTab,
         "gldf" => Tab::GldfTab,
         _ => return None,

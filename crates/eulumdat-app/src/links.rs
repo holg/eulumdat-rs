@@ -172,6 +172,9 @@ pub fn target(href: &str) -> Target {
             .filter(|(k, _)| k == "scene")
             .collect();
         ("skyglow", link)
+    } else if rest == "?wasm=greenhouse_demo" || rest == "?wasm=greenhouse" {
+        // the greenhouse demo
+        ("greenhouse", Vec::new())
     } else if let Some(query) = rest.strip_prefix("#interior?") {
         ("interior", pairs(query))
     } else if let Some(query) = rest.strip_prefix('#') {
@@ -394,6 +397,18 @@ mod tests {
 
     /// The Skyglow demo and its castle's credits are a tool of the shells
     /// that run it; elsewhere they are not offered.
+    #[test]
+    fn the_greenhouse_demo() {
+        assert_eq!(
+            target("app/?wasm=greenhouse_demo"),
+            screen("greenhouse", &[], None)
+        );
+        let plain = crate::ui::Env::new("en");
+        assert!(in_app("app/?wasm=greenhouse_demo", &plain).is_none());
+        let with = crate::ui::Env::new("en").with_caps(&[crate::screens::catalog::CAP_GREENHOUSE]);
+        assert!(in_app("app/?wasm=greenhouse_demo", &with).is_some());
+    }
+
     #[test]
     fn the_skyglow_demo() {
         assert_eq!(

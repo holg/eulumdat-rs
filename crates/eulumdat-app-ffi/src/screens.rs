@@ -556,6 +556,14 @@ pub fn app_open_file(name: String, bytes: Vec<u8>) -> Result<String, CandelabraE
     }
 }
 
+/// Hand a ray file to the goniometer as its source (the TM-25 viewer's kept
+/// rays: `BevyView::tm25_file("gonio")`); the goniometer takes them when it
+/// is shown next.
+#[uniffi::export]
+pub fn app_hand_rays_to_goniometer(name: String, bytes: Vec<u8>) {
+    eulumdat_app::screens::goniometer::hand_over(&app(), &name, bytes);
+}
+
 /// Keep the user's projects as files in `folder` (the app's own folder,
 /// e.g. Application Support/Candelabra/projects); opened files join the
 /// project in use from now on. `lang`: what a new project is called.

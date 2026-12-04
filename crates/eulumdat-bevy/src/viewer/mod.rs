@@ -29,6 +29,7 @@ pub mod controls;
 pub mod designer_scenes;
 #[cfg(feature = "egui-ui")]
 pub mod egui_panel;
+pub mod host;
 pub mod plugin;
 pub mod scenes;
 pub mod wasm_sync;

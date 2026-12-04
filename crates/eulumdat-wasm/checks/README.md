@@ -33,6 +33,8 @@ to a native renderer.
 | `goniometer.py` | the virtual goniophotometer: the editor's luminaire traced in batches (paused, taken up, reset), covers and a transmittance curve, the traced spectrum's dose per zone, the traced files, the traced luminaire opened in the editor; the browser's GPU as second engine with its picture of a room; by itself (`?wasm=goniosim`): samples, a ray file in the luminaire's place, the TM-25 viewer's rays |
 | `interior_plan.py` | the Interior plan: luminaires, sensors and emergency luminaires dragged; drawing tools; zoom |
 | `light_panel.py` | the Light scene's panel inside the Light scene tab |
+| `tm25_page.py` | the TM-25 viewer's page (`?wasm=tm25`) with the shared panel over the Bevy bundle: a sample read, the analysis (quality, far field, cross sections, spectrum), the far field's files and the PDF report, the camera's luminance map, two channels mixed and opened, the kept rays to the goniometer, the far field as the editor's luminaire |
+| `scene3d_tab.py` | the 3D Scene tab: the shared panel `scene3d-panel` beside the Bevy viewer, its settings in the browser's storage for the bundle, the road scene and its sizes, the bundle loaded and drawing |
 
 ```bash
 ./scripts/build-wasm-split.sh        # once (the site in crates/eulumdat-wasm/dist)

@@ -21,6 +21,8 @@ struct Report {
     name: String,
     pdf: Receiver<Result<Vec<u8>, String>>,
     of_bar: bool,
+    /// Asked by the TM-25 tool's panel.
+    of_tm25: bool,
 }
 
 /// The app's state.
@@ -63,6 +65,12 @@ pub struct DesktopApp {
     /// The TM-25 viewer's panel, when it is the tool shown (the viewer runs
     /// in a window of the event loop's).
     pub tm25: Option<crate::tm25::Tm25Tool>,
+    /// The 3D scene viewer's panel, when it is the tool shown (the viewer
+    /// runs in a window of its own).
+    pub scene3d: Option<crate::scene3d::Scene3dTool>,
+    /// The greenhouse demo, when it is the tool shown (in a window of its
+    /// own).
+    pub greenhouse: Option<crate::greenhouse::GreenhouseTool>,
     /// gldf.icu's 3D viewer (where gldf-bevy is built in).
     pub gldf3d: Option<crate::gldf3d::Gldf3dTool>,
     /// The tool that asked for a place, put aside while the globe picks
@@ -121,6 +129,8 @@ impl DesktopApp {
             globe: None,
             skyglow: None,
             tm25: None,
+            scene3d: None,
+            greenhouse: None,
             gldf3d: None,
             parked: None,
         }
@@ -137,6 +147,8 @@ impl DesktopApp {
     pub fn open(&mut self, route: &str, link: &LinkPairs) -> bool {
         self.globe = None;
         self.skyglow = None;
+        self.scene3d = None;
+        self.greenhouse = None;
         self.tm25 = None;
         {
             self.gldf3d = None;
@@ -156,6 +168,20 @@ impl DesktopApp {
             let mut tool = crate::tm25::Tm25Tool::new(&self.env, link);
             tool.save_dir = self.save_dir.clone();
             self.tm25 = Some(tool);
+            return true;
+        }
+        // the greenhouse demo is the shell's own (its window)
+        if route == eulumdat_app::screens::catalog::GREENHOUSE {
+            self.screen = None;
+            self.light = None;
+            self.greenhouse = Some(crate::greenhouse::GreenhouseTool::new(&self.env));
+            return true;
+        }
+        // the 3D scene viewer is the shell's own (its window, the panel here)
+        if route == eulumdat_app::screens::catalog::SCENE3D {
+            self.screen = None;
+            self.light = None;
+            self.scene3d = Some(crate::scene3d::Scene3dTool::new(&self.env, link));
             return true;
         }
         // the Skyglow demo is the shell's own (its window, the panel here)
@@ -240,6 +266,12 @@ impl DesktopApp {
         if let Some(tm25) = &mut self.tm25 {
             tm25.set_env(self.env.clone());
         }
+        if let Some(scene3d) = &mut self.scene3d {
+            scene3d.set_env(self.env.clone());
+        }
+        if let Some(greenhouse) = &mut self.greenhouse {
+            greenhouse.set_env(self.env.clone());
+        }
         if let Some(gldf3d) = &mut self.gldf3d {
             gldf3d.set_env(self.env.clone());
         }
@@ -252,7 +284,17 @@ impl DesktopApp {
             .skyglow
             .as_ref()
             .and_then(crate::skyglow::SkyglowTool::wanted)
-            .or_else(|| self.tm25.as_ref().and_then(crate::tm25::Tm25Tool::wanted));
+            .or_else(|| self.tm25.as_ref().and_then(crate::tm25::Tm25Tool::wanted))
+            .or_else(|| {
+                self.scene3d
+                    .as_ref()
+                    .and_then(crate::scene3d::Scene3dTool::wanted)
+            })
+            .or_else(|| {
+                self.greenhouse
+                    .as_ref()
+                    .and_then(crate::greenhouse::GreenhouseTool::wanted)
+            });
         let wanted = wanted.or_else(|| {
             self.gldf3d
                 .as_ref()
@@ -268,6 +310,12 @@ impl DesktopApp {
         }
         if let Some(tm25) = &mut self.tm25 {
             tm25.window_closed();
+        }
+        if let Some(scene3d) = &mut self.scene3d {
+            scene3d.window_closed();
+        }
+        if let Some(greenhouse) = &mut self.greenhouse {
+            greenhouse.window_closed();
         }
         if let Some(gldf3d) = &mut self.gldf3d {
             gldf3d.window_closed();
@@ -323,6 +371,9 @@ impl DesktopApp {
     /// The tool of the Bevy window follows its app (the TM-25 viewer's
     /// state into the panel). Whether the main window should draw again.
     pub fn follow_bevy(&mut self, hosted: &mut eulumdat_bevy::host::HostedApp) -> bool {
+        if let Some(tool) = &mut self.scene3d {
+            tool.follow(hosted);
+        }
         self.tm25.as_mut().is_some_and(|tool| tool.follow(hosted))
     }
 
@@ -492,6 +543,10 @@ impl DesktopApp {
                 let current = match (&self.light, &self.globe, &self.skyglow) {
                     _ if gldf3d => Some(eulumdat_app::screens::catalog::GLDF_3D),
                     _ if self.tm25.is_some() => Some(eulumdat_app::screens::catalog::TM25),
+                    _ if self.scene3d.is_some() => Some(eulumdat_app::screens::catalog::SCENE3D),
+                    _ if self.greenhouse.is_some() => {
+                        Some(eulumdat_app::screens::catalog::GREENHOUSE)
+                    }
                     (_, _, Some(_)) => Some(eulumdat_app::screens::catalog::SKYGLOW),
                     (_, Some(_), None) => Some(eulumdat_app::screens::catalog::GLOBE),
                     (Some(_), None, None) => Some(eulumdat_app::screens::catalog::LIGHT_SCENE),
@@ -558,6 +613,14 @@ impl DesktopApp {
         }
         if let Some(tm25) = &mut self.tm25 {
             tm25.show(ui);
+            return;
+        }
+        if let Some(scene3d) = &mut self.scene3d {
+            scene3d.show(ui);
+            return;
+        }
+        if let Some(greenhouse) = &mut self.greenhouse {
+            greenhouse.show(ui);
             return;
         }
         if let Some(gldf3d) = &mut self.gldf3d {
@@ -632,10 +695,15 @@ impl DesktopApp {
         // the TM-25 panel's files and navigation, answered as a screen's
         if let Some(mut tool) = self.tm25.take() {
             for effect in std::mem::take(&mut tool.pending) {
+                let reports = self.reports.len();
                 if let Some(Asked::Go(route, link)) =
                     self.answer(effect, &mut tool.panel, false, ctx)
                 {
                     go = Some((route, link));
+                }
+                // (a report it asked for is told to it)
+                for report in self.reports.iter_mut().skip(reports) {
+                    report.of_tm25 = true;
                 }
             }
             if self.tm25.is_none() {
@@ -694,6 +762,7 @@ impl DesktopApp {
                         name,
                         pdf: rx,
                         of_bar,
+                        of_tm25: false,
                     });
                 }
                 _ => screen.tell(
@@ -836,7 +905,7 @@ impl DesktopApp {
         let mut done = Vec::new();
         self.reports.retain(|report| match report.pdf.try_recv() {
             Ok(result) => {
-                done.push((report.name.clone(), result, report.of_bar));
+                done.push((report.name.clone(), result, report.of_bar, report.of_tm25));
                 false
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => true,
@@ -845,11 +914,12 @@ impl DesktopApp {
                     report.name.clone(),
                     Err("the report's work ended".into()),
                     report.of_bar,
+                    report.of_tm25,
                 ));
                 false
             }
         });
-        for (name, result, of_bar) in done {
+        for (name, result, of_bar, of_tm25) in done {
             let answer = match result {
                 Ok(pdf) => {
                     self.note = save(&self.save_dir, &name, &pdf);
@@ -860,6 +930,13 @@ impl DesktopApp {
                     serde_json::json!({"ok": false, "error": error})
                 }
             };
+            if of_tm25 {
+                if let Some(tool) = &mut self.tm25 {
+                    tool.panel.tell("report", answer);
+                }
+                ctx.request_repaint();
+                continue;
+            }
             let screen = if of_bar {
                 &mut self.bar
             } else {

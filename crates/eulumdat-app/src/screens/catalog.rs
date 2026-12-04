@@ -53,7 +53,28 @@ impl Group {
 pub const LIGHT_SCENE: &str = "light-scene";
 
 /// Tools a shell draws itself (no shared screen of that route).
-pub const SHELL_ROUTES: [&str; 5] = [LIGHT_SCENE, GLOBE, SKYGLOW, TM25, GLDF_3D];
+pub const SHELL_ROUTES: [&str; 7] = [
+    LIGHT_SCENE,
+    GLOBE,
+    SKYGLOW,
+    TM25,
+    GLDF_3D,
+    SCENE3D,
+    GREENHOUSE,
+];
+
+/// The greenhouse demo of eulumdat-bevy ("vom Schweinestall zum
+/// Gewächshaus": daylight through glazing, grow lights, canopy PPFD, the
+/// spectral Monte Carlo): run by the shell, its own panel inside it.
+pub const GREENHOUSE: &str = "greenhouse";
+
+/// A shell that runs the greenhouse demo (the web: its own page).
+pub const CAP_GREENHOUSE: &str = "greenhouse";
+
+/// eulumdat-bevy's 3D scene viewer (a room, a road, a parking lot, an
+/// outdoor area lit by the luminaire): run by the shell, the shared panel
+/// ([`super::scene3d::Scene3dPanel`]) beside it.
+pub const SCENE3D: &str = "scene3d";
 
 /// The Skyglow demo: run by the shell (eulumdat-bevy in a view of its own),
 /// the shared panel ([`super::skyglow::SkyglowPanel`]) beside it.
@@ -72,6 +93,8 @@ pub fn shell_capability(route: &str) -> Option<&'static str> {
         SKYGLOW => Some(super::skyglow::CAP_SKYGLOW),
         TM25 => Some(super::tm25::CAP_TM25),
         GLDF_3D => Some(CAP_GLDF_3D),
+        SCENE3D => Some(super::scene3d::CAP_SCENE3D),
+        GREENHOUSE => Some(CAP_GREENHOUSE),
         _ => None,
     }
 }
@@ -276,6 +299,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ),
         tool(
+            SCENE3D,
+            &f.scene_3d_title,
+            "🧊",
+            Group::Design,
+            &f.scene_3d_desc,
+            true,
+        ),
+        tool(
             "sensors",
             &f.sensor_title,
             "📡",
@@ -305,6 +336,14 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             "🌍",
             Group::Design,
             &t.ui.globe.about,
+            false,
+        ),
+        tool(
+            GREENHOUSE,
+            &f.greenhouse_title,
+            "🌱",
+            Group::Design,
+            &f.greenhouse_desc,
             false,
         ),
         tool(
@@ -427,10 +466,11 @@ mod tests {
     #[test]
     fn every_tool_is_a_screen_that_opens_and_every_screen_is_listed_or_a_part() {
         // parts of other screens: no tools of their own
-        const PARTS: [&str; 19] = [
+        const PARTS: [&str; 20] = [
             "app-bar",
             "skyglow-panel",
             "tm25-panel",
+            "scene3d-panel",
             "globe-panel",
             "gldf-3d-panel",
             // (the digitizer's first prototype: kept for its tests)
