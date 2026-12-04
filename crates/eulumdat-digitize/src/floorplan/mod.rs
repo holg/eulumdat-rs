@@ -458,6 +458,83 @@ impl Drawing {
         d
     }
 
+    /// A PDF page as a floor plan: [`Drawing::from_pdf_page`], and when
+    /// its lines are too few to be the plan (a scan), its pictures under
+    /// them, composed when the scan is stored in parts (strips, tiles).
+    /// `decode` turns a JPEG into RGBA pixels (width, height). Gives the
+    /// composed picture too (for an underlay), and the index of the page's
+    /// picture when it is a single JPEG (its bytes serve as they are).
+    pub fn from_pdf_plan_page(
+        items: &PageItems,
+        decode: &dyn Fn(&[u8]) -> Option<Pixels>,
+    ) -> (Self, Option<ScanPicture>) {
+        let mut d = Self::from_pdf_page(items);
+        // a scan: pictures over a quarter of the page or more and few drawn
+        // lines (texts and a frame drawn over it are fine)
+        let page = (items.width * items.height).max(1e-9);
+        let covered: f64 = items
+            .images
+            .iter()
+            .map(|im| ((im.x1 - im.x0) * (im.y1 - im.y0)).abs())
+            .filter(|a| *a >= 0.01 * page)
+            .sum();
+        let fill_layers: Vec<bool> = (0..d.layers.len())
+            .map(|l| d.fills.iter().any(|f| f.layer == l))
+            .collect();
+        let strokes = d.segments.iter().filter(|s| !fill_layers[s.layer]).count();
+        if strokes >= 200 || (strokes >= 20 && covered < 0.25 * page) || covered == 0.0 {
+            return (d, None);
+        }
+        let mut used: Vec<usize> = Vec::new();
+        let mut parts: Vec<PicturePart> = Vec::new();
+        for (i, im) in items.images.iter().enumerate() {
+            let area = ((im.x1 - im.x0) * (im.y1 - im.y0)).abs();
+            if area < 0.01 * page {
+                continue;
+            }
+            let px = match &im.data {
+                crate::pdf::ImageData::Jpeg(j) => decode(j),
+                crate::pdf::ImageData::Rgb(rgb) => Some((
+                    rgb.as_chunks::<3>()
+                        .0
+                        .iter()
+                        .flat_map(|c| [c[0], c[1], c[2], 255])
+                        .collect(),
+                    im.width as usize,
+                    im.height as usize,
+                )),
+                crate::pdf::ImageData::Unsupported(_) => None,
+            };
+            if let Some((rgba, w, h)) = px {
+                used.push(i);
+                parts.push((rgba, w, h, (im.x0, im.y0, im.x1, im.y1)));
+            }
+        }
+        let Some((rgba, w, h, frame)) = compose_pictures(parts) else {
+            return (d, None);
+        };
+        d.add_picture(&rgba, w, h, 4, frame);
+        let single_jpeg = match used[..] {
+            [i] => matches!(items.images[i].data, crate::pdf::ImageData::Jpeg(_)).then_some(i),
+            _ => None,
+        };
+        if used.len() > 1 {
+            d.notes.push(format!(
+                "the scan is stored in {} parts: put together",
+                used.len()
+            ));
+        }
+        (
+            d,
+            Some(ScanPicture {
+                rgba,
+                width: w,
+                height: h,
+                single_jpeg,
+            }),
+        )
+    }
+
     /// A picture (RGB or RGBA rows): its dark pixels are the walls; one
     /// drawing unit = one pixel.
     pub fn from_picture(data: &[u8], width: usize, height: usize, channels: usize) -> Self {
@@ -495,6 +572,26 @@ impl Drawing {
                     + 255.0 * (1.0 - a);
                 dark[i] = l < 140.0;
                 grey[i] = l.round().clamp(0.0, 255.0) as u8;
+            }
+            // a dithered scan (grey printed as dots): most dark pixels have
+            // at most one dark neighbour; its walls are dark on average
+            // over 3 × 3 pixels
+            if dithered(&dark, width, height) {
+                let mut mean = vec![255u8; n];
+                for y in 1..height.saturating_sub(1) {
+                    for x in 1..width - 1 {
+                        let mut sum = 0u32;
+                        for dy in 0..3 {
+                            for dx in 0..3 {
+                                sum += grey[(y + dy - 1) * width + x + dx - 1] as u32;
+                            }
+                        }
+                        mean[y * width + x] = (sum / 9) as u8;
+                    }
+                }
+                for (d, m) in dark.iter_mut().zip(&mean) {
+                    *d |= *m < 160;
+                }
             }
         }
         let layer = self.layer("picture");
@@ -725,6 +822,91 @@ impl Drawing {
     }
 }
 
+/// The picture of a scanned page ([`Drawing::from_pdf_plan_page`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScanPicture {
+    /// RGBA pixels, row by row.
+    pub rgba: Vec<u8>,
+    pub width: usize,
+    pub height: usize,
+    /// The page's picture when it is one JPEG (index into the page's
+    /// images): its file can be shown as it is.
+    pub single_jpeg: Option<usize>,
+}
+
+/// RGBA pixels, row by row, with width and height.
+pub type Pixels = (Vec<u8>, usize, usize);
+
+/// A picture on a page: RGBA pixels, width, height and its box (drawing
+/// units: x0, y0, x1, y1).
+pub type PicturePart = (Vec<u8>, usize, usize, (f64, f64, f64, f64));
+
+/// The largest side of a composed scan (pixels).
+const SCAN_MAX_SIDE: f64 = 6000.0;
+
+/// Pictures of one scan stored in parts (RGBA pixels, width, height, box in
+/// drawing units) as one picture over their boxes, at the finest
+/// resolution among them (at most 6000 pixels a side), white where none
+/// is. One part is given back as it is.
+pub fn compose_pictures(mut parts: Vec<PicturePart>) -> Option<PicturePart> {
+    parts.retain(|p| p.1 > 0 && p.2 > 0 && p.0.len() >= p.1 * p.2 * 4);
+    if parts.len() <= 1 {
+        return parts.pop();
+    }
+    let norm = |f: (f64, f64, f64, f64)| (f.0.min(f.2), f.1.min(f.3), f.0.max(f.2), f.1.max(f.3));
+    let frame = parts
+        .iter()
+        .fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, p| {
+            let f = norm(p.3);
+            (b.0.min(f.0), b.1.min(f.1), b.2.max(f.2), b.3.max(f.3))
+        });
+    let (fw, fh) = (frame.2 - frame.0, frame.3 - frame.1);
+    if fw <= 0.0 || fh <= 0.0 {
+        return None;
+    }
+    // pixels per drawing unit: the finest part's
+    let mut ppu = parts
+        .iter()
+        .map(|p| {
+            let f = norm(p.3);
+            (p.1 as f64 / (f.2 - f.0).max(1e-9)).max(p.2 as f64 / (f.3 - f.1).max(1e-9))
+        })
+        .fold(0.0, f64::max);
+    ppu = ppu.min(SCAN_MAX_SIDE / fw.max(fh));
+    let (w, h) = (
+        (fw * ppu).round().max(1.0) as usize,
+        (fh * ppu).round().max(1.0) as usize,
+    );
+    let mut out = vec![255u8; w * h * 4];
+    for (rgba, pw, ph, f) in &parts {
+        let f = norm(*f);
+        let (x0, x1) = (
+            ((f.0 - frame.0) * ppu) as usize,
+            (((f.2 - frame.0) * ppu).ceil() as usize).min(w),
+        );
+        let (y0, y1) = (
+            ((f.1 - frame.1) * ppu) as usize,
+            (((f.3 - frame.1) * ppu).ceil() as usize).min(h),
+        );
+        for y in y0..y1 {
+            let v = (((y as f64 + 0.5) / ppu + frame.1 - f.1) / (f.3 - f.1) * *ph as f64) as usize;
+            if v >= *ph {
+                continue;
+            }
+            for x in x0..x1 {
+                let u =
+                    (((x as f64 + 0.5) / ppu + frame.0 - f.0) / (f.2 - f.0) * *pw as f64) as usize;
+                if u >= *pw {
+                    continue;
+                }
+                let (s, o) = ((v * pw + u) * 4, (y * w + x) * 4);
+                out[o..o + 4].copy_from_slice(&rgba[s..s + 4]);
+            }
+        }
+    }
+    Some((out, w, h, frame))
+}
+
 /// How a plan is shown at first ([`Drawing::first_look`]).
 #[derive(Debug, Clone, PartialEq)]
 pub struct FirstLook {
@@ -766,6 +948,31 @@ pub struct PlanDimensions {
     /// The dimension lines' boxes (drawing units): no walls
     /// (`FindSettings::ignore`).
     pub ignore: Vec<(f64, f64, f64, f64)>,
+}
+
+/// Grey printed as dots: of the dark pixels (a sample of them), more than
+/// a third have at most one dark neighbour.
+fn dithered(dark: &[bool], w: usize, h: usize) -> bool {
+    if w < 3 || h < 3 {
+        return false;
+    }
+    let (mut n, mut lone) = (0usize, 0usize);
+    let step = (w * h / 200_000).max(1);
+    let mut i = w + 1;
+    while i < w * (h - 1) - 1 {
+        if dark[i] && !i.is_multiple_of(w) && i % w != w - 1 {
+            n += 1;
+            let around = [i - 1, i + 1, i - w, i + w]
+                .iter()
+                .filter(|&&j| dark[j])
+                .count();
+            if around <= 1 {
+                lone += 1;
+            }
+        }
+        i += step;
+    }
+    n >= 100 && 3 * lone > n
 }
 
 /// "Keller2" → "Keller 2": three or more letters glued to a number at the

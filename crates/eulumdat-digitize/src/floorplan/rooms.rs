@@ -1308,6 +1308,46 @@ impl RoomFinder {
             .collect()
     }
 
+    /// The scale the room stamps give, as a factor on the placement's
+    /// (metres per unit × this) and how many stamps agree on it: the
+    /// stated areas against the regions at the stamps, when at least three
+    /// agree (within 15 % of their median area ratio, and they are most of
+    /// those measured). For a plan whose scale is unknown (a scan, a sheet
+    /// without a note).
+    pub fn stamp_scale(&self) -> Option<(f64, usize)> {
+        let n_cells = self.w * self.h;
+        let cell2 = self.cell * self.cell;
+        let mut mark = vec![0u32; n_cells];
+        let mut gen = 0u32;
+        let mut ratios: Vec<f64> = Vec::new();
+        for st in &self.stamps {
+            // the base level's closed region there (any size)
+            let Some(i0) = self.free_near(st.at, 0.3, BASE) else {
+                continue;
+            };
+            gen += 1;
+            let Some((cells, open)) = self.flood(i0, BASE, n_cells / 4, &mut mark, gen) else {
+                continue;
+            };
+            if open || cells.len() < 50 {
+                continue;
+            }
+            let a = self.filled(&cells).len() as f64 * cell2;
+            ratios.push(st.stamp.area / a);
+        }
+        if ratios.len() < 3 {
+            return None;
+        }
+        let mut sorted = ratios.clone();
+        sorted.sort_by(f64::total_cmp);
+        let median = sorted[sorted.len() / 2];
+        let agree = ratios
+            .iter()
+            .filter(|r| (*r / median - 1.0).abs() <= 0.15)
+            .count();
+        (agree >= 3 && 2 * agree > ratios.len()).then(|| (median.sqrt(), agree))
+    }
+
     /// The cells of base room `r` with what joined it.
     fn room_cells(&self, an: &Analysis, r: usize) -> Vec<usize> {
         let mut cells = an.regions[r].cells.clone();

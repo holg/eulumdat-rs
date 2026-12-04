@@ -2436,6 +2436,7 @@
       "rd_no_dims": "No se encontraron cotas: defina la escala con dos puntos.",
       "rd_hint": "Una imagen no indica su escala: lea sus textos (nombres de locales y cotas escritas) o defina la escala con dos puntos.",
       "scale_dims": "de {n} cotas ({list})",
+      "scale_stamps": "a partir de las superficies indicadas en {n} sellos de local (compruébelo con dos puntos)",
       "scale_stretch": "no está a escala, medido por {n} cotas ({list}): {x} cm en horizontal, {y} cm en vertical por unidad",
       "room_hatched": "Esta zona está rayada (terreno, sin excavar o fuera del edificio): no es un local. Dibújela si lo es.",
       "fx_bathtub": "Bañera",

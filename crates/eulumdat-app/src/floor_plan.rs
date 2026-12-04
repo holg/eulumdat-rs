@@ -207,36 +207,19 @@ pub fn read_plan(name: &str, bytes: &[u8], page: usize) -> Result<PlanSource, St
             let items = f
                 .page(page.min(f.page_count().saturating_sub(1)))
                 .map_err(|e| e.to_string())?;
-            let mut d = Drawing::from_pdf_page(&items);
-            if d.segments.len() < 20 {
-                // a scan: its largest picture
-                if let Some(im) = items
-                    .images
-                    .iter()
-                    .max_by_key(|i| i.width as u64 * i.height as u64)
-                {
-                    let decoded = match &im.data {
-                        ImageData::Jpeg(jpeg) => decode(jpeg).ok().map(|(px, w, h)| {
-                            let url = data_url(jpeg, None);
-                            (px, w, h, url)
-                        }),
-                        ImageData::Rgb(rgb) => {
-                            let px: Vec<u8> = rgb
-                                .as_chunks::<3>()
-                                .0
-                                .iter()
-                                .flat_map(|c| [c[0], c[1], c[2], 255])
-                                .collect();
-                            let url = data_url(&[], Some((&px, im.width, im.height)));
-                            Some((px, im.width, im.height, url))
-                        }
-                        ImageData::Unsupported(_) => None,
-                    };
-                    if let Some((px, w, h, url)) = decoded {
-                        d.add_picture(&px, w as usize, h as usize, 4, (im.x0, im.y0, im.x1, im.y1));
-                        picture = url.map(Arc::new);
-                    }
-                }
+            let decode_jpeg = |j: &[u8]| {
+                decode(j)
+                    .ok()
+                    .map(|(px, w, h)| (px, w as usize, h as usize))
+            };
+            let (d, scan) = Drawing::from_pdf_plan_page(&items, &decode_jpeg);
+            // a scan: its picture as the underlay (a single JPEG as it is)
+            if let Some(sc) = scan {
+                let url = match sc.single_jpeg.map(|i| &items.images[i].data) {
+                    Some(ImageData::Jpeg(jpeg)) => data_url(jpeg, None),
+                    _ => data_url(&[], Some((&sc.rgba, sc.width as u32, sc.height as u32))),
+                };
+                picture = url.map(Arc::new);
             }
             d
         }

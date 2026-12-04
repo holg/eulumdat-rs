@@ -2436,6 +2436,7 @@
       "rd_no_dims": "Aucune cote trouvée : définissez l'échelle par deux points.",
       "rd_hint": "Une image n'indique pas son échelle : lisez ses textes (noms des pièces et cotes inscrites) ou définissez l'échelle par deux points.",
       "scale_dims": "de {n} cotes ({list})",
+      "scale_stamps": "d’après les surfaces indiquées de {n} cartouches de pièce (à vérifier avec deux points)",
       "scale_stretch": "pas à l'échelle, dimensionné par {n} cotes ({list}) : {x} cm en largeur, {y} cm en hauteur par unité",
       "room_hatched": "Cette zone est hachurée (terre-plein, non excavée ou hors du bâtiment) : pas une pièce. Dessinez-la si c'en est une.",
       "fx_bathtub": "Baignoire",

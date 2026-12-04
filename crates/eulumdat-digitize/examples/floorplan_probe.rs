@@ -36,19 +36,14 @@ fn main() {
         if std::env::var_os("STATS").is_some() {
             pdf_stats(&items, f.page_count());
         }
-        let mut d = Drawing::from_pdf_page(&items);
-        if d.segments.is_empty() {
-            if let Some(im) = items.images.iter().max_by_key(|i| i.width * i.height) {
-                let (data, w, h) = match &im.data {
-                    eulumdat_digitize::pdf::ImageData::Jpeg(j) => picture_rgb(j),
-                    eulumdat_digitize::pdf::ImageData::Rgb(v) => {
-                        (v.clone(), im.width as usize, im.height as usize)
-                    }
-                    eulumdat_digitize::pdf::ImageData::Unsupported(s) => panic!("picture: {s}"),
-                };
-                d.add_picture(&data, w, h, 3, (im.x0, im.y0, im.x1, im.y1));
-            }
-        }
+        let decode = |j: &[u8]| {
+            image::load_from_memory(j).ok().map(|p| {
+                let p = p.to_rgba8();
+                let (w, h) = (p.width() as usize, p.height() as usize);
+                (p.into_raw(), w, h)
+            })
+        };
+        let (d, _) = Drawing::from_pdf_plan_page(&items, &decode);
         d
     } else {
         let (data, w, h) = picture_rgb(&bytes);

@@ -1969,6 +1969,8 @@ pub struct ZonalFloor {
     pub rd_hint: String,
     pub scale_dims: String,
     pub scale_stretch: String,
+    /// The scale from the stated areas of the room stamps (`{n}`).
+    pub scale_stamps: String,
     pub room_hatched: String,
     pub fx_bathtub: String,
     pub fx_shower: String,
@@ -2076,6 +2078,7 @@ impl Default for ZonalFloor {
             rd_no_dims: s("No dimensions found: set the scale by two points."),
             rd_hint: s("A picture does not say its scale: read its texts (room names and written dimensions) or set the scale by two points."),
             scale_dims: s("from {n} dimensions ({list})"),
+            scale_stamps: s("from the stated areas of {n} room stamps (check it with two points)"),
             scale_stretch: s("not to scale, sized by {n} dimensions ({list}): across {x} cm, down {y} cm per unit"),
             room_hatched: s("This area is hatched (ground, not dug out, or not part of the building): no room. Draw it if it is one."),
             fx_bathtub: s("Bathtub"),

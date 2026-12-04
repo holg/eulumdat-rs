@@ -2436,6 +2436,7 @@
       "rd_no_dims": "Nessuna quota trovata: definite la scala con due punti.",
       "rd_hint": "Un'immagine non indica la sua scala: leggete i suoi testi (nomi dei locali e quote scritte) o definite la scala con due punti.",
       "scale_dims": "da {n} quote ({list})",
+      "scale_stamps": "dalle superfici indicate in {n} timbri dei locali (verificare con due punti)",
       "scale_stretch": "non in scala, dimensionata da {n} quote ({list}): {x} cm in orizzontale, {y} cm in verticale per unità",
       "room_hatched": "Quest'area è tratteggiata (terreno, non scavata o fuori dall'edificio): non è un locale. Disegnatela se lo è.",
       "fx_bathtub": "Vasca da bagno",

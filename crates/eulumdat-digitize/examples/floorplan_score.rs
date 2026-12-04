@@ -13,7 +13,7 @@
 
 use eulumdat_digitize::floorplan::rooms::{inside, FindSettings, RoomFinder, RoomOutline};
 use eulumdat_digitize::floorplan::{Drawing, ScaleSource};
-use eulumdat_digitize::pdf::{ImageData, PdfFile};
+use eulumdat_digitize::pdf::PdfFile;
 use serde_json::Value;
 use std::time::Instant;
 
@@ -23,37 +23,14 @@ fn read_page(bytes: &[u8], page: usize) -> Result<(Drawing, f64), String> {
     let items = f
         .page(page.min(f.page_count().saturating_sub(1)))
         .map_err(|e| e.to_string())?;
-    let mut d = Drawing::from_pdf_page(&items);
-    if d.segments.len() < 20 {
-        if let Some(im) = items
-            .images
-            .iter()
-            .max_by_key(|i| i.width as u64 * i.height as u64)
-        {
-            let px = match &im.data {
-                ImageData::Jpeg(j) => image::load_from_memory(j)
-                    .ok()
-                    .map(|p| p.to_rgba8().into_raw()),
-                ImageData::Rgb(rgb) => Some(
-                    rgb.as_chunks::<3>()
-                        .0
-                        .iter()
-                        .flat_map(|c| [c[0], c[1], c[2], 255])
-                        .collect(),
-                ),
-                ImageData::Unsupported(_) => None,
-            };
-            if let Some(px) = px {
-                d.add_picture(
-                    &px,
-                    im.width as usize,
-                    im.height as usize,
-                    4,
-                    (im.x0, im.y0, im.x1, im.y1),
-                );
-            }
-        }
-    }
+    let decode = |j: &[u8]| {
+        image::load_from_memory(j).ok().map(|p| {
+            let p = p.to_rgba8();
+            let (w, h) = (p.width() as usize, p.height() as usize);
+            (p.into_raw(), w, h)
+        })
+    };
+    let (d, _) = Drawing::from_pdf_plan_page(&items, &decode);
     Ok((d, items.width))
 }
 
@@ -109,10 +86,27 @@ fn main() {
                 continue;
             }
         };
-        let look = d.first_look();
+        let mut look = d.first_look();
         let dims = d.dimensions();
         let mut s = FindSettings::for_drawing(&d, look.hidden.clone(), &[]);
         s.ignore = dims.ignore.clone();
+        // a scale not known: the room stamps may give it
+        let mut scale_by_stamps = false;
+        if look.source == ScaleSource::Unknown {
+            if let Some((k, _)) = RoomFinder::new(&d, &look.placement, &s)
+                .ok()
+                .and_then(|f| f.stamp_scale())
+            {
+                let rot = look.placement.rotation_deg;
+                look.placement = eulumdat_digitize::floorplan::Placement::fit(
+                    &d,
+                    &look.hidden,
+                    look.placement.metres_per_unit * k,
+                    rot,
+                );
+                scale_by_stamps = true;
+            }
+        }
         let pl = &look.placement;
         let rooms = match RoomFinder::new(&d, pl, &s) {
             Ok(f) => {
@@ -185,6 +179,10 @@ fn main() {
             ScaleSource::Note(n) => format!("1:{n}"),
             ScaleSource::Units(u) => u.to_string(),
             ScaleSource::Assumed(u) => format!("~{u}"),
+            ScaleSource::Unknown if scale_by_stamps => format!(
+                "st 1:{:.0}",
+                pl.metres_per_unit / d.paper_mm.unwrap_or(1.0) * 1000.0
+            ),
             ScaleSource::Unknown => "?".into(),
         };
         println!(

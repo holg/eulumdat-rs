@@ -2436,6 +2436,7 @@
       "rd_no_dims": "Keine Maße gefunden: den Maßstab über zwei Punkte festlegen.",
       "rd_hint": "Ein Bild nennt seinen Maßstab nicht: seine Texte lesen (Raumnamen und eingetragene Maße) oder den Maßstab über zwei Punkte festlegen.",
       "scale_dims": "aus {n} Maßen ({list})",
+      "scale_stamps": "aus den Flächenangaben von {n} Raumstempeln (mit zwei Punkten prüfen)",
       "scale_stretch": "nicht maßstäblich, nach {n} Maßen bemessen ({list}): quer {x} cm, längs {y} cm je Einheit",
       "room_hatched": "Diese Fläche ist schraffiert (Erdreich, nicht unterkellert oder nicht Teil des Gebäudes): kein Raum. Zeichnen, falls es doch einer ist.",
       "fx_bathtub": "Badewanne",

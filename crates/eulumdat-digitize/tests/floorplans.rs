@@ -622,3 +622,70 @@ fn fixtures_of_a_plan_picture() {
     let (found, _, _) = rooms(&d, Some(0.0127), |_| {});
     check_flat(&found, 0.015);
 }
+
+/// Three rooms with stamps stating their areas, drawn in centimetres but
+/// placed as if a unit were half a centimetre: the stamps give the factor
+/// (2) back.
+#[test]
+fn stamps_give_an_unknown_scale() {
+    // rooms 4 × 3, 5 × 3 and 3 × 3 m side by side, walls as single lines
+    let mut svg =
+        String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="-50 -50 1300 400">"#);
+    for (x0, x1) in [(0, 400), (400, 900), (900, 1200)] {
+        svg.push_str(&format!(
+            r#"<path d="M{x0} 0 L{x1} 0 L{x1} 300 L{x0} 300 Z" fill="none" stroke="black" stroke-width="2"/>"#
+        ));
+    }
+    for (x, name, area) in [
+        (150, "Büro", "12,00"),
+        (600, "Labor", "15,00"),
+        (1000, "Lager", "9,00"),
+    ] {
+        svg.push_str(&format!(
+            r#"<text x="{x}" y="140" font-size="20">{name}</text><text x="{x}" y="170" font-size="20">{area} m²</text>"#
+        ));
+    }
+    svg.push_str("</svg>");
+    let d = Drawing::from_svg(&svg).unwrap();
+    let hidden = d.default_hidden();
+    let pl = Placement::fit(&d, &hidden, 0.005, 0.0);
+    let rf = RoomFinder::new(&d, &pl, &FindSettings::new(hidden.clone())).unwrap();
+    let (k, n) = rf.stamp_scale().expect("a scale from the stamps");
+    assert_eq!(n, 3);
+    assert!((k - 2.0).abs() < 0.03, "{k}");
+    // at that scale the rooms are found at their stated areas, named
+    let pl = Placement::fit(&d, &hidden, 0.005 * k, 0.0);
+    let found = RoomFinder::new(&d, &pl, &FindSettings::new(hidden))
+        .unwrap()
+        .all_rooms();
+    for (name, area) in [("Büro", 12.0), ("Labor", 15.0), ("Lager", 9.0)] {
+        let r = found
+            .iter()
+            .find(|r| r.name.as_deref() == Some(name))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{name}: {:?}",
+                    found.iter().map(|r| &r.name).collect::<Vec<_>>()
+                )
+            });
+        assert!((r.area - area).abs() < 0.03 * area, "{name}: {}", r.area);
+        assert_eq!(r.stated_area, Some(area));
+    }
+}
+
+/// A scan stored in two strips is put together over both boxes.
+#[test]
+fn a_scan_in_strips() {
+    use eulumdat_digitize::floorplan::compose_pictures;
+    // two 4 × 2 strips, the upper black, the lower white, over 0..8 × 0..8
+    let black = [0u8, 0, 0, 255].repeat(8);
+    let white = vec![255u8; 32];
+    let (px, w, h, frame) = compose_pictures(vec![
+        (black, 4, 2, (0.0, 0.0, 8.0, 4.0)),
+        (white, 4, 2, (0.0, 4.0, 8.0, 8.0)),
+    ])
+    .unwrap();
+    assert_eq!((w, h, frame), (4, 4, (0.0, 0.0, 8.0, 8.0)));
+    assert!(px[..32].chunks(4).all(|p| p[0] == 0));
+    assert!(px[32..].chunks(4).all(|p| p[0] == 255));
+}

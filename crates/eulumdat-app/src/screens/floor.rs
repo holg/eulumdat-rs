@@ -492,9 +492,11 @@ impl FloorPart {
             .as_ref()
             .filter(|f| f.0 == key)
             .map(|f| f.1.clone());
+        let unknown = r.scale_from == "unknown";
         cx.spawn(
             "floor_rooms",
-            move |job| -> Result<(u64, Arc<RoomFinder>, Found), String> {
+            move |job| -> Result<Searched, String> {
+                let mut scaled = None;
                 let finder = match cached {
                     Some(f) => f,
                     None => {
@@ -507,26 +509,60 @@ impl FloorPart {
                             .iter()
                             .map(|l| r.hidden_layers.contains(&l.name))
                             .collect();
-                        let mut s = FindSettings::for_drawing(&src.drawing, hidden, &user_hidden);
+                        let mut s =
+                            FindSettings::for_drawing(&src.drawing, hidden.clone(), &user_hidden);
                         s.close_gaps = r.close_gaps;
                         // dimension lines are no walls
                         s.ignore = ignore;
-                        Arc::new(RoomFinder::new(&src.drawing, &fp::placement_of(&r), &s)?)
+                        let pl = fp::placement_of(&r);
+                        let f = RoomFinder::new(&src.drawing, &pl, &s)?;
+                        // a scale not known: the room stamps' stated areas
+                        // may give it
+                        match f.stamp_scale().filter(|_| unknown) {
+                            Some((k, n)) => {
+                                job.progress(0.35, "walls");
+                                let new = Placement::fit_with(
+                                    &src.drawing,
+                                    &hidden,
+                                    pl.metres_per_unit * k,
+                                    pl.rotation_deg,
+                                    None,
+                                );
+                                let f = RoomFinder::new(&src.drawing, &new, &s)?;
+                                scaled = Some((new, n));
+                                Arc::new(f)
+                            }
+                            None => Arc::new(f),
+                        }
                     }
                 };
                 job.progress(0.6, "rooms");
                 let found = match at {
                     None => Found::All(finder.all_rooms()),
-                    Some(p) => Found::At(Box::new(finder.room_at(p))),
+                    Some(p) => {
+                        // a point picked before the stamps gave the scale
+                        let p = match &scaled {
+                            Some((new, _)) => new.apply(fp::placement_of(&r).invert(p)),
+                            None => p,
+                        };
+                        Found::At(Box::new(finder.room_at(p)))
+                    }
                 };
-                Ok((key, finder, found))
+                Ok((key, finder, found, scaled))
             },
             |m, result, cx| {
                 let t = &cx.env.locale.zonal_designer.floor;
                 match result {
                     Err(why) => m.say(fill(&t.failed, &[("{error}", why)]), Tone::Error),
-                    Ok((key, finder, found)) => {
-                        m.kept.finder = Some((key, finder));
+                    Ok((key, finder, found, scaled)) => {
+                        match scaled {
+                            // the stamps gave the scale: the plan takes it (the
+                            // finder was made for it)
+                            Some((pl, n)) => {
+                                m.replace_placement(pl, Some(format!("stamps:{n}")));
+                            }
+                            None => m.kept.finder = Some((key, finder)),
+                        }
                         match found {
                             Found::All(all) => {
                                 let n = m.add_found(all, cx.env);
@@ -1087,6 +1123,8 @@ impl FloorPart {
             )
         } else if let Some(n) = from.strip_prefix("dims:") {
             fill(&t.scale_dims, &[("{n}", n.into()), ("{list}", list())])
+        } else if let Some(n) = from.strip_prefix("stamps:") {
+            fill(&t.scale_stamps, &[("{n}", n.into())])
         } else {
             t.scale_unknown.clone()
         }
@@ -1193,6 +1231,11 @@ enum Found {
     All(Vec<RoomOutline>),
     At(Box<Result<RoomOutline, RoomError>>),
 }
+
+/// A room search's result: the finder's key, the finder, what it found and,
+/// when the room stamps gave the plan's unknown scale, the new placement
+/// with the number of stamps that agreed.
+type Searched = (u64, Arc<RoomFinder>, Found, Option<(Placement, usize)>);
 
 impl Screen for FloorPart {
     const ROUTE: &'static str = "floor";
