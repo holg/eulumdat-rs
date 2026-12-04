@@ -499,7 +499,15 @@ impl FloorPart {
                     Some(f) => f,
                     None => {
                         job.progress(0.1, "walls");
-                        let mut s = FindSettings::new(hidden);
+                        // layers the user hid stay out; others hidden at
+                        // first may still close a stamped room
+                        let user_hidden: Vec<bool> = src
+                            .drawing
+                            .layers
+                            .iter()
+                            .map(|l| r.hidden_layers.contains(&l.name))
+                            .collect();
+                        let mut s = FindSettings::for_drawing(&src.drawing, hidden, &user_hidden);
                         s.close_gaps = r.close_gaps;
                         // dimension lines are no walls
                         s.ignore = ignore;

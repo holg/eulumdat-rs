@@ -73,6 +73,10 @@ pub struct PathItem {
     pub fill: Option<[u8; 3]>,
     /// Line width on the page.
     pub width: f64,
+    /// Stroked with a dash pattern (axes, hidden or overhead edges).
+    pub dashed: bool,
+    /// Filled by the even-odd rule (`f*`, `B*`, `b*`); else non-zero.
+    pub even_odd: bool,
 }
 
 /// Pixels of an embedded image as stored in the PDF.
@@ -323,6 +327,14 @@ fn num(doc: &Document, o: &Object) -> Option<f64> {
 
 fn nums(doc: &Document, ops: &[Object]) -> Vec<f64> {
     ops.iter().filter_map(|o| num(doc, o)).collect()
+}
+
+/// A dash array that dashes (`[]` and all zeros draw a solid line).
+fn dash_array(doc: &Document, o: &Object) -> bool {
+    match deref(doc, o) {
+        Object::Array(a) => a.iter().any(|v| num(doc, v).is_some_and(|v| v > 0.0)),
+        _ => false,
+    }
 }
 
 fn name<'a>(doc: &'a Document, o: &'a Object) -> Option<&'a [u8]> {
@@ -1340,6 +1352,8 @@ struct GState {
     stroke_space: Space,
     fill_space: Space,
     line_width: f64,
+    /// A dash pattern is set (`d`, or `/D` of an ExtGState).
+    dashed: bool,
     // text state
     font: Option<Vec<u8>>,
     font_size: f64,
@@ -1359,6 +1373,7 @@ impl GState {
             stroke_space: Space::Gray,
             fill_space: Space::Gray,
             line_width: 1.0,
+            dashed: false,
             font: None,
             font_size: 12.0,
             char_spacing: 0.0,
@@ -1444,6 +1459,33 @@ impl Interpreter<'_> {
                     gs.ctm = Matrix([v[0], v[1], v[2], v[3], v[4], v[5]]).then(&gs.ctm)
                 }
                 "w" if !v.is_empty() => gs.line_width = v[0],
+                "d" => gs.dashed = op.operands.first().is_some_and(|a| dash_array(doc, a)),
+                "gs" => {
+                    // an ExtGState: line width and dash pattern
+                    if let Some(g) = op
+                        .operands
+                        .first()
+                        .and_then(|n| name(doc, n))
+                        .and_then(|n| {
+                            resources
+                                .get(b"ExtGState")
+                                .ok()
+                                .and_then(|e| dict(doc, e))
+                                .and_then(|e| e.get(n).ok())
+                                .and_then(|e| dict(doc, e))
+                        })
+                    {
+                        if let Some(w) = g.get(b"LW").ok().and_then(|w| num(doc, w)) {
+                            gs.line_width = w;
+                        }
+                        if let Ok(d) = g.get(b"D") {
+                            gs.dashed = match deref(doc, d) {
+                                Object::Array(a) => a.first().is_some_and(|a| dash_array(doc, a)),
+                                _ => false,
+                            };
+                        }
+                    }
+                }
                 // colours
                 "G" if !v.is_empty() => {
                     gs.stroke_space = Space::Gray;
@@ -1555,6 +1597,8 @@ impl Interpreter<'_> {
                             stroke: if stroke { gs.stroke } else { None },
                             fill: if fill { gs.fill } else { None },
                             width: gs.line_width * gs.ctm.scale(),
+                            dashed: stroke && gs.dashed,
+                            even_odd: matches!(op_s, "f*" | "B*" | "b*"),
                         });
                     }
                     subpaths.clear();

@@ -187,9 +187,15 @@ fn svg_sheet() {
     let hidden = d.default_hidden();
     assert_eq!(d.scale_hint(&hidden).1, ScaleSource::Note(100));
     let (found, _, pl) = rooms(&d, None, |_| {});
-    // its step lines are on a shown layer: the stair falls apart into steps
-    by_name(&found, 0.002, &["Treppe 1.11"]);
-    assert_eq!(found.len(), 11);
+    // its step lines are on a shown layer, but the stair's stamp states its
+    // area: the walls alone give it whole
+    by_name(&found, 0.002, &[]);
+    assert_eq!(
+        found.len(),
+        12,
+        "{:?}",
+        found.iter().map(|r| (&r.name, r.area)).collect::<Vec<_>>()
+    );
     // one click into a step of it says so
     let rf = RoomFinder::new(&d, &pl, &FindSettings::new(hidden)).unwrap();
     let office = found

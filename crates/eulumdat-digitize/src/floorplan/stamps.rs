@@ -1,0 +1,452 @@
+//! Room stamps: the block of texts written into a room on a plan (its
+//! number, name, area, perimeter, height, finishes), found by its stated
+//! area ("19.80 m²", "A= 31,20m²", "NRF: 58,40 m²" with the 2 raised as a
+//! text of its own). The name is the stamp's line with letters above the
+//! area (the largest such line; room numbers, field lines such as "U:",
+//! "RH:", "DE:" and values are no names).
+
+use super::{Drawing, Label};
+
+/// A room stamp (drawing units).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stamp {
+    pub name: Option<String>,
+    /// A room number written with it ("B.1.07", "U1 104", "03").
+    pub number: Option<String>,
+    /// The stated area (m²).
+    pub area: f64,
+    /// A stated height (m): "RH: 3,20 m", "LH 2,75", "2,84m i.L.".
+    pub height: Option<f64>,
+    /// The middle of the area's line.
+    pub at: (f64, f64),
+    /// The box round the stamp's lines, grown by their size: lines wholly
+    /// inside are its frame and rules, no walls.
+    pub bbox: (f64, f64, f64, f64),
+}
+
+/// A line of text: labels on one baseline, next to each other.
+#[derive(Debug, Clone)]
+struct Line {
+    text: String,
+    x0: f64,
+    x1: f64,
+    /// Baseline.
+    y: f64,
+    size: f64,
+}
+
+/// Field labels that may stand before a room's area.
+const AREA_FIELDS: &[&str] = &[
+    "a",
+    "f",
+    "nrf",
+    "ngf",
+    "nf",
+    "nuf",
+    "nfl",
+    "fläche",
+    "flaeche",
+    "area",
+    "s",
+    "sup",
+    "surface",
+    "superficie",
+    "площадь",
+    "面积",
+];
+
+/// The upright texts grouped into lines.
+fn lines(texts: &[Label]) -> Vec<Line> {
+    let mut idx: Vec<usize> = (0..texts.len())
+        .filter(|&i| texts[i].turn == 0 && !texts[i].text.trim().is_empty())
+        .collect();
+    idx.sort_by(|&a, &b| {
+        texts[a]
+            .y
+            .total_cmp(&texts[b].y)
+            .then(texts[a].x.total_cmp(&texts[b].x))
+    });
+    let mut out: Vec<Line> = Vec::new();
+    // lines still open, by baseline
+    let mut open: Vec<usize> = Vec::new();
+    for i in idx {
+        let t = &texts[i];
+        let b = t.bounds();
+        let (x0, x1) = (b.0.min(b.2), b.0.max(b.2));
+        let size = t.size.max(1e-9);
+        open.retain(|&k| (t.y - out[k].y).abs() <= 2.0 * size);
+        let fit = open.iter().copied().find(|&k| {
+            let l = &out[k];
+            (t.y - l.y).abs() <= 0.25 * size
+                && (0.7..=1.4).contains(&(size / l.size))
+                && x0 - l.x1 >= -0.5 * size
+                && x0 - l.x1 <= 1.2 * size
+        });
+        match fit {
+            Some(k) => {
+                let l = &mut out[k];
+                if x0 - l.x1 > 0.15 * size {
+                    l.text.push(' ');
+                }
+                l.text.push_str(t.text.trim());
+                l.x1 = l.x1.max(x1);
+            }
+            None => {
+                out.push(Line {
+                    text: t.text.trim().to_string(),
+                    x0,
+                    x1,
+                    y: t.y,
+                    size,
+                });
+                open.push(out.len() - 1);
+            }
+        }
+    }
+    out
+}
+
+/// A number written with a decimal comma or point ("31,20", "19.80",
+/// "1.234,5").
+fn number(s: &str) -> Option<f64> {
+    let s = s.trim();
+    if s.is_empty()
+        || !s
+            .chars()
+            .all(|c| c.is_ascii_digit() || c == ',' || c == '.')
+    {
+        return None;
+    }
+    if !s.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
+    let t = match (s.rfind(','), s.rfind('.')) {
+        (Some(c), Some(p)) if c > p => s.replace('.', "").replace(',', "."),
+        (Some(_), Some(_)) => s.replace(',', ""),
+        (Some(_), None) => s.replace(',', "."),
+        _ => s.to_string(),
+    };
+    t.parse().ok()
+}
+
+/// A "2" raised after `right` on a line's baseline: the square of "m".
+fn raised_two(texts: &[Label], right: f64, y: f64, size: f64) -> bool {
+    texts.iter().any(|t| {
+        t.text.trim() == "2"
+            && t.size <= 0.9 * size
+            && (-0.5 * size..0.8 * size).contains(&(t.x - right))
+            && (0.15 * size..0.9 * size).contains(&(y - t.y))
+    })
+}
+
+/// The stated area of a line (m²), if it is a room's area.
+fn area_of(l: &Line, texts: &[Label]) -> Option<f64> {
+    let t = l.text.trim();
+    let lower = t.to_lowercase();
+    let body = lower
+        .strip_suffix("m²")
+        .or_else(|| lower.strip_suffix("m2"))
+        .or_else(|| lower.strip_suffix("qm"))
+        .or_else(|| {
+            lower
+                .strip_suffix('m')
+                .filter(|_| raised_two(texts, l.x1, l.y, l.size))
+        })?;
+    let body = body.trim_end();
+    // the number at the end, a field label before it
+    let k = body
+        .char_indices()
+        .rev()
+        .take_while(|(_, c)| c.is_ascii_digit() || *c == ',' || *c == '.')
+        .last()
+        .map(|(i, _)| i)?;
+    let value = number(&body[k..])?;
+    let field = body[..k]
+        .trim()
+        .trim_end_matches([':', '='])
+        .trim()
+        .trim_end_matches('.');
+    if !(field.is_empty() || AREA_FIELDS.contains(&field)) {
+        return None;
+    }
+    (0.3..=20_000.0).contains(&value).then_some(value)
+}
+
+/// A field line of a stamp ("U: 34,25 m", "RH:", "DE: …", "A=").
+fn field_line(s: &str) -> bool {
+    let head: String = s.chars().take_while(|c| !matches!(c, ':' | '=')).collect();
+    head.len() < s.len() && head.trim().chars().count() <= 5
+}
+
+/// A room number: "B.1.07", "U1 104", "03", "X12", "1.01", "E-12".
+fn room_number(s: &str) -> bool {
+    let t = s.trim();
+    let digits = t.chars().filter(|c| c.is_ascii_digit()).count();
+    let letters = t.chars().filter(|c| c.is_alphabetic()).count();
+    digits >= 1
+        && letters <= 3
+        && t.chars().count() <= 12
+        && t.chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '/' | ' ' | '_'))
+}
+
+/// Letters enough for a name ("WC-H", "Pumi", "Heimat-,"), not a value.
+fn name_like(s: &str) -> bool {
+    let letters = s.chars().filter(|c| c.is_alphabetic()).count();
+    let digits = s.chars().filter(|c| c.is_ascii_digit()).count();
+    letters >= 2 && letters >= digits && !field_line(s) && !room_number(s)
+}
+
+/// "RH: 3,20 m", "LH 2,75", "lichte Höhe 2,80", "…; 2,84m i.L." → metres.
+fn height_of(s: &str) -> Option<f64> {
+    let l = s.to_lowercase();
+    let named = ["rh", "lh", "lichte höhe", "raumhöhe", "h=", "h =", "h:"]
+        .iter()
+        .any(|w| l.trim_start().starts_with(w));
+    let clear = l.contains("i.l.") || l.contains("i. l.");
+    if !named && !clear {
+        return None;
+    }
+    // the number before "m i.L.", or the first one
+    let src = if clear && !named {
+        let p = l.find("i.l").or_else(|| l.find("i. l"))?;
+        let before = l[..p].trim_end().trim_end_matches('m').trim_end();
+        let k = before
+            .char_indices()
+            .rev()
+            .take_while(|(_, c)| c.is_ascii_digit() || *c == ',' || *c == '.')
+            .last()
+            .map(|(i, _)| i)?;
+        before[k..].to_string()
+    } else {
+        l.chars()
+            .skip_while(|c| !c.is_ascii_digit())
+            .take_while(|c| c.is_ascii_digit() || *c == ',' || *c == '.')
+            .collect()
+    };
+    let mut v = number(&src)?;
+    if v > 100.0 {
+        v /= 1000.0;
+    }
+    (1.8..=30.0).contains(&v).then_some(v)
+}
+
+/// The room stamps of a drawing.
+pub fn find(d: &Drawing) -> Vec<Stamp> {
+    let ls = lines(&d.texts);
+    let mut out = Vec::new();
+    for (i, l) in ls.iter().enumerate() {
+        let Some(area) = area_of(l, &d.texts) else {
+            continue;
+        };
+        // the stamp's column: lines starting near the area's, or across it
+        let in_column = |o: &Line| {
+            (o.x0 - l.x0).abs() <= 1.5 * l.size.max(o.size)
+                || (o.x0 <= l.x0 + 0.5 * l.size && o.x1 >= l.x0 + 0.5 * l.size)
+        };
+        // walk up and down through the block (gaps up to 2.2 sizes)
+        let mut above: Vec<&Line> = Vec::new();
+        let mut y = l.y;
+        let mut size = l.size;
+        loop {
+            let next = ls
+                .iter()
+                .enumerate()
+                .filter(|(k, o)| *k != i && in_column(o) && o.y < y - 0.3 * o.size)
+                .filter(|(_, o)| y - o.y <= 2.2 * size.max(o.size))
+                .max_by(|a, b| a.1.y.total_cmp(&b.1.y));
+            match next {
+                Some((_, o)) if above.len() < 6 => {
+                    above.push(o);
+                    y = o.y;
+                    size = o.size;
+                }
+                _ => break,
+            }
+        }
+        let mut below: Vec<&Line> = Vec::new();
+        let (mut y, mut size) = (l.y, l.size);
+        loop {
+            let next = ls
+                .iter()
+                .enumerate()
+                .filter(|(k, o)| *k != i && in_column(o) && o.y > y + 0.3 * o.size)
+                .filter(|(_, o)| o.y - y <= 2.2 * size.max(o.size))
+                .min_by(|a, b| a.1.y.total_cmp(&b.1.y));
+            match next {
+                Some((_, o)) if below.len() < 6 => {
+                    below.push(o);
+                    y = o.y;
+                    size = o.size;
+                }
+                _ => break,
+            }
+        }
+        // the name: the largest name-like line above (nearest when equal);
+        // a line ending in "-" or "," goes on with the next one
+        let name = above
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| name_like(&o.text) && area_of(o, &d.texts).is_none())
+            .max_by(|a, b| a.1.size.total_cmp(&b.1.size).then(b.0.cmp(&a.0)))
+            .map(|(k, o)| {
+                let mut n = o.text.trim().to_string();
+                if (n.ends_with('-') || n.ends_with(',')) && k > 0 {
+                    let next = above[k - 1].text.trim();
+                    if name_like(next) {
+                        if n.ends_with('-') && next.starts_with(|c: char| c.is_lowercase()) {
+                            n.pop();
+                        } else {
+                            n.push(' ');
+                        }
+                        n.push_str(next);
+                    }
+                }
+                n
+            });
+        let number = above
+            .iter()
+            .chain(below.iter())
+            .map(|o| o.text.trim())
+            .find(|t| room_number(t) && number(t).is_none_or(|v| v.fract() != 0.0 || v < 1000.0))
+            .map(str::to_string);
+        // no line reads like a name ("GS2" over "E0 105"): the largest line
+        // with letters above that is not the number
+        let name = name.or_else(|| {
+            above
+                .iter()
+                .enumerate()
+                .filter(|(_, o)| {
+                    let t = o.text.trim();
+                    t.chars().any(char::is_alphabetic)
+                        && !field_line(t)
+                        && number.as_deref() != Some(t)
+                        && area_of(o, &d.texts).is_none()
+                })
+                .max_by(|a, b| a.1.size.total_cmp(&b.1.size).then(b.0.cmp(&a.0)))
+                .map(|(_, o)| o.text.trim().to_string())
+        });
+        let height = above
+            .iter()
+            .chain(below.iter())
+            .find_map(|o| height_of(&o.text));
+        let block = above.iter().chain(below.iter()).chain(std::iter::once(&l));
+        let (mut b, mut grow) = ((f64::MAX, f64::MAX, f64::MIN, f64::MIN), 0.0f64);
+        for o in block {
+            b = (
+                b.0.min(o.x0),
+                b.1.min(o.y - o.size),
+                b.2.max(o.x1),
+                b.3.max(o.y + 0.3 * o.size),
+            );
+            grow = grow.max(0.8 * o.size);
+        }
+        out.push(Stamp {
+            name,
+            number,
+            area,
+            height,
+            at: ((l.x0 + l.x1) / 2.0, l.y - 0.35 * l.size),
+            bbox: (b.0 - grow, b.1 - grow, b.2 + grow, b.3 + grow),
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn label(t: &str, x: f64, y: f64, size: f64) -> Label {
+        let mut l = Label::new(t.into(), x, y, size, 0);
+        l.bbox = Some((x, y - size, x + 0.55 * size * t.chars().count() as f64, y));
+        l
+    }
+
+    fn drawing(texts: Vec<Label>) -> Drawing {
+        let mut d = Drawing::empty(super::super::Source::Pdf);
+        d.texts = texts;
+        d
+    }
+
+    #[test]
+    fn stamps_of_several_kinds() {
+        // name, number, area with its "2" raised (three texts)
+        let d = drawing(vec![
+            label("WC-H", 221.9, 195.4, 7.0),
+            label("U1 104", 221.9, 203.2, 5.83),
+            label("12,34", 221.9, 210.6, 5.83),
+            label("m", 237.0, 210.6, 5.83),
+            label("2", 240.0, 208.6, 3.85),
+        ]);
+        let s = find(&d);
+        assert_eq!(s.len(), 1, "{s:?}");
+        assert_eq!(s[0].name.as_deref(), Some("WC-H"));
+        assert_eq!(s[0].number.as_deref(), Some("U1 104"));
+        assert!((s[0].area - 12.34).abs() < 1e-9);
+        // number, name, "A=" area, perimeter, finishes with a clear height
+        let d = drawing(vec![
+            label("B.1.07", 719.6, 351.5, 5.04),
+            label("Sekretariat", 719.6, 356.8, 5.04),
+            label("A=", 719.6, 362.1, 3.84),
+            label("31,20m²", 725.5, 362.1, 3.84),
+            label("U= 22,40m", 719.6, 366.1, 3.84),
+            label("DE: GK-Decke, Typ I; 2,75m i.L.", 719.6, 371.2, 3.84),
+        ]);
+        let s = find(&d);
+        assert_eq!(s.len(), 1, "{s:?}");
+        assert_eq!(s[0].name.as_deref(), Some("Sekretariat"));
+        assert_eq!(s[0].number.as_deref(), Some("B.1.07"));
+        assert!((s[0].area - 31.2).abs() < 1e-9);
+        assert_eq!(s[0].height, Some(2.75));
+        // DIN 277: name, number, "NRF:" field, perimeter and height below
+        let d = drawing(vec![
+            label("Klassenraum", 479.0, 3662.0, 9.72),
+            label("03", 479.0, 3671.4, 7.78),
+            label("NRF:", 479.0, 3680.3, 7.78),
+            label("58,40", 497.3, 3680.3, 7.78),
+            label("m", 516.7, 3680.3, 7.78),
+            label("2", 522.5, 3677.8, 5.13),
+            label("U:", 479.0, 3689.2, 7.78),
+            label("31,10", 487.9, 3689.2, 7.78),
+            label("m", 507.4, 3689.2, 7.78),
+            label("RH:", 479.0, 3698.1, 7.78),
+            label("3,05", 493.0, 3698.1, 7.78),
+            label("m", 508.5, 3698.1, 7.78),
+        ]);
+        let s = find(&d);
+        assert_eq!(s.len(), 1, "{s:?}");
+        assert_eq!(s[0].name.as_deref(), Some("Klassenraum"));
+        assert_eq!(s[0].number.as_deref(), Some("03"));
+        assert!((s[0].area - 58.4).abs() < 1e-9);
+        assert_eq!(s[0].height, Some(3.05));
+        // a name that reads like a number ("GS2") over the room number
+        let d = drawing(vec![
+            label("GS2", 255.0, 266.0, 7.0),
+            label("E0 105", 255.0, 274.0, 5.83),
+            label("48,60 m²", 255.0, 281.0, 5.83),
+        ]);
+        let s = find(&d);
+        assert_eq!(s[0].name.as_deref(), Some("GS2"), "{s:?}");
+        assert_eq!(s[0].number.as_deref(), Some("E0 105"));
+        // one text: "19.80 m²" under its name
+        let d = drawing(vec![
+            label("AG-RAUM", 1929.5, 785.0, 7.42),
+            label("19.80 m²", 1929.5, 793.8, 7.42),
+        ]);
+        let s = find(&d);
+        assert_eq!(s[0].name.as_deref(), Some("AG-RAUM"));
+        assert!((s[0].area - 19.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn no_areas_in_other_texts() {
+        let d = drawing(vec![
+            label("U= 22,40m", 0.0, 10.0, 4.0),
+            label("2,84", 0.0, 20.0, 4.0),
+            label("BGF 1.234 m", 0.0, 30.0, 4.0),
+            label("Maßstab 1:100", 0.0, 40.0, 4.0),
+        ]);
+        assert!(find(&d).is_empty());
+    }
+}

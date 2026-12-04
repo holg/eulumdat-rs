@@ -83,12 +83,16 @@ pub fn dimension_metres(text: &str) -> Option<f64> {
 }
 
 /// Lines that may be dimension lines or the marks across them: every
-/// segment on the axes (any layer, hidden ones too: dimensions often are)
-/// and, for a picture, its traced lines.
+/// segment on the axes (any layer, hidden ones too: dimensions often are;
+/// not the outlines of fills) and, for a picture, its traced lines.
 pub fn axis_lines(d: &Drawing) -> Vec<Seg> {
+    let fill_layers: Vec<bool> = (0..d.layers.len())
+        .map(|l| d.fills.iter().any(|f| f.layer == l))
+        .collect();
     let mut out: Vec<Seg> = d
         .segments
         .iter()
+        .filter(|s| !fill_layers.get(s.layer).copied().unwrap_or(false))
         .filter(|s| {
             let (dx, dy) = ((s.b.0 - s.a.0).abs(), (s.b.1 - s.a.1).abs());
             dx.max(dy) > 0.0 && dx.min(dy) <= 0.01 * dx.max(dy)
@@ -130,12 +134,55 @@ fn split(lines: &[Seg]) -> (Vec<AxisLine>, Vec<AxisLine>) {
             });
         }
     }
-    (hor, ver)
+    (merged(hor), merged(ver))
+}
+
+/// Pieces of one line joined (an extension line drawn as two pieces
+/// meeting at the dimension line, a dimension line broken at its ticks).
+fn merged(mut v: Vec<AxisLine>) -> Vec<AxisLine> {
+    const EPS: f64 = 0.01;
+    v.sort_by(|p, q| p.c.total_cmp(&q.c).then(p.a0.total_cmp(&q.a0)));
+    let mut out: Vec<AxisLine> = Vec::with_capacity(v.len());
+    for l in v {
+        match out.last_mut() {
+            Some(p) if (l.c - p.c).abs() <= EPS && l.a0 <= p.a1 + EPS => {
+                p.a1 = p.a1.max(l.a1);
+                p.thick = p.thick.max(l.thick);
+            }
+            _ => out.push(l),
+        }
+    }
+    out
+}
+
+/// The slanted ticks of a vector drawing's dimension lines (short strokes
+/// at about 45°) as marks along both axes.
+fn ticks(d: &Drawing) -> Vec<Seg> {
+    let mut out = Vec::new();
+    for s in &d.segments {
+        let (dx, dy) = ((s.b.0 - s.a.0).abs(), (s.b.1 - s.a.1).abs());
+        if dx == 0.0 || dy == 0.0 || (dx / dy).ln().abs() > 0.35 {
+            continue;
+        }
+        let (mx, my) = ((s.a.0 + s.b.0) / 2.0, (s.a.1 + s.b.1) / 2.0);
+        out.push(Seg {
+            a: (mx, s.a.1.min(s.b.1)),
+            b: (mx, s.a.1.max(s.b.1)),
+            ..*s
+        });
+        out.push(Seg {
+            a: (s.a.0.min(s.b.0), my),
+            b: (s.a.0.max(s.b.0), my),
+            ..*s
+        });
+    }
+    out
 }
 
 /// The dimension of one label, in along / across coordinates of its axis
 /// (`along` = the lines it may sit on, `across` = the marks): the label's
-/// centre `(ca, cc)`, its length `w` along and height `h` across.
+/// centre `(ca, cc)`, its length `w` along and height `h` across; a mark is
+/// at least `mark` × the height long.
 fn measure(
     along: &[AxisLine],
     across: &[AxisLine],
@@ -143,6 +190,7 @@ fn measure(
     (lo, hi): (f64, f64),
     w: f64,
     h: f64,
+    mark: f64,
 ) -> Option<(f64, f64, f64, f64)> {
     let tol = (0.3 * h).max(1e-9);
     let reach = 0.1 * h;
@@ -156,7 +204,7 @@ fn measure(
                     && m.c <= a1 + tol
                     && m.a0 <= c - reach
                     && m.a1 >= c + reach
-                    && m.a1 - m.a0 >= 0.8 * h
+                    && m.a1 - m.a0 >= mark * h
             })
             .map(|m| m.c)
             .collect()
@@ -200,13 +248,25 @@ fn measure(
     best.map(|b| b.1)
 }
 
-/// The dimensions of a drawing: each text stating metres with its line.
+/// The dimensions of a drawing: each text stating metres with its line. A
+/// vector drawing's marks may be slanted ticks and shorter (a third of the
+/// text's height; a picture's must be most of it: an arrowhead is shorter).
 pub fn find(d: &Drawing) -> Vec<Dimension> {
-    find_in(&d.texts, &axis_lines(d))
+    if d.ink.is_none() {
+        let mut lines = axis_lines(d);
+        lines.extend(ticks(d));
+        find_marked(&d.texts, &lines, 0.35)
+    } else {
+        find_in(&d.texts, &axis_lines(d))
+    }
 }
 
 /// [`find`] with the texts and lines given.
 pub fn find_in(texts: &[Label], lines: &[Seg]) -> Vec<Dimension> {
+    find_marked(texts, lines, 0.8)
+}
+
+fn find_marked(texts: &[Label], lines: &[Seg], mark: f64) -> Vec<Dimension> {
     let (hor, ver) = split(lines);
     let mut out = Vec::new();
     for t in texts {
@@ -223,6 +283,7 @@ pub fn find_in(texts: &[Label], lines: &[Seg]) -> Vec<Dimension> {
                 (y0, y1),
                 x1 - x0,
                 y1 - y0,
+                mark,
             )
         } else {
             measure(
@@ -232,6 +293,7 @@ pub fn find_in(texts: &[Label], lines: &[Seg]) -> Vec<Dimension> {
                 (x0, x1),
                 y1 - y0,
                 x1 - x0,
+                mark,
             )
         };
         if let Some((from, to, at, thickness)) = found {

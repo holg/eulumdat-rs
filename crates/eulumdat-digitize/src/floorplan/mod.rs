@@ -13,6 +13,7 @@
 pub mod dims;
 pub mod lines;
 pub mod rooms;
+pub mod stamps;
 pub mod svg;
 
 use crate::dxf;
@@ -37,11 +38,14 @@ pub struct Seg {
     pub width: f64,
 }
 
-/// A filled ring (wall poché, columns), drawing units.
+/// A filled area (wall poché, columns), drawing units: its rings, filled
+/// together by the even-odd rule (a ring inside another is a hole).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fill {
-    pub ring: Vec<(f64, f64)>,
+    pub rings: Vec<Vec<(f64, f64)>>,
     pub layer: usize,
+    /// Its colour, when the file gives one (PDF).
+    pub colour: Option<[u8; 3]>,
 }
 
 /// A text, anchored at its insertion point (the start of its baseline).
@@ -102,6 +106,8 @@ pub struct LayerInfo {
     /// Hidden at first (off / frozen in the file, or named like
     /// dimensions, texts, furniture, doors, stairs, hatching).
     pub hidden: bool,
+    /// Dashed lines (PDF): axes, hidden or overhead edges; never walls.
+    pub dashed: bool,
 }
 
 /// A picture under the drawing (a scanned plan): dark pixels are walls.
@@ -286,6 +292,7 @@ impl Drawing {
             name: name.to_string(),
             items: 0,
             hidden: hidden_by_name(name),
+            dashed: false,
         });
         self.layers.len() - 1
     }
@@ -333,8 +340,9 @@ impl Drawing {
                 }
                 dxf::Shape::Fill { ring } => {
                     d.fills.push(Fill {
-                        ring: ring.iter().map(flip).collect(),
+                        rings: vec![ring.iter().map(flip).collect()],
                         layer,
+                        colour: None,
                     });
                     d.layers[layer].items += 1;
                 }
@@ -372,10 +380,11 @@ impl Drawing {
         Ok(d)
     }
 
-    /// A PDF page: its stroked lines (grouped by width), its dark filled
-    /// areas (poché) and its texts, in points. A page that is only a
-    /// picture (a scan) has nothing here: [`Drawing::add_picture`] with the
-    /// decoded picture then.
+    /// A PDF page: its stroked lines (grouped by width; dashed ones apart
+    /// and hidden), its coloured filled areas (poché of any colour: white
+    /// and near-white fills are masks and backgrounds) and its texts, in
+    /// points. A page that is only a picture (a scan) has nothing here:
+    /// [`Drawing::add_picture`] with the decoded picture then.
     pub fn from_pdf_page(items: &PageItems) -> Self {
         let mut d = Self::empty(Source::Pdf);
         d.paper_mm = Some(25.4 / 72.0);
@@ -385,16 +394,33 @@ impl Drawing {
         // width classes (0.01 mm), the filled areas
         let fill_layer = d.layer("filled areas");
         for p in &items.paths {
-            let dark_fill = p.fill.is_some_and(|c| luma(c) < 0.6);
-            if dark_fill {
-                for ring in &p.subpaths {
-                    if ring.len() >= 3 && ring_area(ring).abs() < 0.5 * page_area {
-                        d.fills.push(Fill {
-                            ring: ring.clone(),
-                            layer: fill_layer,
-                        });
-                        d.polyline(ring, true, fill_layer, 0.0);
+            if let Some(c) = p.fill {
+                let rings: Vec<Vec<(f64, f64)>> = p
+                    .subpaths
+                    .iter()
+                    .filter(|r| r.len() >= 3)
+                    .cloned()
+                    .collect();
+                let largest = rings.iter().map(|r| ring_area(r).abs()).fold(0.0, f64::max);
+                if !rings.is_empty() && largest < 0.5 * page_area {
+                    // white and near-white: masks and backgrounds, but also
+                    // walls drawn white with thin outlines: a layer of their
+                    // own, hidden
+                    let layer = if c.iter().all(|&v| v >= 236) {
+                        let l = d.layer("white fills");
+                        d.layers[l].hidden = true;
+                        l
+                    } else {
+                        fill_layer
+                    };
+                    for ring in &rings {
+                        d.polyline(ring, true, layer, 0.0);
                     }
+                    d.fills.push(Fill {
+                        rings,
+                        layer,
+                        colour: Some(c),
+                    });
                 }
             }
             // white strokes mask, light ones are not walls
@@ -403,7 +429,14 @@ impl Drawing {
                     continue;
                 }
                 let mm = (p.width * 25.4 / 72.0 * 100.0).round() / 100.0;
-                let layer = d.layer(&format!("{mm:.2} mm"));
+                let layer = if p.dashed {
+                    let l = d.layer(&format!("{mm:.2} mm dashed"));
+                    d.layers[l].dashed = true;
+                    d.layers[l].hidden = true;
+                    l
+                } else {
+                    d.layer(&format!("{mm:.2} mm"))
+                };
                 for sp in &p.subpaths {
                     d.polyline(sp, false, layer, p.width);
                 }
@@ -515,7 +548,10 @@ impl Drawing {
     pub(crate) fn auto_hide_thin(&mut self) {
         let mut by_layer: Vec<(f64, f64, usize)> = Vec::new(); // width, length, layer
         for s in &self.segments {
-            if self.layers[s.layer].name == "filled areas" {
+            if self.layers[s.layer].name == "filled areas"
+                || self.layers[s.layer].hidden
+                || self.layers[s.layer].dashed
+            {
                 continue;
             }
             let len = ((s.b.0 - s.a.0).powi(2) + (s.b.1 - s.a.1).powi(2)).sqrt();
@@ -563,7 +599,7 @@ impl Drawing {
             add(s.b);
         }
         for f in self.fills.iter().filter(|f| vis(f.layer)) {
-            f.ring.iter().for_each(|p| add(*p));
+            f.rings.iter().flatten().for_each(|p| add(*p));
         }
         if let Some(i) = &self.ink {
             add((i.frame.0, i.frame.1));
@@ -686,6 +722,39 @@ impl Drawing {
         let mean = sy.atan2(sx).to_degrees() / 4.0;
         let a = mean.rem_euclid(90.0);
         Some(if a > 45.0 { a - 90.0 } else { a })
+    }
+}
+
+/// How a plan is shown at first ([`Drawing::first_look`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct FirstLook {
+    /// Layers hidden at first.
+    pub hidden: Vec<bool>,
+    /// Where the scale came from ([`ScaleSource::Unknown`]: a guess the user
+    /// corrects).
+    pub source: ScaleSource,
+    /// Scale, the walls turned onto the axes, what is visible from 0, 0.
+    pub placement: Placement,
+}
+
+impl Drawing {
+    /// The plan as it is shown at first: its scale (else a guess: a sheet at
+    /// 1:100, a picture 30 m wide), turned to its walls, fitted to 0, 0.
+    pub fn first_look(&self) -> FirstLook {
+        let hidden = self.default_hidden();
+        let (hint, source) = self.scale_hint(&hidden);
+        let scale = hint.unwrap_or_else(|| match (self.paper_mm, self.extents(&hidden)) {
+            (Some(mm), _) => mm * 0.1,
+            (None, Some((x0, _, x1, _))) => 30.0 / (x1 - x0).max(1.0),
+            _ => 1.0,
+        });
+        let angle = self.dominant_angle(&hidden).unwrap_or(0.0);
+        let rotation = if angle.abs() > 0.3 { -angle } else { 0.0 };
+        FirstLook {
+            placement: Placement::fit(self, &hidden, scale, rotation),
+            hidden,
+            source,
+        }
     }
 }
 
@@ -823,20 +892,22 @@ pub fn underlay_svg(d: &Drawing, pl: &Placement, hidden: &[bool], stroke: &str) 
         }
         let mut fills = String::new();
         for fl in d.fills.iter().filter(|x| x.layer == li) {
-            for (k, p) in fl.ring.iter().enumerate() {
-                let q = pl.apply(*p);
-                fills.push_str(&format!(
-                    "{}{} {}",
-                    if k == 0 { "M" } else { "L" },
-                    f(q.0),
-                    f(q.1)
-                ));
+            for ring in &fl.rings {
+                for (k, p) in ring.iter().enumerate() {
+                    let q = pl.apply(*p);
+                    fills.push_str(&format!(
+                        "{}{} {}",
+                        if k == 0 { "M" } else { "L" },
+                        f(q.0),
+                        f(q.1)
+                    ));
+                }
+                fills.push('Z');
             }
-            fills.push('Z');
         }
         if !fills.is_empty() {
             out.push_str(&format!(
-                "<path d=\"{fills}\" fill=\"{stroke}\" fill-opacity=\"0.35\" stroke=\"none\"/>"
+                "<path d=\"{fills}\" fill=\"{stroke}\" fill-opacity=\"0.35\" fill-rule=\"evenodd\" stroke=\"none\"/>"
             ));
         }
     }

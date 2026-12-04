@@ -37,6 +37,8 @@ fn a_page_drawn_in_its_painting_order() {
             stroke: Some([255, 0, 0]),
             fill: None,
             width: 1.0,
+            dashed: false,
+            even_odd: false,
         }],
         images: vec![image(2, 1, vec![0, 0, 255, 0, 255, 0])],
         order: vec![Painted::Path(0), Painted::Image(0)],

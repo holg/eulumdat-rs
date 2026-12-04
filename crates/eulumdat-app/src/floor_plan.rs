@@ -119,25 +119,14 @@ pub fn dims_list(pd: &PlanDimensions) -> String {
 /// A new plan's placement: its scale (else a guess the user corrects),
 /// turned to its walls, fitted to 0, 0.
 pub fn first_placement(d: &Drawing, kind: &str, document: String) -> FloorPlanRef {
-    let hidden = d.default_hidden();
-    let (hint, src) = d.scale_hint(&hidden);
-    let (scale, from) = match (hint, src) {
-        (Some(m), ScaleSource::Units(u)) => (m, format!("units:{u}")),
-        (Some(m), ScaleSource::Note(n)) => (m, format!("note:{n}")),
-        (Some(m), ScaleSource::Assumed(u)) => (m, format!("assumed:{u}")),
-        _ => {
-            // unknown: a sheet at 1:100, a picture 30 m wide, until set
-            let guess = match (d.paper_mm, d.extents(&hidden)) {
-                (Some(mm), _) => mm * 0.1,
-                (None, Some((x0, _, x1, _))) => 30.0 / (x1 - x0).max(1.0),
-                _ => 1.0,
-            };
-            (guess, "unknown".to_string())
-        }
+    let look = d.first_look();
+    let from = match look.source {
+        ScaleSource::Units(u) => format!("units:{u}"),
+        ScaleSource::Note(n) => format!("note:{n}"),
+        ScaleSource::Assumed(u) => format!("assumed:{u}"),
+        ScaleSource::Unknown => "unknown".to_string(),
     };
-    let angle = d.dominant_angle(&hidden).unwrap_or(0.0);
-    let rot = if angle.abs() > 0.3 { -angle } else { 0.0 };
-    let pl = Placement::fit(d, &hidden, scale, rot);
+    let pl = look.placement;
     FloorPlanRef {
         document,
         kind: kind.to_string(),

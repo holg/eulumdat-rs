@@ -33,6 +33,9 @@ fn main() {
     } else if lower.ends_with(".pdf") {
         let f = eulumdat_digitize::pdf::PdfFile::open(&bytes).expect("pdf");
         let items = f.page(page).expect("page");
+        if std::env::var_os("STATS").is_some() {
+            pdf_stats(&items, f.page_count());
+        }
         let mut d = Drawing::from_pdf_page(&items);
         if d.segments.is_empty() {
             if let Some(im) = items.images.iter().max_by_key(|i| i.width * i.height) {
@@ -103,6 +106,33 @@ fn main() {
     );
     for n in &d.notes {
         println!("  note: {n}");
+    }
+    // SEGS=x0,y0,x1,y1 (drawing units): the segments inside that box
+    if let Ok(b) = std::env::var("SEGS") {
+        let v: Vec<f64> = b.split(',').filter_map(|x| x.parse().ok()).collect();
+        let inb = |p: (f64, f64)| p.0 >= v[0] && p.0 <= v[2] && p.1 >= v[1] && p.1 <= v[3];
+        for g in d.segments.iter().filter(|g| inb(g.a) && inb(g.b)) {
+            println!(
+                "  seg {:>8.2},{:>8.2} → {:>8.2},{:>8.2}  len {:>6.2}  w {:.2}  {}",
+                g.a.0,
+                g.a.1,
+                g.b.0,
+                g.b.1,
+                ((g.b.0 - g.a.0).powi(2) + (g.b.1 - g.a.1).powi(2)).sqrt(),
+                g.width,
+                d.layers[g.layer].name
+            );
+        }
+        for f in d.fills.iter() {
+            if f.rings.iter().flatten().all(|p| inb(*p)) {
+                println!(
+                    "  fill {} rings, colour {:?}, {}",
+                    f.rings.len(),
+                    f.colour,
+                    d.layers[f.layer].name
+                );
+            }
+        }
     }
     let mut hidden = d.default_hidden();
     let names = |v: &str| {
@@ -181,7 +211,7 @@ fn main() {
         None => (scale, None),
     };
     let pl = Placement::fit_with(&d, &hidden, scale, -angle, stretch);
-    let mut s = FindSettings::new(hidden);
+    let mut s = FindSettings::for_drawing(&d, hidden, &[]);
     s.ignore = dims.ignore.clone();
     if let Some(g) = std::env::var("GAPS").ok().and_then(|v| v.parse().ok()) {
         s.close_gaps = g;
@@ -191,6 +221,12 @@ fn main() {
     let rooms = f.all_rooms();
     if let Ok(out) = std::env::var("DEBUG") {
         let (w, h, wall, (ox, oy)) = f.wall_mask();
+        // LEVEL=k: the walls of that level
+        let at_level = std::env::var("LEVEL")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .map(|k| f.wall_mask_at(k));
+        let wall = at_level.as_deref().unwrap_or(wall);
         let mut img = image::RgbImage::from_pixel(w as u32, h as u32, image::Rgb([255, 255, 255]));
         for (i, &b) in wall.iter().enumerate() {
             if b {
@@ -297,6 +333,214 @@ fn main() {
                     .collect::<Vec<_>>()
                     .join(" ")
             );
+        }
+    }
+}
+
+/// `STATS=1`: what a PDF page draws, as numbers: fills by colour (count,
+/// area, how many are wall-like: twice area / perimeter under 1 m at
+/// 1:100), strokes by width (count, length), closed thin rings, the texts
+/// that look like a scale or a room's area.
+fn pdf_stats(items: &eulumdat_digitize::pdf::PageItems, pages: usize) {
+    use std::collections::BTreeMap;
+    println!(
+        "page {:.0} × {:.0} pt, {} pages, {} paths, {} texts, {} pictures",
+        items.width,
+        items.height,
+        pages,
+        items.paths.len(),
+        items.texts.len(),
+        items.images.len()
+    );
+    for im in &items.images {
+        let a = (im.x1 - im.x0) * (im.y1 - im.y0) / (items.width * items.height);
+        println!(
+            "  picture {}×{} px over {:.0} % of the page",
+            im.width,
+            im.height,
+            a * 100.0
+        );
+    }
+    // 1:100: 1 pt = 0.03528 m
+    let m_per_pt = 0.0352778;
+    let ring = |r: &[(f64, f64)]| -> (f64, f64) {
+        let n = r.len();
+        let mut a = 0.0;
+        let mut p = 0.0;
+        for i in 0..n {
+            let (u, v) = (r[i], r[(i + 1) % n]);
+            a += u.0 * v.1 - v.0 * u.1;
+            p += ((v.0 - u.0).powi(2) + (v.1 - u.1).powi(2)).sqrt();
+        }
+        ((a / 2.0).abs(), p)
+    };
+    let mut fills: BTreeMap<String, (usize, f64, usize)> = BTreeMap::new();
+    let mut strokes: BTreeMap<String, (usize, f64)> = BTreeMap::new();
+    let mut thin_closed = 0usize;
+    for p in &items.paths {
+        if let Some(c) = p.fill {
+            let e = fills
+                .entry(format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
+                .or_default();
+            for sp in &p.subpaths {
+                if sp.len() < 3 {
+                    continue;
+                }
+                let (a, per) = ring(sp);
+                e.0 += 1;
+                e.1 += a * m_per_pt * m_per_pt;
+                if per > 0.0 && 2.0 * a / per * m_per_pt < 1.0 {
+                    e.2 += 1;
+                }
+            }
+        }
+        if let Some(c) = p.stroke {
+            let e = strokes
+                .entry(format!(
+                    "{:.2} mm #{:02x}{:02x}{:02x}",
+                    p.width * 25.4 / 72.0,
+                    c[0],
+                    c[1],
+                    c[2]
+                ))
+                .or_default();
+            for sp in &p.subpaths {
+                e.0 += 1;
+                e.1 += sp
+                    .windows(2)
+                    .map(|w| ((w[1].0 - w[0].0).powi(2) + (w[1].1 - w[0].1).powi(2)).sqrt())
+                    .sum::<f64>()
+                    * m_per_pt;
+                if sp.len() >= 4 && sp.first() == sp.last() {
+                    let (a, per) = ring(sp);
+                    if per > 0.0 && 2.0 * a / per * m_per_pt < 0.8 && per * m_per_pt > 2.0 {
+                        thin_closed += 1;
+                    }
+                }
+            }
+        }
+    }
+    println!("fills (colour: rings, m² at 1:100, wall-like):");
+    let mut f: Vec<_> = fills.into_iter().collect();
+    f.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+    for (c, (n, a, w)) in f.iter().take(14) {
+        println!("  {c}: {n:>6} rings {a:>10.1} m², {w:>6} wall-like");
+    }
+    println!("strokes (width colour: pieces, m at 1:100):");
+    let mut s: Vec<_> = strokes.into_iter().collect();
+    s.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+    for (w, (n, len)) in s.iter().take(14) {
+        println!("  {w:<22} {n:>7} pieces {len:>10.1} m");
+    }
+    println!("closed thin stroked rings (wall-like, > 2 m round): {thin_closed}");
+    let scale: Vec<_> = items
+        .texts
+        .iter()
+        .filter(|t| {
+            t.text.contains("1:")
+                || t.text.to_lowercase().contains("maßstab")
+                || t.text.to_lowercase().contains("massstab")
+        })
+        .map(|t| format!("\"{}\" at {:.0},{:.0}", t.text, t.x, t.y))
+        .collect();
+    println!("scale-like texts: {}", scale.join(" · "));
+    let areas = items
+        .texts
+        .iter()
+        .filter(|t| t.text.contains("m²") || t.text.contains("m2") || t.text.contains("qm"))
+        .count();
+    println!("area-like texts: {areas}");
+    // per filled path (all its rings): thickness 2A/P in metres at the
+    // note's scale; wall-like = 3 cm … 1 m
+    let note = {
+        let d = Drawing::from_pdf_page(items);
+        d.scale_note().unwrap_or(100)
+    };
+    let mpt = 25.4 / 72.0 / 1000.0 * note as f64;
+    let mut by: BTreeMap<String, (usize, usize, f64, usize, f64)> = BTreeMap::new();
+    let mut hist = [0usize; 8];
+    for p in &items.paths {
+        let Some(c) = p.fill else { continue };
+        let rings: Vec<_> = p.subpaths.iter().filter(|r| r.len() >= 3).collect();
+        if rings.is_empty() {
+            continue;
+        }
+        let (mut a, mut per) = (0.0, 0.0);
+        for r in &rings {
+            let (ra, rp) = ring(r);
+            a += ra;
+            per += rp;
+        }
+        let a_m = a * mpt * mpt;
+        let t = if per > 0.0 { 2.0 * a / per * mpt } else { 0.0 };
+        let e = by
+            .entry(format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]))
+            .or_default();
+        e.0 += 1;
+        e.1 += rings.len();
+        if (0.03..=1.0).contains(&t) && per * mpt / 2.0 > 0.3 {
+            e.3 += 1;
+            e.4 += a_m;
+        } else {
+            e.2 += a_m;
+        }
+        let k = match t {
+            t if t < 0.03 => 0,
+            t if t < 0.1 => 1,
+            t if t < 0.3 => 2,
+            t if t < 0.6 => 3,
+            t if t < 1.0 => 4,
+            t if t < 3.0 => 5,
+            t if t < 10.0 => 6,
+            _ => 7,
+        };
+        hist[k] += 1;
+    }
+    println!(
+        "filled paths at 1:{note} (colour: paths, rings, other m², wall-like paths, their m²):"
+    );
+    let mut f: Vec<_> = by.into_iter().collect();
+    f.sort_by(|a, b| (b.1 .4 + b.1 .2).total_cmp(&(a.1 .4 + a.1 .2)));
+    for (c, (n, r, other, w, wa)) in f.iter().take(14) {
+        println!("  {c}: {n:>6} paths {r:>6} rings  other {other:>9.1} m²  wall-like {w:>6} = {wa:>8.1} m²");
+    }
+    println!("thickness of filled paths (<3cm, <10, <30, <60cm, <1m, <3, <10 m, more): {hist:?}");
+    // white / light fills: with an outline of their own (fill + stroke) or bare (a mask)
+    let (mut outlined, mut bare, mut outlined_wall, mut bare_wall) = (0, 0, 0, 0);
+    for p in &items.paths {
+        let Some(c) = p.fill else { continue };
+        if c.iter().map(|&v| v as u32).sum::<u32>() < 3 * 235 {
+            continue;
+        }
+        let (mut a, mut per) = (0.0, 0.0);
+        for r in p.subpaths.iter().filter(|r| r.len() >= 3) {
+            let (ra, rp) = ring(r);
+            a += ra;
+            per += rp;
+        }
+        let t = if per > 0.0 { 2.0 * a / per * mpt } else { 0.0 };
+        let wall = (0.03..=1.0).contains(&t) && per * mpt / 2.0 > 0.3;
+        let dark_stroke = p
+            .stroke
+            .is_some_and(|s| s.iter().map(|&v| v as u32).sum::<u32>() < 3 * 160);
+        if dark_stroke {
+            outlined += 1;
+            outlined_wall += wall as usize;
+        } else {
+            bare += 1;
+            bare_wall += wall as usize;
+        }
+    }
+    println!("light fills: {outlined} with a dark outline ({outlined_wall} wall-like), {bare} bare ({bare_wall} wall-like)");
+    // TEXTS=<part>: the runs that hold it (TEXTS=* all of them)
+    if let Ok(part) = std::env::var("TEXTS") {
+        for t in &items.texts {
+            if part == "*" || t.text.contains(&part) {
+                println!(
+                    "  text {:>7.1},{:>7.1} size {:>5.2} width {:>6.1}: {:?}",
+                    t.x, t.y, t.size, t.width, t.text
+                );
+            }
         }
     }
 }

@@ -4897,6 +4897,7 @@ dependencies = [
  "quick-xml 0.37.5",
  "rten",
  "rten-tensor",
+ "serde_json",
  "ttf-parser 0.24.1",
 ]
 

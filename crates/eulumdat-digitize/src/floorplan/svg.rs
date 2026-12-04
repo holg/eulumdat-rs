@@ -747,8 +747,9 @@ impl Drawing {
                     let pts: Vec<(f64, f64)> = pts.iter().map(|p| apply(&st.m, *p)).collect();
                     if dark_fill && pts.len() >= 3 {
                         d.fills.push(super::Fill {
-                            ring: pts.clone(),
+                            rings: vec![pts.clone()],
                             layer,
+                            colour: None,
                         });
                     }
                     if stroked || dark_fill {

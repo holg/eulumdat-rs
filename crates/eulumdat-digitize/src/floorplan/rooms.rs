@@ -43,6 +43,9 @@ pub struct FindSettings {
     /// Boxes (drawing units: x0, y0, x1, y1) where nothing is a wall: the
     /// dimension lines.
     pub ignore: Vec<(f64, f64, f64, f64)>,
+    /// Hidden layers a room's stated area may call in (walls drawn in thin
+    /// lines): see [`FindSettings::for_drawing`].
+    pub extra: Vec<bool>,
 }
 
 impl FindSettings {
@@ -52,6 +55,31 @@ impl FindSettings {
             close_gaps: 2.5,
             cell: None,
             ignore: Vec::new(),
+            extra: Vec::new(),
+        }
+    }
+
+    /// The settings for `d` with these layers hidden: a PDF's thin, dashed
+    /// and white-filled lines hidden at first (not those named like
+    /// furniture or dimensions, not those the user hid: `user_hidden`) may
+    /// still close a room whose stamp states an area the walls alone do not
+    /// give.
+    pub fn for_drawing(d: &super::Drawing, hidden: Vec<bool>, user_hidden: &[bool]) -> Self {
+        let extra = d
+            .layers
+            .iter()
+            .enumerate()
+            .map(|(i, l)| {
+                d.source == super::Source::Pdf
+                    && hidden.get(i).copied().unwrap_or(false)
+                    && !user_hidden.get(i).copied().unwrap_or(false)
+                    && !super::hidden_by_name(&l.name)
+                    && l.name != "filled areas"
+            })
+            .collect();
+        Self {
+            extra,
+            ..Self::new(hidden)
         }
     }
 }
@@ -173,6 +201,58 @@ struct Line {
     b: (f64, f64),
     /// Half the stroke width (m).
     half: f64,
+    /// What kind of evidence of a wall it is (see [`LEVELS`]).
+    class: u8,
+}
+
+/// Classes of what may be a wall: strong evidence (filled walls of any
+/// colour, heavy lines), the rest of what is shown, walls filled white
+/// (not masks behind texts), dashed lines, thin lines hidden at first.
+const STRONG: u8 = 0;
+const SHOWN: u8 = 1;
+const WHITE: u8 = 2;
+const DASHED: u8 = 3;
+const THIN: u8 = 4;
+/// The levels of walls tried: the classes that are walls at each (a bit
+/// per class). Rooms are found at [`BASE`] (what is shown); a room stamp's
+/// stated area picks the level its room is taken from: fewer lines when
+/// furniture or grid lines cut the room up, walls drawn white or dashed,
+/// or all thin lines, when its walls are drawn so.
+/// Each level's bridges across openings are its own class too (5 + the
+/// level): a bridge found among fewer lines may run through what a level
+/// with more lines draws there.
+const LEVELS: [u16; 5] = [
+    0b00001 | 1 << 5,
+    0b00011 | 1 << 6,
+    0b00111 | 1 << 7,
+    0b01111 | 1 << 8,
+    0b10111 | 1 << 9,
+];
+const BASE: usize = 1;
+/// Lines at least this heavy on paper (mm) are strong evidence of a wall.
+const HEAVY_MM: f64 = 0.3;
+
+/// A line's end with its outward direction.
+struct End {
+    p: (f64, f64),
+    out: (f64, f64),
+    line: usize,
+}
+
+/// Line ends and the ends facing them ([`RoomFinder::facing`]).
+struct Facing {
+    ends: Vec<End>,
+    /// Per end: facing ends of other lines and the gap, nearest first.
+    ahead: Vec<Vec<(usize, f64)>>,
+    /// Grid square of the partner search (m).
+    gap: f64,
+}
+
+/// A stamp placed on the floor (metres).
+#[derive(Debug, Clone)]
+struct Placed {
+    at: (f64, f64),
+    stamp: super::stamps::Stamp,
 }
 
 /// The raster of walls and what is needed to outline and name rooms.
@@ -194,6 +274,15 @@ pub struct RoomFinder {
     slanted: Vec<(Point, Point)>,
     /// The openings closed along their walls (floor metres).
     pub bridges: Vec<((f64, f64), (f64, f64))>,
+    /// Width and height (cells) of what is drawn, without the margin.
+    content: (usize, usize),
+    /// Per cell the classes of wall drawn on it (a bit each); `wall` is
+    /// this at [`BASE`].
+    bits: Vec<u16>,
+    /// The levels with something of their own drawn.
+    levels: Vec<usize>,
+    /// Room stamps with a stated area.
+    stamps: Vec<Placed>,
 }
 
 const BUCKET: f64 = 1.0;
@@ -263,36 +352,146 @@ impl RoomFinder {
     /// Draw what is visible of `d`, placed by `pl`.
     pub fn new(d: &Drawing, pl: &Placement, s: &FindSettings) -> Result<Self, String> {
         let vis = |l: usize| !s.hidden.get(l).copied().unwrap_or(false);
+        let extra = |l: usize| s.extra.get(l).copied().unwrap_or(false);
+        let stamps = super::stamps::find(d);
         let ignored =
             |a: (f64, f64), b: (f64, f64)| s.ignore.iter().any(|bx| in_box(bx, a) && in_box(bx, b));
+        // room stamps: their frames and rules (thin lines wholly in the
+        // stamp's box) are no walls
+        let stamp_rule = |g: &super::Seg| {
+            d.paper_mm.is_none_or(|mm| g.width * mm < HEAVY_MM)
+                && stamps
+                    .iter()
+                    .any(|st| in_box(&st.bbox, g.a) && in_box(&st.bbox, g.b))
+        };
         let mpu = pl.metres_per_unit;
-        let lines: Vec<Line> = d
+        // layers holding fills: their outlines are drawn with the fills
+        let fill_layers: Vec<bool> = (0..d.layers.len())
+            .map(|l| d.fills.iter().any(|f| f.layer == l))
+            .collect();
+        // a line's class: heavy lines strong evidence (a plan with line
+        // widths on paper), the rest of what is shown, dashed and thin
+        // lines hidden at first
+        let class_of = |layer: usize, width: f64| -> Option<u8> {
+            if fill_layers.get(layer).copied().unwrap_or(false) {
+                None
+            } else if vis(layer) {
+                match d.paper_mm {
+                    Some(mm) if width * mm < HEAVY_MM => Some(SHOWN),
+                    _ => Some(STRONG),
+                }
+            } else if extra(layer) {
+                Some(if d.layers[layer].dashed { DASHED } else { THIN })
+            } else {
+                None
+            }
+        };
+        // text middles (floor m) by metre square with the area of their box
+        // (m²): a white fill a text covers a good part of is the mask
+        // behind it (a wall with a label on it is not)
+        let mut text_at: HashMap<(i32, i32), Vec<(Point, f64)>> = HashMap::new();
+        for t in &d.texts {
+            let b = t.bounds();
+            let p = pl.apply(((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0));
+            let a = ((b.2 - b.0) * (b.3 - b.1)).abs() * mpu * mpu;
+            text_at
+                .entry((p.0.floor() as i32, p.1.floor() as i32))
+                .or_default()
+                .push((p, a));
+        }
+        let mut lines: Vec<Line> = d
             .segments
             .iter()
-            .filter(|g| vis(g.layer) && !ignored(g.a, g.b))
-            .map(|g| Line {
-                a: pl.apply(g.a),
-                b: pl.apply(g.b),
-                half: g.width * mpu / 2.0,
+            .filter(|g| !ignored(g.a, g.b) && !stamp_rule(g))
+            .filter_map(|g| {
+                class_of(g.layer, g.width).map(|class| Line {
+                    a: pl.apply(g.a),
+                    b: pl.apply(g.b),
+                    half: g.width * mpu / 2.0,
+                    class,
+                })
             })
             .collect();
-        let fills: Vec<Vec<(f64, f64)>> = d
-            .fills
-            .iter()
-            .filter(|f| vis(f.layer))
-            .map(|f| f.ring.iter().map(|p| pl.apply(*p)).collect())
-            .collect();
+        // fills: a wall (any colour) when it is as thin as a wall at this
+        // scale; else, dark, at the base as before
+        let mut fills: Vec<(Vec<Vec<Point>>, u8)> = Vec::new();
+        for f in d.fills.iter().filter(|f| vis(f.layer) || extra(f.layer)) {
+            let rings: Vec<Vec<(f64, f64)>> = f
+                .rings
+                .iter()
+                .map(|r| r.iter().map(|p| pl.apply(*p)).collect())
+                .collect();
+            let (area, perimeter) = even_odd_area(&rings);
+            let thick = if perimeter > 0.0 {
+                2.0 * area / perimeter
+            } else {
+                0.0
+            };
+            let wall_like = (0.02..=1.2).contains(&thick);
+            let white = f.colour.is_some_and(|c| c.iter().all(|&v| v >= 236));
+            let dark = f.colour.is_none_or(|c| {
+                (0.299 * c[0] as f64 + 0.587 * c[1] as f64 + 0.114 * c[2] as f64) / 255.0 < 0.6
+            });
+            let class = if white {
+                if !wall_like || perimeter * 0.5 < 0.5 {
+                    continue;
+                }
+                // a mask behind a text
+                let outer = rings
+                    .iter()
+                    .max_by(|a, b| polygon_area(a).abs().total_cmp(&polygon_area(b).abs()))
+                    .unwrap();
+                let (lo, hi) = outer.iter().fold(
+                    ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN)),
+                    |(lo, hi), p| {
+                        (
+                            (lo.0.min(p.0), lo.1.min(p.1)),
+                            (hi.0.max(p.0), hi.1.max(p.1)),
+                        )
+                    },
+                );
+                let masks = (lo.0.floor() as i32..=hi.0.floor() as i32).any(|bx| {
+                    (lo.1.floor() as i32..=hi.1.floor() as i32).any(|by| {
+                        text_at.get(&(bx, by)).is_some_and(|ps| {
+                            ps.iter()
+                                .any(|(p, a)| *a >= 0.25 * area && inside(outer, *p))
+                        })
+                    })
+                });
+                if masks {
+                    continue;
+                }
+                WHITE
+            } else if wall_like && vis(f.layer) {
+                STRONG
+            } else if dark && vis(f.layer) {
+                SHOWN
+            } else {
+                continue;
+            };
+            for r in &rings {
+                for k in 0..r.len() {
+                    let (a, b) = (r[k], r[(k + 1) % r.len()]);
+                    if a != b {
+                        lines.push(Line {
+                            a,
+                            b,
+                            half: 0.0,
+                            class,
+                        });
+                    }
+                }
+            }
+            fills.push((rings, class));
+        }
         let picture_layer = d.layers.iter().position(|l| l.name == "picture");
         let ink = d.ink.as_ref().filter(|_| picture_layer.is_none_or(vis));
 
         let mut b = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         let mut add = |p: (f64, f64)| b = (b.0.min(p.0), b.1.min(p.1), b.2.max(p.0), b.3.max(p.1));
-        for l in &lines {
+        for l in lines.iter().filter(|l| l.class <= SHOWN) {
             add(l.a);
             add(l.b);
-        }
-        for f in &fills {
-            f.iter().for_each(|p| add(*p));
         }
         let mut px_m = 0.0f64;
         if let Some(i) = ink {
@@ -317,19 +516,33 @@ impl RoomFinder {
         if w * h > 40_000_000 {
             return Err("the plan is too large for the room search".into());
         }
+        // what is hidden at first and lies beyond what is shown is left out
+        lines.retain(|l| {
+            l.class <= SHOWN
+                || [l.a, l.b]
+                    .iter()
+                    .all(|p| p.0 >= b.0 && p.0 <= b.2 && p.1 >= b.1 && p.1 <= b.3)
+        });
+        let levels: Vec<usize> = (0..LEVELS.len())
+            .filter(|&k| k <= BASE || lines.iter().any(|l| l.class as usize == k))
+            .collect();
         let mut f = RoomFinder {
             cell,
             x0,
             y0,
             w,
             h,
-            wall: vec![false; w * h],
+            wall: Vec::new(),
             lines,
             buckets: HashMap::new(),
             labels: Vec::new(),
             scale_note: d.scale_note().map(|n| format!("1:{n}")),
             vector: ink.is_none(),
             grey: Vec::new(),
+            content: (
+                ((b.2 - b.0) / cell).ceil() as usize,
+                ((b.3 - b.1) / cell).ceil() as usize,
+            ),
             slanted: d
                 .segments
                 .iter()
@@ -340,13 +553,16 @@ impl RoomFinder {
                 .map(|g| (pl.apply(g.a), pl.apply(g.b)))
                 .collect(),
             bridges: Vec::new(),
+            bits: vec![0; w * h],
+            levels,
+            stamps: Vec::new(),
         };
         let lines = f.lines.clone();
         for l in &lines {
             f.draw_line(l);
         }
-        for ring in &fills {
-            f.fill_polygon(ring);
+        for (rings, class) in &fills {
+            f.fill_polygon(rings, *class);
         }
         if let Some(i) = ink {
             f.draw_ink(i, pl, &s.ignore);
@@ -361,13 +577,27 @@ impl RoomFinder {
                     a: pl.apply(g.a),
                     b: pl.apply(g.b),
                     half: g.width * mpu / 2.0,
+                    class: STRONG,
                 })
                 .filter(|l| len(sub(l.b, l.a)) >= 0.5)
                 .collect();
-            f.bridge_openings(&traced, s.close_gaps);
+            if s.close_gaps > 0.0 {
+                let fc = f.facing(&traced, s.close_gaps);
+                for k in f.levels.clone() {
+                    f.bridge_openings(&traced, &fc, k);
+                }
+            }
         } else {
-            f.bridge_openings(&lines, s.close_gaps);
+            // openings closed at each level with that level's lines (a
+            // bridge counts at every level holding its level's own class)
+            if s.close_gaps > 0.0 {
+                let fc = f.facing(&lines, s.close_gaps);
+                for k in f.levels.clone() {
+                    f.bridge_openings(&lines, &fc, k);
+                }
+            }
         }
+        f.wall = (0..w * h).map(|i| f.wall_at(i, BASE)).collect();
         for (k, l) in f.lines.iter().enumerate() {
             let (lo, hi) = (
                 (l.a.0.min(l.b.0), l.a.1.min(l.b.1)),
@@ -389,6 +619,13 @@ impl RoomFinder {
                 (t.text.clone(), p.0, p.1, t.size * mpu)
             })
             .collect();
+        f.stamps = stamps
+            .into_iter()
+            .map(|stamp| Placed {
+                at: pl.apply(stamp.at),
+                stamp,
+            })
+            .collect();
         Ok(f)
     }
 
@@ -401,6 +638,13 @@ impl RoomFinder {
     /// position of cell 0's corner (to look at it).
     pub fn wall_mask(&self) -> (usize, usize, &[bool], (f64, f64)) {
         (self.w, self.h, &self.wall, (self.x0, self.y0))
+    }
+
+    /// The walls at level `k` (0 strong … 4 thin lines, see [`LEVELS`]).
+    pub fn wall_mask_at(&self, k: usize) -> Vec<bool> {
+        (0..self.w * self.h)
+            .map(|i| self.wall_at(i, k.min(LEVELS.len() - 1)))
+            .collect()
     }
 
     fn idx(&self, x: f64, y: f64) -> Option<usize> {
@@ -419,6 +663,15 @@ impl RoomFinder {
         )
     }
 
+    fn mark(&mut self, i: usize, class: u8) {
+        self.bits[i] |= 1u16 << class;
+    }
+
+    /// Is cell `i` a wall at level `k`?
+    fn wall_at(&self, i: usize, k: usize) -> bool {
+        self.bits[i] & LEVELS[k] != 0
+    }
+
     fn draw_line(&mut self, l: &Line) {
         if 2.0 * l.half > 1.5 * self.cell {
             // a thick stroke: its area
@@ -431,7 +684,7 @@ impl RoomFinder {
                 (l.b.0 + e.0 - n.0, l.b.1 + e.1 - n.1),
                 (l.a.0 - e.0 - n.0, l.a.1 - e.1 - n.1),
             ];
-            self.fill_polygon(&ring);
+            self.fill_polygon(&[ring.to_vec()], l.class);
         }
         // the centre line too (Bresenham, 8-connected: closes against a
         // 4-connected fill)
@@ -448,7 +701,7 @@ impl RoomFinder {
         let mut err = dx + dy;
         loop {
             if x >= 0 && y >= 0 && (x as usize) < self.w && (y as usize) < self.h {
-                self.wall[y as usize * self.w + x as usize] = true;
+                self.mark(y as usize * self.w + x as usize, l.class);
             }
             if x == x1 && y == y1 {
                 break;
@@ -465,14 +718,15 @@ impl RoomFinder {
         }
     }
 
-    /// Scanline fill (even–odd), cells whose centre is inside.
-    fn fill_polygon(&mut self, ring: &[(f64, f64)]) {
-        let n = ring.len();
-        if n < 3 {
+    /// Scanline fill of rings together (even–odd: a ring inside another is
+    /// a hole), cells whose centre is inside.
+    fn fill_polygon(&mut self, rings: &[Vec<(f64, f64)>], class: u8) {
+        if rings.iter().all(|r| r.len() < 3) {
             return;
         }
-        let (ymin, ymax) = ring
+        let (ymin, ymax) = rings
             .iter()
+            .flatten()
             .fold((f64::MAX, f64::MIN), |a, p| (a.0.min(p.1), a.1.max(p.1)));
         let j0 = (((ymin - self.y0) / self.cell).floor().max(0.0)) as usize;
         let j1 = (((ymax - self.y0) / self.cell).ceil().max(0.0) as usize).min(self.h);
@@ -480,10 +734,16 @@ impl RoomFinder {
         for j in j0..j1 {
             let yc = self.y0 + (j as f64 + 0.5) * self.cell;
             xs.clear();
-            for k in 0..n {
-                let (a, b) = (ring[k], ring[(k + 1) % n]);
-                if (a.1 > yc) != (b.1 > yc) {
-                    xs.push(a.0 + (yc - a.1) / (b.1 - a.1) * (b.0 - a.0));
+            for ring in rings {
+                let n = ring.len();
+                if n < 3 {
+                    continue;
+                }
+                for k in 0..n {
+                    let (a, b) = (ring[k], ring[(k + 1) % n]);
+                    if (a.1 > yc) != (b.1 > yc) {
+                        xs.push(a.0 + (yc - a.1) / (b.1 - a.1) * (b.0 - a.0));
+                    }
                 }
             }
             xs.sort_by(f64::total_cmp);
@@ -491,7 +751,7 @@ impl RoomFinder {
                 let i0 = (((pair[0] - self.x0) / self.cell - 0.5).ceil().max(0.0)) as usize;
                 let i1 = (((pair[1] - self.x0) / self.cell - 0.5).floor().max(-1.0) + 1.0) as usize;
                 for i in i0..i1.min(self.w) {
-                    self.wall[j * self.w + i] = true;
+                    self.mark(j * self.w + i, class);
                 }
             }
         }
@@ -546,26 +806,19 @@ impl RoomFinder {
                     }
                 }
                 if dark {
-                    self.wall[k] = true;
+                    self.mark(k, STRONG);
                 }
                 self.grey[k] = grey;
             }
         }
     }
 
-    /// Bridges across door and window openings (see the module text).
-    fn bridge_openings(&mut self, lines: &[Line], max_gap: f64) {
-        if max_gap <= 0.0 {
-            return;
-        }
+    /// Each line end with the collinear ends facing it across a gap of up
+    /// to `max_gap`, nearest first (for all lines at once: each level picks
+    /// the nearest of its own).
+    fn facing(&self, lines: &[Line], max_gap: f64) -> Facing {
         // a picture's lines lie a pixel or so apart
         let tol_perp = 0.02f64.max(if self.vector { 1.0 } else { 1.5 } * self.cell);
-        // endpoints with their outward direction
-        struct End {
-            p: (f64, f64),
-            out: (f64, f64),
-            line: usize,
-        }
         let mut ends: Vec<End> = Vec::new();
         for (k, l) in lines.iter().enumerate() {
             let d = sub(l.b, l.a);
@@ -592,38 +845,57 @@ impl RoomFinder {
                 .push(k);
         }
         let cos_tol = 2f64.to_radians().cos();
-        // candidate bridges: each end with its nearest facing collinear end
-        let mut cands: Vec<(usize, usize, f64)> = Vec::new();
-        for (k, e) in ends.iter().enumerate() {
-            let (gx, gy) = ((e.p.0 / g).floor() as i32, (e.p.1 / g).floor() as i32);
-            let mut best: Option<(usize, f64)> = None;
-            for bx in gx - 1..=gx + 1 {
-                for by in gy - 1..=gy + 1 {
-                    for &m in grid.get(&(bx, by)).map(Vec::as_slice).unwrap_or(&[]) {
-                        let o = &ends[m];
-                        if o.line == e.line || dot(e.out, o.out) > -cos_tol {
-                            continue;
-                        }
-                        let v = sub(o.p, e.p);
-                        let along = dot(v, e.out);
-                        if along <= self.cell * 1.5
-                            || along > max_gap
-                            || cross(e.out, v).abs() > tol_perp
-                        {
-                            continue;
-                        }
-                        if best.is_none_or(|b| along < b.1) {
-                            best = Some((m, along));
+        let ahead = ends
+            .iter()
+            .map(|e| {
+                let (gx, gy) = ((e.p.0 / g).floor() as i32, (e.p.1 / g).floor() as i32);
+                let mut v: Vec<(usize, f64)> = Vec::new();
+                for bx in gx - 1..=gx + 1 {
+                    for by in gy - 1..=gy + 1 {
+                        for &m in grid.get(&(bx, by)).map(Vec::as_slice).unwrap_or(&[]) {
+                            let o = &ends[m];
+                            if o.line == e.line || dot(e.out, o.out) > -cos_tol {
+                                continue;
+                            }
+                            let w = sub(o.p, e.p);
+                            let along = dot(w, e.out);
+                            if along <= self.cell * 1.5
+                                || along > max_gap
+                                || cross(e.out, w).abs() > tol_perp
+                            {
+                                continue;
+                            }
+                            v.push((m, along));
                         }
                     }
                 }
+                v.sort_by(|a, b| a.1.total_cmp(&b.1));
+                v
+            })
+            .collect();
+        Facing {
+            ends,
+            ahead,
+            gap: g,
+        }
+    }
+
+    /// Bridges across door and window openings (see the module text) at
+    /// level `level`: drawn in its own class, so they hold wherever it does.
+    fn bridge_openings(&mut self, lines: &[Line], fc: &Facing, level: usize) {
+        let ends = &fc.ends;
+        let g = fc.gap;
+        let cos_tol = 2f64.to_radians().cos();
+        let at = |e: &End| LEVELS[level] & (1u16 << lines[e.line].class) != 0;
+        // candidate bridges: each end with its nearest facing collinear end
+        // of this level
+        let mut cands: Vec<(usize, usize, f64)> = Vec::new();
+        for (k, e) in ends.iter().enumerate() {
+            if !at(e) {
+                continue;
             }
-            if let Some((m, along)) = best {
-                if k < m {
-                    cands.push((k, m, along));
-                } else if !cands.iter().any(|c| c.0 == m && c.1 == k) {
-                    cands.push((m, k, along));
-                }
+            if let Some(&(m, along)) = fc.ahead[k].iter().find(|(m, _)| at(&ends[*m])) {
+                cands.push((k.min(m), k.max(m), along));
             }
         }
         cands.sort_by_key(|c| (c.0, c.1));
@@ -631,15 +903,45 @@ impl RoomFinder {
         // keep a bridge when the wall's other face has one alongside, or
         // when both of its lines are thick strokes (single-line walls)
         let seg = |c: &(usize, usize, f64)| (ends[c.0].p, ends[c.1].p);
+        // candidates by the grid square of their middle (a partner lies
+        // within its length and 0.6 m of it)
+        let mut near: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+        for (i, c) in cands.iter().enumerate() {
+            let (a, b) = seg(c);
+            let m = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+            near.entry(((m.0 / g).floor() as i32, (m.1 / g).floor() as i32))
+                .or_default()
+                .push(i);
+        }
+        let reach = ((0.6 / g).ceil() as i32) + 1;
         let mut keep: Vec<((f64, f64), (f64, f64))> = Vec::new();
         for (i, c) in cands.iter().enumerate() {
             let (a, b) = seg(c);
             let u = unit(sub(b, a));
-            let thick = lines[ends[c.0].line].half >= 0.03 && lines[ends[c.1].line].half >= 0.03;
-            let paired = cands.iter().enumerate().any(|(j, o)| {
+            let (la, lb) = (&lines[ends[c.0].line], &lines[ends[c.1].line]);
+            let thick = la.half >= 0.03 && lb.half >= 0.03;
+            // a dashed wall drawn as single dashes: heavy strokes of one
+            // width a few centimetres apart (thin dashed lines are edges
+            // above or hidden: they cross rooms)
+            let dash = c.2 <= 0.15
+                && la.class == STRONG
+                && lb.class == STRONG
+                && la.half > 0.0
+                && (la.half - lb.half).abs() <= 0.2 * la.half.max(lb.half)
+                && len(sub(la.b, la.a)) <= 1.0
+                && len(sub(lb.b, lb.a)) <= 1.0;
+            let mid = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+            let (gx, gy) = ((mid.0 / g).floor() as i32, (mid.1 / g).floor() as i32);
+            let near = &near;
+            let around = (gx - reach..=gx + reach).flat_map(|bx| {
+                (gy - reach..=gy + reach)
+                    .flat_map(move |by| near.get(&(bx, by)).map(Vec::as_slice).unwrap_or(&[]))
+            });
+            let paired = around.copied().any(|j| {
                 if i == j {
                     return false;
                 }
+                let o = &cands[j];
                 let (p, q) = seg(o);
                 let v = unit(sub(q, p));
                 if dot(u, v).abs() < cos_tol {
@@ -655,7 +957,7 @@ impl RoomFinder {
                 let l = len(sub(b, a));
                 (hi.min(l) - lo.max(0.0)) > 0.6 * l
             });
-            if !(paired || thick) {
+            if !(paired || thick || dash) {
                 continue;
             }
             // nothing in the way (beyond the ends)
@@ -667,17 +969,24 @@ impl RoomFinder {
                     return true;
                 }
                 self.idx(a.0 + u.0 * t, a.1 + u.1 * t)
-                    .is_none_or(|i| !self.wall[i])
+                    .is_none_or(|i| !self.wall_at(i, level))
             });
             if clear {
                 keep.push((a, b));
             }
         }
         for (a, b) in keep {
-            let line = Line { a, b, half: 0.0 };
+            let line = Line {
+                a,
+                b,
+                half: 0.0,
+                class: 5 + level as u8,
+            };
             self.draw_line(&line);
             self.lines.push(line);
-            self.bridges.push((a, b));
+            if level <= BASE {
+                self.bridges.push((a, b));
+            }
         }
     }
 
@@ -745,13 +1054,23 @@ impl RoomFinder {
                 continue;
             }
             let id = regions.len() as u32 + 1;
-            let (cells, border) = self.region(start, &mut label, id);
+            let (cells, mut border) = self.region(start, &mut label, id);
             let area = cells.len() as f64 * self.cell * self.cell;
-            let half = if border {
+            let mut half = if border {
                 f64::MAX
             } else {
                 self.half_width(&cells)
             };
+            // a wide region across the whole drawing lies inside the
+            // sheet's frame: it is the outside (a wall's cavity round the
+            // building is narrow)
+            if !border && half >= 1.0 {
+                let (_, _, bw, bh) = self.bbox(&cells, 0);
+                if bw * 10 >= self.content.0 * 9 && bh * 10 >= self.content.1 * 9 {
+                    border = true;
+                    half = f64::MAX;
+                }
+            }
             regions.push(Region {
                 cells,
                 border,
@@ -886,21 +1205,241 @@ impl RoomFinder {
         room
     }
 
-    /// Every enclosed room of the plan, with its fixtures.
+    /// The free region around cell `start` with walls of level `k`, given
+    /// up beyond `max` cells: its cells and whether it is open (reaches
+    /// the raster's edge or spans the whole drawing). `mark` / `gen`: a
+    /// reused visit stamp per cell.
+    fn flood(
+        &self,
+        start: usize,
+        k: usize,
+        max: usize,
+        mark: &mut [u32],
+        gen: u32,
+    ) -> Option<(Vec<usize>, bool)> {
+        if self.wall_at(start, k) {
+            return None;
+        }
+        let mut cells = Vec::new();
+        let mut open = false;
+        let mut q = VecDeque::new();
+        mark[start] = gen;
+        q.push_back(start);
+        while let Some(i) = q.pop_front() {
+            cells.push(i);
+            if cells.len() > max {
+                return Some((cells, true));
+            }
+            let (x, y) = (i % self.w, i / self.w);
+            if x == 0 || y == 0 || x + 1 == self.w || y + 1 == self.h {
+                open = true;
+            }
+            for j in [
+                (x > 0).then(|| i - 1),
+                (x + 1 < self.w).then(|| i + 1),
+                (y > 0).then(|| i - self.w),
+                (y + 1 < self.h).then(|| i + self.w),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if mark[j] != gen && !self.wall_at(j, k) {
+                    mark[j] = gen;
+                    q.push_back(j);
+                }
+            }
+        }
+        if !open {
+            let (_, _, bw, bh) = self.bbox(&cells, 0);
+            open = bw * 10 >= self.content.0 * 9 && bh * 10 >= self.content.1 * 9;
+        }
+        Some((cells, open))
+    }
+
+    /// The cell nearest `p` (within `reach` m) that is free at level `k`.
+    fn free_near(&self, p: (f64, f64), reach: f64, k: usize) -> Option<usize> {
+        let i = self.idx(p.0, p.1)?;
+        if !self.wall_at(i, k) {
+            return Some(i);
+        }
+        let r = (reach / self.cell).ceil() as i64;
+        let (cx, cy) = ((i % self.w) as i64, (i / self.w) as i64);
+        let mut best: Option<(i64, usize)> = None;
+        for dy in -r..=r {
+            for dx in -r..=r {
+                let (x, y) = (cx + dx, cy + dy);
+                if x < 0 || y < 0 || x >= self.w as i64 || y >= self.h as i64 {
+                    continue;
+                }
+                let j = y as usize * self.w + x as usize;
+                let d = dx * dx + dy * dy;
+                if d <= r * r && !self.wall_at(j, k) && best.is_none_or(|b| d < b.0) {
+                    best = Some((d, j));
+                }
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// For each stamp with an area: its name, the stated area and the area
+    /// of the region at its place for each level (`None`: on a wall, open,
+    /// or beyond 2.5 × the stated area). For looking into a plan.
+    pub fn stamp_levels(&self) -> Vec<(Option<String>, f64, Vec<Option<f64>>)> {
+        let n_cells = self.w * self.h;
+        let cell2 = self.cell * self.cell;
+        let mut mark = vec![0u32; n_cells];
+        let mut gen = 0u32;
+        self.stamps
+            .iter()
+            .map(|st| {
+                let max = (2.5 * st.stamp.area / cell2) as usize + 64;
+                let areas = self
+                    .levels
+                    .iter()
+                    .map(|&k| {
+                        let i0 = self.free_near(st.at, 0.3, k)?;
+                        gen += 1;
+                        let (cells, open) = self.flood(i0, k, max, &mut mark, gen)?;
+                        (!open).then(|| self.filled(&cells).len() as f64 * cell2)
+                    })
+                    .collect();
+                (st.stamp.name.clone(), st.stamp.area, areas)
+            })
+            .collect()
+    }
+
+    /// The cells of base room `r` with what joined it.
+    fn room_cells(&self, an: &Analysis, r: usize) -> Vec<usize> {
+        let mut cells = an.regions[r].cells.clone();
+        for (k, reg) in an.regions.iter().enumerate() {
+            if k != r && an.owner[k] == Some(r) {
+                cells.extend_from_slice(&reg.cells);
+            }
+        }
+        cells
+    }
+
+    /// A stamp's name (with its room number, as [`Self::name_room`]
+    /// writes it), area and height on a room.
+    fn stamp_room(room: &mut RoomOutline, st: &super::stamps::Stamp) {
+        let name = match (&st.name, &st.number) {
+            (Some(n), Some(k)) if !n.contains(k.as_str()) => Some(format!("{n} {k}")),
+            (Some(n), _) => Some(n.clone()),
+            (None, k) => k.clone(),
+        };
+        if name.is_some() {
+            room.name = name;
+        }
+        room.stated_area = Some(st.area);
+        if st.height.is_some() {
+            room.stated_height = st.height;
+        }
+    }
+
+    /// Every enclosed room of the plan, with its fixtures. A room stamp
+    /// with a stated area takes its room from the level of walls whose
+    /// region there comes closest to that area (within 20 %): fewer lines
+    /// when furniture or grid lines cut the room up, the thin lines too
+    /// when its walls are drawn thin; the other rooms come from the base.
     pub fn all_rooms(&self) -> Vec<RoomOutline> {
         let an = self.analyse();
+        let n_cells = self.w * self.h;
+        let cell2 = self.cell * self.cell;
+        let mut taken = vec![false; n_cells];
+        let mut mark = vec![0u32; n_cells];
+        let mut gen = 0u32;
+        let mut chosen: Vec<(RoomOutline, (f64, f64))> = Vec::new();
+        let mut order: Vec<&Placed> = self.stamps.iter().collect();
+        order.sort_by(|a, b| a.stamp.area.total_cmp(&b.stamp.area));
+        for st in order {
+            let want = st.stamp.area;
+            if want < MIN_AREA {
+                continue;
+            }
+            let max = (2.5 * want / cell2) as usize + 64;
+            // (deviation, cells)
+            let mut best: Option<(f64, Vec<usize>)> = None;
+            let mut consider = |cells: Vec<usize>, prefer: f64| {
+                let whole = self.filled(&cells).len() as f64 * cell2;
+                let dev = (whole / want - 1.0).abs();
+                if dev <= 0.2 && best.as_ref().is_none_or(|b| dev * prefer < b.0) {
+                    best = Some((dev * prefer, cells));
+                }
+            };
+            for &k in &self.levels {
+                let Some(i0) = self.free_near(st.at, 0.3, k) else {
+                    continue;
+                };
+                if taken[i0] {
+                    continue;
+                }
+                if k == BASE {
+                    // the base room there, with what joined it
+                    let r = an.label[i0] as usize - 1;
+                    let Some(owner) = an.owner[r] else { continue };
+                    if an.regions[owner].border {
+                        continue;
+                    }
+                    let cells = self.room_cells(&an, owner);
+                    if cells.len() <= max {
+                        consider(cells, 0.5);
+                    }
+                } else {
+                    gen += 1;
+                    if let Some((cells, open)) = self.flood(i0, k, max, &mut mark, gen) {
+                        if !open {
+                            consider(cells, 1.0);
+                        }
+                    }
+                }
+            }
+            let Some((_, cells)) = best else { continue };
+            if cells.iter().any(|&c| taken[c]) {
+                continue;
+            }
+            for &c in &cells {
+                taken[c] = true;
+            }
+            let mut room = self.outline(&cells);
+            Self::stamp_room(&mut room, &st.stamp);
+            room.hatched = false;
+            chosen.push((room, st.at));
+        }
+
         let mut found: Vec<(RoomOutline, (f64, f64))> = Vec::new();
         for (k, reg) in an.regions.iter().enumerate() {
             if an.owner[k] != Some(k) {
                 continue;
             }
-            let inner = self.centre(reg.cells[reg.cells.len() / 2]);
+            let mut cells = self.room_cells(&an, k);
+            let gone = cells.iter().filter(|&&c| taken[c]).count();
+            let from_base = gone == 0;
+            if !from_base {
+                // what a stamp's room left of it: its largest piece
+                if 2 * gone > cells.len() {
+                    continue;
+                }
+                cells.retain(|&c| !taken[c]);
+                let Some(part) = self.components(&cells).into_iter().max_by_key(|p| p.len()) else {
+                    continue;
+                };
+                if (part.len() as f64) * cell2 < MIN_AREA || self.half_width(&part) < MIN_HALF_WIDTH
+                {
+                    continue;
+                }
+                cells = part;
+            }
+            let inner = self.centre(cells[cells.len() / 2]);
             // hatched: ground, not a room
             let probe = self.outline(&reg.cells);
             if self.hatched(&reg.cells, &probe.polygon) {
                 continue;
             }
-            let room = self.room_of(&an, k);
+            let mut room = if from_base {
+                self.room_of(&an, k)
+            } else {
+                self.outline(&cells)
+            };
             // a title block: the box with the scale note
             if let Some(note) = &self.scale_note {
                 if self
@@ -911,12 +1450,19 @@ impl RoomFinder {
                     continue;
                 }
             }
+            // inside a stamp's room: a part of it or what stands in it
+            if chosen.iter().any(|(c, _)| inside(&c.polygon, inner)) {
+                continue;
+            }
+            // a stamp in it names it
+            if let Some(st) = self.stamps.iter().find(|st| inside(&room.polygon, st.at)) {
+                Self::stamp_room(&mut room, &st.stamp);
+            }
             found.push((room, inner));
         }
-        // regions inside another's outline: a sheet border round the
-        // building (what is inside is a large part of it: the border is
-        // no room) or furniture, columns, a table in a room (small: those
-        // are no rooms)
+        // regions inside another's outline: furniture, columns, a table in
+        // a room (small: those are no rooms) or a sheet border round the
+        // building (what is inside is a large part of it: no room)
         let n = found.len();
         let mut drop = vec![false; n];
         for i in 0..n {
@@ -939,11 +1485,16 @@ impl RoomFinder {
                 }
             }
         }
-        found
+        chosen
             .into_iter()
-            .zip(drop)
-            .filter(|(_, d)| !d)
-            .map(|((r, _), _)| r)
+            .map(|(r, _)| r)
+            .chain(
+                found
+                    .into_iter()
+                    .zip(drop)
+                    .filter(|(_, d)| !d)
+                    .map(|((r, _), _)| r),
+            )
             .collect()
     }
 
@@ -1680,6 +2231,34 @@ impl RoomFinder {
         let cover = marked as f64 / inner.max(1) as f64;
         rows >= 5 && striped as f64 >= 0.6 * rows as f64 && (0.08..=0.8).contains(&cover)
     }
+}
+
+/// Area (even–odd: a ring inside an odd number of others is a hole) and
+/// total perimeter of rings filled together.
+fn even_odd_area(rings: &[Vec<(f64, f64)>]) -> (f64, f64) {
+    let perimeter: f64 = rings
+        .iter()
+        .map(|r| {
+            (0..r.len())
+                .map(|k| len(sub(r[(k + 1) % r.len()], r[k])))
+                .sum::<f64>()
+        })
+        .sum();
+    let areas: Vec<f64> = rings.iter().map(|r| polygon_area(r).abs()).collect();
+    if rings.len() == 1 || rings.len() > 200 {
+        return (areas.iter().sum(), perimeter);
+    }
+    let mut area = 0.0;
+    for (i, r) in rings.iter().enumerate() {
+        let Some(&p) = r.first() else { continue };
+        let depth = rings
+            .iter()
+            .enumerate()
+            .filter(|&(j, o)| j != i && areas[j] > areas[i] && inside(o, p))
+            .count();
+        area += if depth % 2 == 0 { areas[i] } else { -areas[i] };
+    }
+    (area.max(0.0), perimeter)
 }
 
 /// Gaps of a regular pattern: at most `max` (m) apart on average, varying
