@@ -1630,12 +1630,35 @@ impl RoomFinder {
             if chosen.iter().any(|(c, _)| inside(&c.polygon, inner)) {
                 continue;
             }
-            // a stamp in it names it
-            let stamped = self.stamps.iter().find(|st| inside(&room.polygon, st.at));
-            if let Some(st) = stamped {
-                Self::stamp_room(&mut room, &st.stamp);
+            // a stamp in it names it when its stated area fits (within a
+            // third to three times: the best fitting one); stamps that do not
+            // fit belong
+            // to rooms this region swallowed (a lift's shaft, an airlock):
+            // the region stays unnamed
+            let inside_stamps: Vec<&Placed> = self
+                .stamps
+                .iter()
+                .filter(|st| inside(&room.polygon, st.at))
+                .collect();
+            let fit = |st: &&Placed| {
+                let r = room.area / st.stamp.area;
+                (1.0 / 3.0..=3.0).contains(&r).then(|| (r.ln()).abs())
+            };
+            let best = inside_stamps
+                .iter()
+                .filter_map(|st| fit(st).map(|d| (d, *st)))
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map(|(_, st)| st);
+            match best {
+                Some(st) => Self::stamp_room(&mut room, &st.stamp),
+                None if !inside_stamps.is_empty() => {
+                    room.name = None;
+                    room.stated_area = None;
+                    room.stated_height = None;
+                }
+                None => {}
             }
-            found.push((room, inner, stamped.is_some(), cells));
+            found.push((room, inner, !inside_stamps.is_empty(), cells));
         }
         // a plan whose rooms carry stamps: a region without one is a room
         // when walls bound it (not the thin lines of dimension chains, a
