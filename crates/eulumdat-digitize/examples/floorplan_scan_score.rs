@@ -93,7 +93,7 @@ fn main() {
                     height: h,
                     channels: 3,
                 },
-                |_, _| {},
+                |_, _| true,
             )
             .expect("ocr");
         let secs = t0.elapsed().as_secs_f64();

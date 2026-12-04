@@ -182,3 +182,34 @@ fn axis_labels_of_chart_pictures() {
         assert_eq!((r.first, r.last), (first, last), "{path}: {texts:?}");
     }
 }
+
+/// A large picture (a scanned plan) is read in tiles: how far it is comes in
+/// order (finding the boxes is the first fifth), and the reading stops when
+/// the caller says so (a job cancelled).
+#[test]
+fn a_large_picture_tells_how_far_and_stops() {
+    let Some(ocr) = models() else {
+        eprintln!("OCR models not here, skipped");
+        return;
+    };
+    let (w, h) = (2600usize, 2000usize);
+    let data = vec![255u8; w * h * 3];
+    let pic = Picture {
+        data: &data,
+        width: w,
+        height: h,
+        channels: 3,
+    };
+    let mut seen = Vec::new();
+    let lines = ocr
+        .read_large(pic, |done, of| {
+            seen.push((done, of));
+            true
+        })
+        .unwrap();
+    assert!(lines.is_empty());
+    assert!(seen.windows(2).all(|p| p[0].0 <= p[1].0), "{seen:?}");
+    assert!(seen.iter().any(|&(done, of)| done * 5 >= of), "{seen:?}");
+    let stopped = ocr.read_large(pic, |_, _| false);
+    assert_eq!(stopped.unwrap_err(), eulumdat_digitize::ocr::STOPPED);
+}

@@ -122,7 +122,10 @@ impl ChartDigitizer {
                         height: h,
                         channels: 4,
                     },
-                    |done, of| job.progress(0.1 + 0.85 * done as f32 / of.max(1) as f32, "read"),
+                    |done, of| {
+                        job.progress(0.1 + 0.85 * done as f32 / of.max(1) as f32, "read");
+                        !job.cancelled()
+                    },
                 )?;
                 let secs = job.seconds() - t0;
                 let facts = datasheet::facts(&[(0, ocr::text_runs(&lines))], &[]);

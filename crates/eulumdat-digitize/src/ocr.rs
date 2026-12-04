@@ -301,18 +301,23 @@ impl Ocr {
     /// shrink its text out of sight), boxes found twice in an overlap kept
     /// once; then the whole picture at 960 px for large text and texts
     /// longer than a tile (its box replaces a tile's smaller one, unless it
-    /// swallowed several). Small pictures are read as by [`Ocr::read`].
-    /// `progress` gets (steps done, steps).
+    /// swallowed several). Small pictures are read as by [`Ocr::read_with`].
+    /// `progress` gets (steps done, steps): a fifth of the steps for finding
+    /// the boxes, the rest one per box read; it answers whether to go on
+    /// (false: the reading stops with [`STOPPED`]).
     pub fn read_large(
         &self,
         p: Picture<'_>,
-        mut progress: impl FnMut(usize, usize),
+        mut progress: impl FnMut(usize, usize) -> bool,
     ) -> Result<Vec<Line>, String> {
         const TILE: f32 = 1280.0;
         const OVERLAP: f32 = 160.0;
+        // (the steps: 200 of them for the boxes, 800 for reading them)
+        const STEPS: usize = 1000;
+        const FINDING: usize = STEPS / 5;
         let (w, h) = (p.width as f32, p.height as f32);
         if w.max(h) <= 1.5 * TILE {
-            return self.read(p);
+            return self.read_with(p, progress);
         }
         let step = TILE - OVERLAP;
         let (nx, ny) = (
@@ -337,7 +342,9 @@ impl Ocr {
                         None => boxes.push(b),
                     }
                 }
-                progress(j * nx + i + 1, nx * ny + 1);
+                if !progress((j * nx + i + 1) * FINDING / (nx * ny + 1), STEPS) {
+                    return Err(STOPPED.into());
+                }
             }
         }
         for b in self.detect_in(&p, (0.0, 0.0, w, h), 960.0 / w.max(h))? {
@@ -356,8 +363,12 @@ impl Ocr {
                 _ => {}
             }
         }
-        progress(nx * ny + 1, nx * ny + 1);
-        self.recognise_all(&p, reading_order(boxes))
+        if !progress(FINDING, STEPS) {
+            return Err(STOPPED.into());
+        }
+        self.recognise_each(&p, reading_order(boxes), &mut |done, of| {
+            progress(FINDING + done * (STEPS - FINDING) / of.max(1), STEPS)
+        })
     }
 
     /// The text of one box and its mean confidence.
@@ -512,15 +523,8 @@ impl Ocr {
         self.recognise_each(&p, boxes, &mut step)
     }
 
-    /// The text of each box (turned ones read turned), unsure ones left out.
-    fn recognise_all(
-        &self,
-        p: &Picture<'_>,
-        boxes: Vec<(f32, f32, f32, f32)>,
-    ) -> Result<Vec<Line>, String> {
-        self.recognise_each(p, boxes, &mut |_, _| true)
-    }
-
+    /// The text of each box (turned ones read turned), unsure ones left out;
+    /// `step` as for [`Ocr::read_with`].
     fn recognise_each(
         &self,
         p: &Picture<'_>,

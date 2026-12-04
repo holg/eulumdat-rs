@@ -40,6 +40,7 @@ pub fn start_text_reading(rgba: Vec<u8>, width: u32, height: u32, models_dir: St
         let lines = ocr
             .read_large(picture, |done, total| {
                 ctx.set_progress(done as f32 / total.max(1) as f32);
+                !ctx.cancelled()
             })
             .map_err(fail)?;
         let t2 = Instant::now();

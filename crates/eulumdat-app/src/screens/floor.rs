@@ -713,7 +713,10 @@ impl FloorPart {
                         height: ink.height,
                         channels: 3,
                     },
-                    |done, of| job.progress(0.1 + 0.9 * done as f32 / of.max(1) as f32, "read"),
+                    |done, of| {
+                        job.progress(0.1 + 0.9 * done as f32 / of.max(1) as f32, "read");
+                        !job.cancelled()
+                    },
                 )?;
                 // pixels → drawing units (a scanned page's picture has a frame)
                 let (fx0, fy0, fx1, fy1) = ink.frame;

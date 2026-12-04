@@ -505,7 +505,7 @@ fn read_texts(ocr: &eulumdat_digitize::ocr::Ocr, img: &image::RgbImage, d: &mut 
                 height: img.height() as usize,
                 channels: 3,
             },
-            |_, _| {},
+            |_, _| true,
         )
         .unwrap();
     for l in lines {

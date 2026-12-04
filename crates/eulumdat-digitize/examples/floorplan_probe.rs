@@ -67,7 +67,7 @@ fn main() {
                         height: h,
                         channels: 3,
                     },
-                    |_, _| {},
+                    |_, _| true,
                 )
                 .expect("ocr");
             println!(
