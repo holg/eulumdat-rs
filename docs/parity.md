@@ -87,7 +87,7 @@ ArkUI (HarmonyOS) is compiled, not yet run on a device.
 | Engine | Web (Leptos) | SwiftUI | egui (desktop) | Compose (Android) | ArkUI (HarmonyOS) |
 |---|---|---|---|---|---|
 | `light_scene` | the Light scene tab draws beside its panel (not yet through a `viewport` node) | a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on the Mac, iPhone and iPad (frames on a thread of their own there; not yet through a `viewport` node) | a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node) | a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node) | not yet |
-| `bevy:*` | lazy bundles: the 3D Scene tab, the TM-25, Skyglow and greenhouse pages; the TM-25 viewer and the 3D scene with the shared panels (not yet through a `viewport` node) | `BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene, greenhouse | a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene, greenhouse (GLDF 3D in the local build) | not yet | not yet |
+| `bevy:*` | lazy bundles: the 3D Scene tab, the TM-25, Skyglow and greenhouse pages; the TM-25 viewer and the 3D scene with the shared panels (not yet through a `viewport` node) | `BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene (the greenhouse demo hosted but not offered: it draws nothing natively yet) | a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene (GLDF 3D in the local build; the greenhouse demo hosted but not offered: it draws nothing natively yet) | not yet | not yet |
 
 ## Still to move: the web's older components
 

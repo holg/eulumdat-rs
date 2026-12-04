@@ -161,7 +161,7 @@ const SHELLS: [Shell; 5] = [
         ],
         engines: &[
             ("light_scene", "a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on the Mac, iPhone and iPad (frames on a thread of their own there; not yet through a `viewport` node)"),
-            ("bevy:*", "`BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene, greenhouse"),
+            ("bevy:*", "`BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene (the greenhouse demo hosted but not offered: it draws nothing natively yet)"),
         ],
         tests: "`swift test` (the store against the real session; the golden files)",
     },
@@ -186,7 +186,7 @@ const SHELLS: [Shell; 5] = [
         ],
         engines: &[
             ("light_scene", "a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node)"),
-            ("bevy:*", "a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene, greenhouse (GLDF 3D in the local build)"),
+            ("bevy:*", "a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene (GLDF 3D in the local build; the greenhouse demo hosted but not offered: it draws nothing natively yet)"),
         ],
         tests: "`cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree)",
     },
