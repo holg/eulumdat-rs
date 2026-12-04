@@ -603,11 +603,11 @@ pub fn read_axis_ticks(
     };
     let mut texts = Vec::new();
     for l in &scale.labels {
-        let (text, _) =
-            ocr.read_number(pic, (l.x0 as f32, l.y0 as f32, l.x1 as f32, l.y1 as f32))?;
-        texts.push(Some(text));
+        let read =
+            ocr.read_number_all(pic, (l.x0 as f32, l.y0 as f32, l.x1 as f32, l.y1 as f32))?;
+        texts.push(read.into_iter().map(|(t, _)| t).collect::<Vec<_>>());
     }
-    Ok(eulumdat_digitize::ticks_from_labels(&scale, &texts))
+    Ok(eulumdat_digitize::ticks_from_readings(&scale, &texts))
 }
 
 /// IES TM-27 `.spdx` of the traced spectrum (`today`: `YYYY-MM-DD`).

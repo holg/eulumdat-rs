@@ -1,5 +1,5 @@
 //! The text recognition for a screen that reads text (a chart picture, a
-//! plan picture): its files are assets of the app ([`OCR_FILES`], 21 MB)
+//! plan picture): its files are assets of the app ([`OCR_FILES`], 6 MB)
 //! that the shell brings when they are first asked for
 //! ([`Effect::Fetch`]); a job makes the reader of them, and the screen keeps
 //! it for the next reading.

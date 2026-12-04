@@ -8,7 +8,7 @@
 //! slot: a newer box or colour replaces what was still running.
 //!
 //! "Read the text" reads the picture's text with the text recognition of
-//! `eulumdat_digitize::ocr`: its files ([`OCR_FILES`], 21 MB) are assets of
+//! `eulumdat_digitize::ocr`: its files ([`OCR_FILES`], 6 MB) are assets of
 //! the app, fetched by the shell when they are first needed; the reading
 //! is a job that says how far it is and can be stopped.
 

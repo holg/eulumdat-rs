@@ -1,4 +1,4 @@
-//! Text recognition natively (spike S4): PaddleOCR PP-OCRv5 mobile models
+//! Text recognition natively (spike S4): PaddleOCR PP-OCRv6 tiny models
 //! run by rten in Rust, the same reader as the web (`Ocr::read_large`:
 //! overlapping tiles + a whole-picture pass). The app passes the folder
 //! holding `det.onnx`, `rec.onnx` and `dict.txt` (bundled with the app) and

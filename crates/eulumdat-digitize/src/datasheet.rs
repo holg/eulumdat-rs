@@ -668,8 +668,15 @@ fn read_cell(text: &str, label: &str) -> Vec<(Field, Value, bool)> {
                     }
                 }
                 // "R=97 Rg=100": an R right before Rg is Rf with its
-                // subscript lost
-                if w == "R" && matches!(sym(i + 1), Some('=' | ':')) {
+                // subscript lost or misread ("RE=97 Rg=100"; never Ra)
+                let r_and_one = {
+                    let mut c = w.chars();
+                    c.next() == Some('R')
+                        && c.next()
+                            .is_none_or(|s| s.is_ascii_alphabetic() && !"aAgG".contains(s))
+                        && c.next().is_none()
+                };
+                if r_and_one && matches!(sym(i + 1), Some('=' | ':')) {
                     if let Some((v, _, j)) = next_num(i + 1) {
                         if matches!(word(j + 1).as_deref(), Some("rg"))
                             && (0.0..=100.0).contains(&v)
@@ -1674,7 +1681,25 @@ mod tests {
             "环境温度：25.3℃",
             "产品型号：RZDL13-TY",
         ];
-        for (form, rows) in [("printed", &clean), ("recognised", &ocr)] {
+        // and as the text recognition shipped now (PP-OCRv6 tiny) reads it
+        let ocr_now = [
+            "色品坐标:x=0.3842 y=0.3806/u'=0.2260 v'=0.5038",
+            "相关色温：ccr=3928x(色差Duv=0.0007) 主波长：λd=579.0nm 色纯度：Purity=29.58",
+            "色比:R=20.38G=75.08 B=4.78 峰值波长:λp=636.3nm 半峰带宽：Ewm=365.7nm",
+            "显色指数:Ra=98.2 AvgR=97.3 30:RE=97 Rg=100",
+            "R1 =98.2 R2 =98.9 R3 =99.0 R4 =97.9 R5 =97.8 R6 =97.7 R7 =98.9",
+            "R8 =97.1 R9 =92.9 R10=96.9 R11=97.7 R12=91.4 R13=98.4 R14=99.4 R15=97.7",
+            "光通量 500.5 lm 光效：36.18 lm/w 辐射通量Φe =2.618 w",
+            "暗视觉：911.58 s/P:1.8215",
+            "电压V= 220.11 v电流I=0.1095a 功率 P= 13.83 w功率因数 PF= 0.5737",
+            "环境温度：25.3℃",
+            "产品型号：RZDL13-TY",
+        ];
+        for (form, rows) in [
+            ("printed", &clean),
+            ("recognised", &ocr),
+            ("recognised now", &ocr_now),
+        ] {
             let texts: Vec<TextRun> = rows
                 .iter()
                 .enumerate()

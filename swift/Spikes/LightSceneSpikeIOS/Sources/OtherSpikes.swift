@@ -134,7 +134,7 @@ func runTextReading(image: CGImage) async -> (String, String) {
 }
 
 struct TextSpike: View {
-    @State private var line = "PaddleOCR PP-OCRv5 run by rten in Rust (models in the app)."
+    @State private var line = "PaddleOCR PP-OCRv6 tiny run by rten in Rust (models in the app)."
     @State private var lines = ""
     @State private var running = false
     @State private var item: PhotosPickerItem?

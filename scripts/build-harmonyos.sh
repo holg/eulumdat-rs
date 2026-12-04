@@ -52,6 +52,7 @@ ok "Native library: $(du -h "$LIBS_DIR/libcandelabra.so" | cut -f1)"
 info "Step 2/3: text recognition models"
 OCR_SRC="$PROJECT_DIR/crates/eulumdat-wasm/src/static/ocr"
 if [ -f "$OCR_SRC/det.onnx" ] && [ -f "$OCR_SRC/rec.onnx" ]; then
+    rm -rf "$RAWFILE/ocr"
     mkdir -p "$RAWFILE/ocr"
     cp "$OCR_SRC"/* "$RAWFILE/ocr/"
     ok "OCR models copied"

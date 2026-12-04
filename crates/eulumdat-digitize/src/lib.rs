@@ -788,21 +788,51 @@ pub struct TickReading {
 /// fewer than two labels were read, or no scale matches two of them as
 /// read.
 pub fn ticks_from_labels(scale: &XScale, texts: &[Option<String>]) -> Option<TickReading> {
+    let readings: Vec<Vec<String>> = texts.iter().map(|t| t.iter().cloned().collect()).collect();
+    ticks_from_readings(scale, &readings)
+}
+
+/// As [`ticks_from_labels`] with several readings of each label (the same
+/// glyphs read in boxes of other margins: `Ocr::read_number_all`), its
+/// first one as read in the usual box. A label counts as read as its
+/// reading closest to the scale: the even steps choose among them. The
+/// labels' decimals are those of the first readings; other readings with
+/// another number of decimals are left out.
+pub fn ticks_from_readings(scale: &XScale, readings: &[Vec<String>]) -> Option<TickReading> {
     let centres: Vec<f64> = scale.labels.iter().map(|l| (l.x0 + l.x1) / 2.0).collect();
-    let reads: Vec<(usize, String)> = texts
+    let parsed: Vec<(usize, Vec<String>)> = readings
         .iter()
         .enumerate()
         .take(centres.len())
-        .filter_map(|(i, t)| Some((i, label_number(t.as_deref()?)?)))
+        .filter_map(|(i, rs)| {
+            let mut v: Vec<String> = Vec::new();
+            for r in rs.iter().filter_map(|t| label_number(t)) {
+                if !v.contains(&r) {
+                    v.push(r);
+                }
+            }
+            (!v.is_empty()).then_some((i, v))
+        })
         .collect();
-    if reads.len() < 2 {
+    if parsed.len() < 2 {
         return None;
     }
-    let decimals = reads
+    let places = |r: &str| r.split('.').nth(1).map_or(0, str::len);
+    let decimals = parsed
         .iter()
-        .map(|(_, r)| r.split('.').nth(1).map_or(0, str::len))
+        .map(|(_, rs)| places(&rs[0]))
         .max()
         .unwrap_or(0);
+    // (the first reading of each label always stays)
+    let reads: Vec<(usize, Vec<String>)> = parsed
+        .into_iter()
+        .map(|(i, rs)| {
+            let first = rs[0].clone();
+            let mut keep = vec![first];
+            keep.extend(rs.into_iter().skip(1).filter(|r| places(r) == decimals));
+            (i, keep)
+        })
+        .collect();
     let unit = 10f64.powi(-(decimals as i32));
     // to the labels' precision (÷ a power of ten: 0.6 stays 0.6)
     let per = 10f64.powi(decimals as i32);
@@ -829,8 +859,14 @@ pub fn ticks_from_labels(scale: &XScale, texts: &[Option<String>]) -> Option<Tic
     let fmt = |v: f64| format!("{:.*}", decimals, v + 0.0);
     let mut best: Option<(f64, Vec<f64>)> = None;
     let mut seen = std::collections::HashSet::new();
-    for (a, (i, ri)) in reads.iter().enumerate() {
-        for (j, rj) in reads.iter().skip(a + 1) {
+    let pairs = reads.iter().enumerate().flat_map(|(a, (i, ri))| {
+        reads.iter().skip(a + 1).flat_map(move |(j, rj)| {
+            ri.iter()
+                .flat_map(move |r| rj.iter().map(move |q| (i, r, j, q)))
+        })
+    });
+    for (i, ri, j, rj) in pairs {
+        {
             for vi in look_alikes(ri) {
                 for vj in look_alikes(rj) {
                     let (Ok(xi), Ok(xj)) = (vi.parse::<f64>(), vj.parse::<f64>()) else {
@@ -863,8 +899,14 @@ pub fn ticks_from_labels(scale: &XScale, texts: &[Option<String>]) -> Option<Tic
                     if !seen.insert(key.clone()) {
                         continue;
                     }
-                    let mut score: f64 =
-                        reads.iter().map(|(k, r)| digit_likeness(r, &key[*k])).sum();
+                    let mut score: f64 = reads
+                        .iter()
+                        .map(|(k, rs)| {
+                            rs.iter()
+                                .map(|r| digit_likeness(r, &key[*k]))
+                                .fold(0.0, f64::max)
+                        })
+                        .sum();
                     // round numbers: the first value and the step
                     let step = values.get(1).map_or(0.0, |v1| v1 - values[0]);
                     score += 0.05 * (roundness(values[0] / unit) + roundness(step / unit));
@@ -876,7 +918,10 @@ pub fn ticks_from_labels(scale: &XScale, texts: &[Option<String>]) -> Option<Tic
         }
     }
     let (_, values) = best?;
-    let exact = reads.iter().filter(|(k, r)| *r == fmt(values[*k])).count();
+    let exact = reads
+        .iter()
+        .filter(|(k, rs)| rs.iter().any(|r| *r == fmt(values[*k])))
+        .count();
     if exact < 2 && !(exact == 1 && reads.len() >= 3) {
         return None;
     }

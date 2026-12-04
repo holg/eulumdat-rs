@@ -18,7 +18,7 @@ default = []
 # ttf-parser (MIT / Apache-2.0, no_std): the character of each glyph of an
 # embedded font, for text drawn without a ToUnicode map.
 pdf = ["dep:lopdf", "dep:ttf-parser"]
-# Text in pictures: PaddleOCR PP-OCRv5 mobile models (passed in by the
+# Text in pictures: PaddleOCR PP-OCRv6 tiny models (passed in by the
 # caller, not part of the crate) run with rten (pure Rust, WebAssembly).
 ocr = ["pdf", "dep:rten", "dep:rten-tensor"]
 # Floor plans: DXF (own reader), SVG (quick-xml), PDF pages and pictures →

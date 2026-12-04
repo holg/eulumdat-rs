@@ -103,6 +103,7 @@ ok "Kotlin bindings generated"
 info "Step 3/4: text recognition models"
 OCR_SRC="$PROJECT_DIR/crates/eulumdat-wasm/src/static/ocr"
 if [ -f "$OCR_SRC/det.onnx" ] && [ -f "$OCR_SRC/rec.onnx" ]; then
+    rm -rf "$ASSETS_DIR/ocr"
     mkdir -p "$ASSETS_DIR/ocr"
     cp "$OCR_SRC"/* "$ASSETS_DIR/ocr/"
     ok "OCR models copied ($(du -sh "$ASSETS_DIR/ocr" | cut -f1))"

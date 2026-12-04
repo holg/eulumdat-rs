@@ -360,7 +360,7 @@ fn the_text_of_a_picture_is_read_with_the_apps_own_files() {
     until(&mut h, &|m| !m.text_error.is_empty());
     let said = h.state().model(|m: &PictureColours| m.text_error.clone());
     assert!(said.unwrap().contains("ocr/det.onnx"));
-    // with them (not in git: 21 MB)
+    // with them (not in git: 6 MB)
     let assets = manifest.join("../eulumdat-wasm/src/static");
     if !assets.join("ocr/det.onnx").exists() {
         eprintln!("skipped: the text recognition's files are not here");

@@ -100,7 +100,7 @@ final class PictureTests: XCTestCase {
     }
 
     /// The folder with the text recognition's files on this machine (not in
-    /// git: 21 MB), or nil.
+    /// git: 6 MB), or nil.
     private var recognitionAssets: URL? {
         if let named = ProcessInfo.processInfo.environment["CANDELABRA_ASSETS"] { return URL(fileURLWithPath: named) }
         // swift/CandelabraKit/Tests/CandelabraUITests/PictureTests.swift → the repository

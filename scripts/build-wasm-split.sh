@@ -847,12 +847,14 @@ if [[ "$BUILD_LEPTOS" == "true" ]]; then
 fi
 ((STEP++))
 
-# Text recognition models for pictures of datasheets (PP-OCRv5, Apache-2.0,
-# 21 MB; git-ignored, fetched by scripts/fetch-ocr-models.py): served from the
+# Text recognition models for pictures (PP-OCRv6 tiny, Apache-2.0, 6 MB;
+# git-ignored, put there by scripts/fetch-ocr-models.py): served from the
 # app's own ocr/ folder (the "Site layout" step moves it into app/). Trunk's
 # post-build copy of src/static/* does not reach the output any more, and a
-# copy-dir link would break builds on machines without the models.
+# copy-dir link would break builds on machines without the models. The
+# folder is made anew (files of an earlier model set must not stay).
 if [[ -n "$DIST_DIR" && -d "$WASM_DIR/src/static/ocr" ]]; then
+    rm -rf "$DIST_DIR/ocr"
     mkdir -p "$DIST_DIR/ocr"
     cp "$WASM_DIR/src/static/ocr"/* "$DIST_DIR/ocr/"
     echo "  Text recognition models: copied to ocr/"

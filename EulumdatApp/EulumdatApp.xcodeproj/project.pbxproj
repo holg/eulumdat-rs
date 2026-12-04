@@ -343,7 +343,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# The text recognition's models (git-ignored; scripts/fetch-ocr-models.py) go into the\n# app's resources, where the shell looks for the app's own files (ocr/...).\nSRC=\"${PROJECT_DIR}/../crates/eulumdat-wasm/src/static/ocr\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ocr\"\nif [ -f \"$SRC/det.onnx\" ]; then\n  mkdir -p \"$DST\" && cp \"$SRC\"/* \"$DST/\"\nelse\n  echo \"warning: no text recognition models in $SRC (reading text will say they are missing)\"\nfi\n";
+			shellScript = "# The text recognition's models (git-ignored; scripts/fetch-ocr-models.py) go into the\n# app's resources, where the shell looks for the app's own files (ocr/...).\nSRC=\"${PROJECT_DIR}/../crates/eulumdat-wasm/src/static/ocr\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ocr\"\nif [ -f \"$SRC/det.onnx\" ]; then\n  rm -rf \"$DST\" && mkdir -p \"$DST\" && cp \"$SRC\"/* \"$DST/\"\nelse\n  echo \"warning: no text recognition models in $SRC (reading text will say they are missing)\"\nfi\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */

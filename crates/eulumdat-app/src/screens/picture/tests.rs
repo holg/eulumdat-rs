@@ -263,7 +263,7 @@ fn a_reading_stopped_while_its_files_are_fetched_does_not_start() {
     assert!(!s.working() && s.model().text_error.is_empty());
 }
 
-/// The text recognition's files on this machine (not in git: 21 MB,
+/// The text recognition's files on this machine (not in git: 6 MB,
 /// `scripts/fetch-ocr-models.py`), or nothing.
 fn recognition_files() -> Option<[Vec<u8>; 3]> {
     let folder = std::env::var("CANDELABRA_ASSETS")

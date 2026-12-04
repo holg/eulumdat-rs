@@ -1,4 +1,4 @@
-//! Text recognition on pictures of datasheets, when the PP-OCRv5 models are
+//! Text recognition on pictures of datasheets, when the PP-OCRv6 tiny models are
 //! on this machine (`tmp/ocr/models/{det,rec}/inference.onnx` + `rec/dict.txt`,
 //! or `OCR_MODELS`; not in git) and the pictures are too (`tmp/`; a
 //! product's test report and renderings of vendor PDFs): skipped otherwise.
@@ -166,16 +166,18 @@ fn axis_labels_of_chart_pictures() {
             height: h,
             channels: 4,
         };
-        let texts: Vec<Option<String>> = scale
+        let texts: Vec<Vec<String>> = scale
             .labels
             .iter()
             .map(|l| {
-                ocr.read_number(pic, (l.x0 as f32, l.y0 as f32, l.x1 as f32, l.y1 as f32))
-                    .ok()
+                ocr.read_number_all(pic, (l.x0 as f32, l.y0 as f32, l.x1 as f32, l.y1 as f32))
+                    .unwrap()
+                    .into_iter()
                     .map(|(t, _)| t)
+                    .collect()
             })
             .collect();
-        let r = eulumdat_digitize::ticks_from_labels(&scale, &texts)
+        let r = eulumdat_digitize::ticks_from_readings(&scale, &texts)
             .unwrap_or_else(|| panic!("{path}: nothing from {texts:?}"));
         assert_eq!((r.first, r.last), (first, last), "{path}: {texts:?}");
     }

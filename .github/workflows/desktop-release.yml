@@ -153,4 +153,4 @@ jobs:
             - `SHA256SUMS.txt` lists the SHA-256 of every package.
             - Each package has a build provenance attestation: `gh attestation verify <file> -R ${{ github.repository }}`.
 
-            Text recognition (PaddleOCR PP-OCRv5, Apache-2.0) is included and runs on your computer; nothing is uploaded.
+            Text recognition (PaddleOCR PP-OCRv6 tiny, Apache-2.0) is included and runs on your computer; nothing is uploaded.

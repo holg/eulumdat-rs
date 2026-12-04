@@ -1,15 +1,19 @@
 //! Text in pictures (feature `ocr`): datasheets and test reports that come
 //! only as images ("many Chinese providers only offer images like this").
 //!
-//! PaddleOCR's PP-OCRv5 mobile models (Apache-2.0; detection ~4.8 MB,
-//! Chinese / English recognition ~16.5 MB, ONNX from PaddlePaddle's Hugging
-//! Face repositories) run with rten (pure Rust, WebAssembly with SIMD). The
-//! models are not part of the crate: the caller passes their bytes and the
-//! recognition dictionary (one entry per line).
+//! PaddleOCR's PP-OCRv6 tiny models (Apache-2.0; detection 1.8 MB,
+//! recognition 4.5 MB with 6 904 characters: Latin with accents, CJK,
+//! symbols; the ONNX conversion pdf2typst ships, one set for both projects:
+//! `scripts/fetch-ocr-models.py`) run with rten (pure Rust, WebAssembly with
+//! SIMD). The models are not part of the crate: the caller passes their
+//! bytes and the recognition dictionary (one entry per line).
 //!
 //! Detection: the picture at 960 px on its long side (sides multiples of
 //! 32, BGR, ImageNet mean / std), probability > 0.3, connected regions
-//! with a mean ≥ 0.6, grown by the DB "unclip" ratio 1.5. Recognition:
+//! with a mean ≥ 0.6, grown by the DB "unclip" ratio 1.5 (the settings of
+//! PP-OCRv5's model card; v6 tiny's own, 0.2 / 0.4 / 1.4, read 100 instead
+//! of 94 of 189 room stamps on scanned plans but found 43 instead of 45
+//! rooms within 5 %: kept). Recognition:
 //! each box at 48 px height (±1 normalised), greedy CTC (0 = blank, one
 //! past the dictionary = space). Lines below 0.5 confidence (pictures read
 //! as text) are dropped. A box much taller than wide is read turned a
@@ -425,8 +429,10 @@ impl Ocr {
     /// The number in a small box of the picture (an axis label: the box
     /// around its glyphs, as `XScale::labels` gives it): the box with a
     /// margin of half its height (as detection boxes have), read choosing
-    /// only digits, points, commas and minus signs. Small digits are
-    /// misread less when letters cannot be chosen ("845" was "Mis").
+    /// only digits, points, commas, minus signs and the degree and percent
+    /// signs. Small digits are misread less when letters cannot be chosen
+    /// ("845" was "Mis"); a degree sign that cannot be chosen is read as a
+    /// zero ("90°" as "900").
     pub fn read_number(
         &self,
         p: Picture<'_>,
@@ -442,9 +448,47 @@ impl Ocr {
         self.recognise_with(&p, b, |e| {
             matches!(
                 e,
-                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "," | "-" | "−"
+                "0" | "1"
+                    | "2"
+                    | "3"
+                    | "4"
+                    | "5"
+                    | "6"
+                    | "7"
+                    | "8"
+                    | "9"
+                    | "."
+                    | ","
+                    | "-"
+                    | "−"
+                    | "°"
+                    | "%"
             )
         })
+    }
+
+    /// The number in a small box read several times: in the box of
+    /// [`Ocr::read_number`] first, then with margins of 0.15, 0.3 and 0.75
+    /// of its height (tiny digits read differently in each; the even steps
+    /// of an axis choose among them: `ticks_from_readings`). Each text once,
+    /// empty readings left out.
+    pub fn read_number_all(
+        &self,
+        p: Picture<'_>,
+        (x0, y0, x1, y1): (f32, f32, f32, f32),
+    ) -> Result<Vec<(String, f32)>, String> {
+        let h = (y1 - y0).max(1.0);
+        let mut out: Vec<(String, f32)> = Vec::new();
+        for r in [0.5f32, 0.15, 0.3, 0.75] {
+            // read_number adds half the height it is given: give it the box
+            // that ends up with a margin of r × h
+            let d = (r - 0.5) * h / 2.0;
+            let (t, c) = self.read_number(p, (x0 - d, y0 - d, x1 + d, y1 + d))?;
+            if !t.is_empty() && !out.iter().any(|(o, _)| *o == t) {
+                out.push((t, c));
+            }
+        }
+        Ok(out)
     }
 
     /// Every line of text in a picture.

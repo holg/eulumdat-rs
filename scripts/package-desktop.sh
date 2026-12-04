@@ -6,8 +6,8 @@
 #   Linux    a folder, tar.gz        candelabra-<v>-linux-<arch>.tar.gz
 #   Windows  a folder, zip           candelabra-<v>-windows-<arch>.zip
 #
-# Each holds the program, the text-recognition files (assets/ocr: PP-OCRv5,
-# Apache-2.0, with its licence and NOTICE; fetched when missing) and the
+# Each holds the program, the text-recognition files (assets/ocr: PP-OCRv6
+# tiny, Apache-2.0, with its licence and NOTICE; fetched when missing) and the
 # app's licence. SHA-256 sums go beside them (SHA256SUMS-<target>.txt).
 # Vendor and restricted data are never built in (no vendor-spectra /
 # restricted-weightings feature), whatever this machine has.
@@ -78,7 +78,7 @@ OCR="$ROOT/crates/eulumdat-wasm/src/static/ocr"
 if [[ ! -f "$OCR/det.onnx" || ! -f "$OCR/rec.onnx" || ! -f "$OCR/dict.txt" ]]; then
     "$PY" scripts/fetch-ocr-models.py
 fi
-OCR_FILES=(det.onnx rec.onnx dict.txt LICENSE-Apache-2.0.txt NOTICE.txt README-det.md README-rec.md)
+OCR_FILES=(det.onnx rec.onnx dict.txt LICENSE-Apache-2.0.txt NOTICE.txt README.md)
 
 STAGE="$OUT/stage/$NAME"
 rm -rf "$STAGE"

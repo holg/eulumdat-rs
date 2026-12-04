@@ -1,90 +1,110 @@
 #!/usr/bin/env python3
-"""Fetch the text-recognition models the web app serves for pictures of
-datasheets (Data tab of the chart dialog) into
-crates/eulumdat-wasm/src/static/ocr/ (git-ignored, 21 MB; the build copies
-it to dist/app/ocr/).
+"""Put the text-recognition models into crates/eulumdat-wasm/src/static/ocr/
+(git-ignored, 6 MB). The web build copies the folder to dist/app/ocr/, the
+desktop, Apple, Android and HarmonyOS builds bundle it.
 
-PP-OCRv5 mobile detection and Chinese/English recognition, ONNX, from
-PaddlePaddle's Hugging Face repositories, Apache-2.0. The recognition
-dictionary is written out of the model's inference.yml as dict.txt (one
-entry per line; the app's CTC index = line number + 1). A copy of the
-Apache-2.0 text and a NOTICE go next to the models.
+The models are the ones pdf2typst ships, one set for both projects (an
+improvement made there is one made here): PaddleOCR PP-OCRv6 tiny text
+detection and recognition (Apache-2.0), converted to ONNX by pdf2typst's
+crates/pdf2typst-wasm/fetch-models.sh (paddle2onnx, opset 17), with the
+recognition dictionary as dict.txt (one character per line; the app's CTC
+index = line number + 1).
 
-    python3 scripts/fetch-ocr-models.py [--licence-from PATH]
+Taken from the sibling checkout ../pdf2typst when it is there (the models as
+they are now there: a change in pdf2typst reaches the next build here), else
+fetched from github.com/holg/pdf2typst at PIN. Fetched files must match the
+SHA-256 sums in FILES; copied files that do not are taken, with a note to
+move PIN and the sums once pdf2typst is pushed (CI and fresh checkouts fetch
+PIN).
 
---licence-from: a local copy of the Apache-2.0 text (any crate's
-LICENSE-APACHE in ~/.cargo/registry); without it the text is fetched from
-apache.org.
+    python3 scripts/fetch-ocr-models.py [--from PDF2TYPST_CHECKOUT]
 """
-import json
+import hashlib
 import os
+import shutil
 import sys
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "crates", "eulumdat-wasm", "src", "static", "ocr")
-HF = "https://huggingface.co/PaddlePaddle/{repo}/resolve/main/{file}"
-FILES = [
-    ("PP-OCRv5_mobile_det_onnx", "inference.onnx", "det.onnx"),
-    ("PP-OCRv5_mobile_det_onnx", "README.md", "README-det.md"),
-    ("PP-OCRv5_mobile_rec_onnx", "inference.onnx", "rec.onnx"),
-    ("PP-OCRv5_mobile_rec_onnx", "README.md", "README-rec.md"),
-    ("PP-OCRv5_mobile_rec_onnx", "inference.yml", "rec-inference.yml"),
-]
+SIBLING = os.path.join(os.path.dirname(ROOT), "pdf2typst")
+MODELS = "crates/pdf2typst-wasm/pdf2typst/models"
+PIN = "245249d5892620e2108d258c591661a573291901"
+RAW = "https://raw.githubusercontent.com/holg/pdf2typst/{pin}/{path}"
+# file in pdf2typst -> (file here, SHA-256 at PIN)
+FILES = {
+    f"{MODELS}/det.onnx": ("det.onnx", "7603ac05a98aef4f7284517b9210c09f37352debd1183511645e9ee03c5a0406"),
+    f"{MODELS}/rec.onnx": ("rec.onnx", "4f153794605e0f8de6bf1965fee8a4a83abd04154215b9ce27f8ad28e3c68f48"),
+    f"{MODELS}/dict.txt": ("dict.txt", "c5cbe34ef40c29c4df07ed012bf96569cb69a2d2a01a07027e9f13cb832bd9cd"),
+    f"{MODELS}/README.md": ("README.md", "f81d686bb03efdaaeb98c0808dca5b402c3b89c7b6d133003e4d347fcb6d7327"),
+    "LICENSE": ("LICENSE-Apache-2.0.txt", "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"),
+}
+# files of earlier model sets that must not stay beside these
+GONE = ["README-det.md", "README-rec.md"]
 NOTICE = """Text recognition models served with Candelabra (candelabra.eu)
 
-det.onnx  PP-OCRv5_mobile_det  (PaddlePaddle, https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx, inference.onnx)
-rec.onnx  PP-OCRv5_mobile_rec  (PaddlePaddle, https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx, inference.onnx)
-dict.txt  the recognition dictionary of PP-OCRv5_mobile_rec (character_dict of its inference.yml, one entry per line)
+det.onnx  PP-OCRv6_tiny_det  (PaddlePaddle, text detection)
+rec.onnx  PP-OCRv6_tiny_rec  (PaddlePaddle, text recognition)
+dict.txt  the recognition dictionary of PP-OCRv6_tiny_rec (character_dict of
+          its inference.yml, one character per line)
 
 Copyright PaddlePaddle Authors. Licensed under the Apache License, Version 2.0
-(LICENSE-Apache-2.0.txt). The models are unchanged; dict.txt is the
-dictionary list written out as text. The model cards are README-det.md and
-README-rec.md. Source code: PaddleOCR, https://github.com/PaddlePaddle/PaddleOCR
-"""
+(LICENSE-Apache-2.0.txt). Source: PaddleOCR, https://github.com/PaddlePaddle/PaddleOCR.
+Converted to ONNX with paddle2onnx (opset 17) by pdf2typst,
+https://github.com/holg/pdf2typst ({models}, README.md); the same files as
+pdf2typst ships.
+""".format(models=MODELS)
 
 
-def fetch(url, path):
-    with urllib.request.urlopen(url) as r, open(path, "wb") as f:
-        f.write(r.read())
-
-
-def dictionary(yml_path):
-    """The character_dict list of the inference.yml: plain YAML scalars
-    ('..' with '' for a quote, ".." JSON-like, or bare)."""
-    text = open(yml_path, encoding="utf-8").read()
-    items = []
-    for line in text.split("character_dict:", 1)[1].splitlines():
-        if not line.startswith("  - "):
-            if line.strip() and not line.startswith("  -"):
-                break
-            continue
-        v = line[4:]
-        if len(v) >= 2 and v[0] == "'" and v[-1] == "'":
-            v = v[1:-1].replace("''", "'")
-        elif len(v) >= 2 and v[0] == '"' and v[-1] == '"':
-            v = json.loads(v)
-        items.append(v)
-    return items
+def sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def main():
+    src = None
+    if "--from" in sys.argv:
+        src = sys.argv[sys.argv.index("--from") + 1]
+    elif os.path.isdir(os.path.join(SIBLING, MODELS)):
+        src = SIBLING
     os.makedirs(OUT, exist_ok=True)
-    for repo, name, local in FILES:
-        print("fetching", repo, name)
-        fetch(HF.format(repo=repo, file=name), os.path.join(OUT, local))
-    items = dictionary(os.path.join(OUT, "rec-inference.yml"))
-    with open(os.path.join(OUT, "dict.txt"), "w", encoding="utf-8") as f:
-        f.write("".join(c + "\n" for c in items))
-    os.remove(os.path.join(OUT, "rec-inference.yml"))
-    licence = os.path.join(OUT, "LICENSE-Apache-2.0.txt")
-    if "--licence-from" in sys.argv:
-        src = sys.argv[sys.argv.index("--licence-from") + 1]
-        open(licence, "w").write(open(src).read())
-    else:
-        fetch("https://www.apache.org/licenses/LICENSE-2.0.txt", licence)
-    open(os.path.join(OUT, "NOTICE.txt"), "w").write(NOTICE)
-    print(len(items), "dictionary entries; written to", OUT)
+    stale = []
+    for path, (local, want) in FILES.items():
+        dest = os.path.join(OUT, local)
+        if src is not None:
+            mine = os.path.join(src, path)
+            print("copying", mine)
+            shutil.copyfile(mine, dest)
+            got = sha256(dest)
+            if got != want:
+                stale.append((local, got))
+        else:
+            url = RAW.format(pin=PIN, path=path)
+            print("fetching", url)
+            with urllib.request.urlopen(url) as r, open(dest + ".part", "wb") as f:
+                f.write(r.read())
+            got = sha256(dest + ".part")
+            if got != want:
+                os.remove(dest + ".part")
+                sys.exit(f"{local}: SHA-256 {got}, expected {want}")
+            os.replace(dest + ".part", dest)
+    for name in GONE:
+        p = os.path.join(OUT, name)
+        if os.path.exists(p):
+            os.remove(p)
+    with open(os.path.join(OUT, "NOTICE.txt"), "w") as f:
+        f.write(NOTICE)
+    lines = sum(1 for _ in open(os.path.join(OUT, "dict.txt"), encoding="utf-8"))
+    size = sum(os.path.getsize(os.path.join(OUT, n)) for n in os.listdir(OUT))
+    print(f"{lines} dictionary entries, {size / 1e6:.1f} MB written to {OUT}")
+    if stale:
+        print("\nThese files differ from PIN (pdf2typst changed them): after pushing")
+        print("pdf2typst, set PIN to its commit and SUMS in FILES to:")
+        for local, got in stale:
+            print(f"  {local}: {got}")
 
 
 if __name__ == "__main__":
