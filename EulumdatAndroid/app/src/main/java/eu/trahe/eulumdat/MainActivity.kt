@@ -3,51 +3,31 @@ package eu.trahe.eulumdat
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import eu.trahe.eulumdat.ui.EulumdatApp
-import eu.trahe.eulumdat.ui.theme.EulumdatTheme
+import androidx.lifecycle.lifecycleScope
+import eu.trahe.candelabra.ui.CandelabraApp
+import eu.trahe.candelabra.ui.Services
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import uniffi.candelabra.appOpenFile
 
+/** The app: the shared screens of Candelabra in the Android shell. A file the system hands the app becomes its luminaire. */
 class MainActivity : ComponentActivity() {
-
-    private var currentFileUri by mutableStateOf<Uri?>(null)
-    private var currentFileName by mutableStateOf<String?>(null)
-
-    private val openFileLauncher = registerForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { loadFile(it) }
-    }
+    private lateinit var services: Services
+    /** A screen an intent asks for (`am start … --es route diagrams --es link view=polar`). */
+    private var asked by mutableStateOf<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Handle intent if opened via file
+        services = Services(this)
         handleIntent(intent)
-
-        setContent {
-            EulumdatTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    EulumdatApp(
-                        fileUri = currentFileUri,
-                        fileName = currentFileName,
-                        onOpenFile = { openFile() },
-                        onClearFile = { clearFile() }
-                    )
-                }
-            }
-        }
+        setContent { CandelabraApp(this, services, isSystemInDarkTheme(), asked) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -56,32 +36,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        intent?.data?.let { uri ->
-            loadFile(uri)
+        intent?.getStringExtra("route")?.let { asked = it to (intent.getStringExtra("link") ?: "") }
+        val uri = intent?.data ?: return
+        lifecycleScope.launch(Dispatchers.IO) {
+            val bytes = try { contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (e: Exception) { null } ?: return@launch
+            try { appOpenFile(displayName(uri), bytes) } catch (e: Exception) { /* not a file the app reads */ }
         }
     }
 
-    private fun openFile() {
-        openFileLauncher.launch(arrayOf("*/*"))
-    }
-
-    private fun loadFile(uri: Uri) {
-        // Get persistent read permission
-        try {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
-        } catch (e: SecurityException) {
-            // Some URIs don't support persistent permissions
+    private fun displayName(uri: Uri): String {
+        contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (i >= 0 && c.moveToFirst()) c.getString(i)?.let { return it }
         }
-
-        currentFileUri = uri
-        currentFileName = uri.lastPathSegment?.substringAfterLast('/') ?: "Unknown"
-    }
-
-    private fun clearFile() {
-        currentFileUri = null
-        currentFileName = null
+        return uri.lastPathSegment ?: "file"
     }
 }

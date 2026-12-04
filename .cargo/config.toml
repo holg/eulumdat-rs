@@ -30,6 +30,14 @@ rustflags = [
   "--cfg=web_sys_unstable_apis",
 ]
 
+# Android 15+ devices with 16 KB memory pages (and Google Play since 2025)
+# need the library's segments aligned to 16 KB; NDK 26 links for 4 KB.
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384"]
+
 [target.aarch64-unknown-linux-ohos]
 linker = "/Users/htr/Library/OpenHarmony/Sdk/20/native/llvm/bin/aarch64-unknown-linux-ohos-clang"
 ar = "/Users/htr/Library/OpenHarmony/Sdk/20/native/llvm/bin/llvm-ar"

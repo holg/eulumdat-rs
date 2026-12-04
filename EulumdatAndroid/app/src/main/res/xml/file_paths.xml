@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files a screen shares (the `share` effect) are written here first. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

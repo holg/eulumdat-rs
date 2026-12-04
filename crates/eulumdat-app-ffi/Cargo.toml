@@ -20,31 +20,51 @@ path = "bindgen.rs"
 required-features = ["bindgen"]
 
 [features]
+default = ["engines"]
 # the binding generator (a build tool: never in the app's library)
 bindgen = ["uniffi/cli"]
+# the GPU engines drawn into the app's own views: all of them for the Apple
+# shells; Android builds `light-scene` (scripts/build-android.sh)
+engines = ["light-scene", "globe", "bevy-apps"]
+# the Light scene's path tracer in the app's view (a Metal layer on Apple, an
+# ANativeWindow on Android)
+light-scene = ["dep:eulumdat-rt", "dep:pollster", "dep:raw-window-handle", "dep:wgpu"]
+# the globe of geodb-rs (place picker) and the map tiles of plans
+globe = ["dep:candelabra-globe", "dep:pollster", "dep:raw-window-handle", "dep:wgpu"]
+# Bevy apps in the app's view (TM-25 viewer, Skyglow demo)
+bevy-apps = [
+    "dep:bevy",
+    "dep:eulumdat-bevy",
+    "dep:pollster",
+    "dep:raw-window-handle",
+    "dep:wgpu",
+]
 # measured vendor spectra in the Spectrum Lab (files of the repository, not
 # of the published crates; scripts/build-apple.sh turns it on)
 vendor-spectra = ["eulumdat-app/vendor-spectra"]
 
 [dependencies]
-bevy = { version = "0.20", default-features = false }
+bevy = { version = "0.20", default-features = false, optional = true }
 # the globe of geodb-rs (places, time zones, the globe drawn on Metal)
-candelabra-globe = { path = "../candelabra-globe" }
+candelabra-globe = { path = "../candelabra-globe", optional = true }
 eulumdat = { workspace = true, features = ["xml", "json", "i18n"] }
 eulumdat-app = { workspace = true, features = ["welcome-pictures", "ifc-export", "templates", "gldf", "lisp", "gldf-lisp"] }
 # the Bevy apps (TM-25 ray viewer first) drawn into the app's own view
-eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["tm25", "post-process", "bevy-ui", "host"] }
+eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features = ["tm25", "post-process", "bevy-ui", "host"], optional = true }
 eulumdat-digitize = { workspace = true, features = ["ocr", "plan"] }
 eulumdat-ffi = { path = "../eulumdat-ffi" }
-eulumdat-rt = { workspace = true, features = ["native"] }
+eulumdat-rt = { workspace = true, features = ["native"], optional = true }
 eulumdat-scene = { workspace = true, features = ["l3d"] }
 eulumdat-typst = { workspace = true, features = ["compile"] }
 futures-channel = "0.3"
-pollster = "0.4"
-raw-window-handle = "0.6"
+pollster = { version = "0.4", optional = true }
+raw-window-handle = { version = "0.6", optional = true }
 resvg = "0.44"
 serde = { workspace = true, features = ["std"] }
 serde_json = "1"
 thiserror.workspace = true
 uniffi = "0.28"
-wgpu = "30"
+wgpu = { version = "30", optional = true }
+
+[dev-dependencies]
+pollster = "0.4"

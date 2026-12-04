@@ -17,10 +17,11 @@ pub struct RgbaImage {
 
 /// Families for a picture's text that names none (resvg's own default is
 /// a serif, the web's is the page's sans-serif): the first the system has.
-const PLAIN_FAMILIES: [&str; 6] = [
+const PLAIN_FAMILIES: [&str; 7] = [
     "Helvetica Neue",
     "Segoe UI",
     "Arial",
+    "Roboto",
     "Noto Sans",
     "DejaVu Sans",
     "Liberation Sans",
@@ -34,6 +35,12 @@ fn fonts() -> (Arc<usvg::fontdb::Database>, String) {
     DB.get_or_init(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
+        // (fontdb knows no Android font folder)
+        #[cfg(target_os = "android")]
+        {
+            db.load_fonts_dir("/system/fonts");
+            db.load_fonts_dir("/product/fonts");
+        }
         let has = |family: &str| {
             db.faces()
                 .any(|face| face.families.iter().any(|f| f.0 == family))
@@ -54,10 +61,18 @@ fn fonts() -> (Arc<usvg::fontdb::Database>, String) {
 /// [`candelabra_globe::remote`] (missing ones are left out until they came;
 /// [`remote_generation`] tells a renderer to draw again).
 fn remote_images() -> usvg::ImageHrefResolver<'static> {
-    use usvg::{ImageHrefResolver, ImageKind};
+    use usvg::ImageHrefResolver;
+    #[cfg(feature = "globe")]
+    use usvg::ImageKind;
     ImageHrefResolver {
         resolve_data: ImageHrefResolver::default_data_resolver(),
         resolve_string: Box::new(|href, options| {
+            #[cfg(not(feature = "globe"))]
+            if href.starts_with("https://") {
+                // (no tile fetcher in this build: the tile is left out)
+                return None;
+            }
+            #[cfg(feature = "globe")]
             if href.starts_with("https://") {
                 let bytes = candelabra_globe::remote::get(href)?;
                 return Some(if bytes.starts_with(&[0xFF, 0xD8]) {
@@ -75,13 +90,19 @@ fn remote_images() -> usvg::ImageHrefResolver<'static> {
 /// draws it again when this changes).
 #[uniffi::export]
 pub fn remote_generation() -> u64 {
-    candelabra_globe::remote::generation()
+    #[cfg(feature = "globe")]
+    return candelabra_globe::remote::generation();
+    #[cfg(not(feature = "globe"))]
+    0
 }
 
 /// Map tiles asked for that have not come yet.
 #[uniffi::export]
 pub fn remote_pending() -> u32 {
-    candelabra_globe::remote::pending() as u32
+    #[cfg(feature = "globe")]
+    return candelabra_globe::remote::pending() as u32;
+    #[cfg(not(feature = "globe"))]
+    0
 }
 
 /// The SVG drawn at `width` × `height` pixels (its view box stretched to

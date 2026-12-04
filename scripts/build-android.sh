@@ -1,12 +1,19 @@
 #!/bin/bash
 #
-# Build Eulumdat Android app for Play Store deployment
+# Build the Android app (Candelabra's shared screens in a Compose shell).
 #
 # Usage:
-#   ./build-android.sh          # Build debug APK
-#   ./build-android.sh release  # Build release AAB for Play Store
-#   ./build-android.sh apk      # Build release APK
+#   ./build-android.sh          # debug APK
+#   ./build-android.sh release  # release AAB for Play
+#   ./build-android.sh apk      # release APK
+#   ./build-android.sh libs     # only the native library and the bindings
 #
+# The library is eulumdat-app-ffi (`libcandelabra.so`) with the Light scene's
+# tracer (feature `light-scene`: wgpu on Vulkan, GL as fallback); the globe
+# and the Bevy apps are not on Android yet. ABIs: arm64-v8a (phones,
+# tablets) and x86_64 (the emulator on Intel, Chromebooks); ABIS="arm64-v8a"
+# builds one. Segments are aligned to 16 KB (.cargo/config.toml): Android 15+
+# devices with 16 KB pages refuse others.
 
 set -e
 
@@ -14,144 +21,116 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 ANDROID_PROJECT="$PROJECT_DIR/EulumdatAndroid"
 JNI_LIBS_DIR="$ANDROID_PROJECT/app/src/main/jniLibs"
+KOTLIN_OUT_DIR="$ANDROID_PROJECT/app/src/main/java"
+ASSETS_DIR="$ANDROID_PROJECT/app/src/main/assets"
 BUILD_TYPE="${1:-debug}"
+ABIS="${ABIS:-arm64-v8a x86_64}"
+CRATE="eulumdat-app-ffi"
+FEATURES="${FEATURES:-light-scene}"
 
-# Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
-NC='\033[0m' # No Color
+NC='\033[0m'
 
 info() { echo -e "${YELLOW}[INFO]${NC} $1"; }
 ok() { echo -e "${GREEN}[OK]${NC} $1"; }
 error() { echo -e "${RED}[ERROR]${NC} $1"; exit 1; }
 
-echo "=== Eulumdat Android Build ==="
-echo ""
+triple_of() {
+    case "$1" in
+        arm64-v8a) echo "aarch64-linux-android" ;;
+        x86_64) echo "x86_64-linux-android" ;;
+        armeabi-v7a) echo "armv7-linux-androideabi" ;;
+        x86) echo "i686-linux-android" ;;
+        *) error "unknown ABI $1" ;;
+    esac
+}
 
-# Check prerequisites
+echo "=== Candelabra Android build ==="
+
 command -v cargo-ndk >/dev/null 2>&1 || error "cargo-ndk not installed. Run: cargo install cargo-ndk"
 
-# Check for Android SDK
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-if [ ! -d "$ANDROID_HOME" ]; then
-    error "Android SDK not found at $ANDROID_HOME. Please install Android Studio."
+[ -d "$ANDROID_HOME" ] || error "Android SDK not found at $ANDROID_HOME"
+export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME/ndk/"* 2>/dev/null | sort -V | tail -1)}"
+[ -d "$ANDROID_NDK_HOME" ] || error "Android NDK not found (SDK Manager → NDK)"
+# Gradle 8.2 / AGP 8.2 want JDK 17
+if [ -z "$JAVA_HOME" ] && [ -d /opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home ]; then
+    export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 fi
-
-# Find NDK
-export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$(ls -d "$ANDROID_HOME/ndk/"* 2>/dev/null | tail -1)}"
-if [ ! -d "$ANDROID_NDK_HOME" ]; then
-    error "Android NDK not found. Please install it via Android Studio SDK Manager."
-fi
-
-info "Android SDK: $ANDROID_HOME"
-info "Android NDK: $ANDROID_NDK_HOME"
-
-# Ensure Android targets are installed
-info "Checking Rust Android targets..."
-rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android i686-linux-android 2>/dev/null || true
+info "SDK: $ANDROID_HOME"
+info "NDK: $ANDROID_NDK_HOME"
+info "ABIs: $ABIS"
 
 cd "$PROJECT_DIR"
 
-# Step 1: Build native libraries
-echo ""
-info "Step 1/3: Building native libraries..."
-
-TARGETS=(
-    "aarch64-linux-android"
-    "armv7-linux-androideabi"
-    "x86_64-linux-android"
-    "i686-linux-android"
-)
-
-for target in "${TARGETS[@]}"; do
-    info "  Building for $target..."
-    cargo ndk -t $target -o "$JNI_LIBS_DIR" build --release -p eulumdat-ffi 2>&1 | grep -E "(Compiling eulumdat|Finished)" || true
+# --- 1. the native library
+TARGET_ARGS=()
+for abi in $ABIS; do
+    rustup target add "$(triple_of "$abi")" >/dev/null 2>&1 || true
+    TARGET_ARGS+=(-t "$abi")
 done
+info "Step 1/4: libcandelabra.so"
+cargo ndk "${TARGET_ARGS[@]}" --platform 26 -o "$JNI_LIBS_DIR" \
+    build -p "$CRATE" --no-default-features --features "$FEATURES" --release
+# what the old app shipped (other ABIs, the old library) goes
+for dir in "$JNI_LIBS_DIR"/*/; do
+    abi="$(basename "$dir")"
+    case " $ABIS " in *" $abi "*) rm -f "$dir/libeulumdat_ffi.so" ;; *) rm -rf "$dir" ;; esac
+done
+# every segment aligned to 16 KB
+READELF="$(ls "$ANDROID_NDK_HOME"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -1)"
+for abi in $ABIS; do
+    if "$READELF" -l "$JNI_LIBS_DIR/$abi/libcandelabra.so" | awk '/LOAD/ { print $NF }' | grep -qv "0x4000\|0x10000"; then
+        error "$abi/libcandelabra.so is not aligned to 16 KB"
+    fi
+done
+ok "Native library built, 16 KB aligned"
 
-ok "Native libraries built"
+# --- 2. Kotlin bindings (from the unstripped library: the copy in jniLibs has
+# no symbol table, and uniffi reads its metadata from there)
+info "Step 2/4: Kotlin bindings"
+FIRST_ABI="$(echo $ABIS | awk '{ print $1 }')"
+UNSTRIPPED="target/$(triple_of "$FIRST_ABI")/release/libcandelabra.so"
+rm -rf "$KOTLIN_OUT_DIR/uniffi"
+cargo run -q -p "$CRATE" --no-default-features --features bindgen --bin candelabra-bindgen -- \
+    generate --library "$UNSTRIPPED" --language kotlin --no-format --out-dir "$KOTLIN_OUT_DIR"
+[ -f "$KOTLIN_OUT_DIR/uniffi/candelabra/candelabra.kt" ] || error "no Kotlin bindings"
+ok "Kotlin bindings generated"
 
-# Step 2: Generate Kotlin bindings
-echo ""
-info "Step 2/3: Generating Kotlin bindings..."
-KOTLIN_OUT_DIR="$ANDROID_PROJECT/app/src/main/java"
-mkdir -p "$KOTLIN_OUT_DIR"
-
-cargo run -p eulumdat-ffi --bin uniffi-bindgen generate \
-    --library target/aarch64-linux-android/release/libeulumdat_ffi.so \
-    --language kotlin \
-    --out-dir "$KOTLIN_OUT_DIR" 2>&1 | grep -v "Unable to auto-format" || true
-
-if [ -f "$KOTLIN_OUT_DIR/uniffi/eulumdat_ffi/eulumdat_ffi.kt" ]; then
-    ok "Kotlin bindings generated"
+# --- 3. the text recognition's models as assets (screens fetch `ocr/…`)
+info "Step 3/4: text recognition models"
+OCR_SRC="$PROJECT_DIR/crates/eulumdat-wasm/src/static/ocr"
+if [ -f "$OCR_SRC/det.onnx" ] && [ -f "$OCR_SRC/rec.onnx" ]; then
+    mkdir -p "$ASSETS_DIR/ocr"
+    cp "$OCR_SRC"/* "$ASSETS_DIR/ocr/"
+    ok "OCR models copied ($(du -sh "$ASSETS_DIR/ocr" | cut -f1))"
 else
-    error "Failed to generate Kotlin bindings"
+    info "No OCR models in $OCR_SRC (scripts/fetch-ocr-models.py): reading text will say they are missing"
 fi
 
-# Step 3: Build Android app
-echo ""
-info "Step 3/3: Building Android app ($BUILD_TYPE)..."
+[ "$BUILD_TYPE" = "libs" ] && { ok "Library and bindings ready"; exit 0; }
+
+# --- 4. the app
+info "Step 4/4: the app ($BUILD_TYPE)"
 cd "$ANDROID_PROJECT"
-
-# Make gradlew executable
 chmod +x gradlew 2>/dev/null || true
-
-# Download gradle wrapper if missing
-if [ ! -f "gradlew" ]; then
-    info "Downloading Gradle wrapper..."
-    gradle wrapper --gradle-version 8.2
-fi
-
 case "$BUILD_TYPE" in
     release|aab)
-        info "Building release AAB (Android App Bundle) for Play Store..."
         ./gradlew bundleRelease --no-daemon
-        AAB_PATH="$ANDROID_PROJECT/app/build/outputs/bundle/release/app-release.aab"
-        if [ -f "$AAB_PATH" ]; then
-            ok "Release AAB built: $AAB_PATH"
-            echo ""
-            echo "To upload to Play Store:"
-            echo "  1. Sign the AAB with your release keystore"
-            echo "  2. Upload to Google Play Console"
-        else
-            error "AAB build failed"
-        fi
+        OUT="$ANDROID_PROJECT/app/build/outputs/bundle/release/eulumdat-release.aab"
         ;;
     apk)
-        info "Building release APK..."
         ./gradlew assembleRelease --no-daemon
-        APK_PATH="$ANDROID_PROJECT/app/build/outputs/apk/release/app-release-unsigned.apk"
-        if [ -f "$APK_PATH" ]; then
-            ok "Release APK built: $APK_PATH"
-            echo ""
-            echo "Note: APK is unsigned. Sign with:"
-            echo "  apksigner sign --ks your-keystore.jks --out app-release.apk $APK_PATH"
-        else
-            error "APK build failed"
-        fi
+        OUT="$ANDROID_PROJECT/app/build/outputs/apk/release/eulumdat-release-unsigned.apk"
         ;;
     debug|*)
-        info "Building debug APK..."
         ./gradlew assembleDebug --no-daemon
-        APK_PATH="$ANDROID_PROJECT/app/build/outputs/apk/debug/app-debug.apk"
-        if [ -f "$APK_PATH" ]; then
-            ok "Debug APK built: $APK_PATH"
-            echo ""
-            echo "Install on connected device:"
-            echo "  adb install $APK_PATH"
-        else
-            error "Debug APK build failed"
-        fi
+        OUT="$ANDROID_PROJECT/app/build/outputs/apk/debug/eulumdat-debug.apk"
         ;;
 esac
-
-# Show build summary
-echo ""
-echo "=== Build Summary ==="
-echo "Native libraries:"
-find "$JNI_LIBS_DIR" -name "*.so" -exec ls -lh {} \; 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}'
-echo ""
-echo "Output:"
-find "$ANDROID_PROJECT/app/build/outputs" \( -name "*.apk" -o -name "*.aab" \) -exec ls -lh {} \; 2>/dev/null | awk '{print "  " $9 " (" $5 ")"}'
-echo ""
-ok "Android build complete!"
+[ -f "$OUT" ] || error "build failed"
+ok "Built: $OUT ($(du -h "$OUT" | cut -f1))"
+[ "$BUILD_TYPE" = "debug" ] && echo "Install: adb install -r $OUT"
+exit 0

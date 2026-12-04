@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::job::{Job, JobOutput};
+use crate::job::{JobOutput, Work};
 use crate::CandelabraError;
 
 /// Fonts in this folder join the reports' fonts (the app's bundled fonts).
@@ -20,8 +20,8 @@ pub fn add_report_font_dir(path: String) {
 /// line with the timings: source, fonts, compile (ms), faces in the book and
 /// faces opened.
 #[uniffi::export]
-pub fn start_luminaire_report(content: String) -> Arc<Job> {
-    Job::spawn(move |ctx| {
+pub fn start_luminaire_report(content: String) -> Arc<Work> {
+    Work::spawn(move |ctx| {
         ctx.set_phase("source");
         let ldt = crate::luminaire::parse(&content)?;
         let t0 = Instant::now();

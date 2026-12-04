@@ -39,7 +39,8 @@ android {
 
         // Enable NDK for native libraries
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            // phones and tablets, the emulator (scripts/build-android.sh builds these two)
+            abiFilters += listOf("arm64-v8a", "x86_64")
         }
     }
 
@@ -110,6 +111,12 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        // The native library compressed in the APK and unpacked at install:
+        // AGP 8.2 aligns stored libraries to 4 KB in the zip, which devices
+        // with 16 KB pages refuse (AGP 8.5.1+ aligns them to 16 KB).
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 }
 
@@ -125,23 +132,15 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-extended")
 
-    // Navigation
-    implementation("androidx.navigation:navigation-compose:2.7.5")
-
-    // File picking
-    implementation("androidx.documentfile:documentfile:1.0.1")
-
-    // Coil for SVG rendering
-    implementation("io.coil-kt:coil-compose:2.5.0")
-    implementation("io.coil-kt:coil-svg:2.5.0")
-
-    // JNA for uniffi bindings
+    // JNA and coroutines for the uniffi bindings (the bridge's async calls)
     implementation("net.java.dev.jna:jna:5.14.0@aar")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 
     // Testing
     testImplementation("junit:junit:4.13.2")
+    // (Android's org.json is a stub in JVM tests)
+    testImplementation("org.json:json:20231013")
     androidTestImplementation("androidx.test.ext:junit:1.1.5")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.1")
     androidTestImplementation(platform("androidx.compose:compose-bom:2023.10.01"))

@@ -126,6 +126,11 @@ EulumdatAndroid/app/build/
 EulumdatAndroid/build/
 EulumdatAndroid/local.properties
 EulumdatAndroid/app/src/main/jniLibs/
+# the text recognition's models (scripts/build-android.sh copies them)
+EulumdatAndroid/app/src/main/assets/ocr/
+# the uniffi glue: generated with the native library by scripts/build-android.sh
+# (it must match that build's checksums)
+EulumdatAndroid/app/src/main/java/uniffi/
 
 # Python
 __pycache__/

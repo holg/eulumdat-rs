@@ -2,6 +2,9 @@
 
 /// What went wrong (Swift: `CandelabraError`, thrown).
 #[derive(Debug, thiserror::Error, uniffi::Error)]
+// Flat: Kotlin's exception classes cannot carry a field named `message`
+// (it is `Throwable.message`); flat, each case's text is that message.
+#[uniffi(flat_error)]
 pub enum CandelabraError {
     /// A file or text could not be read.
     #[error("{message}")]

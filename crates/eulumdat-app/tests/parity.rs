@@ -114,7 +114,7 @@ struct Shell {
     tests: &'static str,
 }
 
-const SHELLS: [Shell; 3] = [
+const SHELLS: [Shell; 4] = [
     Shell {
         name: "Web (Leptos)",
         code: "`crates/eulumdat-wasm/src/screen` (renderer), `…/src/shell`",
@@ -155,13 +155,13 @@ const SHELLS: [Shell; 3] = [
             ("open_url", "the system"),
             ("toast", "`.toasts(of:)` on what fills the window"),
             ("store", "the app's defaults, `candelabra.kept.<key>`"),
-            ("navigate", "the app (no app shell yet)"),
-            ("set_link", "the app (no app shell yet)"),
-            ("intent", "the app"),
+            ("navigate", "the app shell (`AppShell`): the tool's screen"),
+            ("set_link", "not kept (no address bar)"),
+            ("intent", "the app: appearance, language, menus, the Light scene's, the globe's and the Bevy tools' hand-overs"),
         ],
         engines: &[
-            ("light_scene", "a Metal layer drawn by Rust (`LightSceneSession`), hosted by the app's view"),
-            ("bevy:*", "`BevyView` in the app's view (tried with the TM-25 viewer)"),
+            ("light_scene", "a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on macOS (not yet through a `viewport` node)"),
+            ("bevy:*", "`BevyView` in the app's view: TM-25 viewer, Skyglow"),
         ],
         tests: "`swift test` (the store against the real session; the golden files)",
     },
@@ -182,10 +182,38 @@ const SHELLS: [Shell; 3] = [
             ("store", "`store.json` in the system's config folder"),
             ("navigate", "opens the screen"),
             ("set_link", "kept (no address bar)"),
-            ("intent", "shown as a note (no host yet)"),
+            ("intent", "the app: appearance, language, the Light scene's, the globe's and the Bevy tools' hand-overs"),
         ],
-        engines: &[("light_scene", "not yet"), ("bevy:*", "not yet")],
+        engines: &[
+            ("light_scene", "a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node)"),
+            ("bevy:*", "a second window of the app's event loop: Skyglow, TM-25 viewer (GLDF 3D in the local build)"),
+        ],
         tests: "`cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree)",
+    },
+    Shell {
+        name: "Compose (Android)",
+        code: "`EulumdatAndroid/app/src/main/java/eu/trahe/candelabra/ui`",
+        kinds: "all: a `when` on the kind with no other branch; the golden files are read with no kind unknown",
+        effects: &[
+            ("open_file", "the system's document picker"),
+            ("read_file", "the picked content URI"),
+            ("fetch", "the APK's assets (nothing from the net)"),
+            ("save_file", "the system's create-document dialog (an SVG picture as PNG when asked)"),
+            ("share", "the share sheet, through the app's file provider"),
+            ("report", "Typst in Rust (`startReport`), then the create-document dialog"),
+            ("copy_text", "the clipboard"),
+            ("open_url", "the system"),
+            ("toast", "a system toast"),
+            ("store", "the app's shared preferences, `candelabra.kept`"),
+            ("navigate", "opens the screen (Back returns)"),
+            ("set_link", "not kept (no address bar)"),
+            ("intent", "the app: appearance, language, the Light scene's hand-overs"),
+        ],
+        engines: &[
+            ("light_scene", "a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node)"),
+            ("bevy:*", "not yet"),
+        ],
+        tests: "`./gradlew testDebugUnitTest` (the golden files); `EulumdatAndroid/checks` drive the app with adb",
     },
 ];
 

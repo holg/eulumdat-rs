@@ -271,8 +271,9 @@ fn get_system_font_paths() -> Vec<PathBuf> {
         paths.push(PathBuf::from("/usr/local/share/fonts"));
         paths.push(PathBuf::from("/system/fonts"));
         if let Some(home) = std::env::var_os("HOME") {
-            paths.push(PathBuf::from(home).join(".fonts"));
-            paths.push(PathBuf::from(home).join(".local/share/fonts"));
+            let home = PathBuf::from(home);
+            paths.push(home.join(".fonts"));
+            paths.push(home.join(".local/share/fonts"));
         }
     }
 

@@ -22,7 +22,7 @@ func footprintMB() -> Double {
 }
 
 /// Runs a job, samples the footprint every 50 ms; gives result, seconds, peak MB.
-func measure(_ job: Job) async -> (Result<JobOutput, Error>, Double, Double, Double) {
+func measure(_ job: Work) async -> (Result<JobOutput, Error>, Double, Double, Double) {
     let before = footprintMB()
     var peak = before
     let start = Date()

@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use eulumdat_app::ui::{DynSession, Effect, Env, Patch, Resource, Screen, Session, UiEvent};
 
-use crate::job::{Job, JobOutput};
+use crate::job::{JobOutput, Work};
 use crate::render::{render_svg_inked, RgbaImage};
 use crate::CandelabraError;
 
@@ -173,14 +173,24 @@ impl ScreenSession {
     }
 
     /// A screen with its model (a fragment whose host brings the state).
+    #[cfg_attr(
+        not(any(feature = "light-scene", feature = "globe", feature = "bevy-apps")),
+        allow(dead_code)
+    )]
     pub(crate) fn with_model<S: Screen>(env: Env, model: S) -> Arc<Self> {
         Self::new(Box::new(Session::with_model(env, model)))
     }
 
+    // (the Light scene's panel follows its tracer)
+    #[cfg_attr(not(feature = "light-scene"), allow(dead_code))]
     pub(crate) fn set_after(&self, hook: AfterHook) {
         *self.after.lock().unwrap() = Some(hook);
     }
 
+    #[cfg_attr(
+        not(any(feature = "light-scene", feature = "globe")),
+        allow(dead_code)
+    )]
     pub(crate) fn set_effect_hook(&self, hook: EffectHook) {
         *self.effect_hook.lock().unwrap() = Some(hook);
     }
@@ -218,6 +228,10 @@ impl ScreenSession {
 
     /// Change the model from a host in Rust (new data for the screen); the
     /// renderer is told when something shows.
+    #[cfg_attr(
+        not(any(feature = "light-scene", feature = "globe", feature = "bevy-apps")),
+        allow(dead_code)
+    )]
     pub(crate) fn update<S: Screen>(&self, change: impl FnOnce(&mut S)) {
         let tell = {
             let mut inner = self.inner.lock().unwrap();
@@ -453,7 +467,7 @@ impl ScreenSession {
     /// Make the PDF a `report` effect asks for: `typst` names the resource
     /// with its Typst source. The job's `bytes` are the PDF. Afterwards the
     /// shell tells the screen ([`ScreenSession::report_done`]).
-    pub fn start_report(&self, typst: String) -> Result<Arc<Job>, CandelabraError> {
+    pub fn start_report(&self, typst: String) -> Result<Arc<Work>, CandelabraError> {
         let resource = self.inner.lock().unwrap().session.resource(&typst);
         let Some(Resource::Text { text: source, .. }) = resource else {
             return Err(CandelabraError::InvalidInput {
@@ -461,7 +475,7 @@ impl ScreenSession {
                 message: format!("no Typst source {typst}"),
             });
         };
-        Ok(Job::spawn(move |ctx| {
+        Ok(Work::spawn(move |ctx| {
             ctx.set_phase("compile");
             ctx.set_progress(0.1);
             let pdf =
@@ -675,6 +689,7 @@ mod tests {
         assert!(app_open_file("notes.txt".into(), b"hello".to_vec()).is_err());
     }
 
+    #[cfg(feature = "light-scene")]
     #[test]
     fn a_designers_design_goes_to_the_light_scene() {
         let env = r#"{"lang":"en","caps":["light_scene"]}"#.to_string();

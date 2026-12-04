@@ -10,15 +10,15 @@ use std::time::Instant;
 
 use eulumdat_digitize::ocr::{Ocr, Picture};
 
-use crate::job::{Job, JobOutput};
+use crate::job::{JobOutput, Work};
 use crate::CandelabraError;
 
 /// Read the text of a picture (`rgba`: width × height × 4 bytes). `text`:
 /// a line with the timings and the number of lines, then one line per text
 /// read (`turn` 0 / 90 / −90, confidence, the text).
 #[uniffi::export]
-pub fn start_text_reading(rgba: Vec<u8>, width: u32, height: u32, models_dir: String) -> Arc<Job> {
-    Job::spawn(move |ctx| {
+pub fn start_text_reading(rgba: Vec<u8>, width: u32, height: u32, models_dir: String) -> Arc<Work> {
+    Work::spawn(move |ctx| {
         let fail = |m: String| CandelabraError::Internal { message: m };
         ctx.set_phase("models");
         let t0 = Instant::now();

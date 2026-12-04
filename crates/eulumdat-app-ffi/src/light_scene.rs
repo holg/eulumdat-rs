@@ -398,10 +398,12 @@ impl LightSceneSession {
         self.apply(|s| s.apply_query(&pairs))
     }
 
-    /// Draw into the `CAMetalLayer` at `layer` (its pointer), `width` ×
-    /// `height` pixels at `scale` pixels per point. Gives the GPU's name.
+    /// Draw into the app's view: on Apple the `CAMetalLayer` at `layer` (its
+    /// pointer), on Android the `ANativeWindow` (`NativeSurface.windowOf`);
+    /// `width` × `height` pixels at `scale` pixels per point. Gives the GPU's
+    /// name.
     ///
-    /// The layer must stay alive until [`LightSceneSession::detach`].
+    /// The layer / window must stay alive until [`LightSceneSession::detach`].
     pub fn attach(
         &self,
         layer: u64,
@@ -410,38 +412,21 @@ impl LightSceneSession {
         scale: f32,
     ) -> Result<String, CandelabraError> {
         let gpu_err = |m: String| CandelabraError::Internal { message: m };
-        let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
-        desc.backends = wgpu::Backends::METAL;
-        let instance = wgpu::Instance::new(desc);
-        // SAFETY: the app hands a live CAMetalLayer and keeps it until detach
-        let surface = unsafe {
-            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(
-                layer as usize as *mut std::ffi::c_void,
-            ))
-        }
-        .map_err(|e| gpu_err(e.to_string()))?;
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: Some(&surface),
-            ..Default::default()
-        }))
-        .map_err(|e| gpu_err(e.to_string()))?;
-        // the adapter's own limits: wgpu's defaults ask for 16 inter-stage
-        // variables, Apple's iOS GPUs offer 15 (the tracer needs far fewer)
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("candelabra light scene"),
-            required_limits: adapter.limits(),
-            ..Default::default()
-        }))
-        .map_err(|e| gpu_err(e.to_string()))?;
+        // SAFETY: the app hands a live layer / window and keeps it until detach
+        let crate::view::ViewGpu {
+            surface,
+            adapter,
+            device,
+            queue,
+        } = unsafe { crate::view::open(layer, "candelabra light scene") }.map_err(gpu_err)?;
         // wgpu's default handler panics; a GPU error must not take the app down
         device.on_uncaptured_error(Arc::new(|e: wgpu::Error| {
-            eprintln!("light scene GPU error: {e}");
+            crate::note(&format!("light scene GPU error: {e}"));
         }));
         self.lost.store(false, Ordering::Release);
         let lost = self.lost.clone();
         device.set_device_lost_callback(move |reason, msg| {
-            eprintln!("light scene device lost: {reason:?} {msg}");
+            crate::note(&format!("light scene device lost: {reason:?} {msg}"));
             lost.store(true, Ordering::Release);
         });
         let caps = surface.get_capabilities(&adapter);
@@ -485,7 +470,7 @@ impl LightSceneSession {
         Ok(adapter_name)
     }
 
-    /// The layer's new size in pixels.
+    /// The view's new size in pixels.
     pub fn resize(&self, width: u32, height: u32, scale: f32) {
         let mut gpu = self.gpu.lock().unwrap();
         {

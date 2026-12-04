@@ -55,38 +55,38 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 
 ## Renderers and shells
 
-| | Web (Leptos) | SwiftUI | egui (desktop) |
-|---|---|---|---|
-| Code | `crates/eulumdat-wasm/src/screen` (renderer), `…/src/shell` | `swift/CandelabraKit/Sources/CandelabraUI` | `crates/candelabra-desktop` |
-| The 24 node kinds | all: a `match` on the kind without a wildcard | all: a `switch` without default; the golden files are read with no kind unknown | all: a `match` on the kind without a wildcard |
-| Tested by | `crates/eulumdat-wasm/checks` in a browser (real mouse and key input), in process and with `?wire=1` | `swift test` (the store against the real session; the golden files) | `cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree) |
+| | Web (Leptos) | SwiftUI | egui (desktop) | Compose (Android) |
+|---|---|---|---|---|
+| Code | `crates/eulumdat-wasm/src/screen` (renderer), `…/src/shell` | `swift/CandelabraKit/Sources/CandelabraUI` | `crates/candelabra-desktop` | `EulumdatAndroid/app/src/main/java/eu/trahe/candelabra/ui` |
+| The 24 node kinds | all: a `match` on the kind without a wildcard | all: a `switch` without default; the golden files are read with no kind unknown | all: a `match` on the kind without a wildcard | all: a `when` on the kind with no other branch; the golden files are read with no kind unknown |
+| Tested by | `crates/eulumdat-wasm/checks` in a browser (real mouse and key input), in process and with `?wire=1` | `swift test` (the store against the real session; the golden files) | `cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree) | `./gradlew testDebugUnitTest` (the golden files); `EulumdatAndroid/checks` drive the app with adb |
 
 Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ### What each does for a screen's effects
 
-| Effect | Web (Leptos) | SwiftUI | egui (desktop) |
-|---|---|---|---|
-| `open_file` | the browser's file dialog | the system's file importer | the system's file dialog |
-| `read_file` | the picked `File` | the picked URL, inside its security scope | the file at the picked path |
-| `fetch` | beside the app; any URL | the app's resources; any URL | the app's asset folders (nothing from the net) |
-| `save_file` | a download | the system's file exporter | the system's save dialog |
-| `share` | the share sheet; a download where files cannot be shared | the file exporter (a share sheet: not yet) | saved (a desktop shares a file by saving it) |
-| `report` | Typst (wasm) in the browser, then a download | Typst in Rust (`makeReport`); where the PDF goes is the app's | Typst in Rust on a thread, then saved |
-| `copy_text` | the clipboard | the pasteboard | the clipboard |
-| `open_url` | a new tab | the system | the system's browser |
-| `toast` | at the foot of the page | `.toasts(of:)` on what fills the window | at the foot of the window |
-| `store` | localStorage, `eulumdat_<key>` | the app's defaults, `candelabra.kept.<key>` | `store.json` in the system's config folder |
-| `navigate` | the page of one screen: another page. In the editor: not yet | the app (no app shell yet) | opens the screen |
-| `set_link` | the address bar | the app (no app shell yet) | kept (no address bar) |
-| `intent` | the host (the older view a fragment lives in) | the app | shown as a note (no host yet) |
+| Effect | Web (Leptos) | SwiftUI | egui (desktop) | Compose (Android) |
+|---|---|---|---|---|
+| `open_file` | the browser's file dialog | the system's file importer | the system's file dialog | the system's document picker |
+| `read_file` | the picked `File` | the picked URL, inside its security scope | the file at the picked path | the picked content URI |
+| `fetch` | beside the app; any URL | the app's resources; any URL | the app's asset folders (nothing from the net) | the APK's assets (nothing from the net) |
+| `save_file` | a download | the system's file exporter | the system's save dialog | the system's create-document dialog (an SVG picture as PNG when asked) |
+| `share` | the share sheet; a download where files cannot be shared | the file exporter (a share sheet: not yet) | saved (a desktop shares a file by saving it) | the share sheet, through the app's file provider |
+| `report` | Typst (wasm) in the browser, then a download | Typst in Rust (`makeReport`); where the PDF goes is the app's | Typst in Rust on a thread, then saved | Typst in Rust (`startReport`), then the create-document dialog |
+| `copy_text` | the clipboard | the pasteboard | the clipboard | the clipboard |
+| `open_url` | a new tab | the system | the system's browser | the system |
+| `toast` | at the foot of the page | `.toasts(of:)` on what fills the window | at the foot of the window | a system toast |
+| `store` | localStorage, `eulumdat_<key>` | the app's defaults, `candelabra.kept.<key>` | `store.json` in the system's config folder | the app's shared preferences, `candelabra.kept` |
+| `navigate` | the page of one screen: another page. In the editor: not yet | the app shell (`AppShell`): the tool's screen | opens the screen | opens the screen (Back returns) |
+| `set_link` | the address bar | not kept (no address bar) | kept (no address bar) | not kept (no address bar) |
+| `intent` | the host (the older view a fragment lives in) | the app: appearance, language, menus, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's, the globe's and the Bevy tools' hand-overs | the app: appearance, language, the Light scene's hand-overs |
 
 ### Engines of `viewport` nodes
 
-| Engine | Web (Leptos) | SwiftUI | egui (desktop) |
-|---|---|---|---|
-| `light_scene` | the Light scene tab draws beside its panel (not yet through a `viewport` node) | a Metal layer drawn by Rust (`LightSceneSession`), hosted by the app's view | not yet |
-| `bevy:*` | lazy bundles of their own pages (not yet through a `viewport` node) | `BevyView` in the app's view (tried with the TM-25 viewer) | not yet |
+| Engine | Web (Leptos) | SwiftUI | egui (desktop) | Compose (Android) |
+|---|---|---|---|---|
+| `light_scene` | the Light scene tab draws beside its panel (not yet through a `viewport` node) | a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on macOS (not yet through a `viewport` node) | a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node) | a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node) |
+| `bevy:*` | lazy bundles of their own pages (not yet through a `viewport` node) | `BevyView` in the app's view: TM-25 viewer, Skyglow | a second window of the app's event loop: Skyglow, TM-25 viewer (GLDF 3D in the local build) | not yet |
 
 ## Still to move: the web's older components
 

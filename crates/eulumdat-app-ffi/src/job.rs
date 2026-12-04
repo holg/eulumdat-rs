@@ -15,9 +15,11 @@ pub struct JobOutput {
     pub bytes: Vec<u8>,
 }
 
-/// Work running in Rust.
+/// Work running in Rust. (Not called `Job`: Kotlin's bindings import
+/// `kotlinx.coroutines.Job` for their async calls, and an explicit import
+/// wins over a class of the same package.)
 #[derive(uniffi::Object)]
-pub struct Job {
+pub struct Work {
     progress: AtomicU32,
     cancelled: AtomicBool,
     phase: Mutex<String>,
@@ -26,7 +28,7 @@ pub struct Job {
 
 /// What a running job's work sees: progress, phase, cancel.
 pub struct JobContext {
-    job: Arc<Job>,
+    job: Arc<Work>,
 }
 
 impl JobContext {
@@ -45,7 +47,7 @@ impl JobContext {
     }
 }
 
-impl Job {
+impl Work {
     /// Run `work` on its own thread; the job reports and returns its result.
     pub fn spawn(
         work: impl FnOnce(&JobContext) -> Result<JobOutput, CandelabraError> + Send + 'static,
@@ -73,7 +75,7 @@ impl Job {
 }
 
 #[uniffi::export]
-impl Job {
+impl Work {
     /// 0 … 1.
     pub fn progress(&self) -> f32 {
         f32::from_bits(self.progress.load(Ordering::Relaxed))
@@ -107,8 +109,8 @@ impl Job {
 
 /// A test job: counts `steps` steps of `step_ms` each (spike S6).
 #[uniffi::export]
-pub fn start_count_job(steps: u32, step_ms: u32) -> Arc<Job> {
-    Job::spawn(move |ctx| {
+pub fn start_count_job(steps: u32, step_ms: u32) -> Arc<Work> {
+    Work::spawn(move |ctx| {
         for i in 0..steps {
             if ctx.cancelled() {
                 return Err(CandelabraError::Cancelled);
