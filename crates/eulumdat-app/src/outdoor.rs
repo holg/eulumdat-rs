@@ -182,7 +182,7 @@ pub fn arrangement_of(s: &str) -> ArrangementType {
     }
 }
 
-/// Poles in the link: "x,y,h,t,r[,type];…" (h empty when common).
+/// Poles in the link: `x,y,h,t,r[,type];…` (h empty when common).
 pub fn poles_text(poles: &[Pole]) -> String {
     poles
         .iter()

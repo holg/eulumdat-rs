@@ -669,7 +669,7 @@ impl RoomFinder {
         (self.w, self.h, &self.wall, (self.x0, self.y0))
     }
 
-    /// The walls at level `k` (0 strong … 4 thin lines, see [`LEVELS`]).
+    /// The walls at level `k` (0: strong walls only … 5: all thin lines too).
     pub fn wall_mask_at(&self, k: usize) -> Vec<bool> {
         (0..self.w * self.h)
             .map(|i| self.wall_at(i, k.min(LEVELS.len() - 1)))

@@ -1,6 +1,6 @@
 //! The web's projects are the app's: `eulumdat_app::projects::Projects` in
 //! the shared app state, kept in this browser by
-//! [`crate::projects::WebStorage`] (IndexedDB). Every change goes there;
+//! `crate::projects::WebStorage` (IndexedDB). Every change goes there;
 //! the dashboard's [`ProjectsCtx`] keeps signals that mirror it (by its
 //! revision), and follows the changes shared screens make.
 
