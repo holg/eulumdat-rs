@@ -1,6 +1,6 @@
 """The luminaire's diagrams and its validation are the shared screens `diagrams` and
-`validation` (eulumdat_app): as pages of the editor's tabs, as cards of the dashboard's
-detail row and its zoom overlay, and by themselves. Driven as a user does.
+`validation` (eulumdat_app): as pages of the editor's tabs, as cards of the luminaire picked on
+the start page (each with its own page to zoom), and by themselves. Driven as a user does.
 
     python3 crates/eulumdat-wasm/checks/diagrams.py [--shots]
 """
@@ -283,29 +283,32 @@ def validation():
 
 
 def dashboard():
-    print("== the dashboard's detail row")
-    CARD = ".luminaire-detail .diagram-card [data-screen=\"diagrams\"]"
+    print("== the start page's diagrams of the luminaire picked")
+    START = '[data-screen="overview"]'
+    ROWS = f"document.querySelectorAll('{START} [data-node=\"luminaires/table\"] tr[data-key]')"
+    CARDS = f"[...document.querySelectorAll('{START} [data-node$=\"/card/diagram\"]')]"
     p = browser.Page("wide", "en", viewport=(1400, 1000))
     p.open("/app/", settle=8)
-    check("the dashboard", wait(p, "document.querySelectorAll('.luminaire-row').length > 5", 30))
-    p.ev("document.querySelectorAll('.luminaire-row')[1].click()")
-    check("a row's diagrams are cards of the shared screen", wait(p, f"document.querySelectorAll('{CARD} .ui-graphic-base svg').length >= 3", 15),
-          str(p.ev(f"document.querySelectorAll('{CARD}').length")))
-    views = p.ev(f"[...document.querySelectorAll('{CARD} [data-node=diagram]')].map(e => e.dataset.view).join(',')")
+    check("the start page", wait(p, f"{ROWS}.length > 5", 30))
+    p.ev(f"{ROWS}[1].click()")
+    check("a row's diagrams are cards of the shared screen", wait(p, f"{CARDS}.filter(e => e.querySelector('.ui-graphic-base svg')).length >= 3", 15),
+          str(p.ev(f"{CARDS}.length")))
+    views = p.ev(f"{CARDS}.map(e => e.dataset.view).join(',')") or ""
     check("each its view", "polar" in views and "isolux" in views and len(set(views.split(","))) == len(views.split(",")), views)
-    check("cards have no heading, chooser or camera of their own",
-          not p.ev(f"!!document.querySelector('{CARD} [data-node=heading], {CARD} [data-node=view], {CARD} [data-part=camera]')"))
-    check("the older components are gone", not p.ev("!!document.querySelector('.polar-diagram, .isolux-container, .bug-rating-container')"))
+    check("cards have no chooser or camera of their own",
+          not p.ev(f"!!document.querySelector('{START} [data-node$=\"/card/view\"]') || {CARDS}.some(e => e.querySelector('[data-part=camera]'))"))
+    check("the older components are gone", not p.ev("!!document.querySelector('.polar-diagram, .isolux-container, .bug-rating-container, .luminaire-detail')"))
     # the footprint card's sliders redraw its picture
-    ISO = f"[...document.querySelectorAll('{CARD}')].find(s => s.querySelector('[data-node=diagram]').dataset.view === 'isolux')"
+    ISO = f"document.querySelector('{START} [data-node=\"luminaires/isolux/card/diagram\"]')"
+    TILT = f"document.querySelector('{START} [data-node=\"luminaires/isolux/card/tilt\"] input[type=range]')"
     before = p.ev(f"{ISO}.querySelector('.ui-graphic-base svg').outerHTML")
-    p.ev(f"""(() => {{ const e = {ISO}.querySelector('[data-node=tilt] input[type=range]'); e.dispatchEvent(new PointerEvent('pointerdown', {{bubbles: true}}));
+    p.ev(f"""(() => {{ const e = {TILT}; e.dispatchEvent(new PointerEvent('pointerdown', {{bubbles: true}}));
         e.value = '25'; e.dispatchEvent(new Event('input', {{bubbles: true}})); e.dispatchEvent(new Event('change', {{bubbles: true}})); }})()""")
     check("a card's slider redraws its picture", wait(p, f"{ISO}.querySelector('.ui-graphic-base svg').outerHTML !== {json.dumps(before)}", 4))
-    # the wheel over a card scrolls the list
-    p.ev("document.querySelector('.luminaire-detail').scrollIntoView({block: 'center'})")
+    # the wheel over a card scrolls the page
+    p.ev(f"{ISO}.scrollIntoView({{block: 'center'}})")
     p.pump(0.3)
-    r = rect(p, f"document.querySelector('{CARD} [data-part=graphic]')")
+    r = rect(p, f"{ISO}.querySelector('[data-part=graphic]')")
     y0 = p.ev("(document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((s, e) => s + e.scrollTop, 0))")
     mouse(p, "mouseMoved", r[0] + r[2] / 2, r[1] + r[3] / 2)
     mouse(p, "mouseWheel", r[0] + r[2] / 2, r[1] + r[3] / 2, deltaX=0, deltaY=240)
@@ -313,14 +316,11 @@ def dashboard():
     y1 = p.ev("(document.scrollingElement.scrollTop + [...document.querySelectorAll('*')].reduce((s, e) => s + e.scrollTop, 0))")
     check("the wheel over a card scrolls the page", y1 > y0, f"{y0} -> {y1}")
     shot(p, "dashboard")
-    # the zoom overlay: one view large, to zoom
-    p.ev("[...document.querySelectorAll('.sidebar-icon-btn')].find(b => b.title === 'Zoom active diagram' || b.innerText.includes('\\u{1F50D}')).click()")
-    Z = ".zoom-overlay .diagram-page [data-screen=\"diagrams\"]"
-    check("the zoom overlay shows a view large", wait(p, f"{SVG(Z)}.startsWith('<svg')", 6), p.ev(VIEW(Z)))
-    check("with the camera's buttons", p.ev(f"!!{N('diagram', Z)}.querySelector('[data-part=camera][data-key=in]')"))
+    # a diagram's own page: one view large, to zoom
+    p.ev(f"document.querySelector('{START} [data-node=\"luminaires/polar/open\"] button').click()")
+    check("a diagram's own page shows it large", wait(p, f"{SVG(PAGE)}.startsWith('<svg')", 8), p.ev(VIEW(PAGE)))
+    check("with the camera's buttons", p.ev(f"!!{N('diagram', PAGE)}.querySelector('[data-part=camera][data-key=in]')"))
     shot(p, "overlay")
-    p.ev("document.querySelector('.zoom-overlay-close').click()")
-    check("and closes", wait(p, "!document.querySelector('.zoom-overlay')", 4))
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
     p.close()

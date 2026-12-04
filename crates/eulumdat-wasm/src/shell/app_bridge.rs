@@ -131,6 +131,16 @@ pub fn bridge(
                                 .map(Arc::new);
                             signal.set(mesh);
                         }
+                    } else if let Some(signal) = body_mesh {
+                        // another luminaire without a body (a row of the start
+                        // page): the last one's body goes; a part of a GLDF the
+                        // editor opened keeps the body it set
+                        if !luminaire.name.contains(".gldf/")
+                            && signal.with_untracked(Option::is_some)
+                        {
+                            BODY.with(|b| b.set(0));
+                            signal.set(None);
+                        }
                     }
                 },
                 Duration::ZERO,

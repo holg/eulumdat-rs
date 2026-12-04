@@ -21,7 +21,7 @@ mod interior;
 mod lisp;
 mod luminaire;
 mod outdoor;
-pub mod pictures;
+mod overview;
 pub mod projects;
 mod sensor_plan;
 mod spectral;
@@ -38,13 +38,14 @@ pub(crate) use daylight::place_of;
 pub use emergency::emergency_standard;
 pub(crate) use goniometer::take_tm25_stash;
 pub use goniometer::{goniometer_page, goniometer_tab};
-pub use interior::{interior_designer, set_interior_hash};
+pub use interior::{interior_designer, open_floor, set_interior_hash};
 pub use lisp::tool_tab;
 pub use luminaire::{
     bim_page, data_page, diagram_card, diagram_page, diagram_zoomed, ppfd_page, shown_picture,
     shown_picture_svg, validation,
 };
 pub use outdoor::{outdoor_designer, request_site_map};
+pub use overview::overview_page;
 pub use sensor_plan::{sensor_plan_results, sensor_planner, SensorPlanLinks, SensorPlanner};
 pub use spectral::{spectral_tab, SpectralViewRequest};
 pub use spectrum_lab::spectrum_lab_page;

@@ -1,14 +1,16 @@
 //! The editor's Interior designer: the shared screen `interior` of
-//! eulumdat-app (one screen made of the plan, the sensor planning, the
-//! emergency planning, the room from a building model, the observer
-//! comparison). The page brings the editor's luminaire, its units and the
-//! project's sensors, keeps the design in the address bar
-//! (`#interior?…`), tells a floor whose room this is, and opens the Light
-//! scene with the design.
+//! eulumdat-app (one room or the whole floor: the plan, the sensor
+//! planning, the emergency planning, the room from a building model, the
+//! observer comparison, the floor of the project). The page brings the
+//! editor's luminaire, its units and the project's sensors, keeps the
+//! design in the address bar (`#interior?…`), keeps it while other tabs
+//! are shown, and opens the Light scene with the design or the floor.
 
+use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
 use eulumdat::Eulumdat;
+use eulumdat_app::screens::floor::OPEN_FLOOR_SCENE;
 use eulumdat_app::screens::interior::{intent, InteriorDesigner, CAP_LIGHT_SCENE};
 use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs};
 use leptos::prelude::*;
@@ -16,9 +18,31 @@ use leptos::prelude::*;
 use super::fragment_with;
 use crate::components::app::{use_unit_system, OpenFiles, OpenLightScene};
 use crate::components::bevy_scene::save_designer_interior_to_storage;
-use crate::components::floor_view::floor_ctx;
 use crate::components::sensor_view::{add_demo, SensorFiles, SensorUi};
 use crate::components::zonal_sensors::InteriorRequests;
+use crate::screen::ScreenHandle;
+
+thread_local! {
+    /// The design as it was left (another tab shown, the Light scene and
+    /// back) and the link it wrote last: shown again unless the address
+    /// asks for another design.
+    static LEFT: RefCell<Option<(InteriorDesigner, String)>> = const { RefCell::new(None) };
+    /// The designer shown now (and its mount): a floor opened from the
+    /// project goes into it.
+    static SHOWN: RefCell<Option<(u64, ScreenHandle<InteriorDesigner>)>> = const { RefCell::new(None) };
+    static MOUNTS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Show a floor of the project in use (the project menu, the project
+/// editor): the designer shown takes it, else the next one opens with it.
+pub fn open_floor(id: &str) {
+    set_interior_hash(&format!("#interior?floor={id}"));
+    let shown = SHOWN.with(|s| s.borrow().as_ref().map(|(_, screen)| screen.clone()));
+    if let Some(screen) = shown {
+        let id = id.to_string();
+        screen.update(move |m| m.open_floor(Some(id)));
+    }
+}
 
 /// The keys of the page's `#interior?…` link.
 fn link_pairs() -> LinkPairs {
@@ -69,14 +93,25 @@ pub fn interior_designer(ldc: ReadSignal<Eulumdat>) -> AnyView {
     let requests = use_context::<InteriorRequests>();
     let open_scene = use_context::<OpenLightScene>();
     let open_files = use_context::<OpenFiles>();
-    let floor = floor_ctx();
+    let page_env = super::page_env();
 
     let link = link_pairs();
     let env = super::env_now();
-    let mut model = InteriorDesigner::from_link(&env, &link, true);
+    // the design as it was left, unless the address asks for another one
+    let hash = web_sys::window()
+        .and_then(|w| w.location().hash().ok())
+        .unwrap_or_default();
+    let left = LEFT
+        .with(|left| left.borrow_mut().take())
+        .filter(|(_, wrote)| !hash.starts_with("#interior?") || hash == *wrote);
+    let resumed = left.is_some();
+    let mut model = match left {
+        Some((model, _)) => model.resumed(),
+        None => InteriorDesigner::from_link(&env, &link, true),
+    };
     // a plan starts with the standard of the user's language and region,
     // unless its link names one
-    if !link.iter().any(|(k, _)| k == "emstd") {
+    if !resumed && !link.iter().any(|(k, _)| k == "emstd") {
         model
             .emergency
             .s
@@ -93,22 +128,25 @@ pub fn interior_designer(ldc: ReadSignal<Eulumdat>) -> AnyView {
     };
     let screen = fragment_with(model, caps);
 
-    // the page follows the design: its link, the floor whose room this is,
-    // and the copy the Bevy 3D viewer reads
+    // the page follows the design: its link and the copy the Bevy 3D
+    // viewer reads
     let written = StoredValue::new(String::new());
     let designed = StoredValue::new(0usize);
     let sync: Arc<dyn Fn() + Send + Sync> = Arc::new({
         let screen = screen.clone();
         move || {
-            let (query, result) = screen.model(|m| (m.query(), m.plan.result_shared()));
+            // (the room's keys, or `floor=1` while the floor is shown)
+            let (query, result) = screen.model(|m| {
+                let link: Vec<String> = eulumdat_app::ui::Screen::link(m)
+                    .into_iter()
+                    .map(|(k, v)| format!("{k}={v}"))
+                    .collect();
+                (link.join("&"), m.plan.result_shared())
+            });
             let hash = format!("#interior?{query}");
             if written.try_get_value().as_deref() != Some(hash.as_str()) {
                 let _ = written.try_set_value(hash.clone());
                 set_interior_hash(&hash);
-                // a room of a floor: its design follows
-                if let Some(floor) = floor {
-                    floor.room_designed(&hash);
-                }
             }
             let of = result.as_ref().map_or(0, |r| Arc::as_ptr(r) as usize);
             if designed.try_get_value() != Some(of) {
@@ -193,6 +231,15 @@ pub fn interior_designer(ldc: ReadSignal<Eulumdat>) -> AnyView {
                         open.0.run(plan);
                     }
                 }
+                // the floor's rooms with their luminaires, walls and doors
+                OPEN_FLOOR_SCENE => {
+                    let env = super::untrack(page_env);
+                    if let (Some(open), Some(plan)) =
+                        (open_scene, screen.model(|m| m.floor.scene_plan(&env)))
+                    {
+                        open.0.run(plan);
+                    }
+                }
                 // a building model's photometry becomes the editor's luminaire
                 intent::OPEN_LUMINAIRE => {
                     let text =
@@ -225,5 +272,26 @@ pub fn interior_designer(ldc: ReadSignal<Eulumdat>) -> AnyView {
             std::time::Duration::from_millis(2500),
         );
     }
+    // shown now (a floor opened from the project goes into it); kept as it
+    // is left
+    let mount = MOUNTS.with(|m| {
+        m.set(m.get() + 1);
+        m.get()
+    });
+    SHOWN.with(|s| *s.borrow_mut() = Some((mount, screen.clone())));
+    on_cleanup({
+        let screen = screen.clone();
+        move || {
+            let model = screen.model(|m| m.clone());
+            let wrote = written.try_get_value().unwrap_or_default();
+            LEFT.with(|left| *left.borrow_mut() = Some((model, wrote)));
+            SHOWN.with(|s| {
+                let mut s = s.borrow_mut();
+                if s.as_ref().is_some_and(|(m, _)| *m == mount) {
+                    *s = None;
+                }
+            });
+        }
+    });
     view! { <div class="interior-designer">{screen.view()}</div> }.into_any()
 }

@@ -139,6 +139,14 @@ fn sorted_as_asked() {
 fn what_to_do_with_it() {
     let (_, mut s) = overview();
     select(&mut s, "sample:fluorescent-luminaire");
+    // (the Demo opens its last sample again)
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::Store {
+            key: DEMO_LUMINAIRE_KEY.into(),
+            value: Some("fluorescent-luminaire".into())
+        }]
+    );
     s.dispatch(UiEvent::press("guide/interior"));
     assert_eq!(
         s.take_effects(),
@@ -314,4 +322,198 @@ fn every_tool_card_has_a_picture_and_the_fold_is_kept() {
     env.stored.insert("overview_showcase".into(), "0".into());
     let again = Session::<Overview>::open(env, &Vec::new());
     assert!(!again.model().showcase_open);
+}
+
+/// The web's dashboard templates: the AEC and alternative layouts' columns
+/// and diagrams, their diagram sets, the choice kept.
+#[test]
+fn the_layouts() {
+    let (_, mut s) = overview();
+    select(&mut s, "sample:road-luminaire");
+    let keys = |s: &Session<Overview>| -> Vec<String> {
+        table(s).columns.iter().map(|c| c.key.clone()).collect()
+    };
+    assert_eq!(
+        keys(&s),
+        ["name", "cct", "power", "lumens", "lor", "bug", "cri", "beam"]
+    );
+    s.dispatch(UiEvent::change(
+        "luminaires/layout",
+        crate::ui::Value::Text("aec".into()),
+    ));
+    assert_eq!(s.model().layout, Layout::Aec);
+    assert_eq!(
+        keys(&s),
+        ["name", "optics", "cct", "power", "lumens", "bug", "cri"]
+    );
+    assert!(s
+        .take_effects()
+        .iter()
+        .any(|e| matches!(e, Effect::Store { key, value } if key == LAYOUT_KEY && value.as_deref() == Some("aec"))));
+    for id in ["iso-view", "polar", "isolux-bands", "bug"] {
+        let id = format!("luminaires/{id}/card/diagram");
+        assert!(s.table().get(&id).is_some(), "{id}");
+    }
+    // the road luminaire's beam in words
+    let road = table(&s)
+        .rows
+        .into_iter()
+        .find(|r| r.key == "sample:road-luminaire")
+        .unwrap();
+    assert!(
+        ["Narrow", "Medium", "Wide", "Very wide", "V. Wide", "–"].contains(&road.cells[1].as_str()),
+        "{}",
+        road.cells[1]
+    );
+    // the beam angles side by side, then the cone
+    s.dispatch(UiEvent::change(
+        "luminaires/diagram_set",
+        crate::ui::Value::Text("beam".into()),
+    ));
+    for id in ["beam", "beam-2"] {
+        let id = format!("luminaires/{id}/card/diagram");
+        assert!(s.table().get(&id).is_some(), "{id}");
+    }
+    s.dispatch(UiEvent::change(
+        "luminaires/diagram_set",
+        crate::ui::Value::Text("cone".into()),
+    ));
+    assert!(s.table().get("luminaires/cone/card/diagram").is_some());
+    assert!(s.table().get("luminaires/beam/card/diagram").is_none());
+    // the alternative layout from a link, the number of lamps
+    let app = AppCtx::new();
+    let link = vec![("template".to_string(), "alternative".to_string())];
+    let s2 = Session::<Overview>::open(Env::new("en").in_app(&app), &link);
+    assert_eq!(s2.model().layout, Layout::Alternative);
+    assert!(keys(&s2).contains(&"modules".to_string()));
+    // a diagram's own page
+    s.dispatch(UiEvent::press("luminaires/cone/open"));
+    assert!(s.take_effects().iter().any(|e| matches!(
+        e,
+        Effect::Navigate { route, link } if route == "diagrams"
+            && link.iter().any(|(k, v)| k == "diagram" && v == "cone")
+    )));
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+}
+
+/// The luminaire picked compared with another; a luminaire of the user's
+/// project taken out of it, then all of them.
+#[test]
+fn compared_and_removed() {
+    let (app, mut s) = overview();
+    select(&mut s, "sample:road-luminaire");
+    s.dispatch(UiEvent::new(
+        "luminaires/compare_with",
+        EventKind::Press {
+            item: "sample:projector".into(),
+        },
+    ));
+    assert_eq!(app.other().unwrap().name, "projector.ldt");
+    assert!(s
+        .take_effects()
+        .iter()
+        .any(|e| matches!(e, Effect::Navigate { route, .. } if route == "compare")));
+    // a project of the user's own with two luminaires
+    let id = app.update(|a| a.projects.create("Office"));
+    app.choose_project(&id);
+    for name in ["road-luminaire", "projector"] {
+        let text = crate::screens::luminaire::SAMPLES
+            .iter()
+            .find(|x| x.0 == name)
+            .unwrap()
+            .3;
+        let file = format!("{name}.ldt");
+        app.update(|a| {
+            a.projects.add_to(
+                &id,
+                crate::projects::item_of(
+                    &file,
+                    text.as_bytes(),
+                    crate::project::ItemKind::Luminaire,
+                ),
+            )
+        });
+    }
+    s.poll();
+    let rows = table(&s).rows;
+    assert_eq!(rows.len(), 2);
+    let first = rows[0].key.clone();
+    select(&mut s, &first);
+    assert!(s.table().get("luminaires/remove").is_some());
+    s.dispatch(UiEvent::press("luminaires/remove"));
+    s.poll();
+    assert_eq!(table(&s).rows.len(), 1);
+    s.dispatch(UiEvent::press("luminaires/clear"));
+    s.poll();
+    assert!(table(&s).rows.is_empty());
+    // the Demo: nothing to take out
+    app.choose_project(crate::project::DEMO_ID);
+    s.poll();
+    assert!(s.table().get("luminaires/clear").is_none());
+}
+
+/// The project bar (the Demo's note, a new project of the user's, renamed,
+/// the Demo chosen again) and two sensors compared from their cards.
+#[test]
+fn the_project_bar_and_a_sensor_pair() {
+    use crate::ui::Value;
+    let (app, mut s) = overview();
+    assert!(s.table().get("luminaires/project").is_some());
+    assert!(s.table().get("luminaires/project_note").is_some());
+    s.dispatch(UiEvent::press("luminaires/new_project"));
+    let id = app.read(|a| a.projects.current_id().to_string());
+    assert_ne!(id, crate::project::DEMO_ID);
+    s.dispatch(UiEvent::change(
+        "luminaires/project_name",
+        Value::Text("Office".into()),
+    ));
+    assert_eq!(
+        app.read(|a| a.projects.current().unwrap().name.clone()),
+        "Office"
+    );
+    s.dispatch(UiEvent::change(
+        "luminaires/project",
+        Value::Text(crate::project::DEMO_ID.into()),
+    ));
+    assert_eq!(
+        app.read(|a| a.projects.current_id().to_string()),
+        crate::project::DEMO_ID
+    );
+    // the demo sensors, two of them compared from a card's menu
+    s.dispatch(UiEvent::press("sensors/demo"));
+    s.poll();
+    let names: Vec<String> = app.read(|a| a.sensors.iter().map(|x| x.name.clone()).collect());
+    assert!(names.len() >= 2, "{names:?}");
+    s.take_effects();
+    s.dispatch(UiEvent::change(
+        "sensors/pair_a",
+        Value::Text(names[2].clone()),
+    ));
+    s.dispatch(UiEvent::change(
+        "sensors/pair_b",
+        Value::Text(names[1].clone()),
+    ));
+    s.dispatch(UiEvent::press("sensors/compare"));
+    let link = vec![
+        ("a".to_string(), names[2].clone()),
+        ("b".to_string(), names[1].clone()),
+    ];
+    assert!(s.take_effects().iter().any(
+        |e| matches!(e, Effect::Navigate { route, link: l } if route == "sensor-compare" && *l == link)
+    ));
+    let c = Session::<crate::screens::sensor_compare::SensorCompare>::open(
+        Env::new("en").in_app(&app),
+        &link,
+    );
+    assert_eq!(c.model().a.as_deref(), Some(names[2].as_str()));
+    assert_eq!(c.model().b.as_deref(), Some(names[1].as_str()));
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
 }

@@ -47,7 +47,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `quiz` | Photometric Knowledge Quiz | 11 | button, choice, label, number, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
 | `welcome` | Candelabra | 303 | button, label, screen, section, stack, toggle | – |
-| `overview` | Overview | 52 | button, card, label, screen, section, stack, table, value | – |
+| `overview` | Overview | 62 | button, card, choice, label, screen, section, stack, table, value | – |
 | `projects` | Projects on this device | 7 | button, file_pick, label, screen, stack, table | – |
 | `project-editor` | ✎ Edit project… | 3 | button, label, screen | – |
 
@@ -90,20 +90,17 @@ Compose (Android) and ArkUI (HarmonyOS): not begun; they follow the same files.
 
 ## Still to move: the web's older components
 
-22 files, 15311 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
+19 files, 9575 lines of Leptos views (`crates/eulumdat-app/tests/legacy_baseline.txt`; the ratchet lets the numbers only go down). The largest:
 
 | File | Lines |
 |---|---:|
-| `eulumdat-wasm/src/components/app.rs` | 3247 |
-| `eulumdat-wasm/src/components/floor_view.rs` | 2880 |
+| `eulumdat-wasm/src/components/app.rs` | 3049 |
 | `eulumdat-wasm/src/components/rt_scene.rs` | 1755 |
-| `eulumdat-wasm/src/components/dashboard.rs` | 1593 |
-| `eulumdat-wasm/src/components/projects_ui.rs` | 1063 |
 | `eulumdat-wasm/src/components/tm25_viewer.rs` | 871 |
 | `eulumdat-wasm/src/components/bevy_scene.rs` | 640 |
 | `eulumdat-wasm/src/components/skyglow_demo.rs` | 483 |
 | `eulumdat-wasm/src/components/tm25_mix.rs` | 372 |
-| `eulumdat-wasm/src/components/sensor_view.rs` | 351 |
+| `eulumdat-wasm/src/components/sensor_view.rs` | 349 |
 | `eulumdat-wasm-quiz/src/app.rs` | 270 |
 | `eulumdat-wasm-quiz/src/quiz_view.rs` | 267 |
 | `eulumdat-wasm/src/components/location_picker.rs` | 264 |

@@ -1,13 +1,10 @@
 pub(crate) mod app;
 pub(crate) mod bevy_scene;
-mod dashboard;
 pub mod file_handler;
-pub(crate) mod floor_view;
 pub mod form;
 pub mod greenhouse_demo;
 pub mod location_picker;
 pub(crate) mod observer_ui;
-pub mod plan_drag;
 pub mod projects_ui;
 pub mod rt_scene;
 pub mod rt_viewer;
@@ -17,7 +14,6 @@ pub mod templates;
 pub mod theme;
 pub mod tm25_mix;
 pub mod tm25_viewer;
-mod zonal_emergency;
 pub(crate) mod zonal_sensors;
 
 pub use app::App;

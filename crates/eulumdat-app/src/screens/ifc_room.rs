@@ -88,6 +88,15 @@ pub struct IfcRoom {
 }
 
 impl IfcRoom {
+    /// Kept while its page was away, shown again: a file that was being
+    /// read is not waited for.
+    pub fn resumed(mut self) -> Self {
+        if self.reading.take().is_some() {
+            self.status = None;
+        }
+        self
+    }
+
     fn new(hosted: bool) -> Self {
         Self {
             hosted,

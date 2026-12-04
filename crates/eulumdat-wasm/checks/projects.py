@@ -18,6 +18,8 @@ SPD = browser.fixture("amber.spd")
 PNG = browser.fixture("chart.png")
 LIST = ".projects-overview [data-screen=\"projects\"]"
 EDITOR = ".projects-overview [data-screen=\"project-editor\"]"
+FLOOR = '[data-screen="interior"]'
+THREE_ROOMS = f"(document.querySelector('{FLOOR} [data-node=\"f/rooms\"]') || {{dataset: {{}}}}).dataset.rooms === '3'"
 
 
 def check(what, ok, detail=""):
@@ -153,14 +155,14 @@ def floors():
                                         "eulumdat-digitize", "tests", "fixtures", "floorplan", "flat.svg"))
     p = browser.Page("wide", "en", viewport=(1500, 1400))
     p.open("/app/#interior?floor=1", settle=10)
-    wait(p, "!!document.querySelector('.floor-file')", 20)
+    wait(p, f"!!document.querySelector('{FLOOR} [data-node=\"f/open\"]')", 20)
     doc = p.send("DOM.getDocument", {"depth": -1, "pierce": True})
-    node = p.send("DOM.querySelector", {"nodeId": doc["root"]["nodeId"], "selector": ".floor-file"})
+    node = p.send("DOM.querySelector", {"nodeId": doc["root"]["nodeId"], "selector": f'{FLOOR} [data-node="f/open"] input[type=file]'})
     if node.get("nodeId"):
         p.send("DOM.setFileInputFiles", {"files": [plan], "nodeId": node["nodeId"]})
-    wait(p, "(document.querySelector('.floor-scale') || {dataset: {}}).dataset.from == 'note:50'", 15)
-    p.ev("document.querySelector('.floor-find').click()")
-    check("a floor with three rooms", wait(p, "document.querySelectorAll('.floor-row').length == 3", 20))
+    wait(p, f"(document.querySelector('{FLOOR} [data-node=\"f/scale\"]') || {{dataset: {{}}}}).dataset.from == 'note:50'", 15)
+    press(p, FLOOR, "f/find")
+    check("a floor with three rooms", wait(p, THREE_ROOMS, 20))
     p.pump(2.5)
     # from another tab: the overview counts it, the editor lists it, opens it
     p.open("/app/#tab=info", settle=8)
@@ -176,8 +178,7 @@ def floors():
     if opener:
         press(p, EDITOR, opener)
         check("opened: the overlay closes", wait(p, "!document.querySelector('.projects-overview')", 8))
-        check("the Interior tab's whole floor with its rooms",
-              wait(p, "document.querySelectorAll('.floor-row').length == 3", 15), p.ev("location.hash"))
+        check("the Interior tab's whole floor with its rooms", wait(p, THREE_ROOMS, 15), p.ev("location.hash"))
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
     p.close()

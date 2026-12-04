@@ -240,6 +240,19 @@ impl FloorPart {
         part
     }
 
+    /// A floor kept while its page was away, shown again: a plan file or
+    /// the recognition's files being read are not waited for, a plan not
+    /// read yet is read again.
+    pub fn resumed(mut self) -> Self {
+        self.reading = None;
+        self.wants_text = None;
+        self.ocr = OcrReader::default();
+        if self.plan.is_none() {
+            self.plan_of.clear();
+        }
+        self
+    }
+
     /// A floor opened when it is first shown: the one named `want` (a
     /// floor's id), else the project's newest.
     pub fn wanting(want: Option<String>) -> Self {

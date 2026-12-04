@@ -155,6 +155,8 @@ pub struct SensorCompare {
     /// opened), and a pair to compare.
     pending: Option<String>,
     pending_pair: Option<(String, String)>,
+    /// The link named demo sensors (`sa`, `sb`): they must be at hand.
+    demo_link: bool,
     pub view: View,
     /// Mounting height and workplane (m), SensXML planning shapes.
     pub mount: f64,
@@ -190,6 +192,7 @@ impl Default for SensorCompare {
             b: None,
             pending: None,
             pending_pair: None,
+            demo_link: false,
             view: View::default(),
             mount: 3.0,
             workplane: 0.8,
@@ -233,10 +236,15 @@ impl SensorCompare {
                 .map(str::to_string)
         };
         let number = |v: &str| v.parse::<f64>().ok().filter(|v| v.is_finite());
+        // (`a`, `b`: two sensors at hand by their names, e.g. from the
+        // overview)
+        let mut named: (Option<String>, Option<String>) = (None, None);
         for (key, value) in link {
             match key.as_str() {
                 "sa" => s.a = demo(value),
                 "sb" => s.b = demo(value),
+                "a" => named.0 = Some(value.clone()),
+                "b" => named.1 = Some(value.clone()),
                 "sview" => s.view = View::from_id(value).unwrap_or_default(),
                 "smount" => s.mount = number(value).map_or(s.mount, |v| v.clamp(1.0, 20.0)),
                 "swp" => s.workplane = number(value).map_or(s.workplane, |v| v.clamp(0.0, 3.0)),
@@ -244,15 +252,19 @@ impl SensorCompare {
                 _ => {}
             }
         }
+        s.demo_link = s.a.is_some() || s.b.is_some();
         if let (Some(a), Some(b)) = (&s.a, &s.b) {
             s.pending_pair = Some((a.clone(), b.clone()));
+        }
+        if let (Some(a), Some(b)) = named {
+            s.pending_pair = Some((a, b));
         }
         s
     }
 
     /// The link names demo sensors: they must be at hand.
     pub fn wants_demo(&self) -> bool {
-        self.pending_pair.is_some() || self.a.is_some() || self.b.is_some()
+        self.demo_link
     }
 
     /// Compare with this sensor as soon as it is listed (it was just

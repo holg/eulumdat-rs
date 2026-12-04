@@ -199,8 +199,7 @@ struct Computed {
     rev: u64,
 }
 
-/// What the designer shows: one room, or a whole floor of rooms (by
-/// itself only: a host has its own switch).
+/// What the designer shows: one room, or a whole floor of rooms.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Mode {
     #[default]
@@ -296,7 +295,7 @@ impl InteriorDesigner {
         plan.params = params;
         // `floor=1`: the whole floor; `floor=<id>`: that floor of the project
         let floor_key = get("floor").filter(|v| v != "0");
-        let mode = if floor_key.is_some() && !hosted {
+        let mode = if floor_key.is_some() {
             Mode::Floor
         } else {
             Mode::Room
@@ -335,6 +334,25 @@ impl InteriorDesigner {
             report_failed: false,
             computed: Computed::default(),
         }
+    }
+
+    /// A design kept while its page was away, shown again: what was under
+    /// way then (a report, a file being read) is not waited for.
+    pub fn resumed(mut self) -> Self {
+        self.report_busy = false;
+        self.report_failed = false;
+        self.grab = None;
+        self.ifc = self.ifc.resumed();
+        self.floor = self.floor.resumed();
+        self
+    }
+
+    /// Show a floor of the project in use (`None`: its newest), read again
+    /// from the project.
+    pub fn open_floor(&mut self, id: Option<String>) {
+        self.mode = Mode::Floor;
+        self.editing = None;
+        self.floor = FloorPart::wanting(id.filter(|id| id != "1"));
     }
 
     /// The room and its link's keys.
@@ -921,7 +939,7 @@ impl Screen for InteriorDesigner {
         }
         // the floor: the room in work goes back into it (not while a
         // slider is still moving: the floor computes its rooms again)
-        if self.mode == Mode::Floor && !self.hosted && !cx.live() {
+        if self.mode == Mode::Floor && !cx.live() {
             if let Some(id) = self.editing.clone() {
                 let query = self.query();
                 self.floor.room_designed(&id, &query);
@@ -931,7 +949,7 @@ impl Screen for InteriorDesigner {
     }
 
     fn link(&self) -> LinkPairs {
-        if self.mode == Mode::Floor && self.editing.is_none() && !self.hosted {
+        if self.mode == Mode::Floor && self.editing.is_none() {
             return vec![("floor".into(), "1".into())];
         }
         self.query()
@@ -969,16 +987,16 @@ impl Screen for InteriorDesigner {
         let z = &env.locale.zonal_designer;
         if !self.hosted {
             ui.screen().title(&z.title);
-            self.mode_bar(ui);
-            if self.mode == Mode::Floor && self.editing.is_none() {
-                ui.scope(
-                    "f",
-                    |m: &Self| &m.floor,
-                    |m: &mut Self| &mut m.floor,
-                    |ui| self.floor.view(ui),
-                );
-                return;
-            }
+        }
+        self.mode_bar(ui);
+        if self.mode == Mode::Floor && self.editing.is_none() {
+            ui.scope(
+                "f",
+                |m: &Self| &m.floor,
+                |m: &mut Self| &mut m.floor,
+                |ui| self.floor.view(ui),
+            );
+            return;
         }
         self.toolbar(ui);
         if self.plan.ldt.is_none() {

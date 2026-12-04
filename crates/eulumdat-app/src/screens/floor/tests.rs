@@ -393,6 +393,44 @@ fn the_designer_designs_a_room_of_the_floor() {
     );
 }
 
+/// A host's designer (the web's Interior tab) has the floor too; kept while
+/// its page is away, it comes back with its floor and its rooms, and a floor
+/// opened from the project goes into it.
+#[test]
+fn a_hosted_designer_keeps_its_floor() {
+    let app = app();
+    let env = Env::new("en").in_app(&app);
+    let link = vec![("floor".to_string(), "1".to_string())];
+    let mut model = InteriorDesigner::from_link(&env, &link, true);
+    model.plan.ldt = app.read(|a| a.luminaire.as_ref().map(|l| l.ldt.clone()));
+    let mut s = Session::with_model(env.clone(), model);
+    assert_eq!(s.model().mode, Mode::Floor);
+    assert!(s.table().get("modes").is_some());
+    assert!(s.table().get("f/open").is_some());
+    give_file(&mut s, "f/open", "floor_mm.dxf", plan_file("floor_mm.dxf"));
+    s.dispatch(UiEvent::press("f/find"));
+    let rooms = s.model().floor.floor.rooms.len();
+    assert_eq!(rooms, oracle().len());
+    assert_eq!(s.model().link(), link);
+    // away and back: the same floor, its plan, its rooms
+    let left = s.model().clone();
+    let mut back = Session::with_model(env.clone(), left.resumed());
+    assert_eq!(back.model().mode, Mode::Floor);
+    assert_eq!(back.model().floor.floor.rooms.len(), rooms);
+    assert!(back.model().floor.plan.is_some());
+    // a new floor, then the first opened from the project again
+    let first = back.model().floor.floor.id.clone();
+    back.dispatch(UiEvent::press("f/new"));
+    assert_ne!(back.model().floor.floor.id, first);
+    back.update(move |m, _| m.open_floor(Some(first)));
+    assert_eq!(back.model().floor.floor.rooms.len(), rooms);
+    assert!(
+        back.table().problems().is_empty(),
+        "{:?}",
+        back.table().problems()
+    );
+}
+
 #[test]
 fn the_floor_report() {
     let app = app();

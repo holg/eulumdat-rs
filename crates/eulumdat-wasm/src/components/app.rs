@@ -36,7 +36,6 @@ use eulumdat_app::screens::diagrams::View;
 use eulumdat_i18n::Locale;
 
 use super::bevy_scene::BevySceneViewer;
-use super::dashboard::{Dashboard, Feature};
 use super::greenhouse_demo::GreenhouseDemo;
 use super::rt_scene::RtSceneViewer;
 use super::sensor_view::{
@@ -818,27 +817,12 @@ pub fn App() -> impl IntoView {
     // Primary state: ATLA document (source of truth)
     let (atla_doc, set_atla_doc) = signal(create_default_atla());
 
-    // Secondary state: light distribution curve (LDC) view for existing
-    // components. Currently an `Eulumdat` value, derived from the ATLA
-    // source of truth and synced back to ATLA on downstream edits.
+    // Secondary state: the document's light distribution (LDC) for the
+    // views that read an `Eulumdat`; only the document writes it (edits go
+    // through the app's state and come back as a document).
     let (ldc, set_ldc_internal) = signal(create_default_atla().to_eulumdat());
-
-    // Sync ATLA → LDC whenever ATLA changes
     Effect::new(move |_| {
         set_ldc_internal.set(atla_doc.get().to_eulumdat());
-    });
-
-    // Custom setter that syncs LDC changes back to ATLA
-    let set_ldc = set_ldc_internal;
-
-    // Also sync LDC → ATLA (for when child components modify ldc)
-    Effect::new(move |_| {
-        let current_ldc = ldc.get();
-        let current_atla_as_ldc = atla_doc.get_untracked().to_eulumdat();
-        // Only update if actually different (avoid infinite loop)
-        if current_ldc.to_ldt() != current_atla_as_ldc.to_ldt() {
-            set_atla_doc.set(LuminaireOpticalData::from_eulumdat(&current_ldc));
-        }
     });
 
     // An Outdoor designer share link (`#designer?…`) opens that designer
@@ -1056,22 +1040,6 @@ pub fn App() -> impl IntoView {
         pick: RwSignal::new(None),
     };
     provide_context(interior_requests);
-    // The dashboard's file rows: the luminaires of the current project.
-    let project_library = Memo::new(move |_| crate::library::Library {
-        entries: projects
-            .with_current(|p| {
-                p.luminaires()
-                    .map(|i| crate::library::LibraryEntry {
-                        id: i.id.clone(),
-                        name: i.name.clone(),
-                        content: i.content.clone(),
-                        source: i.source.clone(),
-                        added_at: i.added_at,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default(),
-    });
     // The app's sensor list follows the current project.
     let sensor_key = Memo::new(move |_| projects.sensor_key());
     Effect::new(move |_| {
@@ -2063,14 +2031,6 @@ pub fn App() -> impl IntoView {
     });
     // An entry of the project menu: its kind flag decides, nothing is
     // detected again.
-    // the Interior designer's whole floor (kept while other tabs show)
-    let floor = super::floor_view::FloorCtx::provide();
-    if web_sys::window()
-        .and_then(|w| w.location().hash().ok())
-        .is_some_and(|h| h.starts_with("#interior?") && h.contains("floor="))
-    {
-        floor.mode.set(super::floor_view::InteriorMode::Floor);
-    }
     let open_entry = move |e: super::projects_ui::ProjectEntry| {
         use super::projects_ui::EntrySource;
         // The menu stays open while it has the focus.
@@ -2127,14 +2087,13 @@ pub fn App() -> impl IntoView {
                 }) else {
                     return;
                 };
-                floor.open(f);
+                crate::shell::open_floor(&f.id);
                 if view_mode.get_untracked() != ViewMode::Editor {
                     set_view_mode.set(ViewMode::Editor);
                 }
                 if active_tab.get_untracked() != Tab::ZonalDesignerTab {
                     set_active_tab.set(Tab::ZonalDesignerTab);
                 }
-                crate::shell::set_interior_hash("#interior?floor=1");
             }
             _ => {}
         }
@@ -2180,9 +2139,6 @@ pub fn App() -> impl IntoView {
             open_file_list((0..list.length()).filter_map(|i| list.get(i)).collect());
         }
     };
-
-    // Note: Child components use the `ldc` Memo which derives from atla_doc.
-    // When they call set_ldc, it converts back to ATLA internally.
 
     view! {
         <ThemeProvider mode=theme_mode>
@@ -2544,161 +2500,7 @@ pub fn App() -> impl IntoView {
 
                 // View mode switch: Dashboard overview or Editor
                 {move || match view_mode.get() {
-                    ViewMode::Dashboard => view! {
-                        <Dashboard
-                            ldc=ldc
-                            on_select=Callback::new(move |(new_ldc, name): (Eulumdat, String)| {
-                                // The dashboard hands us the lossless
-                                // `Eulumdat` it parsed from an embedded
-                                // template. Register it as the pristine
-                                // source *before* nudging the signals, so
-                                // the save-Effect that fires when the LDC
-                                // → ATLA sync runs keeps the lossless
-                                // bytes instead of an atla-round-tripped
-                                // (potentially lossy) re-serialization.
-                                let atla = LuminaireOpticalData::from_eulumdat(&new_ldc);
-                                record_pristine_ldc(&new_ldc, &atla.to_eulumdat());
-                                if !name.contains(".gldf/") {
-                                    body_mesh.set(None);
-                                }
-                                set_ldc.set(new_ldc);
-                                set_current_file.set(Some(name));
-                            })
-                            on_compare=Callback::new(move |(cmp_ldt, name): (Eulumdat, String)| {
-                                let other = eulumdat_app::app::Luminaire::from_ldt(name, cmp_ldt);
-                                crate::shell::app().set_other(Some(other));
-                            })
-                            on_edit=Callback::new(move |_| set_view_mode.set(ViewMode::Editor))
-                            on_compare_view=Callback::new(move |_| {
-                                set_view_mode.set(ViewMode::Editor);
-                                set_active_tab.set(Tab::CompareTab);
-                            })
-                            on_designer=Callback::new(move |_| {
-                                set_view_mode.set(ViewMode::Editor);
-                                set_active_tab.set(Tab::AreaDesignerTab);
-                            })
-                            on_light_scene=Callback::new(move |_| {
-                                set_view_mode.set(ViewMode::Editor);
-                                set_active_tab.set(Tab::SceneRtTab);
-                            })
-                            on_feature=Callback::new(move |f: Feature| {
-                                let tab = match f {
-                                    Feature::Editor => Tab::Diagram2D,
-                                    Feature::Validation => Tab::ValidationTab,
-                                    Feature::Bug => Tab::BugRating,
-                                    Feature::Compare => Tab::CompareTab,
-                                    Feature::Bim => Tab::BimTab,
-                                    Feature::LightScene | Feature::Gldf => Tab::SceneRtTab,
-                                    Feature::Scene3D => Tab::Scene3DTab,
-                                    Feature::Area => Tab::AreaDesignerTab,
-                                    Feature::Interior => Tab::ZonalDesignerTab,
-                                    Feature::Maps => {
-                                        crate::shell::request_site_map();
-                                        Tab::AreaDesignerTab
-                                    }
-                                    Feature::Street => Tab::StreetDesignTab,
-                                    Feature::Spectral | Feature::Digitizer => Tab::Spectral,
-                                    // The card needs a spectrum: without one, open the demo LED.
-                                    Feature::ColourQuality => {
-                                        let has_spectrum = atla_doc
-                                            .get_untracked()
-                                            .emitters
-                                            .iter()
-                                            .any(|e| e.spectral_distribution.is_some());
-                                        if !has_spectrum {
-                                            if let Some(demo) = super::templates::ALL_TEMPLATES
-                                                .iter()
-                                                .find(|t| t.id == "demo-led-3000k")
-                                            {
-                                                load_template(
-                                                    demo,
-                                                    set_atla_doc,
-                                                    set_current_file,
-                                                    set_selected_lamp_set,
-                                                    set_templates_loading,
-                                                    rotate_c_planes,
-                                                );
-                                            }
-                                        }
-                                        spectral_view.0.set(Some("colour-quality".into()));
-                                        Tab::Spectral
-                                    }
-                                    Feature::SpectrumLab => Tab::SpectrumDemoTab,
-                                    Feature::Daylight => Tab::DaylightSkyTab,
-                                    Feature::Sensor => Tab::SensorTab,
-                                    Feature::Gonio => Tab::GonioSimTab,
-                                    // Own pages (greenhouse, skyglow, TM-25, quiz) and the
-                                    // PDF report are handled on the dashboard itself.
-                                    _ => return,
-                                };
-                                set_view_mode.set(ViewMode::Editor);
-                                set_active_tab.set(tab);
-                            })
-                            on_export_pdf=Callback::new(move |export_ldt: Eulumdat| {
-                                let default_name = current_file
-                                    .get()
-                                    .map(|_| format!("{}.pdf", export_base()))
-                                    .unwrap_or_else(|| "photometric_report.pdf".to_string());
-                                // same rules as the File menu: sensor chapter / sensor report;
-                                // the spectrum only belongs to the luminaire in the editor
-                                let current = ldc.get_untracked();
-                                let doc = atla_doc.get_untracked();
-                                let spectrum = (export_ldt == current)
-                                    .then(|| report_spectrum(&doc))
-                                    .flatten();
-                                let (typst_source, filename) = report_typst(
-                                    &sensor_ui,
-                                    &export_ldt,
-                                    &current,
-                                    &locale.get_untracked().ui.sensor.loaded_ldt,
-                                    default_name,
-                                    spectrum.as_ref().map(|(spd, n)| (spd, n.as_str())),
-                                );
-                                set_pdf_exporting.set(true);
-                                wasm_bindgen_futures::spawn_local(async move {
-                                    match compile_typst_to_pdf(&typst_source).await {
-                                        Ok(pdf_bytes) => {
-                                            super::file_handler::download_bytes(
-                                                &filename,
-                                                &pdf_bytes,
-                                                "application/pdf",
-                                            );
-                                        }
-                                        Err(e) => {
-                                            web_sys::console::error_1(
-                                                &format!("PDF export failed: {}", e).into(),
-                                            );
-                                            let typ_filename = filename.replace(".pdf", ".typ");
-                                            super::file_handler::download_file(
-                                                &typ_filename,
-                                                &typst_source,
-                                                "text/plain",
-                                            );
-                                        }
-                                    }
-                                    set_pdf_exporting.set(false);
-                                });
-                            })
-                            library=Signal::from(project_library)
-                            on_library_remove=Callback::new(move |id: String| projects.remove(&id))
-                            on_library_clear=Callback::new(move |_| projects.remove_luminaires())
-                            show_templates=Signal::derive(move || projects.is_demo())
-                            on_compare_sensors=Callback::new(move |(a, b): (String, String)| {
-                                if !compare_requests.sensors_mode.get_untracked() {
-                                    compare_requests.sensors_mode.set(true);
-                                }
-                                compare_requests.pair.set(Some((a, b)));
-                                set_view_mode.set(ViewMode::Editor);
-                                set_active_tab.set(Tab::CompareTab);
-                            })
-                            on_open_sensor=Callback::new(move |i: usize| {
-                                sensor_ui.use_loaded.set(false);
-                                sensor_ui.selected.set(i);
-                                set_view_mode.set(ViewMode::Editor);
-                                set_active_tab.set(Tab::SensorTab);
-                            })
-                        />
-                    }.into_any(),
+                    ViewMode::Dashboard => crate::shell::overview_page(set_view_mode, set_active_tab),
                     ViewMode::Editor => view! {
                         <main id="main-content" class="main-content" role="main" aria-label="Editor content">
                             <div class="editor-back-bar">
@@ -2896,7 +2698,7 @@ pub fn App() -> impl IntoView {
                                         <div class="diagram-header">
                                             <span class="diagram-title">{move || locale.get().ui.tabs.zonal_designer.clone()}</span>
                                         </div>
-                                        <super::floor_view::InteriorTab ldc=ldc />
+                                        {crate::shell::interior_designer(ldc)}
                                     </div>
                                 }.into_any(),
                                 Tab::GonioSimTab => crate::shell::goniometer_tab(),

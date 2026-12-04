@@ -11,9 +11,7 @@ use crate::screen::{web_env, ScreenHandle};
 use eulumdat::sensor::{Motion, SensorDiagram};
 use eulumdat::Eulumdat;
 use eulumdat_app::screens::sensors::{intent, SensorScreen, CAP_CSS_VARIABLES};
-pub use eulumdat_app::sensors::{
-    demo_sensor_sources, demo_sensors, SensorData, SensorEntry as SensorFile,
-};
+pub use eulumdat_app::sensors::{demo_sensor_sources, demo_sensors, SensorEntry as SensorFile};
 use eulumdat_app::ui::{Effect as ShellEffect, Session};
 use leptos::prelude::*;
 use std::sync::Arc;

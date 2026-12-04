@@ -134,12 +134,13 @@ def links():
     check("no errors", not errors, str(errors[:3]))
     p.close()
 
-    # the dashboard's tile asks for colour quality (it brings a luminaire with a spectrum)
+    # the start page's colour quality card (it brings a luminaire with a spectrum)
     p = browser.Page("wide", "en", viewport=(1400, 1250))
     p.open("/app/", settle=8)
-    check("the dashboard's tools", wait(p, "document.querySelectorAll('.feature-card').length > 10", 30))
-    p.ev("[...document.querySelectorAll('.feature-card')].find(c => c.innerText.includes('Colour quality')).click()")
-    check("a tile opens the tab on its view", wait(p, f"{SVG('card')}.startsWith('<svg')", 30), p.ev("location.hash"))
+    cards = "[...document.querySelectorAll('[data-screen=\"overview\"] [data-kind=card]')]"
+    check("the start page's tools", wait(p, f"{cards}.length > 10", 30))
+    p.ev(f"{cards}.find(c => c.dataset.node.endsWith('/hl_colour')).querySelector('[data-part]').click()")
+    check("a card opens the tab on its view", wait(p, f"{SVG('card')}.startsWith('<svg')", 30), p.ev("location.hash"))
     errors = p.page_errors()
     check("no errors", not errors, str(errors[:3]))
     p.close()

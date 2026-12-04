@@ -218,17 +218,19 @@ def editor():
 
 
 def dashboard():
-    print("== a pair chosen on the dashboard")
+    print("== a pair chosen on the start page")
     p = browser.Page("wide", "en", viewport=(1400, 1100))
     p.open("/app/", settle=8)
     N, TEXT, SVG, CELLS, VALUE = tools(PAGE)
-    rows = "[...document.querySelectorAll('.dashboard-sensors .sensor-row')]"
-    check("the Demo's sensors are listed", wait(p, f"{rows}.length === 6", 30), str(p.ev(f"{rows}.length")))
-    p.ev(f"{rows}[3].scrollIntoView({{block: 'center'}})")
-    p.ev(f"{rows}[3].click()")
-    p.ev(f"{rows}[4].dispatchEvent(new MouseEvent('click', {{bubbles: true, ctrlKey: true}}))")
-    check("two rows chosen: a button to compare them", wait(p, "!!document.querySelector('.sensor-compare-btn')", 6))
-    p.ev("document.querySelector('.sensor-compare-btn').click()")
+    cards = "[...document.querySelectorAll('[data-screen=\"overview\"] [data-node=\"sensors/list\"] [data-kind=card]')]"
+    check("the Demo's sensors are listed", wait(p, f"{cards}.length === 6", 30), str(p.ev(f"{cards}.length")))
+    # A and B chosen, then compared
+    for node, name in (("sensors/pair_a", DEMO[3]), ("sensors/pair_b", DEMO[4])):
+        p.ev(f"""(() => {{ const s = document.querySelector('[data-screen="overview"] [data-node="{node}"] select'); if (!s) return;
+            s.value = {json.dumps(name)}; s.dispatchEvent(new Event('change', {{bubbles: true}})); }})()""")
+        p.pump(0.3)
+    check("two sensors chosen: a button to compare them", wait(p, """!!document.querySelector('[data-screen="overview"] [data-node="sensors/compare"] button:not([disabled])')""", 6))
+    p.ev("""document.querySelector('[data-screen="overview"] [data-node="sensors/compare"] button').click()""")
     check("they are the two compared", wait(p, f"!!{N('numbers')} && {VALUE('a')} === {json.dumps(DEMO[3])} && {VALUE('b')} === {json.dumps(DEMO[4])}", 30),
           f"{p.ev(VALUE('a'))} | {p.ev(VALUE('b'))}")
     check("the wall detector has no seated presence: said in its column", any("no data" in c or "not detected" in c for r in p.ev(CELLS("numbers")) for c in r) or len(p.ev(CELLS("numbers"))) >= 1,

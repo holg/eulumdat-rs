@@ -4,8 +4,6 @@
 
 use leptos::prelude::*;
 
-pub use eulumdat_app::sensor_plan::motion_label;
-
 /// Fill `{key}` placeholders.
 pub fn fill(s: &str, vals: &[(&str, String)]) -> String {
     let mut out = s.to_string();

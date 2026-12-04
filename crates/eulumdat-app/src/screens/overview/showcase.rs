@@ -541,7 +541,9 @@ impl Overview {
                 let highlights: Vec<(&Highlight, Target)> = HIGHLIGHTS
                     .iter()
                     .filter(|h| h.group == group)
-                    .filter(|h| welcome::has_picture(h.picture))
+                    // (without its picture where the shell has the landing
+                    // page beside it: the web)
+                    .filter(|h| welcome::has_picture(h.picture) || env.has(super::CAP_WEB_PAGES))
                     .filter_map(|h| {
                         crate::links::in_app(h.href, env)
                             .filter(|target| matches!(target, Target::Screen { .. }))
@@ -619,6 +621,25 @@ impl Overview {
                             card.fact("highlight", true)
                                 .on_press(move |_, cx| welcome::go(&target, cx));
                         }
+                        // the web's own demo pages (only where the shell serves them)
+                        if env.has(super::CAP_WEB_PAGES) {
+                            let f = &t.dashboard.features;
+                            for (key, icon, title, about, href, of) in WEB_PAGES {
+                                if of != group {
+                                    continue;
+                                }
+                                let (title, about) = (title(f), about(f));
+                                ui.card(&format!("page_{key}"), title)
+                                    .icon(icon)
+                                    .subtitle(about)
+                                    .fact("page", href)
+                                    .on_press(move |_, cx| {
+                                        cx.effect(crate::ui::Effect::OpenUrl {
+                                            url: href.to_string(),
+                                        })
+                                    });
+                            }
+                        }
                     })
                     .id("cards");
                 });
@@ -632,6 +653,18 @@ impl Overview {
         });
     }
 }
+
+/// The web's own demo pages: key, icon, title, what it is, the page, its
+/// group.
+type Words2 = fn(&eulumdat_i18n::DashboardFeatures) -> &String;
+const WEB_PAGES: [(&str, &str, Words2, Words2, &str, Group); 1] = [(
+    "greenhouse_demo",
+    "🌱",
+    |f| &f.greenhouse_title,
+    |f| &f.greenhouse_desc,
+    "?wasm=greenhouse_demo",
+    Group::Design,
+)];
 
 /// The kept value: "0" = the showcase folded.
 pub(super) const SHOWCASE_KEY: &str = "overview_showcase";
