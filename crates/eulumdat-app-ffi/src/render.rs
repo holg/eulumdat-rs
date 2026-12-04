@@ -17,11 +17,12 @@ pub struct RgbaImage {
 
 /// Families for a picture's text that names none (resvg's own default is
 /// a serif, the web's is the page's sans-serif): the first the system has.
-const PLAIN_FAMILIES: [&str; 7] = [
+const PLAIN_FAMILIES: [&str; 8] = [
     "Helvetica Neue",
     "Segoe UI",
     "Arial",
     "Roboto",
+    "HarmonyOS Sans",
     "Noto Sans",
     "DejaVu Sans",
     "Liberation Sans",
@@ -35,12 +36,14 @@ fn fonts() -> (Arc<usvg::fontdb::Database>, String) {
     DB.get_or_init(|| {
         let mut db = usvg::fontdb::Database::new();
         db.load_system_fonts();
-        // (fontdb knows no Android font folder)
+        // (fontdb knows neither Android's nor HarmonyOS's font folder)
         #[cfg(target_os = "android")]
         {
             db.load_fonts_dir("/system/fonts");
             db.load_fonts_dir("/product/fonts");
         }
+        #[cfg(target_env = "ohos")]
+        db.load_fonts_dir("/system/fonts");
         let has = |family: &str| {
             db.faces()
                 .any(|face| face.families.iter().any(|f| f.0 == family))

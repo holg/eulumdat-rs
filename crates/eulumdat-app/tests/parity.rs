@@ -114,7 +114,7 @@ struct Shell {
     tests: &'static str,
 }
 
-const SHELLS: [Shell; 4] = [
+const SHELLS: [Shell; 5] = [
     Shell {
         name: "Web (Leptos)",
         code: "`crates/eulumdat-wasm/src/screen` (renderer), `…/src/shell`",
@@ -214,6 +214,28 @@ const SHELLS: [Shell; 4] = [
             ("bevy:*", "not yet"),
         ],
         tests: "`./gradlew testDebugUnitTest` (the golden files); `EulumdatAndroid/checks` drive the app with adb",
+    },
+    Shell {
+        name: "ArkUI (HarmonyOS)",
+        code: "`EulumdatHarmonyOS/Eulumdat/entry/src/main/ets/candelabra` (renderer, shell); `…/cpp/candelabra_napi.cpp` over the C surface `cnd_*`",
+        kinds: "all: one branch per kind in `NodeView`; the ArkTS compiler checks the types",
+        effects: &[
+            ("open_file", "the system's document picker"),
+            ("read_file", "the picked document URI"),
+            ("fetch", "the app's raw files (nothing from the net)"),
+            ("save_file", "the system's save dialog (an SVG picture as PNG when asked)"),
+            ("share", "saved (a share sheet: not yet)"),
+            ("report", "Typst in Rust on a worker thread (`cnd_report`), then the save dialog"),
+            ("copy_text", "the pasteboard"),
+            ("open_url", "the system (`openLink`)"),
+            ("toast", "a system toast"),
+            ("store", "the app's preferences, `candelabra.kept`"),
+            ("navigate", "opens the screen (Back returns)"),
+            ("set_link", "not kept (no address bar)"),
+            ("intent", "the app: appearance, language"),
+        ],
+        engines: &[("light_scene", "not yet"), ("bevy:*", "not yet")],
+        tests: "`scripts/build-harmonyos.sh` (compiled; not yet run on a device)",
     },
 ];
 

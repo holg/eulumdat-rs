@@ -17,6 +17,7 @@ pub use eulumdat_ffi;
 mod android;
 #[cfg(feature = "bevy-apps")]
 pub mod bevy_view;
+pub mod c_abi;
 pub mod error;
 #[cfg(feature = "globe")]
 pub mod globe;

@@ -233,3 +233,5 @@ swift/CandelabraKit/.build/
 # checksums in them must match that binary)
 swift/CandelabraKit/Sources/CandelabraKit/*.swift
 swift/Spikes/*/*.xcodeproj/
+# HarmonyOS: the text recognition's models (scripts/build-harmonyos.sh copies them)
+EulumdatHarmonyOS/Eulumdat/entry/src/main/resources/rawfile/ocr/

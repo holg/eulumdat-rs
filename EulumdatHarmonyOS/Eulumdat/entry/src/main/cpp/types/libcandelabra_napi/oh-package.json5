@@ -1,0 +1,6 @@
+{
+  "name": "libcandelabra_napi.so",
+  "types": "./index.d.ts",
+  "version": "1.0.0",
+  "description": "Candelabra's screens: the NAPI module over the Rust library"
+}

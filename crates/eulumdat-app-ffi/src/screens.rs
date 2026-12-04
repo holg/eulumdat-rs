@@ -187,10 +187,7 @@ impl ScreenSession {
         *self.after.lock().unwrap() = Some(hook);
     }
 
-    #[cfg_attr(
-        not(any(feature = "light-scene", feature = "globe")),
-        allow(dead_code)
-    )]
+    #[cfg_attr(not(any(feature = "light-scene", feature = "globe")), allow(dead_code))]
     pub(crate) fn set_effect_hook(&self, hook: EffectHook) {
         *self.effect_hook.lock().unwrap() = Some(hook);
     }

@@ -1,228 +1,44 @@
-# Eulumdat HarmonyOS
+# Candelabra on HarmonyOS
 
-HarmonyOS version of the Eulumdat photometric data viewer, built with Cangjie and ArkTS.
-
-## Overview
-
-This directory contains the HarmonyOS implementation of Eulumdat, providing:
-
-- **Cangjie FFI bindings** - Direct C FFI integration with the Rust library
-- **ArkTS UI** - Native HarmonyOS user interface
-- **DevEco Studio project** - Ready to open and build
-
-## Architecture
+The HarmonyOS app shows Candelabra's tools: the shared screens of the Rust
+app core (`crates/eulumdat-app`), drawn by an ArkUI renderer that interprets
+the screens' protocol at run time (docs/ui-protocol.md). As on the web,
+SwiftUI, egui and Android, no tool is written for this platform: a tool
+written once in Rust appears here.
 
 ```
-EulumdatHarmonyOS/
-├── src/                        # Standalone Cangjie sources (CLI test)
-│   ├── eulumdat/
-│   │   ├── ffi.cj             # C FFI declarations (foreign func)
-│   │   ├── types.cj           # Safe Cangjie type wrappers
-│   │   └── engine.cj          # High-level Eulumdat API
-│   └── main.cj                # CLI test entry point
-├── Eulumdat/                   # DevEco Studio project
-│   ├── entry/
-│   │   ├── src/main/
-│   │   │   ├── cangjie/       # Cangjie sources (copied from src/)
-│   │   │   ├── ets/           # ArkTS UI layer
-│   │   │   │   ├── entryability/
-│   │   │   │   ├── model/     # EulumdatEngine.ets (NAPI wrapper)
-│   │   │   │   └── pages/     # Index.ets (main UI)
-│   │   │   ├── cpp/           # NAPI bridge (C++ ↔ ArkTS)
-│   │   │   └── resources/     # Strings, colors, icons
-│   │   ├── libs/arm64-v8a/    # Native library (.so)
-│   │   └── build-profile.json5
-│   └── oh-package.json5
-├── libs/arm64-v8a/             # Native library for CLI testing
-├── cjpm.toml                   # Cangjie package config
-├── eulumdat_ffi.h              # C header for FFI reference
-├── build.sh                    # Build automation script
-└── README.md                   # This file
+Rust app core (crates/eulumdat-app)
+  └─ eulumdat-app-ffi: libcandelabra.so, its C surface `cnd_*` (src/c_abi.rs)
+       └─ entry/src/main/cpp/candelabra_napi.cpp: NAPI module libcandelabra_napi.so
+            └─ entry/src/main/ets/candelabra: the ArkUI renderer and shell
+                 Protocol.ets     the protocol as ArkTS values
+                 ScreenStore.ets  one observed box per node, events, pictures
+                 NodeView.ets     every node kind, the layout kinds
+                 Controls.ets     fields, sliders, choices, buttons, files
+                 Output.ets       texts, values, notices, tables, cards
+                 GraphicView.ets  plans and diagrams: handles, drawing, pinch
+                 Shell.ets        effects (files, reports, clipboard, kept values),
+                                  the app state (screens kept per tool, Back)
 ```
 
-## Prerequisites
-
-### For Building the Rust Library
-
-- Rust toolchain (rustup)
-- For cross-compilation to HarmonyOS: `aarch64-linux-ohos` target
+## Build
 
 ```bash
-# Install HarmonyOS target
-rustup target add aarch64-linux-ohos
+./scripts/build-harmonyos.sh          # library + debug HAP (unsigned)
+./scripts/build-harmonyos.sh libs     # only libcandelabra.so into entry/libs
 ```
 
-### For Building the HarmonyOS App
+Needs the OpenHarmony native SDK (`OHOS_NATIVE`, default
+`~/Library/OpenHarmony/Sdk/20/native`), DevEco Studio's command-line tools
+(`DEVECO`, default `/Applications/DevEco-Studio.app/Contents`) and the Rust
+target `aarch64-unknown-linux-ohos`. Signing and running on a device go
+through DevEco Studio. The text recognition's models are copied into
+`entry/src/main/resources/rawfile/ocr` when present.
 
-- DevEco Studio 4.0+ with HarmonyOS SDK
-- Cangjie SDK (for standalone CLI testing)
+The Light scene, the globe and the Bevy tools are not on HarmonyOS yet
+(docs/parity.md).
 
-## Quick Start
+## The standalone Cangjie test
 
-### 1. Build the Rust FFI Library
-
-```bash
-cd EulumdatHarmonyOS
-./build.sh release
-```
-
-This builds `libeulumdat_harmonyos_ffi.so` and copies it to the appropriate directories.
-
-### 2. Open in DevEco Studio
-
-1. Open DevEco Studio
-2. File → Open → Select `EulumdatHarmonyOS/Eulumdat`
-3. Wait for project sync
-4. Build → Build HAP
-
-### 3. Run on Device/Emulator
-
-1. Connect a HarmonyOS device or start an emulator
-2. Run → Run 'entry'
-
-## Cangjie API Usage
-
-```cangjie
-import eulumdat.*
-
-// Parse LDT file
-let content = readFile("luminaire.ldt")
-let ldt = Eulumdat.parseLdt(content)
-
-// Get luminaire information
-let info = ldt.info()
-println("Name: ${info.luminaireName}")
-println("Max Intensity: ${info.maxIntensity} cd/klm")
-println("Symmetry: ${info.symmetry.displayName()}")
-
-// Generate SVG diagrams
-let polarSvg = ldt.polarSvg(400.0, 400.0, SvgTheme.Light)
-let cartesianSvg = ldt.cartesianSvg(500.0, 300.0, 8, SvgTheme.Dark)
-let butterflySvg = ldt.butterflySvg(400.0, 400.0, 60.0, SvgTheme.Light)
-let heatmapSvg = ldt.heatmapSvg(400.0, 300.0, SvgTheme.Light)
-
-// Validate
-let warnings = ldt.validate()
-for (w in warnings) {
-    println("[${w.severity}] ${w.code}: ${w.message}")
-}
-
-// Export
-let iesExport = ldt.exportIes()
-let ldtExport = ldt.exportLdt()
-
-// Sample intensity at any angle
-let intensity = ldt.sampleIntensity(45.0, 30.0)  // C=45°, G=30°
-```
-
-## ArkTS API Usage
-
-```typescript
-import { EulumdatEngine, SvgTheme } from '../model/EulumdatEngine';
-
-// Get engine instance
-const engine = EulumdatEngine.getInstance();
-
-// Parse file
-engine.parseLdt(fileContent);
-
-// Check if loaded
-if (engine.isLoaded()) {
-  // Get info
-  const info = engine.getInfo();
-  console.log(`Name: ${info.luminaireName}`);
-
-  // Generate SVG
-  const svg = engine.polarSvg(400, 400, SvgTheme.Light);
-
-  // Validate
-  const warnings = engine.validate();
-}
-```
-
-## FFI Layer
-
-The FFI layer provides a simple C interface that Cangjie can call directly:
-
-```c
-// Parse functions
-ParseResult eulumdat_parse_ldt(const char* content);
-ParseResult eulumdat_parse_ies(const char* content);
-
-// Information
-LuminaireInfo eulumdat_get_info(const EulumdatHandle* handle);
-
-// SVG generation
-char* eulumdat_polar_svg(const EulumdatHandle* handle, double width, double height, int32_t theme);
-char* eulumdat_cartesian_svg(const EulumdatHandle* handle, double width, double height, uint32_t max_curves, int32_t theme);
-char* eulumdat_butterfly_svg(const EulumdatHandle* handle, double width, double height, double tilt_degrees, int32_t theme);
-char* eulumdat_heatmap_svg(const EulumdatHandle* handle, double width, double height, int32_t theme);
-
-// Export
-char* eulumdat_export_ldt(const EulumdatHandle* handle);
-char* eulumdat_export_ies(const EulumdatHandle* handle);
-
-// Validation
-ValidationWarningList eulumdat_validate(const EulumdatHandle* handle);
-
-// Memory management
-void eulumdat_free(EulumdatHandle* handle);
-void eulumdat_string_free(char* s);
-```
-
-## Cross-Compilation
-
-### From macOS/Linux to HarmonyOS ARM64
-
-```bash
-# Set up HarmonyOS NDK environment
-export OHOS_NDK_HOME=/path/to/ohos-sdk/native
-
-# Build with cargo
-cargo build --release -p eulumdat-harmonyos-ffi --target aarch64-linux-ohos
-```
-
-## Features
-
-- **File Loading**: Open LDT (EULUMDAT) and IES photometric files
-- **Luminaire Info**: View manufacturer, dimensions, optical properties
-- **Diagrams**: Polar, Cartesian, Butterfly (3D), and Heatmap visualizations
-- **Validation**: Check for data quality issues and warnings
-- **Export**: Convert between LDT and IES formats
-- **Theme Support**: Light and Dark mode for diagrams
-
-## Project Structure Notes
-
-### Why Two Approaches?
-
-The project supports both:
-
-1. **Standalone Cangjie CLI** (`src/` + `cjpm.toml`) - For testing FFI bindings without DevEco Studio
-2. **Full HarmonyOS App** (`Eulumdat/`) - Complete app with ArkTS UI
-
-The Cangjie sources are copied from `src/` to `Eulumdat/entry/src/main/cangjie/` during build.
-
-### NAPI Bridge
-
-Since ArkTS cannot directly call C functions, a NAPI bridge (`eulumdat_napi.cpp`) wraps the Rust FFI:
-
-```
-ArkTS (TypeScript)
-    ↓
-NAPI Bridge (C++)
-    ↓
-Rust FFI (libeulumdat_harmonyos_ffi.so)
-    ↓
-Rust Core Library (eulumdat)
-```
-
-## Related Projects
-
-- **EulumdatApp** - macOS/iOS version (SwiftUI)
-- **EulumdatAndroid** - Android version (Jetpack Compose)
-- **eulumdat-cli** - Command-line tool
-- **eulumdat-wasm** - WebAssembly bindings
-
-## License
-
-AGPL-3.0-or-later
+`src/` (Cangjie) and `cjpm.toml` are an earlier command-line test against the
+older `eulumdat-harmonyos-ffi` library; the app no longer uses them.

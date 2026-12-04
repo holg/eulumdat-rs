@@ -1,9 +1,11 @@
 {
   "name": "entry",
   "version": "1.0.0",
-  "description": "Eulumdat entry module",
+  "description": "Candelabra entry module",
   "main": "",
   "author": "",
   "license": "",
-  "dependencies": {}
+  "dependencies": {
+    "libcandelabra_napi.so": "file:./src/main/cpp/types/libcandelabra_napi"
+  }
 }
