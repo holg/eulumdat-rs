@@ -340,17 +340,23 @@ fn screen(r: &Renderer, cell: &Cell) -> AnyView {
 
 fn section(r: &Renderer, cell: &Cell) -> AnyView {
     let node = cell.node.clone();
-    // folded or not: the screen's when it keeps it, else kept here
-    let local = RwSignal::new(props!(node.clone(), Section, |_n, p| p.start_open));
+    // folded or not: the screen's when it keeps it, else kept here, in the
+    // cell (the section's view is built anew when its node changes; the
+    // user's choice stays)
+    let local = cell.fold.clone();
+    let start = node.with_untracked(|n| match &n.kind {
+        Kind::Section(p) => p.start_open,
+        _ => true,
+    });
     let folding = {
         let node = node.clone();
         move || props!(node, Section, |_n, p| p.collapsible)
     };
     let open = {
-        let node = node.clone();
+        let (node, local) = (node.clone(), local.clone());
         move || {
             props!(node, Section, |_n, p| !p.collapsible
-                || p.open.unwrap_or_else(|| local.get()))
+                || p.open.unwrap_or_else(|| local.get().unwrap_or(start)))
         }
     };
     let title = label_of(cell);
@@ -358,11 +364,12 @@ fn section(r: &Renderer, cell: &Cell) -> AnyView {
         let (open, title) = (open.clone(), title.clone());
         move || {
             let (open, mark, title) = (open.clone(), open.clone(), title.clone());
+            let local = local.clone();
             if folding() {
                 view! {
                     <button type="button" class="ui-section-head" data-part="fold"
                         aria-expanded=move || if open() { "true" } else { "false" }
-                        on:click=move |_| local.update(|v| *v = !*v)>
+                        on:click=move |_| local.update(|v| *v = Some(!v.unwrap_or(start)))>
                         <span class="ui-section-title">{title}</span>
                         <span class="ui-section-mark" aria-hidden="true">{move || if mark() { "−" } else { "+" }}</span>
                     </button>

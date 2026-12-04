@@ -59,6 +59,10 @@ pub(crate) struct Cell {
     pub editing: ArcRwSignal<bool>,
     /// A graphic's camera and held handle (made when it is first drawn).
     graphic: Arc<OnceLock<graphics::GraphicCell>>,
+    /// A section the renderer folds itself: open or not as the user left
+    /// it (`None`: as it starts). Kept here, not in the section's view: a
+    /// view built anew must not fold it back.
+    pub fold: ArcRwSignal<Option<bool>>,
 }
 
 impl Cell {
@@ -67,6 +71,7 @@ impl Cell {
             node: ArcRwSignal::new(node),
             editing: ArcRwSignal::new(false),
             graphic: Arc::new(OnceLock::new()),
+            fold: ArcRwSignal::new(None),
         }
     }
 
