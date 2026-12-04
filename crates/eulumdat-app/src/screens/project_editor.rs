@@ -101,7 +101,11 @@ impl Screen for ProjectEditor {
                     self.note(text, Tone::Error);
                     return;
                 }
-                let Some(kind) = kind_of(&name, &bytes) else {
+                // (a spectrum file is kept as an item of its own, a
+                // luminaire that is only a spectrum: attach it from there)
+                let kind = kind_of(&name, &bytes)
+                    .or_else(|| crate::projects::is_spectrum(&name).then_some(ItemKind::Luminaire));
+                let Some(kind) = kind else {
                     let text = fill(
                         &t.ui.app_bar.open_failed,
                         &[

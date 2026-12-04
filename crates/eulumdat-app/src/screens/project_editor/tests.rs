@@ -316,7 +316,7 @@ fn spectra_as_spdx_onto_a_luminaire_and_documents_downloaded() {
             .unwrap_or_else(|| panic!("{end}"))
     };
     // the spectrum file as IES TM-27
-    s.dispatch(UiEvent::press(&node(&s, &format!("{spd_id}/spdx"))));
+    s.dispatch(UiEvent::press(node(&s, &format!("{spd_id}/spdx"))));
     let saved = s.take_effects();
     let Some(Effect::SaveFile { name, resource, .. }) =
         saved.iter().find(|e| matches!(e, Effect::SaveFile { .. }))
@@ -343,7 +343,7 @@ fn spectra_as_spdx_onto_a_luminaire_and_documents_downloaded() {
     });
     assert_eq!(attached.map(|a| a.name).as_deref(), Some("amber.spd"));
     // the datasheet downloaded as it is
-    s.dispatch(UiEvent::press(&node(&s, &format!("{doc_id}/download"))));
+    s.dispatch(UiEvent::press(node(&s, &format!("{doc_id}/download"))));
     let saved = s.take_effects();
     let Some(Effect::SaveFile { name, resource, .. }) =
         saved.iter().find(|e| matches!(e, Effect::SaveFile { .. }))

@@ -8,7 +8,6 @@ pub mod greenhouse_demo;
 pub mod location_picker;
 pub(crate) mod observer_ui;
 pub mod plan_drag;
-pub mod project_editor;
 pub mod projects_ui;
 pub mod rt_scene;
 pub mod rt_viewer;

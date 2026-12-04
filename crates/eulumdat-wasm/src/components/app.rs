@@ -2140,8 +2140,7 @@ pub fn App() -> impl IntoView {
         }
     };
 
-    // the project editor opens items through the same path as the menu
-    provide_context(super::project_editor::OpenProjectItem(Callback::new(
+    let open_project_item = crate::shell::projects::OpenProjectItem(Callback::new(
         move |(project, item): (String, String)| {
             if projects.current_id.get_untracked() != project {
                 projects.switch(&project);
@@ -2154,7 +2153,8 @@ pub fn App() -> impl IntoView {
                 });
             }
         },
-    )));
+    ));
+    provide_context(open_project_item);
 
     let on_file_input = move |ev: ev::Event| {
         let input: HtmlInputElement = ev.target().unwrap().unchecked_into();
@@ -2188,7 +2188,7 @@ pub fn App() -> impl IntoView {
         <ThemeProvider mode=theme_mode>
             <div class=move || format!("app {}", theme_mode.get().class_name()) role="application" aria-label="Candelabra">
                 // "All projects" (inside the themed container: dark mode applies)
-                <super::projects_ui::ProjectsOverview/>
+                {crate::shell::projects::projects_overlay(open_project_item, (view_mode, set_view_mode))}
                 // Skip to main content link for keyboard users
                 <a href="#main-content" class="skip-link">{move || locale.get().ui.header.skip_link.clone()}</a>
 

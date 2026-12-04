@@ -564,7 +564,7 @@ fn FloorView(ldc: ReadSignal<Eulumdat>) -> impl IntoView {
     // the app's hand-overs, taken now: a click handler has no owner to
     // find contexts from (looked up there they are always missing)
     let open_light_scene = use_context::<super::app::OpenLightScene>();
-    let open_project_item = use_context::<super::project_editor::OpenProjectItem>();
+    let open_project_item = use_context::<crate::shell::projects::OpenProjectItem>();
     let status = RwSignal::new(None::<(bool, String)>);
     let tool = RwSignal::new(Tool::None);
     let wip = RwSignal::new(Vec::<(f64, f64)>::new());

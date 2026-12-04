@@ -6,10 +6,13 @@
 
 use std::cell::{Cell, RefCell};
 
+use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs};
 use leptos::prelude::*;
 
+use crate::components::app::ViewMode;
 use crate::components::projects_ui::ProjectsCtx;
 use crate::projects::{Project, DEMO_ID};
+use crate::screen::ScreenHandle;
 
 thread_local! {
     /// The app's projects as mirrored last (their revision).
@@ -132,4 +135,115 @@ pub fn delete(ctx: ProjectsCtx, id: &str) {
         s.projects.delete(id);
     });
     refresh(ctx);
+}
+
+/// Opening an item of a project the way the header's 📁 menu does it (an
+/// editor tab, the sensor page, a floor, a scene): `(project, item)`.
+#[derive(Clone, Copy)]
+pub struct OpenProjectItem(pub Callback<(String, String)>);
+
+/// "All projects" and the project editor: the shared screens `projects` and
+/// `project-editor` (eulumdat-app) in the overlay the header's 📁 menu and
+/// the project bar open (`ProjectsCtx::overview`, `editing`). Where they
+/// lead the web goes: an item opened as from the menu, the chart dialog,
+/// the editor showing the luminaire in work.
+pub fn projects_overlay(
+    open_item: OpenProjectItem,
+    (view_mode, set_view_mode): (ReadSignal<ViewMode>, WriteSignal<ViewMode>),
+) -> AnyView {
+    // a luminaire opened in a project: the editor shows it
+    let show_editor = move || {
+        if view_mode.get_untracked() != ViewMode::Editor {
+            set_view_mode.set(ViewMode::Editor);
+        }
+    };
+    let Some(ctx) = crate::components::projects_ui::ctx() else {
+        return ().into_any();
+    };
+    let close = move || {
+        ctx.close_overview();
+        set_timeout(move || ctx.editing.set(None), std::time::Duration::ZERO);
+    };
+    (move || {
+        if !ctx.overview.get() {
+            return ().into_any();
+        }
+        let editing = ctx.editing.get();
+        let (route, link): (&str, LinkPairs) = match &editing {
+            Some(p) => ("project-editor", vec![("project".into(), p.clone())]),
+            None => ("projects", Vec::new()),
+        };
+        let env = super::page_env();
+        let Some(screen) = ScreenHandle::open(route, super::untrack(env), &link) else {
+            return ().into_any();
+        };
+        let screen = super::at_home(screen, env);
+        screen.on_effect(move |effect| {
+            let ShellEffect::Navigate { route, link } = effect else {
+                return;
+            };
+            let get = |k: &str| link.iter().find(|(kk, _)| kk == k).map(|(_, v)| v.clone());
+            let project = || {
+                get("project").unwrap_or_else(|| {
+                    super::app().read(|s| s.projects.current_id().to_string())
+                })
+            };
+            match route.as_str() {
+                "projects" => ctx.editing.set(None),
+                "project-editor" => ctx.editing.set(Some(project())),
+                "chart-digitizer" => {
+                    close();
+                    super::open_chart_link(link.clone());
+                }
+                // the luminaire is the one in work (the app's, in the editor)
+                "luminaire" => {
+                    close();
+                    show_editor();
+                }
+                "interior" => {
+                    close();
+                    if let Some(floor) = get("floor") {
+                        open_item.0.run((project(), format!("floor-{floor}")));
+                    }
+                }
+                "sensors" => {
+                    close();
+                    let named = get("pick").and_then(|name| {
+                        super::app().read(|s| {
+                            s.projects.current().and_then(|p| {
+                                p.items
+                                    .iter()
+                                    .find(|i| i.name == name)
+                                    .map(|i| i.id.clone())
+                            })
+                        })
+                    });
+                    if let Some(item) = named {
+                        open_item.0.run((project(), item));
+                    }
+                }
+                _ => close(),
+            }
+        });
+        view! {
+            <div class="modal-overlay projects-overview"
+                on:click=move |ev| {
+                    let on_backdrop = ev
+                        .target()
+                        .zip(ev.current_target())
+                        .is_some_and(|(t, c)| t == c);
+                    if on_backdrop {
+                        close();
+                    }
+                }>
+                <div class="modal-content projects-dialog">
+                    <button class="chart-dialog-close projects-close" on:click=move |_| close()>"✕"</button>
+                    {move || ctx.notice.get().map(|n| view! { <p class="projects-overview-notice">{n}</p> })}
+                    {screen.view()}
+                </div>
+            </div>
+        }
+        .into_any()
+    })
+    .into_any()
 }

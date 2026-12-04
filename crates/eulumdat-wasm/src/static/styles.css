@@ -4429,3 +4429,21 @@ button.ui-section-head {
     font-size: 18px;
     cursor: pointer;
 }
+
+/* All projects and the project editor (shared screens, shell/projects.rs) */
+.projects-dialog {
+    position: relative;
+    width: min(1040px, 96vw);
+    max-width: none;
+    max-height: 92vh;
+    overflow-y: auto;
+    padding: 18px 20px 20px;
+    font-size: 13px;
+}
+
+.projects-dialog .projects-overview-notice {
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    background: var(--bg-tertiary, rgba(127, 127, 127, 0.12));
+}
