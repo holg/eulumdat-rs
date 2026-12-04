@@ -31,6 +31,9 @@ pub struct PlanSource {
     pub name: String,
     pub drawing: Drawing,
     pub picture: Option<Arc<String>>,
+    /// The page read (PDF; 0 otherwise) and how many the file has.
+    pub page: usize,
+    pub pages: usize,
 }
 
 /// What kind of plan a file is: `dxf`, `pdf`, `svg`, `ifc`, `dwg`, else a
@@ -194,9 +197,25 @@ fn decode(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), String> {
     Ok((rgba.into_raw(), w, h))
 }
 
-/// Read a plan file (bytes) into a drawing; `page` of a PDF.
-pub fn read_plan(name: &str, bytes: &[u8], page: usize) -> Result<PlanSource, String> {
+/// The page of a PDF most like a floor plan: the most room stamps, then the
+/// most lines (a plan set often opens with a site plan or a section).
+pub fn best_page(f: &eulumdat_digitize::pdf::PdfFile) -> usize {
+    (0..f.page_count().min(40))
+        .filter_map(|i| {
+            let items = f.page(i).ok()?;
+            let d = Drawing::from_pdf_page(&items);
+            let stamps = floorplan::stamps::find(&d).len();
+            Some(((stamps, d.segments.len()), i))
+        })
+        .max_by_key(|(k, i)| (*k, std::cmp::Reverse(*i)))
+        .map_or(0, |(_, i)| i)
+}
+
+/// Read a plan file (bytes) into a drawing; `page` of a PDF (`None`: the
+/// page most like a floor plan, [`best_page`]).
+pub fn read_plan(name: &str, bytes: &[u8], page: Option<usize>) -> Result<PlanSource, String> {
     let mut picture = None;
+    let (mut page_read, mut pages) = (0, 1);
     let drawing = match kind_of(name) {
         "dxf" => Drawing::from_dxf(bytes).map_err(|e| e.to_string())?,
         "dwg" => return Err(eulumdat_digitize::dxf::DxfError::Dwg.to_string()),
@@ -204,9 +223,13 @@ pub fn read_plan(name: &str, bytes: &[u8], page: usize) -> Result<PlanSource, St
         "ifc" => return Err("an IFC model is read as a building".into()),
         "pdf" => {
             let f = eulumdat_digitize::pdf::PdfFile::open(bytes).map_err(|e| e.to_string())?;
-            let items = f
-                .page(page.min(f.page_count().saturating_sub(1)))
-                .map_err(|e| e.to_string())?;
+            pages = f.page_count().max(1);
+            page_read = match page {
+                Some(p) => p.min(pages - 1),
+                None if pages > 1 => best_page(&f),
+                None => 0,
+            };
+            let items = f.page(page_read).map_err(|e| e.to_string())?;
             let decode_jpeg = |j: &[u8]| {
                 decode(j)
                     .ok()
@@ -233,6 +256,8 @@ pub fn read_plan(name: &str, bytes: &[u8], page: usize) -> Result<PlanSource, St
         name: name.to_string(),
         drawing,
         picture,
+        page: page_read,
+        pages,
     })
 }
 

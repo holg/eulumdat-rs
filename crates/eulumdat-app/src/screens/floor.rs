@@ -628,7 +628,7 @@ impl FloorPart {
             "floor_plan",
             move |job| {
                 job.progress(0.2, "plan");
-                fp::read_plan(&name, &bytes, 0).map(|src| (src, bytes))
+                fp::read_plan(&name, &bytes, None).map(|src| (src, bytes))
             },
             |m, result, cx| match result {
                 Ok((src, bytes)) => m.take_plan(src, bytes, cx),
@@ -651,7 +651,8 @@ impl FloorPart {
         };
         self.project = env.app.read(|s| s.projects.current_id().to_string());
         let kind = fp::kind_of(&src.name);
-        let r = fp::first_placement(&src.drawing, kind, document.clone());
+        let mut r = fp::first_placement(&src.drawing, kind, document.clone());
+        r.page = src.page;
         let notes = src.drawing.notes.join("; ");
         let picture = src.drawing.ink.is_some();
         let unknown = r.scale_from == "unknown";
@@ -770,6 +771,8 @@ impl FloorPart {
             name: src.name.clone(),
             drawing,
             picture: src.picture.clone(),
+            page: src.page,
+            pages: src.pages,
         }));
         let at = self.plan.as_ref().map_or(0, |p| Arc::as_ptr(p) as usize);
         self.kept.dims = Some((at, dims.clone()));
@@ -1030,7 +1033,7 @@ impl FloorPart {
             "floor_plan",
             move |job| {
                 job.progress(0.2, "plan");
-                let mut src = fp::read_plan(&name, &bytes, r.page)?;
+                let mut src = fp::read_plan(&name, &bytes, Some(r.page))?;
                 fp::with_texts(&mut src.drawing, &r.texts);
                 Ok::<_, String>((r.document, src))
             },
@@ -1451,7 +1454,81 @@ impl FloorPart {
                 )
             };
             ui.hint(format!("{} · {info}", src.name)).id("plan_info");
+            // a PDF of several pages: which one is the plan
+            if src.pages > 1 {
+                let options: Vec<Opt> = (0..src.pages)
+                    .map(|p| {
+                        Opt::new(
+                            p.to_string(),
+                            fill(
+                                &t.page_of,
+                                &[
+                                    ("{n}", (p + 1).to_string()),
+                                    ("{of}", src.pages.to_string()),
+                                ],
+                            ),
+                        )
+                    })
+                    .collect();
+                ui.choice("page", &t.page, &src.page.to_string(), options)
+                    .hook("floor-page")
+                    .on_change(|m, key, cx| {
+                        if let Ok(p) = key.parse() {
+                            m.read_page(p, cx);
+                        }
+                    });
+            }
         }
+    }
+
+    /// Another page of the plan's PDF: read and placed as a plan of its own
+    /// (its scale and turn may differ; the floor's rooms stay).
+    fn read_page(&mut self, page: usize, cx: &mut Cx<'_, Self>) {
+        let Some(r) = self.floor.plan.clone() else {
+            return;
+        };
+        if self.plan.as_ref().is_some_and(|p| p.page == page) {
+            return;
+        }
+        let item = cx.env.app.read(|s| {
+            s.projects
+                .current()
+                .and_then(|p| p.items.iter().find(|i| i.id == r.document).cloned())
+        });
+        let Some((name, bytes)) = item.and_then(|i| Some((i.name.clone(), i.document_bytes()?)))
+        else {
+            return;
+        };
+        let t = &cx.env.locale.zonal_designer.floor;
+        self.say(fill(&t.reading, &[("{name}", name.clone())]), Tone::Normal);
+        cx.spawn(
+            "floor_plan",
+            move |job| {
+                job.progress(0.2, "plan");
+                fp::read_plan(&name, &bytes, Some(page))
+            },
+            |m, result, cx| match result {
+                Ok(src) => {
+                    let Some(old) = m.floor.plan.clone() else {
+                        return;
+                    };
+                    let mut r = fp::first_placement(&src.drawing, &old.kind, old.document.clone());
+                    r.page = src.page;
+                    r.close_gaps = old.close_gaps;
+                    r.opacity = old.opacity;
+                    m.floor.plan = Some(r);
+                    m.plan_of = old.document;
+                    m.plan = Some(Arc::new(src));
+                    m.kept.finder = None;
+                    m.kept.dims = None;
+                    m.status = None;
+                }
+                Err(why) => {
+                    let t = &cx.env.locale.zonal_designer.floor;
+                    m.say(fill(&t.failed, &[("{error}", why)]), Tone::Error);
+                }
+            },
+        );
     }
 
     /// A building model opened: which storey becomes the floor.

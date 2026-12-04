@@ -252,12 +252,27 @@ fn measure(
 /// vector drawing's marks may be slanted ticks and shorter (a third of the
 /// text's height; a picture's must be most of it: an arrowhead is shorter).
 pub fn find(d: &Drawing) -> Vec<Dimension> {
+    // the values of a room stamp (area, perimeter, height in a table) are
+    // no dimensions
+    let stamps = super::stamps::find(d);
+    let texts: Vec<Label> = d
+        .texts
+        .iter()
+        .filter(|t| {
+            let b = t.bounds();
+            let c = ((b.0 + b.2) / 2.0, (b.1 + b.3) / 2.0);
+            !stamps.iter().any(|st| {
+                c.0 >= st.bbox.0 && c.0 <= st.bbox.2 && c.1 >= st.bbox.1 && c.1 <= st.bbox.3
+            })
+        })
+        .cloned()
+        .collect();
     if d.ink.is_none() {
         let mut lines = axis_lines(d);
         lines.extend(ticks(d));
-        find_marked(&d.texts, &lines, 0.35)
+        find_marked(&texts, &lines, 0.35)
     } else {
-        find_in(&d.texts, &axis_lines(d))
+        find_in(&texts, &axis_lines(d))
     }
 }
 

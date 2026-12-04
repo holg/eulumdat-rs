@@ -14,7 +14,7 @@ fn plan_file(name: &str) -> Vec<u8> {
 
 #[test]
 fn layers_follow_the_floors_changes() {
-    let src = read_plan("floor_mm.dxf", &plan_file("floor_mm.dxf"), 0).unwrap();
+    let src = read_plan("floor_mm.dxf", &plan_file("floor_mm.dxf"), None).unwrap();
     let d = &src.drawing;
     let mut r = first_placement(d, "dxf", "doc".into());
     assert_eq!(r.scale_from, "units:mm");
@@ -35,7 +35,7 @@ fn every_kind_of_plan_reads() {
         ("floor_scan.pdf", "pdf"),
     ] {
         assert_eq!(kind_of(name), kind);
-        let src = read_plan(name, &plan_file(name), 0).unwrap_or_else(|e| panic!("{name}: {e}"));
+        let src = read_plan(name, &plan_file(name), None).unwrap_or_else(|e| panic!("{name}: {e}"));
         let r = first_placement(&src.drawing, kind, String::new());
         // the drawing lies at 0, 0; the building is 32 m long (a sheet
         // adds its frame and title block; pictures: a guessed scale)
@@ -51,7 +51,7 @@ fn every_kind_of_plan_reads() {
         assert!(!svg.contains("non-scaling-stroke"), "{name}");
         assert_eq!(svg.contains("<image href=\"data:image/"), picture, "{name}");
     }
-    assert!(read_plan("x.dwg", b"AC1027", 0).is_err());
+    assert!(read_plan("x.dwg", b"AC1027", None).is_err());
 }
 
 #[test]

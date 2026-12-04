@@ -276,6 +276,8 @@ pub struct RoomFinder {
     pub bridges: Vec<((f64, f64), (f64, f64))>,
     /// Width and height (cells) of what is drawn, without the margin.
     content: (usize, usize),
+    /// The margin round what is drawn (cells).
+    margin: usize,
     /// Per cell the classes of wall drawn on it (a bit each); `wall` is
     /// this at [`BASE`].
     bits: Vec<u16>,
@@ -543,6 +545,7 @@ impl RoomFinder {
                 ((b.2 - b.0) / cell).ceil() as usize,
                 ((b.3 - b.1) / cell).ceil() as usize,
             ),
+            margin: (margin / cell).floor() as usize,
             slanted: d
                 .segments
                 .iter()
@@ -557,11 +560,24 @@ impl RoomFinder {
             levels,
             stamps: Vec::new(),
         };
-        let lines = f.lines.clone();
-        for l in &lines {
+        // strong walls first: thin lines crossing them are markers
+        for l in f.lines.clone().iter().filter(|l| l.class == STRONG) {
             f.draw_line(l);
         }
-        for (rings, class) in &fills {
+        for (rings, class) in fills.iter().filter(|(_, c)| *c == STRONG) {
+            f.fill_polygon(rings, *class);
+        }
+        let markers = f.markers();
+        let mut k = 0;
+        f.lines.retain(|_| {
+            k += 1;
+            !markers[k - 1]
+        });
+        let lines = f.lines.clone();
+        for l in lines.iter().filter(|l| l.class != STRONG) {
+            f.draw_line(l);
+        }
+        for (rings, class) in fills.iter().filter(|(_, c)| *c != STRONG) {
             f.fill_polygon(rings, *class);
         }
         if let Some(i) = ink {
@@ -661,6 +677,76 @@ impl RoomFinder {
             self.x0 + ((i % self.w) as f64 + 0.5) * self.cell,
             self.y0 + ((i / self.w) as f64 + 0.5) * self.cell,
         )
+    }
+
+    /// Thin lines that are no walls but marks over the plan: a line that
+    /// crosses strong walls twice or more along its length (a section line,
+    /// a grid axis), and long slanted lines crossing each other (the "X" of
+    /// a void or a shaft).
+    fn markers(&self) -> Vec<bool> {
+        let n = self.lines.len();
+        let mut out = vec![false; n];
+        for (k, l) in self.lines.iter().enumerate() {
+            if l.class == STRONG {
+                continue;
+            }
+            let d = sub(l.b, l.a);
+            let length = len(d);
+            if length < 1.0 {
+                continue;
+            }
+            let u = unit(d);
+            let side = (-u.1 * 2.0 * self.cell, u.0 * 2.0 * self.cell);
+            let strong = |p: (f64, f64)| {
+                self.idx(p.0, p.1)
+                    .is_some_and(|i| self.bits[i] & (1 << STRONG) != 0)
+            };
+            // runs of samples inside a wall that lies across the line
+            let steps = (length / self.cell).ceil() as usize;
+            let (mut crossings, mut inside) = (0, false);
+            for i in 0..=steps {
+                let t = i as f64 / steps as f64 * length;
+                if t < 0.3 || t > length - 0.3 {
+                    continue;
+                }
+                let p = (l.a.0 + u.0 * t, l.a.1 + u.1 * t);
+                let across = strong(p)
+                    && strong((p.0 + side.0, p.1 + side.1))
+                    && strong((p.0 - side.0, p.1 - side.1));
+                if across && !inside {
+                    crossings += 1;
+                }
+                inside = across;
+            }
+            if crossings >= 2 {
+                out[k] = true;
+            }
+        }
+        // the X: two long slanted thin lines crossing in their middle parts
+        let slanted = |l: &Line| {
+            let u = unit(sub(l.b, l.a));
+            l.class != STRONG
+                && len(sub(l.b, l.a)) >= 1.5
+                && u.0.abs().min(u.1.abs()) > 10f64.to_radians().sin()
+        };
+        let diag: Vec<usize> = (0..n).filter(|&k| slanted(&self.lines[k])).collect();
+        for (i, &a) in diag.iter().enumerate() {
+            for &b in &diag[i + 1..] {
+                let (p, q) = (&self.lines[a], &self.lines[b]);
+                let (r, s) = (sub(p.b, p.a), sub(q.b, q.a));
+                let den = cross(r, s);
+                if den.abs() < 1e-9 {
+                    continue;
+                }
+                let w = sub(q.a, p.a);
+                let (t, v) = (cross(w, s) / den, cross(w, r) / den);
+                if (0.2..=0.8).contains(&t) && (0.2..=0.8).contains(&v) {
+                    out[a] = true;
+                    out[b] = true;
+                }
+            }
+        }
+        out
     }
 
     fn mark(&mut self, i: usize, class: u8) {
@@ -1348,6 +1434,47 @@ impl RoomFinder {
         (agree >= 3 && 2 * agree > ratios.len()).then(|| (median.sqrt(), agree))
     }
 
+    /// Half or more of the region's edge runs along strong walls (fills,
+    /// heavy lines: [`STRONG`]), not along thin lines alone.
+    fn walled(&self, cells: &[usize]) -> bool {
+        let (mut edge, mut strong) = (0usize, 0usize);
+        for &c in cells {
+            let (x, y) = (c % self.w, c / self.w);
+            let mut wall = false;
+            let mut hard = false;
+            for j in [
+                (x > 0).then(|| c - 1),
+                (x + 1 < self.w).then(|| c + 1),
+                (y > 0).then(|| c - self.w),
+                (y + 1 < self.h).then(|| c + self.w),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                if self.wall[j] {
+                    wall = true;
+                    hard |= self.bits[j] & (1 << STRONG) != 0;
+                }
+            }
+            if wall {
+                edge += 1;
+                strong += hard as usize;
+            }
+        }
+        edge > 0 && 2 * strong >= edge
+    }
+
+    /// The region reaches within 2 % of the drawing's edge (a title block, a
+    /// legend against the sheet's frame).
+    fn at_edge(&self, cells: &[usize]) -> bool {
+        let (x0, y0, bw, bh) = self.bbox(cells, 0);
+        let m = self.margin;
+        let (cw, ch) = self.content;
+        let tol_x = cw / 50 + 1;
+        let tol_y = ch / 50 + 1;
+        x0 <= m + tol_x || y0 <= m + tol_y || x0 + bw + tol_x >= m + cw || y0 + bh + tol_y >= m + ch
+    }
+
     /// The cells of base room `r` with what joined it.
     fn room_cells(&self, an: &Analysis, r: usize) -> Vec<usize> {
         let mut cells = an.regions[r].cells.clone();
@@ -1446,7 +1573,7 @@ impl RoomFinder {
             chosen.push((room, st.at));
         }
 
-        let mut found: Vec<(RoomOutline, (f64, f64))> = Vec::new();
+        let mut found: Vec<(RoomOutline, (f64, f64), bool, Vec<usize>)> = Vec::new();
         for (k, reg) in an.regions.iter().enumerate() {
             if an.owner[k] != Some(k) {
                 continue;
@@ -1495,11 +1622,23 @@ impl RoomFinder {
                 continue;
             }
             // a stamp in it names it
-            if let Some(st) = self.stamps.iter().find(|st| inside(&room.polygon, st.at)) {
+            let stamped = self.stamps.iter().find(|st| inside(&room.polygon, st.at));
+            if let Some(st) = stamped {
                 Self::stamp_room(&mut room, &st.stamp);
             }
-            found.push((room, inner));
+            found.push((room, inner, stamped.is_some(), cells));
         }
+        // a plan whose rooms carry stamps: a region without one is a room
+        // when walls bound it (not the thin lines of dimension chains, a
+        // title block, a legend) and it lies off the drawing's edge
+        let with_stamps = chosen.len() + found.iter().filter(|f| f.2).count();
+        let mut found: Vec<(RoomOutline, (f64, f64))> = found
+            .into_iter()
+            .filter(|(_, _, stamped, cells)| {
+                *stamped || with_stamps < 3 || (self.walled(cells) && !self.at_edge(cells))
+            })
+            .map(|(r, inner, _, _)| (r, inner))
+            .collect();
         // regions inside another's outline: furniture, columns, a table in
         // a room (small: those are no rooms) or a sheet border round the
         // building (what is inside is a large part of it: no room)
@@ -2137,7 +2276,7 @@ impl RoomFinder {
                 room.stated_area.get_or_insert(a);
             } else if let Some(h) = stated_height(s) {
                 room.stated_height.get_or_insert(h);
-            } else if is_word(s) {
+            } else if is_word(s) && !level_label(s) {
                 words.push(t);
             } else if room_number(s) {
                 numbers.push(t);
@@ -2160,8 +2299,10 @@ impl RoomFinder {
             .filter(|t| t.3 >= 0.75 * top)
             .min_by(|a, b| near(a).total_cmp(&near(b)));
         let mut name: Vec<&str> = best.iter().map(|t| t.0.trim()).collect();
-        // a room number goes with a name (or stands alone)
-        if let Some(n) = numbers.first() {
+        // a room number goes with a name (or stands alone); a small one is
+        // the raised "2" of an "m²" written apart
+        let size = best.map_or(0.0, |t| t.3);
+        if let Some(n) = numbers.iter().find(|n| n.3 >= 0.7 * size) {
             if !name.iter().any(|w| w.contains(n.0.trim())) {
                 name.push(n.0.trim());
             }
@@ -2320,6 +2461,22 @@ fn is_word(s: &str) -> bool {
     let letters = chars.iter().filter(|c| c.is_alphabetic()).count();
     // a word broken at the line's end belongs to a note
     letters >= 2 && 2 * letters > chars.len() && !s.trim_end().ends_with('-')
+}
+
+/// A level or height mark, no room's name: "OKFF", "OKRD -0,445",
+/// "UK Decke", "BRH: 0.95", "üNN", "NHN", "FFL", "SSL".
+fn level_label(s: &str) -> bool {
+    const MARKS: &[&str] = &[
+        "okff", "okrf", "okrd", "okfb", "ukrd", "ukrf", "ukfd", "uk", "ok", "brh", "ffb", "rfb",
+        "fbok", "nn", "nhn", "ünn", "unn", "ffl", "sfl", "ssl", "tos", "bos", "rok", "fok",
+    ];
+    let first: String = s
+        .trim_start_matches(|c: char| !c.is_alphabetic())
+        .chars()
+        .take_while(|c| c.is_alphabetic())
+        .collect::<String>()
+        .to_lowercase();
+    MARKS.contains(&first.as_str())
 }
 
 /// A room number: digits with points, hyphens or slashes, perhaps a
@@ -2655,6 +2812,23 @@ mod tests {
         assert_eq!(d[2 * w + 3], 0.0);
         assert_eq!(d[2 * w + 5], 4.0);
         assert_eq!(d[0], 9.0 + 4.0);
+    }
+
+    #[test]
+    fn level_marks_are_no_names() {
+        for t in [
+            "OKFF",
+            "OKRD -0,445",
+            "UK Decke",
+            "BRH: 0.95",
+            "üNN",
+            "+62,16 üNN",
+        ] {
+            assert!(level_label(t), "{t}");
+        }
+        for t in ["Büro", "Okapi-Raum", "Flur", "Ukulele", "WC-H"] {
+            assert!(!level_label(t), "{t}");
+        }
     }
 
     #[test]

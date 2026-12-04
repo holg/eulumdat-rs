@@ -2437,6 +2437,7 @@
       "rd_hint": "A picture does not say its scale: read its texts (room names and written dimensions) or set the scale by two points.",
       "scale_dims": "from {n} dimensions ({list})",
       "scale_stamps": "from the stated areas of {n} room stamps (check it with two points)",
+      "page_of": "{n} of {of}",
       "scale_stretch": "not to scale, sized by {n} dimensions ({list}): across {x} cm, down {y} cm per unit",
       "room_hatched": "This area is hatched (ground, not dug out, or not part of the building): no room. Draw it if it is one.",
       "fx_bathtub": "Bathtub",

@@ -2437,6 +2437,7 @@
       "rd_hint": "Uma imagem não informa sua escala: leia seus textos (nomes dos ambientes e cotas escritas) ou defina a escala por dois pontos.",
       "scale_dims": "de {n} cotas ({list})",
       "scale_stamps": "a partir das áreas indicadas em {n} carimbos de ambiente (confira com dois pontos)",
+      "page_of": "{n} de {of}",
       "scale_stretch": "fora de escala, medido por {n} cotas ({list}): {x} cm na horizontal, {y} cm na vertical por unidade",
       "room_hatched": "Esta área está hachurada (terreno, não escavada ou fora do edifício): não é um ambiente. Desenhe-a se for.",
       "fx_bathtub": "Banheira",
