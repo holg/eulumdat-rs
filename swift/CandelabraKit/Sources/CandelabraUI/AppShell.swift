@@ -225,7 +225,7 @@ public final class AppShell {
         let session = GlobeSession()
         var env = env
         env.stored = kept.all
-        guard let panel = try? session.panel(env: env.json, asking: asker?.title) else { return nil }
+        guard let panel = try? session.panel(env: env.json, asking: asker?.title, link: links["globe"] ?? "") else { return nil }
         let store = ScreenStore(session: panel)
         store.kept = kept
         store.onEffect = { [weak self, weak store] effect in

@@ -601,6 +601,18 @@ pub fn screen_routes() -> Vec<String> {
         .collect()
 }
 
+/// A link ("k=v&k=v", with or without a leading # or ?) as the screens
+/// take it.
+pub(crate) fn link_pairs(link: &str) -> Vec<(String, String)> {
+    link.trim_start_matches(['#', '?'])
+        .split('&')
+        .filter_map(|kv| {
+            let (k, v) = kv.split_once('=')?;
+            Some((k.to_string(), v.to_string()))
+        })
+        .collect()
+}
+
 /// Open a screen by its route, in the state of a link
 /// (`scene=office&mode=points`); `env` as for [`ScreenSession::set_env`].
 #[uniffi::export]
@@ -610,14 +622,7 @@ pub fn open_screen(
     link: String,
 ) -> Result<Arc<ScreenSession>, CandelabraError> {
     let env = env_from_json(&env)?;
-    let pairs: Vec<(String, String)> = link
-        .trim_start_matches(['#', '?'])
-        .split('&')
-        .filter_map(|kv| {
-            let (k, v) = kv.split_once('=')?;
-            Some((k.to_string(), v.to_string()))
-        })
-        .collect();
+    let pairs = link_pairs(&link);
     eulumdat_app::screens::open(&route, env, &pairs)
         .map(ScreenSession::new)
         .ok_or(CandelabraError::InvalidInput {

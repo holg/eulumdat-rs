@@ -96,15 +96,16 @@ impl GlobeSession {
         self: Arc<Self>,
         env: String,
         asking: Option<String>,
+        link: String,
     ) -> Result<Arc<ScreenSession>, CandelabraError> {
         let env = crate::screens::env_from_json(&env)?;
-        let session = ScreenSession::with_model(
-            env,
-            GlobePanel {
-                asking,
-                ..Default::default()
-            },
+        // opened like every screen: the kept layers, the link's place and map
+        let mut model = <GlobePanel as eulumdat_app::ui::Screen>::open(
+            &env,
+            &crate::screens::link_pairs(&link),
         );
+        model.asking = asking;
+        let session = ScreenSession::with_model(env, model);
         // flights are answered here (the panel is locked: only the
         // globe's state is taken)
         let globe = Arc::downgrade(&self);
