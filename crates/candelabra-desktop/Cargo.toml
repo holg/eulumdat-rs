@@ -37,8 +37,8 @@ eulumdat-bevy = { path = "../eulumdat-bevy", default-features = false, features 
 eulumdat-i18n.workspace = true
 # the Light scene: the web's viewer and path tracer, on this app's wgpu device
 eulumdat-rt = { workspace = true, features = ["native"] }
-eulumdat-tm25.workspace = true
 eulumdat-scene = { workspace = true, features = ["l3d"] }
+eulumdat-tm25.workspace = true
 # reports: Typst in Rust
 eulumdat-typst = { workspace = true, features = ["compile"] }
 fontdb = "0.23"
