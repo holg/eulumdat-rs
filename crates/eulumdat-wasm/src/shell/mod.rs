@@ -55,7 +55,6 @@ pub use compare::{compare_tab, link_wants_sensors, template_luminaire, CompareRe
 pub use daylight::daylight_page;
 pub(crate) use daylight::place_of;
 pub use emergency::emergency_standard;
-pub(crate) use goniometer::take_tm25_stash;
 pub use goniometer::{goniometer_page, goniometer_tab};
 pub use interior::{interior_designer, open_floor, set_interior_hash};
 pub use lisp::tool_tab;

@@ -1,36 +1,28 @@
-//! The TM-25 ray viewer in the native apps (capability [`CAP_TM25`], what
-//! tm25.eu shows on the web): the shell runs eulumdat-bevy's
-//! `Tm25ViewerPlugin` in a view of its own and hosts this panel beside it:
-//! the ray file, what it holds, how the rays are shown (the viewer's own
-//! settings, [`Tm25View`]), and the files made of it (the far field as LDT /
-//! IES / ATLA, the spectrum, LightTools ray subsets, the quality report);
-//! the far field can become the app's luminaire.
+//! The TM-25 ray viewer's panel (what tm25.eu shows): it reads the ray file
+//! (in pieces, beside the UI; a native shell hands its file over as a
+//! stream, [`Screen::stream`], the web page reads big files in slices
+//! itself, [`Tm25Panel::take_read`]) with eulumdat-tm25's [`viewer`]
+//! module and shows what it holds (quality, far field, cross sections,
+//! irradiance, horticulture, UV, spectrum), the luminance map, the files
+//! made of it (the far field as LDT / IES / ATLA, the spectrum, LightTools
+//! ray subsets, the quality report, the PDF report); the far field can
+//! become the app's luminaire, the kept rays the goniometer's source; the
+//! channel mixer ([`mixer`]) turns blue and yellow ray files of a white LED
+//! into one.
 //!
-//! The host hands over what the viewer says ([`Tm25Panel::take_viewer`]:
-//! the file, how far its reading is, its status (the analysis: quality,
-//! far field, cross sections, irradiance, horticulture, UV, spectrum), its
-//! files, the luminance map of the camera view), follows
-//! [`Tm25Panel::settings`] after the panel's events (it writes them into the
-//! viewer) and answers the intents ([`intent`]). The web page of the viewer
-//! (`?wasm=tm25`) hosts this panel too; there the viewer runs as a lazily
-//! loaded bundle and talks through the browser's storage.
-//!
-//! Also here: the channel mixer ([`mixer`]: blue and yellow ray files of a
-//! white LED into one), the PDF report and the hand-over of the kept rays to
-//! the goniometer.
-//!
-//! Where no viewer runs beside it (a shell without [`CAP_TM25`]: Android,
-//! HarmonyOS) the panel reads ray files itself ([`Tm25Panel::reads_itself`],
-//! eulumdat-tm25's [`viewer`] module, the same code the viewer runs): in
-//! pieces, beside the UI, a native shell's file as a stream
-//! ([`Screen::stream`]); the status, the files and the luminance map (seen
-//! from a direction set in the panel) are made here.
+//! A shell with [`CAP_TM25`] draws the rays beside it with the Light
+//! scene's engine (`eulumdat_rt::rays`): it follows [`Tm25Panel::rays`],
+//! [`Tm25Panel::settings`] and [`Tm25Panel::plane`] and tells the panel
+//! where its camera looks from ([`Tm25Panel::set_camera_dir`]); the panel
+//! then offers the display settings and makes the luminance map from that
+//! camera ([`Tm25Panel::beside_a_view`]). Without a view (`tm25-panel` by
+//! itself) the map is seen from a direction set in the panel.
 
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use eulumdat_tm25::viewer::{self, LoadedRays};
+use eulumdat_tm25::viewer::{self, IrradianceGrid, LoadedRays};
 
 use crate::ui::node::{Column, Row};
 use crate::ui::{fill, Cx, Effect, Env, FileStream, LinkPairs, Opt, Resource, Screen, Tone, Ui};
@@ -41,7 +33,8 @@ pub mod mixer;
 use analysis::{colours, line_chart, short, Analysis, CameraView, LuminanceMap, Series, CHART};
 use mixer::{MixChannel, Mixer, SolveError};
 
-/// A shell that runs the TM-25 viewer.
+/// A shell that draws the TM-25 rays beside the panel (the Light scene's
+/// engine).
 pub const CAP_TM25: &str = "tm25";
 
 /// The ray files the viewer reads.
@@ -53,35 +46,6 @@ pub const TM25_FILES: [&str; 4] = [".tm25ray", ".TM25RAY", ".ray", ".RAY"];
 pub const SAMPLE: &[u8] = include_bytes!("../../demo/two_colours.TM25RAY");
 /// Its file name.
 pub const SAMPLE_NAME: &str = "two_colours.TM25RAY";
-
-/// The sample written where the shell can open it by its path (the
-/// viewer streams files from disk): the system's folder for passing files.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn sample_file() -> std::io::Result<std::path::PathBuf> {
-    let dir = std::env::temp_dir().join("candelabra");
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join(SAMPLE_NAME);
-    std::fs::write(&path, SAMPLE)?;
-    Ok(path)
-}
-
-/// The intents of the panel.
-pub mod intent {
-    /// The shell's file dialog for a ray file.
-    pub const OPEN: &str = "tm25_open";
-    /// Open the sample ray file ([`super::sample_file`]).
-    pub const SAMPLE: &str = "tm25_sample";
-    /// Save a file only the viewer has: `{kind}` = `lighttools`,
-    /// `lighttools_sampled` (binary ray subsets).
-    pub const SAVE: &str = "tm25_save";
-    /// Open the mixer's file in the viewer: `{name, resource}` (the
-    /// resource holds the TM-25 bytes).
-    pub const OPEN_MIX: &str = "tm25_open_mix";
-    /// The kept rays as the goniometer's near-field source: the shell takes
-    /// them from the viewer (its file `gonio`), hands them over
-    /// ([`crate::screens::goniometer::hand_over`]) and opens the goniometer.
-    pub const GONIOMETER: &str = "tm25_goniometer";
-}
 
 /// How the rays are coloured (eulumdat-tm25's [`viewer::ColorMode`]).
 pub use eulumdat_tm25::viewer::ColorMode as ColourBy;
@@ -225,10 +189,8 @@ pub struct Tm25Panel {
     pub reading: Vec<(String, Reading)>,
     /// The name of the bin spectrum file being read.
     pub spectrum_name: String,
-    /// The panel reads ray files itself: no viewer runs beside it (a shell
-    /// without [`CAP_TM25`]). It keeps the rays it read and makes the
-    /// status, the files and the luminance map.
-    pub reads_itself: bool,
+    /// The rays read (the status, the files and the luminance map are made
+    /// of them).
     pub rays: Option<Rays>,
     /// Where the luminance map is seen from when the panel reads itself:
     /// the C-plane and the angle from the axis (degrees).
@@ -236,6 +198,16 @@ pub struct Tm25Panel {
     pub view_gamma: f32,
     /// What its own status and map were last made for.
     made: (u64, u64),
+    /// A 3D view of the rays is drawn beside the panel by the shell (the
+    /// Light scene's engine, `eulumdat_rt::rays`): the display settings
+    /// are offered and the luminance map is seen from the view's camera
+    /// ([`Self::camera_dir`]).
+    pub has_view: bool,
+    /// Where the view's camera looks from (TM-25 frame, from the source
+    /// towards it; the host's, [`Self::set_camera_dir`]).
+    pub camera_dir: Option<[f32; 3]>,
+    /// The irradiance plane the status was made with (what the view draws).
+    pub plane: Option<Arc<IrradianceGrid>>,
 }
 
 /// The counts of rays drawn offered.
@@ -251,72 +223,7 @@ fn count_text(n: usize) -> String {
     }
 }
 
-/// What the viewer says (a host's copy of eulumdat-bevy's `HostState`):
-/// the file read or shown, reading and how far (rays read, rays in the
-/// file), why it failed, and the status and files of the loaded file as
-/// the viewer writes them (JSON; only when they changed).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ViewerState {
-    pub file: Option<String>,
-    pub busy: bool,
-    pub progress: Option<(u64, u64)>,
-    pub error: Option<String>,
-    pub status: Option<String>,
-    pub exports: Option<String>,
-    /// The luminance map (JSON; empty: none) and the camera view (JSON;
-    /// empty: off), when they changed.
-    pub luminance: Option<String>,
-    pub camera_view: Option<String>,
-}
-
 impl Tm25Panel {
-    /// What the viewer says (the host's, a few times a second). Whether
-    /// anything changed.
-    pub fn take_viewer(&mut self, v: ViewerState) -> bool {
-        let mut changed = false;
-        if let Some(file) = v.file {
-            if self.file.as_ref() != Some(&file) {
-                self.file = Some(file);
-                changed = true;
-            }
-        }
-        let loading = v.busy.then(|| {
-            v.progress
-                .filter(|(_, total)| *total > 0)
-                .map(|(done, total)| done as f32 / total as f32)
-        });
-        if loading != self.loading {
-            self.loading = loading;
-            changed = true;
-        }
-        let error = v.error.unwrap_or_default();
-        if error != self.error {
-            self.error = error;
-            changed = true;
-        }
-        if let Some(status) = v.status {
-            self.info = Tm25Info::from_status(&status);
-            self.analysis = Analysis::from_status(&status).map(Arc::new);
-            self.status = Some(Arc::new(status));
-            changed = true;
-        }
-        if let Some(exports) = v.exports {
-            self.exports = Tm25Exports::from_json(&exports);
-            self.exports_raw = Some(Arc::new(exports));
-            changed = true;
-        }
-        if let Some(json) = v.luminance {
-            self.luminance = LuminanceMap::from_json(&json).map(Arc::new);
-            self.luminance_raw = (!json.is_empty()).then(|| Arc::new(json));
-            changed = true;
-        }
-        if let Some(json) = v.camera_view {
-            self.camera_view = CameraView::from_json(&json);
-            changed = true;
-        }
-        changed
-    }
-
     /// Another file is opened (its name): what was read of the last one
     /// goes (the settings and the mixer stay).
     pub fn new_file(&mut self, name: String) {
@@ -327,11 +234,87 @@ impl Tm25Panel {
             mixer: std::mem::take(&mut self.mixer),
             exposure_s: self.exposure_s,
             reading: std::mem::take(&mut self.reading),
-            reads_itself: self.reads_itself,
             view_c: self.view_c,
             view_gamma: self.view_gamma,
+            has_view: self.has_view,
+            camera_dir: self.camera_dir,
             ..Self::default()
         };
+    }
+
+    /// The panel of a shell that draws the rays itself beside it (the
+    /// Light scene's engine): it reads the files, the shell follows
+    /// [`Self::rays`], [`Self::settings`] and [`Self::plane`] and tells it
+    /// where its camera looks from ([`Self::set_camera_dir`]).
+    pub fn beside_a_view() -> Self {
+        Self {
+            has_view: true,
+            ..Self::default()
+        }
+    }
+
+    /// The view's camera looks from `towards` (TM-25 frame, unit): taken
+    /// when it turned by more than half a degree (the luminance map is
+    /// made anew then). Whether it was taken.
+    pub fn set_camera_dir(&mut self, towards: [f32; 3]) -> bool {
+        let moved = self.camera_dir.is_none_or(|d| {
+            d[0] * towards[0] + d[1] * towards[1] + d[2] * towards[2] < 0.5f32.to_radians().cos()
+        });
+        if moved {
+            self.camera_dir = Some(towards);
+        }
+        moved
+    }
+
+    /// Read this ray file (the shell's own way to a file: a link's, a
+    /// dropped one); as a picked one.
+    pub fn read_file(
+        &mut self,
+        name: String,
+        size: u64,
+        reader: FileStream,
+        cx: &mut Cx<'_, Self>,
+    ) {
+        self.read(name, size, reader, cx);
+    }
+
+    /// The picked ray file of `token`, if the panel is to read one (a shell
+    /// that reads it itself asks: the web, in slices of the browser's file).
+    pub fn rays_to_read(&self, token: &str) -> Option<String> {
+        self.reading.iter().find_map(|(t, r)| match r {
+            Reading::Rays(name) if t == token => Some(name.clone()),
+            _ => None,
+        })
+    }
+
+    /// The shell reads this ray file itself (`token`: the picked one's,
+    /// empty for its own); the panel shows it is being read.
+    pub fn reading_outside(&mut self, token: &str, name: String) {
+        self.reading.retain(|(t, _)| t != token);
+        self.new_file(name);
+    }
+
+    /// How far the shell's own reading is (0–1).
+    pub fn read_progress(&mut self, fraction: f32) {
+        if self.loading.is_some() {
+            self.loading = Some(Some(fraction.clamp(0.0, 1.0)));
+        }
+    }
+
+    /// What the shell's own reading gave.
+    pub fn take_read(&mut self, result: Result<LoadedRays, String>) {
+        self.loading = None;
+        match result {
+            Ok(l) => {
+                let exports = viewer::exports_json(&l);
+                self.exports = Tm25Exports::from_json(&exports);
+                self.exports_raw = Some(Arc::new(exports));
+                self.rays = Some(Rays(Arc::new(l)));
+                self.made = (0, 0);
+            }
+            Err(e) if e == viewer::STOPPED => {}
+            Err(e) => self.error = e,
+        }
     }
 
     /// Read a ray file beside the UI (the panel reads itself): in pieces,
@@ -392,25 +375,30 @@ impl Tm25Panel {
         ));
         if status_key != self.made.0 {
             self.made.0 = status_key;
-            let grid = s.irradiance(&l);
-            let status = viewer::status_json(&l, grid.as_ref());
+            let grid = s.irradiance(&l).map(Arc::new);
+            let status = viewer::status_json(&l, grid.as_deref());
             self.info = Tm25Info::from_status(&status);
             self.analysis = Analysis::from_status(&status).map(Arc::new);
             self.status = Some(Arc::new(status));
+            self.plane = grid;
         }
         let (cone, pixel) = s.camera_cone_and_pixel();
+        // from the view's camera beside it, else from the direction set here
+        let v = match (self.has_view, self.camera_dir) {
+            (true, Some(d)) => d,
+            (true, None) => viewer::direction(0.0, 0.0),
+            (false, _) => viewer::direction(self.view_c, self.view_gamma),
+        };
         let map_key = crate::ui::key_of(&(
             id,
             s.show_camera_view,
-            self.view_c.to_bits(),
-            self.view_gamma.to_bits(),
+            v.map(f32::to_bits),
             cone.to_bits(),
             pixel.to_bits(),
         ));
         if map_key != self.made.1 {
             self.made.1 = map_key;
             if s.show_camera_view {
-                let v = viewer::direction(self.view_c, self.view_gamma);
                 let json = l
                     .luminance(v, s)
                     .map(|m| viewer::luminance_json(&m))
@@ -465,11 +453,8 @@ impl Tm25Panel {
 impl Screen for Tm25Panel {
     const ROUTE: &'static str = "tm25-panel";
 
-    fn open(env: &Env, _link: &LinkPairs) -> Self {
-        Self {
-            reads_itself: !env.has(CAP_TM25),
-            ..Self::default()
-        }
+    fn open(_env: &Env, _link: &LinkPairs) -> Self {
+        Self::default()
     }
 
     fn view(&self, ui: &mut Ui<'_, Self>) {
@@ -479,38 +464,27 @@ impl Screen for Tm25Panel {
         ui.screen().title(format!("✨ {}", words.get("a4_3")));
         ui.hint(words.get("a4_3s")).id("about");
         ui.row(|ui| {
-            if self.reads_itself {
-                ui.file_pick("open", &t.open)
-                    .accept(&TM25_FILES)
-                    .hook("tm25-open")
-                    .on_file(|m, file, cx| {
-                        m.reading
-                            .push((file.token.to_string(), Reading::Rays(file.name.to_string())));
-                        cx.effect(Effect::ReadFile {
-                            token: file.token.to_string(),
-                        });
+            ui.file_pick("open", &t.open)
+                .accept(&TM25_FILES)
+                .hook("tm25-open")
+                .on_file(|m, file, cx| {
+                    m.reading
+                        .push((file.token.to_string(), Reading::Rays(file.name.to_string())));
+                    cx.effect(Effect::ReadFile {
+                        token: file.token.to_string(),
                     });
-                ui.button("sample", &t.sample)
-                    .help(&t.sample_hint)
-                    .hook("tm25-sample")
-                    .on_press(|m, cx| {
-                        let reader: FileStream = Box::new(std::io::Cursor::new(SAMPLE));
-                        m.read(SAMPLE_NAME.into(), SAMPLE.len() as u64, reader, cx);
-                    });
-            } else {
-                ui.button("open", &t.open)
-                    .primary()
-                    .hook("tm25-open")
-                    .on_press(|_, cx| cx.intent(intent::OPEN));
-                ui.button("sample", &t.sample)
-                    .help(&t.sample_hint)
-                    .hook("tm25-sample")
-                    .on_press(|_, cx| cx.intent(intent::SAMPLE));
-            }
+                });
+            ui.button("sample", &t.sample)
+                .help(&t.sample_hint)
+                .hook("tm25-sample")
+                .on_press(|m, cx| {
+                    let reader: FileStream = Box::new(std::io::Cursor::new(SAMPLE));
+                    m.read(SAMPLE_NAME.into(), SAMPLE.len() as u64, reader, cx);
+                });
         })
         .wrap()
         .id("open_row");
-        if self.reads_itself {
+        if !self.has_view {
             ui.hint(&t.reads_here).id("reads_here");
         }
         if let Some(progress) = self.loading {
@@ -519,12 +493,10 @@ impl Screen for Tm25Panel {
             if let Some(f) = fraction {
                 p = p.fraction(f);
             }
-            if self.reads_itself {
-                p.on_cancel(|m, cx| {
-                    cx.cancel(READ);
-                    m.loading = None;
-                });
-            }
+            p.on_cancel(|m, cx| {
+                cx.cancel(READ);
+                m.loading = None;
+            });
         }
         if !self.error.is_empty() {
             ui.notice("error", fill(&t.error, &[("{error}", self.error.clone())]))
@@ -568,10 +540,11 @@ impl Screen for Tm25Panel {
             self.analysis_view(ui, a);
         }
         let s = &self.settings;
-        if !self.reads_itself {
+        if self.has_view {
             self.display_view(ui);
         }
-        let (camera, camera_on) = if self.reads_itself {
+        let map_only = !self.has_view;
+        let (camera, camera_on) = if map_only {
             (&t.map_section, &t.map_on)
         } else {
             (&t.camera, &t.camera_on)
@@ -579,7 +552,7 @@ impl Screen for Tm25Panel {
         ui.section("camera", camera, |ui| {
             ui.toggle("on", camera_on, s.show_camera_view)
                 .on_change(|m, on, _| m.settings.show_camera_view = on);
-            if self.reads_itself {
+            if map_only {
                 ui.slider("view_c", &t.view_c, f64::from(self.view_c), 0.0..=360.0)
                     .step(5.0)
                     .enabled(s.show_camera_view)
@@ -711,7 +684,7 @@ impl Screen for Tm25Panel {
                     if !offered {
                         continue;
                     }
-                    if self.reads_itself {
+                    {
                         let rays_key = self.rays.as_ref().map(|r| Arc::as_ptr(&r.0) as usize);
                         let res = ui.resource(
                             &format!("file_{kind}"),
@@ -734,10 +707,6 @@ impl Screen for Tm25Panel {
                                 mime: "application/octet-stream".into(),
                                 resource: res.id.clone(),
                             })
-                        });
-                    } else {
-                        ui.button(id, label).on_press(move |_, cx| {
-                            cx.intent_with(intent::SAVE, serde_json::json!({ "kind": kind }))
                         });
                     }
                 }
@@ -786,10 +755,6 @@ impl Screen for Tm25Panel {
                 ui.button("goniometer", &t.goniometer)
                     .hook("tm25-goniometer")
                     .on_press(|m, cx| {
-                        if !m.reads_itself {
-                            cx.intent(intent::GONIOMETER);
-                            return;
-                        }
                         if let Some(r) = &m.rays {
                             let name = m.file.clone().unwrap_or_else(|| "rays.TM25RAY".into());
                             crate::screens::goniometer::hand_over(
@@ -824,9 +789,7 @@ impl Screen for Tm25Panel {
 
     fn derive(&mut self, _cx: &mut Cx<'_, Self>) {
         self.mixer.refresh();
-        if self.reads_itself {
-            self.refresh_own();
-        }
+        self.refresh_own();
     }
 
     fn stream(&mut self, name: &str, size: u64, reader: FileStream, cx: &mut Cx<'_, Self>) {
@@ -1357,7 +1320,7 @@ impl Tm25Panel {
             .id("luminance_line");
         }
         if let Some(cv) = self.camera_view {
-            let line = if self.reads_itself {
+            let line = if !self.has_view {
                 &t.seen_line
             } else {
                 &t.camera_line
@@ -1553,18 +1516,11 @@ impl Tm25Panel {
                     }
                 });
                 ui.row(|ui| {
-                    let (open_name, open_res) = (name.clone(), file.id.clone());
+                    let open_name = name.clone();
                     ui.button("open", &t.mix_open)
                         .primary()
                         .hook("tm25-mix-open")
                         .on_press(move |m, cx| {
-                            if !m.reads_itself {
-                                cx.intent_with(
-                                    intent::OPEN_MIX,
-                                    serde_json::json!({ "name": open_name, "resource": open_res }),
-                                );
-                                return;
-                            }
                             let built = mixer::build(
                                 &m.mixer.channels,
                                 &m.mixer.fractions,

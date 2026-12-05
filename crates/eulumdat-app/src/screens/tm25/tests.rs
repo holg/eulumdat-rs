@@ -1,20 +1,21 @@
-//! The TM-25 panel: opening asks the shell, the settings follow the
-//! controls (as the viewer's JSON), the files are saved, the far field
-//! becomes the luminaire.
+//! The TM-25 panel: it reads ray files itself (picked, the sample, a
+//! stream, a shell's own sliced reading); the settings follow the controls
+//! (as the viewers' JSON), the files are saved, the far field becomes the
+//! luminaire, the kept rays the goniometer's source, two channels a mix.
 
 use super::*;
 use crate::app::AppCtx;
 use crate::ui::{Session, UiEvent, Value};
 
-/// The panel beside a viewer the shell runs: it follows the viewer.
+/// The panel beside a 3D view the shell draws (the Light scene's engine).
 fn panel(lang: &str, app: &AppCtx) -> Session<Tm25Panel> {
-    Session::<Tm25Panel>::open(
+    Session::with_model(
         Env::new(lang).in_app(app).with_caps(&[CAP_TM25]),
-        &Vec::new(),
+        Tm25Panel::beside_a_view(),
     )
 }
 
-/// The panel in a shell without the viewer: it reads ray files itself.
+/// The panel by itself (`tm25-panel` as a screen: no 3D view).
 fn reading_itself(lang: &str, app: &AppCtx) -> Session<Tm25Panel> {
     Session::<Tm25Panel>::open(Env::new(lang).in_app(app), &Vec::new())
 }
@@ -24,14 +25,8 @@ fn settings_files_and_the_luminaire() {
     let app = AppCtx::new();
     let mut s = panel("en", &app);
     assert!(s.table().get("none").is_some());
-    s.dispatch(UiEvent::press("open"));
-    assert_eq!(
-        s.take_effects(),
-        vec![Effect::Intent {
-            name: intent::OPEN.into(),
-            arg: serde_json::Value::Null
-        }]
-    );
+    // beside a view: no direction to set, the camera's is taken
+    assert!(s.table().get("reads_here").is_none());
     // a file read: what it holds, how it is shown, its files
     let ldt = crate::screens::luminaire::SAMPLES[0].3.to_string();
     s.update(|m, _| {
@@ -85,13 +80,10 @@ fn settings_files_and_the_luminaire() {
         other => panic!("{other:?}"),
     }
     s.dispatch(UiEvent::press("files/save_ray"));
-    assert_eq!(
-        s.take_effects(),
-        vec![Effect::Intent {
-            name: intent::SAVE.into(),
-            arg: serde_json::json!({ "kind": "lighttools" })
-        }]
-    );
+    match s.take_effects().as_slice() {
+        [Effect::SaveFile { name, .. }] => assert_eq!(name, "led.ray"),
+        other => panic!("{other:?}"),
+    }
     assert!(s.table().get("files/save_spd").is_none());
     assert!(
         s.table().problems().is_empty(),
@@ -125,110 +117,70 @@ fn every_language() {
     }
 }
 
+/// A shell that reads the ray file itself (the web, in slices of the
+/// browser's file): the panel is told it is being read, how far, and what
+/// came of it; the picked file's token is the panel's to ask about.
 #[test]
-fn what_the_viewer_says() {
-    let mut m = Tm25Panel::default();
-    // reading, a third done
-    assert!(m.take_viewer(ViewerState {
-        file: Some("led.ray".into()),
-        busy: true,
-        progress: Some((1, 3)),
-        ..Default::default()
-    }));
-    assert_eq!(m.file.as_deref(), Some("led.ray"));
-    assert!((m.loading.flatten().unwrap() - 1.0 / 3.0).abs() < 1e-6);
-    // the same again: nothing changed
-    assert!(!m.take_viewer(ViewerState {
-        file: Some("led.ray".into()),
-        busy: true,
-        progress: Some((1, 3)),
-        ..Default::default()
-    }));
-    // read: the status as the viewer writes it, and its files
-    let status = serde_json::json!({
-        "rays": 1000, "kept": 500, "flux_kind": "Radiometric",
-        "radiant_flux_w": 1.5, "luminous_flux_lm": 0.0,
-        "spectrum": { "wavelengths": [400.0, 550.0, 700.0] }
-    })
-    .to_string();
-    let exports = serde_json::json!({
-        "name": "led", "lamp_lumens": 310.0, "ldt": "x", "ies": "y",
-        "atla_xml": "z", "spd": null, "rays_kept": 500, "lighttools": true,
-        "sre": null, "lighttools_sampled": false, "quality_txt": "ok"
-    })
-    .to_string();
-    assert!(m.take_viewer(ViewerState {
-        file: Some("led.ray".into()),
-        status: Some(status),
-        exports: Some(exports),
-        ..Default::default()
-    }));
-    assert_eq!(m.loading, None);
-    let info = m.info.clone().unwrap();
-    assert_eq!((info.rays, info.kept), (1000, 500));
-    assert_eq!(info.unit, "W");
-    assert_eq!(info.spectrum, "400–700 nm");
-    let e = m.exports.clone().unwrap();
-    assert!(e.lighttools && !e.lighttools_sampled);
-    assert_eq!(e.lamp_lumens, 310.0);
-    // a file that could not be read
-    assert!(m.take_viewer(ViewerState {
-        error: Some("not a ray file".into()),
-        ..Default::default()
-    }));
-    assert_eq!(m.error, "not a ray file");
-}
-
-/// The sample: a button asks the shell, the file is written where the
-/// viewer can open it.
-#[test]
-fn a_sample_to_try() {
-    let app = AppCtx::new();
-    let mut s = panel("en", &app);
-    s.dispatch(UiEvent::press("sample"));
-    assert_eq!(
-        s.take_effects(),
-        vec![Effect::Intent {
-            name: intent::SAMPLE.into(),
-            arg: serde_json::Value::Null
-        }]
-    );
-    let path = sample_file().expect("the sample written");
-    assert_eq!(std::fs::read(&path).unwrap(), SAMPLE);
-    assert!(SAMPLE.len() > 50_000);
-}
-
-/// What the viewer says becomes the analysis, the luminance map and the
-/// report; the kept rays go to the goniometer; two channel files read in
-/// the mixer become a mix to open.
-#[test]
-fn analysis_report_goniometer_and_the_mixer() {
+fn a_shells_own_reading() {
     use crate::ui::EventKind;
     let app = AppCtx::new();
     let mut s = panel("en", &app);
-    let status = r#"{"name":"led","rays":2000,"kept":2000,"text":["Two colours","Candelabra","","","","","test"],
-        "flux_kind":"Radiometric","radiant_flux_w":0.2,"luminous_flux_lm":0,"date":"2026-12-04",
-        "far_field":{"unit":"WattsPerSteradian","peak":0.08,"gamma":[0,45,90],"relative":[1,0.6,0],
-          "half_intensity_deg":55,"cut_x":[[-90,0],[0,0.08],[90,0]],"cut_y":[[-90,0],[0,0.075],[90,0]]},
-        "spectrum":{"wavelengths":[450,500,550,600],"values":[1,0.2,0.6,0.3],"peak":[450,1],"uv":false},
-        "quality":{"verdict":"usable","errors":0,"warnings":1,"noise":0.05,
-          "findings":[{"severity":"warning","code":"Q3","message":"few rays"}]},
-        "irradiance":{"unit":"W/m²","peak":12.5,"radial":[[0,12.5],[1,6],[2,0.5]],"z_mm":5,"half_mm":2,"captured":0.9},
-        "uv":null,"horticulture":{"ppf_umol_s":0.7,"ppfd_per_watt":3.5,"ppfd_peak_umol_m2_s":43.75}}"#;
+    s.dispatch(UiEvent::new(
+        "open",
+        EventKind::File {
+            token: "t".into(),
+            name: "big.TM25RAY".into(),
+            size: 3 << 30,
+        },
+    ));
+    assert_eq!(s.model().rays_to_read("t").as_deref(), Some("big.TM25RAY"));
+    assert_eq!(s.model().rays_to_read("other"), None);
+    s.update(|m, _| m.reading_outside("t", "big.TM25RAY".into()));
+    assert_eq!(s.model().rays_to_read("t"), None);
+    assert_eq!(s.model().loading, Some(None));
+    s.update(|m, _| m.read_progress(0.4));
+    assert_eq!(s.model().loading, Some(Some(0.4)));
+    assert!(s.table().get("loading").is_some());
+    let l = eulumdat_tm25::viewer::read_rays(
+        SAMPLE,
+        "big.TM25RAY",
+        Some(SAMPLE.len() as u64),
+        eulumdat_tm25::viewer::DEFAULT_KEEP,
+        |_, _| true,
+    )
+    .unwrap();
+    s.update(|m, _| m.take_read(Ok(l)));
+    let m = s.model();
+    assert_eq!(m.loading, None);
+    assert_eq!(m.file.as_deref(), Some("big.TM25RAY"));
+    assert_eq!(m.info.as_ref().map(|i| i.rays), Some(2000));
+    assert_eq!(m.exports.as_ref().map(|e| e.name.as_str()), Some("big"));
+    // a failed one says why, a stopped one nothing
     s.update(|m, _| {
-        m.new_file("two_colours.TM25RAY".into());
-        m.take_viewer(ViewerState {
-            status: Some(status.into()),
-            exports: Some(r#"{"name":"two_colours","ldt":"","ies":"","atla_xml":""}"#.into()),
-            luminance: Some(
-                r#"{"unit":"W/(sr·m²)","pixel_mm":0.05,"width":2,"height":2,"peak":4,
-                "mean_lit":2,"rays_per_lit_pixel":100,"values":[0,1,4,2]}"#
-                    .into(),
-            ),
-            camera_view: Some(r#"{"selected":40,"total":2000,"cone_deg":8}"#.into()),
-            ..Default::default()
-        });
-        m.settings.show_camera_view = true;
+        m.reading_outside("", "x.ray".into());
+        m.take_read(Err(eulumdat_tm25::viewer::STOPPED.into()));
+    });
+    assert!(s.model().error.is_empty());
+    s.update(|m, _| m.take_read(Err("not a ray file".into())));
+    assert_eq!(s.model().error, "not a ray file");
+}
+
+/// Beside a 3D view: the sample read, the analysis (charts as pictures),
+/// the luminance map from the view's camera, the PDF report; two channel
+/// files read in the mixer become a mix the panel reads (4000 rays).
+#[test]
+fn analysis_report_camera_and_the_mixer() {
+    use crate::ui::EventKind;
+    let app = AppCtx::new();
+    let mut s = panel("en", &app);
+    s.dispatch(UiEvent::press("sample"));
+    s.dispatch(UiEvent::change("plane/on", Value::Bool(true)));
+    s.dispatch(UiEvent::change("camera/on", Value::Bool(true)));
+    // the view's camera looks from straight below the source
+    s.update(|m, _| {
+        assert!(m.set_camera_dir([0.0, 0.0, 1.0]));
+        // (a turn of less than half a degree is not taken)
+        assert!(!m.set_camera_dir([0.001, 0.0, 1.0]));
     });
     let t = s.table();
     for id in [
@@ -237,8 +189,8 @@ fn analysis_report_goniometer_and_the_mixer() {
         "analysis/far_field",
         "analysis/cuts",
         "analysis/irradiance",
-        "analysis/ppfd",
         "analysis/spectrum_chart",
+        "display/count",
         "camera/luminance",
         "camera/camera_line",
         "files/report",
@@ -246,7 +198,11 @@ fn analysis_report_goniometer_and_the_mixer() {
     ] {
         assert!(t.get(id).is_some(), "{id} missing");
     }
+    // beside a view: the camera's direction, no sliders for one
+    assert!(t.get("camera/view_c").is_none());
     assert!(t.problems().is_empty(), "{:?}", t.problems());
+    assert!(s.model().camera_view.is_some_and(|c| c.selected > 0));
+    assert!(s.model().plane.is_some());
     // the charts are pictures; the map a PNG
     match s.resource("analysis/cuts").unwrap() {
         Resource::Text { mime, text } => {
@@ -262,7 +218,7 @@ fn analysis_report_goniometer_and_the_mixer() {
         }
         other => panic!("{other:?}"),
     }
-    // the report: Typst from the status, the map with the camera view on
+    // the report: Typst of the status, the files and the map
     s.dispatch(UiEvent::press("files/report"));
     assert_eq!(
         s.take_effects(),
@@ -273,7 +229,7 @@ fn analysis_report_goniometer_and_the_mixer() {
     );
     assert!(s.model().report_busy);
     match s.resource("report_typst").unwrap() {
-        Resource::Text { text, .. } => assert!(text.contains("Two colours"), "{text}"),
+        Resource::Text { text, .. } => assert!(text.contains("colours"), "{text}"),
         other => panic!("{other:?}"),
     }
     s.dispatch(UiEvent::new(
@@ -284,15 +240,6 @@ fn analysis_report_goniometer_and_the_mixer() {
         },
     ));
     assert!(!s.model().report_busy);
-    // the goniometer: the shell takes the rays from the viewer
-    s.dispatch(UiEvent::press("files/goniometer"));
-    assert_eq!(
-        s.take_effects(),
-        vec![Effect::Intent {
-            name: intent::GONIOMETER.into(),
-            arg: serde_json::Value::Null
-        }]
-    );
     // the mixer: two channel files (the sample twice, as blue and yellow)
     let pick = |s: &mut Session<Tm25Panel>, name: &str, token: &str| {
         s.dispatch(UiEvent::new(
@@ -315,40 +262,20 @@ fn analysis_report_goniometer_and_the_mixer() {
     );
     s.give("file:b", SAMPLE.to_vec());
     s.give("file:y", SAMPLE.to_vec());
-    s.poll();
     assert_eq!(s.model().mixer.channels.len(), 2);
-    assert_eq!(s.model().mixer.channels[0].0.label, "blue");
-    let t = s.table();
-    assert!(t.get("mixer/c0/share").is_some() && t.get("mixer/actions").is_some());
-    // half and half (the files' own split: the same file twice)
-    assert!((s.model().mixer.fractions[0] - 0.5).abs() < 1e-9);
-    s.dispatch(UiEvent::change("mixer/c0/share", Value::Num(25.0)));
-    assert!((s.model().mixer.fractions[0] - 0.25).abs() < 1e-9);
-    s.dispatch(UiEvent::press("mixer/open"));
-    let effects = s.take_effects();
-    let Some(Effect::Intent { name, arg }) = effects.first() else {
-        panic!("{effects:?}");
-    };
-    assert_eq!(name, intent::OPEN_MIX);
-    assert_eq!(arg["name"], "led_blue_mix.TM25RAY");
-    let resource = arg["resource"].as_str().unwrap().to_string();
-    match s.resource(&resource).unwrap() {
-        Resource::Bytes { bytes, .. } => {
-            let mixed = mixer::load_channel("mix", bytes).unwrap();
-            assert_eq!(mixed.rays.len(), 4000);
-        }
-        other => panic!("{other:?}"),
-    }
-    // the rays handed to the goniometer are taken when it is shown
-    crate::screens::goniometer::hand_over(&app, "two_colours.TM25RAY", SAMPLE.to_vec());
-    let gonio = Session::<crate::screens::goniometer::Goniometer>::open(
-        Env::new("en").in_app(&app),
-        &Vec::new(),
+    // (radiometric files: split by their watts, half and half here)
+    let f = &s.model().mixer.fractions;
+    assert!(
+        (f[0] - 0.5).abs() < 1e-6 && (f[1] - 0.5).abs() < 1e-6,
+        "{f:?}"
     );
-    assert!(gonio.model().rays.is_some());
+    s.dispatch(UiEvent::press("mixer/open"));
+    let m = s.model();
+    assert_eq!(m.file.as_deref(), Some("led_blue_mix.TM25RAY"));
+    assert_eq!(m.info.as_ref().map(|i| i.rays), Some(4000));
 }
 
-/// Where no viewer runs the panel reads ray files itself: the sample, what
+/// The panel by itself (no 3D view) reads ray files: the sample, what
 /// it holds, the irradiance plane, the luminance map seen from a direction
 /// set in the panel, the LightTools subset and the goniometer's rays, all
 /// without asking the shell.
@@ -356,7 +283,7 @@ fn analysis_report_goniometer_and_the_mixer() {
 fn the_panel_reads_ray_files_itself() {
     let app = AppCtx::new();
     let mut s = reading_itself("en", &app);
-    assert!(s.model().reads_itself);
+    assert!(!s.model().has_view);
     assert!(s.table().get("reads_here").is_some());
     // no settings of a 3D view without one
     assert!(s.table().get("display").is_none());

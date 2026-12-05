@@ -60,6 +60,7 @@ import java.util.Locale
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import uniffi.candelabra.GlobeSession
+import uniffi.candelabra.RaySession
 import uniffi.candelabra.LightSceneSession
 import uniffi.candelabra.appSetLanguage
 import uniffi.candelabra.appUseProjectFolder
@@ -70,11 +71,12 @@ import uniffi.candelabra.screenCatalog
 private val LANGUAGES = setOf("en", "de", "fr", "es", "it", "ru", "pt-BR", "zh")
 
 /** What this shell can do beyond the screens (`Env::caps`): the Light scene is drawn by it. */
-val SHELL_CAPS = listOf("light_scene", "globe", "place_picker")
+val SHELL_CAPS = listOf("light_scene", "globe", "place_picker", "tm25")
 
 /** The tools the shell draws itself (not shared screens). */
 const val LIGHT_SCENE = "light-scene"
 const val GLOBE = "globe"
+const val TM25 = "tm25"
 
 /** One tool of the catalogue. */
 data class Tool(val route: String, val title: String, val icon: String, val group: String, val about: String)
@@ -253,6 +255,8 @@ class AppState(private val activity: ComponentActivity, private val services: Se
     private var pendingPlan: String? = null
     var globe by mutableStateOf<GlobeParts?>(null)
         private set
+    var tm25 by mutableStateOf<Tm25Parts?>(null)
+        private set
     /** The tool that asked the globe for a place: its route, its screen, its title. */
     private var asker: Triple<String, ScreenStore, String>? = null
     /** A tool's title (the catalogue's), for the globe's "for …". */
@@ -265,6 +269,7 @@ class AppState(private val activity: ComponentActivity, private val services: Se
             when (to) {
                 LIGHT_SCENE -> lightScene?.close().also { lightScene = null }
                 GLOBE -> globe?.close().also { globe = null }
+                TM25 -> tm25?.close().also { tm25 = null }
                 else -> stores.remove(to)?.close()
             }
         }
@@ -286,6 +291,7 @@ class AppState(private val activity: ComponentActivity, private val services: Se
         stores.values.forEach { it.setEnv(next) }
         lightScene?.panel?.setEnv(next)
         globe?.panel?.setEnv(next)
+        tm25?.panel?.setEnv(next)
     }
 
     private fun watched(store: ScreenStore) = store.also { s ->
@@ -316,6 +322,18 @@ class AppState(private val activity: ComponentActivity, private val services: Se
             pendingPlan?.let { session.setPlan(it) }
             pendingPlan = null
             LightSceneParts(session, watched(ScreenStore(session.panel(env), activity))).also { lightScene = it }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** The TM-25 rays and their panel (it reads the ray file; the view draws what it read). */
+    fun tm25Parts(): Tm25Parts? {
+        tm25?.let { return it }
+        return try {
+            val session = RaySession()
+            val panel = session.panel(env)
+            Tm25Parts(session, watched(ScreenStore(panel, activity))).also { tm25 = it }
         } catch (e: Exception) {
             null
         }
@@ -444,6 +462,7 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
                             when (val route = app.route) {
                                 LIGHT_SCENE -> app.lightSceneParts()?.let { LightSceneTool(it) } ?: NotHere(route)
                                 GLOBE -> app.globeParts()?.let { GlobeTool(it) } ?: NotHere(route)
+                                TM25 -> app.tm25Parts()?.let { Tm25Tool(it) } ?: NotHere(route)
                                 // (each tool's own scroll position: a screen per route)
                                 else -> app.store(route)?.let { store -> key(route) { ScreenView(store) } } ?: NotHere(route)
                             }

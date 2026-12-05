@@ -239,7 +239,7 @@ pub struct ScreenUi {
 }
 
 /// A picked file as the screen is told of it: its path is its token.
-fn file_event(node: &str, path: &std::path::Path) -> UiEvent {
+pub(crate) fn file_event(node: &str, path: &std::path::Path) -> UiEvent {
     UiEvent::new(
         node,
         EventKind::File {

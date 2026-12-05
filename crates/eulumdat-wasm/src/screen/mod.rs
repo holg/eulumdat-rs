@@ -117,6 +117,10 @@ type Fetch = Arc<dyn Fn(&str) -> Option<Resource> + Send + Sync>;
 /// A host's listener for what a screen asks its shell to do.
 type EffectHook = Arc<dyn Fn(&ShellEffect) + Send + Sync>;
 
+/// A host that reads a picked file itself (by its token): true when it
+/// does (no bytes are read for the screen then).
+type ReadHook = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+
 /// What the node views and the event listeners share: the tree and the way
 /// back to the screen.
 #[derive(Clone)]
@@ -271,6 +275,7 @@ struct Hooks {
     send: Mutex<Option<SendEvent>>,
     changed: Mutex<Vec<Arc<dyn Fn() + Send + Sync>>>,
     effects: Mutex<Vec<EffectHook>>,
+    reads: Mutex<Vec<ReadHook>>,
     /// An event changed the model since the hooks last ran.
     dirty: AtomicBool,
     scheduled: AtomicBool,
@@ -370,6 +375,7 @@ fn start<S>(route: &'static str, session: Box<dyn DynSession>) -> ScreenHandle<S
         send: Mutex::new(None),
         changed: Mutex::new(Vec::new()),
         effects: Mutex::new(Vec::new()),
+        reads: Mutex::new(Vec::new()),
         dirty: AtomicBool::new(false),
         scheduled: AtomicBool::new(false),
         alive: AtomicBool::new(true),
@@ -569,6 +575,13 @@ impl<S> ScreenHandle<S> {
             eulumdat_app::ui::ROOT,
             EventKind::File { token, name, size },
         );
+    }
+
+    /// The host reads a picked file itself (a ray file of gigabytes, in
+    /// slices): `hook(token)` says whether it does; no bytes are read for
+    /// the screen then ([`Self::take_file`] gives it the file).
+    pub fn on_read_file(&self, hook: impl Fn(&str) -> bool + Send + Sync + 'static) {
+        lock(&self.hooks.reads).push(Arc::new(hook));
     }
 
     /// A file the user picked, by the token its `file` event carried.

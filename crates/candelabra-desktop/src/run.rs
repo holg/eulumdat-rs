@@ -201,10 +201,7 @@ impl BevyWindow {
         let options = eulumdat_bevy::host::HostOptions {
             assets: match &wanted {
                 Wanted::Skyglow { assets, .. } => assets.clone(),
-                Wanted::Tm25 { .. }
-                | Wanted::Scene3d { .. }
-                | Wanted::Greenhouse { .. }
-                | Wanted::Gldf { .. } => None,
+                Wanted::Scene3d { .. } | Wanted::Greenhouse { .. } | Wanted::Gldf { .. } => None,
             },
             ..Default::default()
         };
@@ -221,10 +218,6 @@ impl BevyWindow {
                         scene: Some(scene),
                         ..Default::default()
                     });
-                }
-                Wanted::Tm25 { path, .. } => {
-                    app.add_plugins(eulumdat_bevy::tm25::Tm25ViewerPlugin)
-                        .insert_resource(eulumdat_bevy::tm25::Tm25StartFile(Some(path)));
                 }
                 // (its luminaire and settings follow from the app: Scene3dTool)
                 Wanted::Scene3d { .. } => {

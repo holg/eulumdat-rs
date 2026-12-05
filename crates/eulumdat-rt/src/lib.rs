@@ -16,6 +16,7 @@
 pub mod camera;
 pub mod lightscene;
 mod pipeline;
+pub mod rays;
 
 pub use camera::{CameraConfig, CameraImage, GpuCamera};
 pub use pipeline::{

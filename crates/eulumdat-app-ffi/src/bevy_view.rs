@@ -73,8 +73,6 @@ static LOG_INSTALLED: AtomicBool = AtomicBool::new(false);
 pub struct BevyView {
     id: u64,
     thread: ThreadId,
-    /// What the TM-25 viewer and its panel have handed each other.
-    tm25: std::sync::Mutex<Tm25Follow>,
     /// The 3D scene's settings and luminaire the viewer has.
     scene3d: std::sync::Mutex<Scene3dFollow>,
 }
@@ -87,14 +85,6 @@ struct Scene3dFollow {
     luminaire: Option<u64>,
 }
 
-/// The TM-25 viewer's loads and status changes its panel has, and the
-/// settings the viewer has.
-#[derive(Default)]
-struct Tm25Follow {
-    seen: (u64, u64, u64),
-    sent: Option<serde_json::Value>,
-}
-
 impl BevyView {
     fn with<R>(&self, f: impl FnOnce(&mut HostedApp) -> R) -> Option<R> {
         if std::thread::current().id() != self.thread {
@@ -105,7 +95,8 @@ impl BevyView {
     }
 }
 
-/// A Bevy app in the view at `view` (the options as for [`BevyView::tm25`]).
+/// A Bevy app in the view at `view` (the options as for
+/// [`BevyView::skyglow`]).
 fn host(
     view: u64,
     (width, height, scale): (u32, u32, f32),
@@ -145,41 +136,23 @@ fn host(
     Ok(Arc::new(BevyView {
         id,
         thread: std::thread::current().id(),
-        tm25: Default::default(),
         scene3d: Default::default(),
     }))
 }
 
 #[uniffi::export]
 impl BevyView {
-    /// The TM-25 ray viewer in the view at `view` (a `UIView` / `NSView`
-    /// pointer whose layer is a `CAMetalLayer`), `width` × `height` pixels at
-    /// `scale` pixels per point, showing the ray file at `path`. Call from
-    /// the main thread; every later call from the same thread.
+    /// The Skyglow demo in the view at `view` (a `UIView` / `NSView`
+    /// pointer whose layer is a `CAMetalLayer`), `width` × `height` pixels
+    /// at `scale` pixels per point. Call from the main thread; every later
+    /// call from the same thread. `scene` = `sponza`, `bistro`, `vischering`
+    /// or the urban street; `assets` = the folder with its scene files
+    /// (Vischering.glb …; empty: Bevy's own lookup).
     ///
-    /// `options` (comma separated, for measuring): `msaa0` no multisampling,
+    /// `options` (comma separated): `preserved` starts in the
+    /// preserved-darkness mode; for measuring: `msaa0` no multisampling,
     /// `webgpu` WebGPU's features and limits (as in a browser), `nogpupre`
     /// meshes batched on the CPU, `half` half the pixels.
-    #[uniffi::constructor]
-    pub fn tm25(
-        view: u64,
-        width: u32,
-        height: u32,
-        scale: f32,
-        path: String,
-        options: String,
-    ) -> Result<Arc<Self>, CandelabraError> {
-        host(view, (width, height, scale), &options, None, move |app| {
-            app.add_plugins(eulumdat_bevy::tm25::Tm25ViewerPlugin)
-                .insert_resource(eulumdat_bevy::tm25::Tm25StartFile(Some(path)));
-        })
-    }
-
-    /// The Skyglow demo in the view at `view` (as [`BevyView::tm25`]):
-    /// `scene` = `sponza`, `bistro`, `vischering` or the urban street;
-    /// `assets` = the folder with its scene files (Vischering.glb …; empty:
-    /// Bevy's own lookup). `options` as for the TM-25 viewer, and
-    /// `preserved`: start in the preserved-darkness mode.
     #[uniffi::constructor]
     pub fn skyglow(
         view: u64,
@@ -305,58 +278,6 @@ impl BevyView {
         self.with(|h| h.key(&code, pressed));
     }
 
-    /// The TM-25 viewer and its panel ([`tm25_panel`]) follow each other:
-    /// the panel's settings into the viewer, what the viewer read (the file,
-    /// how far, its numbers and files) into the panel. Call a few times a
-    /// second, on the view's thread.
-    pub fn tm25_follow(&self, panel: Arc<crate::screens::ScreenSession>) {
-        use eulumdat_app::screens::tm25::{Tm25Panel, ViewerState};
-        let settings = panel.read(|m: &Tm25Panel| m.settings.clone());
-        let mut follow = self.tm25.lock().unwrap();
-        let state = self.with(|h| {
-            let world = h.app.world_mut();
-            if let Some(json) = settings.and_then(|s| serde_json::to_value(s).ok()) {
-                if follow.sent.as_ref() != Some(&json) {
-                    if let Ok(s) = serde_json::from_value(json.clone()) {
-                        eulumdat_bevy::tm25::set_settings(world, s);
-                    }
-                    follow.sent = Some(json);
-                }
-            }
-            eulumdat_bevy::tm25::host_state(world, follow.seen)
-        });
-        let Some(state) = state else {
-            return;
-        };
-        follow.seen = state.seen;
-        drop(follow);
-        let said = ViewerState {
-            file: state.file,
-            busy: state.busy,
-            progress: state.progress,
-            error: state.error,
-            status: state.status,
-            exports: state.exports,
-            luminance: state.luminance,
-            camera_view: state.camera_view,
-        };
-        // (the panel's renderer is told only when something shows)
-        panel.update(|m: &mut Tm25Panel| {
-            m.take_viewer(said);
-        });
-    }
-
-    /// A file only the TM-25 viewer has: `kind` = `lighttools` (the rays
-    /// kept, as a LightTools `.ray`), `lighttools_sampled` (a wavelength
-    /// drawn per ray) or `gonio` (the rays kept as a TM-25 file: the
-    /// goniometer's source, [`crate::screens::app_hand_rays_to_goniometer`]).
-    /// Empty when there is none.
-    pub fn tm25_file(&self, kind: String) -> Vec<u8> {
-        self.with(|h| eulumdat_bevy::tm25::host_file(h.app.world(), &kind))
-            .flatten()
-            .unwrap_or_default()
-    }
-
     /// Save the next frame as a PNG at `path` (written a few frames later).
     pub fn screenshot(&self, path: String) {
         self.with(|h| h.screenshot(path));
@@ -461,26 +382,4 @@ pub fn skyglow_panel(
         model.scene = "urban".into();
     }
     Ok(crate::screens::ScreenSession::with_model(env, model))
-}
-
-/// The TM-25 viewer's panel (`tm25-panel`): bind it to the view with
-/// [`BevyView::tm25_follow`]. `env` as for
-/// [`crate::screens::ScreenSession::set_env`].
-#[uniffi::export]
-pub fn tm25_panel(env: String) -> Result<Arc<crate::screens::ScreenSession>, CandelabraError> {
-    use eulumdat_app::screens::tm25::Tm25Panel;
-    let env = crate::screens::env_from_json(&env)?;
-    Ok(crate::screens::ScreenSession::with_model(
-        env,
-        Tm25Panel::default(),
-    ))
-}
-
-/// The TM-25 viewer's sample ray file written where it can be opened by
-/// its path; the path (empty when it could not be written).
-#[uniffi::export]
-pub fn tm25_sample_path() -> String {
-    eulumdat_app::screens::tm25::sample_file()
-        .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_default()
 }

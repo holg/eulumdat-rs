@@ -1,48 +1,82 @@
-//! The TM-25 ray viewer (eulumdat-bevy's `Tm25ViewerPlugin`, what tm25.eu
-//! shows on the web) in the desktop app: the viewer runs in a window of its
-//! own (driven by the app's event loop), the shared panel (`tm25-panel`)
-//! in the main window. The panel's settings go into the viewer; what the
-//! viewer read (its status and files) comes back into the panel.
+//! The TM-25 ray viewer in the desktop app: the shared panel (`tm25-panel`)
+//! reads the ray file (in pieces, beside the UI), the rays are drawn beside
+//! it on egui's own wgpu device by the Light scene's engine
+//! (`eulumdat_rt::rays`): in the app's window, and only when something
+//! changed (the panel's rays or settings, the camera, the size).
+//!
+//! A drag turns the camera, a right drag (or shift) moves it, the wheel and
+//! a pinch zoom; the panel's "reset camera" brings it home. The camera's
+//! direction goes to the panel for its luminance map.
 
-use eulumdat_app::screens::tm25::{intent, Tm25Panel, Tm25View, ViewerState};
-use eulumdat_app::ui::{Effect, Env, LinkPairs, Screen};
-use eulumdat_bevy::host::HostedApp;
+use std::sync::Arc;
 
+use eulumdat_app::screens::tm25::{Tm25Panel, Tm25View};
+use eulumdat_app::ui::{Effect, Env, LinkPairs, UiEvent};
+use eulumdat_rt::rays::{RayCamera, RayView};
+
+use crate::paint::{Gpu, Painter};
 use crate::screen::ScreenUi;
 
-/// The TM-25 tool: its panel, the file it shows, what it asked to save.
+/// The picture's texture: sRGB (the colours are linear).
+const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+/// Width of the panel beside the picture (points): what it starts with,
+/// and what it can be dragged to.
+const PANEL_WIDTH: f32 = 440.0;
+const PANEL_WIDTHS: std::ops::RangeInclusive<f32> = 320.0..=760.0;
+
+struct Target {
+    view: wgpu::TextureView,
+    size: [u32; 2],
+    id: egui::TextureId,
+}
+
+/// What the picture shows, taken from the panel.
+#[derive(Clone, Default)]
+struct Wanted {
+    rays: Option<Arc<eulumdat_tm25::viewer::LoadedRays>>,
+    settings: Tm25View,
+    plane: Option<Arc<eulumdat_tm25::viewer::IrradianceGrid>>,
+}
+
+/// The TM-25 tool: its panel, the view and its camera.
 pub struct Tm25Tool {
     pub panel: ScreenUi,
     env: Env,
-    path: Option<std::path::PathBuf>,
-    /// The user closed the viewer's window (until a file is opened again).
-    closed: bool,
-    /// The viewer's loads, status and camera-view changes the panel has,
-    /// and the settings the viewer has.
-    seen: (u64, u64, u64),
-    sent: Option<Tm25View>,
-    /// A file only the viewer has, asked for (`lighttools` …).
-    save: Option<String>,
-    /// The kept rays are asked for by the goniometer.
-    to_goniometer: bool,
+    view: Option<RayView>,
+    camera: RayCamera,
+    target: Option<Target>,
+    /// The picture's size in points and its pixels per point, as laid out.
+    size: (f32, f32, f32),
+    wanted: Wanted,
+    /// The rays the camera was put home for, the panel's reset count seen.
+    homed: Option<usize>,
+    reset_seen: u32,
+    /// The camera's direction the panel has.
+    told: Option<[f32; 3]>,
+    /// A picture is due.
+    dirty: bool,
     /// Where files are written without asking (scripted runs).
     pub save_dir: Option<std::path::PathBuf>,
-    /// The panel's effects the app answers (saving a text file, another
-    /// screen).
+    /// The panel's effects the app answers (saving a file, another screen,
+    /// the report).
     pub pending: Vec<Effect>,
 }
 
 impl Tm25Tool {
     pub fn new(env: &Env, link: &LinkPairs) -> Self {
         let mut tool = Self {
-            panel: ScreenUi::with_model(env.clone(), Tm25Panel::open(env, link)),
+            panel: ScreenUi::with_model(env.clone(), Tm25Panel::beside_a_view()),
             env: env.clone(),
-            path: None,
-            closed: false,
-            seen: (0, 0, 0),
-            sent: None,
-            save: None,
-            to_goniometer: false,
+            view: None,
+            camera: RayCamera::default(),
+            target: None,
+            size: (800.0, 600.0, 2.0),
+            wanted: Wanted::default(),
+            homed: None,
+            reset_seen: 0,
+            told: None,
+            dirty: true,
             save_dir: None,
             pending: Vec::new(),
         };
@@ -50,9 +84,7 @@ impl Tm25Tool {
         if let Some((_, file)) = link.iter().find(|(k, _)| k == "file") {
             tool.open(std::path::PathBuf::from(file));
         } else if link.iter().any(|(k, _)| k == "sample") {
-            if let Ok(path) = eulumdat_app::screens::tm25::sample_file() {
-                tool.open(path);
-            }
+            tool.panel.send(UiEvent::press("sample"));
         }
         tool
     }
@@ -62,170 +94,183 @@ impl Tm25Tool {
         self.env = env;
     }
 
-    /// Show this ray file (the viewer opens again with it).
+    /// Read this ray file (as if picked in the panel).
     pub fn open(&mut self, path: std::path::PathBuf) {
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        self.path = Some(path);
-        self.closed = false;
-        self.seen = (0, 0, 0);
-        self.sent = None;
-        self.panel.update::<Tm25Panel>(|m| m.new_file(name));
+        let event = crate::screen::file_event("open", &path);
+        self.panel.send(event);
     }
 
-    /// The viewer for the event loop (none before a file, or after the user
-    /// closed its window).
-    pub fn wanted(&self) -> Option<crate::skyglow::Wanted> {
-        let path = self.path.as_ref().filter(|_| !self.closed)?;
-        let words = eulumdat_app::screens::welcome::Words::of(&self.env.lang);
-        Some(crate::skyglow::Wanted::Tm25 {
-            path: path.to_string_lossy().into_owned(),
-            title: format!(
-                "Candelabra · {} · {}",
-                words.get("a4_3"),
-                path.file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default()
-            ),
-        })
-    }
-
-    pub fn window_closed(&mut self) {
-        self.closed = true;
-    }
-
-    /// The panel, and a line about the viewer's window.
+    /// The picture with the panel beside it.
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        let t = &self.env.locale.ui.tm25;
-        if self.path.is_some() {
-            ui.horizontal(|ui| {
-                ui.weak(&t.window_note);
-                if self.closed && ui.button(format!("✨ {}", t.open_window)).clicked() {
-                    self.closed = false;
-                }
+        // the panel right (its edge dragged to make it wider), the picture
+        // in what is left
+        egui::Panel::right("tm25_panel")
+            .resizable(true)
+            .default_size(PANEL_WIDTH)
+            .size_range(PANEL_WIDTHS)
+            .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .id_salt("tm25_panel_scroll")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.panel.show(ui));
             });
+        let rect = ui.available_rect_before_wrap();
+        self.pending.extend(self.panel.take_effects());
+        self.follow_panel();
+        let ppp = ui.ctx().pixels_per_point();
+        let size = (rect.width().max(64.0), rect.height().max(64.0), ppp);
+        if size != self.size {
+            self.size = size;
+            self.dirty = true;
         }
-        egui::ScrollArea::vertical()
-            .id_salt("tm25_panel")
-            .auto_shrink([false, false])
-            .show(ui, |ui| self.panel.show(ui));
-        for effect in self.panel.take_effects() {
-            match effect {
-                Effect::Intent { name, arg } if name == intent::OPEN => {
-                    let picked = rfd::FileDialog::new()
-                        .add_filter("TM-25 / LightTools", &["TM25RAY", "tm25ray", "ray", "RAY"])
-                        .pick_file();
-                    if let Some(path) = picked {
-                        self.open(path);
-                    }
-                    let _ = arg;
-                }
-                Effect::Intent { name, .. } if name == intent::SAMPLE => {
-                    if let Ok(path) = eulumdat_app::screens::tm25::sample_file() {
-                        self.open(path);
-                    }
-                }
-                Effect::Intent { name, arg } if name == intent::SAVE => {
-                    self.save = arg.get("kind").and_then(|k| k.as_str()).map(str::to_string);
-                }
-                // the mixer's file: written where the viewer can stream it
-                Effect::Intent { name, arg } if name == intent::OPEN_MIX => {
-                    let text = |k: &str| arg.get(k).and_then(|v| v.as_str()).unwrap_or_default();
-                    let bytes = match self.panel.resource(text("resource")) {
-                        Some(eulumdat_app::ui::Resource::Bytes { bytes, .. }) => bytes,
-                        _ => Vec::new(),
-                    };
-                    if !bytes.is_empty() {
-                        let dir = std::env::temp_dir().join("candelabra");
-                        let path = dir.join(text("name"));
-                        if std::fs::create_dir_all(&dir).is_ok()
-                            && std::fs::write(&path, bytes).is_ok()
-                        {
-                            self.open(path);
-                        }
-                    }
-                }
-                Effect::Intent { name, .. } if name == intent::GONIOMETER => {
-                    self.to_goniometer = true;
-                }
-                other => self.pending.push(other),
+        let response = ui.allocate_rect(rect, egui::Sense::click_and_drag());
+        match &self.target {
+            Some(t) => {
+                ui.painter().image(
+                    t.id,
+                    rect,
+                    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    egui::Color32::WHITE,
+                );
+            }
+            None => {
+                ui.painter()
+                    .rect_filled(rect, 0.0, egui::Color32::from_rgb(13, 15, 20));
             }
         }
-    }
-
-    /// After a frame of the viewer: the panel's settings into it, what it
-    /// read into the panel, a file only it has saved. Whether the panel
-    /// changed.
-    pub fn follow(&mut self, hosted: &mut HostedApp) -> bool {
-        let world = hosted.app.world_mut();
-        if let Some(view) = self.panel.model(|m: &Tm25Panel| m.settings.clone()) {
-            if self.sent.as_ref() != Some(&view) {
-                let settings = serde_json::to_value(&view)
-                    .ok()
-                    .and_then(|v| serde_json::from_value(v).ok());
-                if let Some(settings) = settings {
-                    eulumdat_bevy::tm25::set_settings(world, settings);
-                }
-                self.sent = Some(view);
+        // a drag turns the camera, a right drag (or shift) moves it, the
+        // wheel and a pinch zoom
+        if response.dragged() {
+            let d = response.drag_delta();
+            let pan = response.dragged_by(egui::PointerButton::Secondary)
+                || ui.input(|i| i.modifiers.shift);
+            if pan {
+                self.camera.pan(d.x, d.y);
+            } else {
+                self.camera.orbit(d.x, d.y);
+            }
+            self.dirty = true;
+        }
+        if response.hovered() {
+            let (scroll, zoom) = ui.input(|i| (i.smooth_scroll_delta.y, i.zoom_delta()));
+            if scroll != 0.0 {
+                self.camera.zoom(0.998_f32.powf(scroll));
+                self.dirty = true;
+            }
+            if zoom != 1.0 {
+                self.camera.zoom(1.0 / zoom);
+                self.dirty = true;
             }
         }
-        let state = eulumdat_bevy::tm25::host_state(world, self.seen);
-        self.seen = state.seen;
-        let said = ViewerState {
-            file: state.file,
-            busy: state.busy,
-            progress: state.progress,
-            error: state.error,
-            status: state.status,
-            exports: state.exports,
-            luminance: state.luminance,
-            camera_view: state.camera_view,
-        };
-        let changed = self.panel.model(|m: &Tm25Panel| {
-            let mut copy = m.clone();
-            copy.take_viewer(said).then_some(copy)
-        });
-        let shown = matches!(changed, Some(Some(_)));
-        if let Some(Some(model)) = changed {
-            self.panel.update::<Tm25Panel>(|m| *m = model);
-        }
-        // the kept rays to the goniometer, which is shown next
-        if std::mem::take(&mut self.to_goniometer) {
-            if let Some(bytes) = eulumdat_bevy::tm25::host_file(world, "gonio") {
-                let name = self
-                    .panel
-                    .model(|m: &Tm25Panel| m.file.clone())
-                    .flatten()
-                    .unwrap_or_else(|| "rays.TM25RAY".into());
-                eulumdat_app::screens::goniometer::hand_over(&self.env.app, &name, bytes);
-                self.pending.push(Effect::Navigate {
-                    route: "goniometer".into(),
-                    link: Vec::new(),
+        // the camera's direction for the panel's luminance map
+        if self.wanted.settings.show_camera_view {
+            let towards = self.camera.towards_tm25();
+            let moved = self.told.is_none_or(|d| {
+                d[0] * towards[0] + d[1] * towards[1] + d[2] * towards[2]
+                    < 0.5f32.to_radians().cos()
+            });
+            if moved {
+                self.told = Some(towards);
+                self.panel.update::<Tm25Panel>(|m| {
+                    m.set_camera_dir(towards);
                 });
             }
         }
-        if let Some(kind) = self.save.take() {
-            if let Some(bytes) = eulumdat_bevy::tm25::host_file(world, &kind) {
-                let stem = self
-                    .panel
-                    .model(|m: &Tm25Panel| m.exports.as_ref().map(|e| e.name.clone()))
-                    .flatten()
-                    .unwrap_or_else(|| "rays".into());
-                let name = match kind.as_str() {
-                    "lighttools_sampled" => format!("{stem}_sampled.ray"),
-                    _ => format!("{stem}.ray"),
-                };
-                let path = match &self.save_dir {
-                    Some(dir) => Some(dir.join(&name)),
-                    None => rfd::FileDialog::new().set_file_name(&name).save_file(),
-                };
-                if let Some(path) = path {
-                    let _ = std::fs::write(path, bytes);
-                }
-            }
+        if self.dirty {
+            ui.ctx().request_repaint();
         }
-        shown
+    }
+
+    /// What the panel has: its rays (the camera goes home for new ones or
+    /// when the panel asks), its settings, its plane.
+    fn follow_panel(&mut self) {
+        let Some(wanted) = self.panel.model(|m: &Tm25Panel| Wanted {
+            rays: m.rays.as_ref().map(|r| r.0.clone()),
+            settings: m.settings.clone(),
+            plane: m.plane.clone(),
+        }) else {
+            return;
+        };
+        let id = wanted.rays.as_ref().map(|r| Arc::as_ptr(r) as usize);
+        let reset = wanted.settings.reset_camera;
+        if id != self.homed || reset != self.reset_seen {
+            if let Some(l) = &wanted.rays {
+                self.camera = RayCamera::home(l);
+            }
+            self.homed = id;
+            self.reset_seen = reset;
+            self.dirty = true;
+        }
+        self.wanted = wanted;
+    }
+
+    /// A picture into the texture when one is due (on egui's device, after
+    /// the window's frame: the next frame shows it).
+    pub fn draw(&mut self, gpu: &Gpu, painter: &mut Painter) {
+        let (w, h, ppp) = self.size;
+        let pixels = [
+            ((w * ppp).round() as u32).clamp(1, 8192),
+            ((h * ppp).round() as u32).clamp(1, 8192),
+        ];
+        let view = self
+            .view
+            .get_or_insert_with(|| RayView::new(&gpu.device, FORMAT, 4));
+        let Wanted {
+            rays,
+            settings,
+            plane,
+        } = &self.wanted;
+        if view.show(
+            &gpu.device,
+            &gpu.queue,
+            rays.as_ref(),
+            settings,
+            plane.as_ref(),
+        ) {
+            self.dirty = true;
+        }
+        if self.target.as_ref().map(|t| t.size) != Some(pixels) {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("tm25 rays"),
+                size: wgpu::Extent3d {
+                    width: pixels[0],
+                    height: pixels[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            let texture_view = texture.create_view(&Default::default());
+            let id = match &self.target {
+                Some(t) => {
+                    painter.update_texture(&gpu.device, &texture_view, t.id);
+                    t.id
+                }
+                None => painter.register_texture(&gpu.device, &texture_view),
+            };
+            self.target = Some(Target {
+                view: texture_view,
+                size: pixels,
+                id,
+            });
+            self.dirty = true;
+        }
+        if !self.dirty {
+            return;
+        }
+        if let Some(target) = &self.target {
+            view.render(&gpu.device, &gpu.queue, &target.view, pixels, &self.camera);
+            self.dirty = false;
+        }
+    }
+
+    /// A picture is due (scripted pictures wait for it).
+    pub fn busy(&self) -> bool {
+        self.dirty || self.panel.working()
     }
 }

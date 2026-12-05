@@ -161,7 +161,8 @@ impl DesktopApp {
             self.gldf3d = Some(crate::gldf3d::Gldf3dTool::new(&self.env, link));
             return true;
         }
-        // the TM-25 viewer is the shell's own (its window, the panel here)
+        // the TM-25 viewer is the shell's own (the rays drawn beside the
+        // panel by the Light scene's engine)
         if route == eulumdat_app::screens::catalog::TM25 {
             self.screen = None;
             self.light = None;
@@ -284,7 +285,6 @@ impl DesktopApp {
             .skyglow
             .as_ref()
             .and_then(crate::skyglow::SkyglowTool::wanted)
-            .or_else(|| self.tm25.as_ref().and_then(crate::tm25::Tm25Tool::wanted))
             .or_else(|| {
                 self.scene3d
                     .as_ref()
@@ -307,9 +307,6 @@ impl DesktopApp {
     pub fn bevy_window_closed(&mut self) {
         if let Some(skyglow) = &mut self.skyglow {
             skyglow.window_closed();
-        }
-        if let Some(tm25) = &mut self.tm25 {
-            tm25.window_closed();
         }
         if let Some(scene3d) = &mut self.scene3d {
             scene3d.window_closed();
@@ -368,13 +365,13 @@ impl DesktopApp {
             })
     }
 
-    /// The tool of the Bevy window follows its app (the TM-25 viewer's
-    /// state into the panel). Whether the main window should draw again.
+    /// The tool of the Bevy window follows its app (the 3D scene's
+    /// settings into it). Whether the main window should draw again.
     pub fn follow_bevy(&mut self, hosted: &mut eulumdat_bevy::host::HostedApp) -> bool {
         if let Some(tool) = &mut self.scene3d {
             tool.follow(hosted);
         }
-        self.tm25.as_mut().is_some_and(|tool| tool.follow(hosted))
+        false
     }
 
     /// A tool asked for a place: it is put aside, the globe picks one.
@@ -473,13 +470,14 @@ impl DesktopApp {
         self.screen.as_mut()
     }
 
-    /// Reports are still being made.
+    /// Reports are still being made, a picture of a tool is due.
     pub fn busy(&self) -> bool {
         !self.reports.is_empty()
             || self
                 .globe
                 .as_ref()
                 .is_some_and(crate::globe::GlobeTool::busy)
+            || self.tm25.as_ref().is_some_and(crate::tm25::Tm25Tool::busy)
     }
 
     /// The whole window: the top panel, the tools on the left, the screen
@@ -897,6 +895,9 @@ impl DesktopApp {
         }
         if let Some(globe) = &mut self.globe {
             globe.draw(gpu, painter);
+        }
+        if let Some(tm25) = &mut self.tm25 {
+            tm25.draw(gpu, painter);
         }
     }
 

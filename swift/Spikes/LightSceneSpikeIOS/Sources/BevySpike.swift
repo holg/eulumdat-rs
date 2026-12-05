@@ -126,10 +126,8 @@ final class BevyUIView: UIView {
 
     @discardableResult
     func open() -> Double {
-        guard let path = Bundle.main.path(forResource: "coloured", ofType: "TM25RAY") else {
-            model.line = "ray file missing"
-            return 0
-        }
+        // (the TM-25 ray viewer it measured first is drawn without Bevy
+        // now: the Skyglow demo's urban street, which needs no files)
         let (w, h, s) = pixels
         let ptr = UInt64(UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque()))
         let t0 = CACurrentMediaTime()
@@ -137,8 +135,8 @@ final class BevyUIView: UIView {
             // --bevy-options msaa0,webgpu,nogpupre,half (for measuring)
             let args = ProcessInfo.processInfo.arguments
             let options = args.firstIndex(of: "--bevy-options").map { args[$0 + 1] } ?? ""
-            bevy = try BevyView.tm25(view: ptr, width: w, height: h, scale: s, path: path,
-                                     options: options)
+            bevy = try BevyView.skyglow(view: ptr, width: w, height: h, scale: s, scene: "urban",
+                                        assets: "", options: options)
             let ms = (CACurrentMediaTime() - t0) * 1000
             print(String(format: "S1 opened in %.0f ms (%u×%u px) · %.0f MB · options %@", ms, w, h,
                          footprintMB(), options))

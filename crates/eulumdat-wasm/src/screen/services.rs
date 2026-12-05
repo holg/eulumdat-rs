@@ -98,6 +98,12 @@ pub(super) fn answer(
     effect: &ShellEffect,
 ) -> bool {
     match effect {
+        // a file the host reads itself
+        ShellEffect::ReadFile { token }
+            if hooks.alive.load(std::sync::atomic::Ordering::Acquire) && {
+                let reads = lock(&hooks.reads).clone();
+                reads.iter().any(|hook| hook(token))
+            } => {}
         ShellEffect::ReadFile { .. } | ShellEffect::Fetch { .. } => {
             bytes(session, cells, hooks, effect)
         }

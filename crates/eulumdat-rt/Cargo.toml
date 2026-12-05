@@ -14,6 +14,11 @@ name = "rt-scene"
 path = "src/bin/rt_scene.rs"
 required-features = ["native"]
 
+[[bin]]
+name = "rt-rays"
+path = "src/bin/rt_rays.rs"
+required-features = ["native"]
+
 [features]
 default = ["native"]
 native = [
@@ -31,6 +36,7 @@ eulumdat = { workspace = true }
 eulumdat-goniosim = { workspace = true, default-features = false }
 eulumdat-scene = { workspace = true }
 eulumdat-spectrum = { workspace = true }
+eulumdat-tm25 = { workspace = true }
 flume = "0.11"
 glam = "0.29"
 log = "0.4"

@@ -1,10 +1,11 @@
-"""The TM-25 ray viewer's page (`?wasm=tm25`) hosts the shared panel `tm25-panel`
-(eulumdat_app, the same the native apps show beside their viewer) over the lazily
-loaded Bevy bundle: a sample opened, what the bundle publishes shown as the panel's
-analysis (quality, far field, cross sections, spectrum), the camera's luminance map,
-the far field's files and the PDF report, the channel mixer (two files mixed and
-opened), the kept rays handed to the goniometer, the far field as the editor's
-luminaire.
+"""The TM-25 ray viewer's page (`?wasm=tm25`): the shared panel `tm25-panel`
+(eulumdat_app, the same the native apps show beside their view) reads the ray file,
+and the rays are drawn under it with WebGPU by the Light scene's engine
+(`eulumdat_rt::rays`; no Bevy bundle is loaded). A sample read, a picked file read
+by the page in slices, the panel's analysis (quality, far field, cross sections,
+spectrum), a drag on the picture, the camera's luminance map, the far field's files
+and the PDF report, the channel mixer (two files mixed and opened), the kept rays
+handed to the goniometer, the far field as the editor's luminaire.
 
     python3 crates/eulumdat-wasm/checks/tm25_page.py [--shots]
 """
@@ -90,10 +91,24 @@ def the_page():
     check("the page's own hand-built panel is gone", not p.ev("[...document.querySelectorAll('div')].some(d => d.innerText === 'Ray File Viewer')"))
     catch_downloads(p)
 
-    # the sample: the bundle loads, reads it and publishes its status
+    # the sample: the panel reads it, the rays are drawn
     check("the sample is opened", click(p, "sample"))
     loaded = wait(p, f"{FACT('info', 'rays')} === '2000'", 60)
-    check("the viewer's status reaches the panel (2000 rays)", loaded, p.ev(TEXT("file")))
+    check("the panel read it (2000 rays)", loaded, p.ev(TEXT("file")))
+    pictures = "Number(document.querySelector('.tm25-canvas').dataset.pictures || 0)"
+    check("the rays are drawn with WebGPU", wait(p, f"{pictures} > 0", 20), p.ev("document.body.innerText.slice(0, 200)"))
+    # (the small loader scripts are always in the page; the bundle is a .wasm of its own)
+    check("  no Bevy bundle was loaded", not p.ev("performance.getEntriesByType('resource').some(e => /\\.wasm/.test(e.name) && !/eulumdat-wasm-/.test(e.name))"),
+          str(p.ev("performance.getEntriesByType('resource').map(e => e.name.split('/').pop()).filter(n => n.includes('.wasm'))")))
+    # a drag on the picture turns the camera: drawn again
+    before = p.ev(pictures)
+    box = p.ev("(() => { const r = document.querySelector('.tm25-canvas').getBoundingClientRect(); return [r.left + r.width * 0.7, r.top + r.height * 0.5]; })()")
+    p.send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": box[0], "y": box[1], "button": "left", "clickCount": 1})
+    for i in range(1, 8):
+        p.send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": box[0] + i * 12, "y": box[1] + i * 3, "button": "left", "buttons": 1})
+        p.pump(0.05)
+    p.send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": box[0] + 84, "y": box[1] + 21, "button": "left", "clickCount": 1})
+    check("  a drag on the picture draws it again", wait(p, f"{pictures} > {before}", 5), f"{before} → {p.ev(pictures)}")
     check("the analysis: the quality check's verdict", wait(p, f"{TEXT('analysis/verdict')}.length > 3", 10), p.ev(TEXT("analysis")))
     for node in ["analysis/far_field", "analysis/cuts", "analysis/spectrum_chart"]:
         check(f"the chart {node} is drawn", p.ev(f"!!({N(node)} && {N(node)}.querySelector('svg polyline'))"))
@@ -109,11 +124,16 @@ def the_page():
     check("  the browser's Typst made the PDF", bool(pdf) and pdf["head"][:4] == [37, 80, 68, 70], str(pdf)[:120])
     check("  the button is free again", wait(p, f"!{N('files/report')}.querySelector('[data-part]').disabled", 10))
 
-    # the camera's view: the luminance map comes back from the bundle
+    # the camera's view: the luminance map from the picture's camera
     check("the camera view is switched on", click(p, "camera/on", "input"))
     check("the luminance map is shown", wait(p, f"!!({N('camera/luminance')} && {N('camera/luminance')}.querySelector('img'))", 20))
     check("and how many rays head for the camera", wait(p, f"{TEXT('camera/camera_line')}.includes('of 2000')", 10), p.ev(TEXT("camera/camera_line")))
     shot(p, "camera")
+
+    # a picked file: read by the page in slices
+    pick_files(p, "open", [RAYS])
+    check("a picked file is read (in slices by the page)", wait(p, f"{TEXT('file')}.includes('two_colours') && {FACT('info', 'rays')} === '2000'", 30),
+          p.ev(TEXT("file")))
 
     # the mixer: the sample twice (a radiometric file: split by watts)
     p.ev(f"(() => {{ const f = {N('mixer')}.querySelector('[data-part=fold]'); if (f) f.click(); }})()")
@@ -123,7 +143,7 @@ def the_page():
     check("their shares: half and half", wait(p, f"({N('mixer/c0/share')} || {{}}).querySelector && {N('mixer/c0/share')}.querySelector('input').value.startsWith('50')", 5),
           p.ev(f"({N('mixer/c0/share')} || {{}}).innerText"))
     check("the mix is opened in the viewer", click(p, "mixer/open"))
-    check("  the viewer reads the mix (4000 rays)", wait(p, f"{FACT('info', 'rays')} === '4000'", 60), p.ev(TEXT("file")))
+    check("  the panel reads the mix (4000 rays)", wait(p, f"{FACT('info', 'rays')} === '4000'", 60), p.ev(TEXT("file")))
     check("  under the mix's name", "two_colours_mix" in (p.ev(TEXT("file")) or ""), p.ev(TEXT("file")))
     shot(p, "mix")
 
@@ -159,4 +179,4 @@ if __name__ == "__main__":
         for f in fails:
             print("  -", f)
         sys.exit(1)
-    print("ok: the TM-25 viewer's page with the shared panel")
+    print("ok: the TM-25 viewer's page: the shared panel, the rays drawn with WebGPU")

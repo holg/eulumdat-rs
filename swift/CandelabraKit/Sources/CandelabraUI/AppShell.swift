@@ -84,14 +84,11 @@ public final class AppShell {
     @ObservationIgnored public private(set) var skyglowStore: ScreenStore?
     /// The Skyglow demo's scene (another one starts the demo again).
     public private(set) var skyglowScene = "urban"
-    /// The TM-25 viewer's panel while it is shown.
-    @ObservationIgnored public private(set) var tm25Store: ScreenStore?
+    /// The TM-25 rays and their panel while the tool is shown (the panel
+    /// reads the ray file, the rays are drawn beside it).
+    @ObservationIgnored public private(set) var tm25: (session: RaySession, panel: ScreenStore)?
     /// The 3D scene viewer's panel while it is shown.
     @ObservationIgnored public private(set) var scene3dStore: ScreenStore?
-    /// The ray file the TM-25 viewer shows (another one starts it again).
-    public private(set) var tm25Path = ""
-    /// The TM-25 viewer running now (its files are asked from it).
-    @ObservationIgnored public weak var tm25View: BevyView?
 
     /// `lang`: the language asked for; else the one kept, else the system's.
     /// `projects`: where the user's projects are kept (`nil`: the app's
@@ -303,20 +300,21 @@ public final class AppShell {
         return store
     }
 
-    /// The TM-25 viewer's panel, made when it is first shown.
-    public func tm25Parts() -> ScreenStore? {
-        if let open = tm25Store { return open }
+    /// The TM-25 rays and their panel, made when the tool is first shown.
+    public func tm25Parts() -> (session: RaySession, panel: ScreenStore)? {
+        if let open = tm25 { return open }
         var env = env
         env.stored = kept.all
-        guard let session = try? tm25Panel(env: env.json) else { return nil }
-        let store = ScreenStore(session: session)
+        let session = RaySession()
+        guard let panelSession = try? session.panel(env: env.json) else { return nil }
+        let store = ScreenStore(session: panelSession)
         store.kept = kept
         store.onEffect = { [weak self, weak store] effect in
             guard let self, let store else { return }
             self.answer(effect, of: store)
         }
-        tm25Store = store
-        return store
+        tm25 = (session, store)
+        return tm25
     }
 
     /// Back to the tool that asked the globe, with the place when one was
@@ -341,7 +339,7 @@ public final class AppShell {
         case "light-scene": return lightScene?.panel
         case "globe": return globe?.panel
         case "skyglow": return skyglowStore
-        case "tm25": return tm25Store
+        case "tm25": return tm25?.panel
         case "scene3d": return scene3dStore
         case let route?: return store(for: route)
         case nil: return nil
@@ -386,46 +384,6 @@ public final class AppShell {
             route = "globe"
         case "intent" where effect.intent == "skyglow_scene":
             skyglowScene = effect.arg.string("scene")
-        // the TM-25 viewer reads a file by its path (multi-GB files are
-        // streamed): the shell asks for it
-        case "intent" where effect.intent == "tm25_open":
-            store.pickedHere = { [weak self] url in
-                // (kept open: the viewer reads it on a thread of its own)
-                _ = url.startAccessingSecurityScopedResource()
-                self?.tm25Path = url.path
-            }
-            store.picking = FilesToPick(
-                id: Int.random(in: 1...Int.max), node: "open", accept: [".TM25RAY", ".tm25ray", ".ray"],
-                multiple: false)
-        case "intent" where effect.intent == "tm25_sample":
-            let path = tm25SamplePath()
-            if !path.isEmpty { tm25Path = path }
-        case "intent" where effect.intent == "tm25_save":
-            let kind = effect.arg.string("kind")
-            if let data = tm25View?.tm25File(kind: kind), !data.isEmpty {
-                let stem = URL(fileURLWithPath: tm25Path).deletingPathExtension().lastPathComponent
-                store.exporting = FileToExport(
-                    id: Int.random(in: 1...Int.max), name: stem + (kind == "lighttools_sampled" ? "_sampled.ray" : ".ray"),
-                    mime: "application/octet-stream", data: data, share: false)
-            }
-        // the mixer's file: written where the viewer can stream it
-        case "intent" where effect.intent == "tm25_open_mix":
-            let name = effect.arg.string("name")
-            if let found = store.session.resource(id: effect.arg.string("resource")), !found.bytes.isEmpty {
-                let folder = FileManager.default.temporaryDirectory.appendingPathComponent("candelabra")
-                try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                let file = folder.appendingPathComponent(name.isEmpty ? "mix.TM25RAY" : name)
-                if (try? Data(found.bytes).write(to: file)) != nil {
-                    tm25Path = file.path
-                }
-            }
-        // the viewer's kept rays to the goniometer
-        case "intent" where effect.intent == "tm25_goniometer":
-            if let data = tm25View?.tm25File(kind: "gonio"), !data.isEmpty {
-                let name = URL(fileURLWithPath: tm25Path).lastPathComponent
-                appHandRaysToGoniometer(name: name.isEmpty ? "rays.TM25RAY" : name, bytes: data)
-                go("goniometer")
-            }
         case "intent" where effect.intent == "globe_use":
             back(with: effect.arg["place"])
         case "intent" where effect.intent == "globe_cancel":
@@ -461,12 +419,14 @@ public final class AppShell {
     /// Show a tool, in the state of a link (its screen is opened anew then).
     public func go(_ route: String, link: String = "") {
         if route == "tm25" {
-            // a file named in the link (scripted runs: `file=…`)
+            self.route = route
+            // a file named in the link (scripted runs: `file=…`), read by the
+            // panel as a picked one
             for pair in link.split(separator: "&") where pair.hasPrefix("file=") {
                 let value = String(pair.dropFirst(5))
-                tm25Path = value.removingPercentEncoding ?? value
+                let path = value.removingPercentEncoding ?? value
+                tm25Parts()?.panel.picked("open", url: URL(fileURLWithPath: path))
             }
-            self.route = route
             return
         }
         if route == "skyglow" {
@@ -553,7 +513,7 @@ public final class AppShell {
 
     private var allStores: [ScreenStore] {
         Array(stores.values) + (bar.map { [$0] } ?? []) + (lightScene.map { [$0.panel] } ?? [])
-            + (globe.map { [$0.panel] } ?? []) + (skyglowStore.map { [$0] } ?? []) + (tm25Store.map { [$0] } ?? [])
+            + (globe.map { [$0.panel] } ?? []) + (skyglowStore.map { [$0] } ?? []) + (tm25.map { [$0.panel] } ?? [])
             + (scene3dStore.map { [$0] } ?? [])
     }
 }
@@ -632,9 +592,10 @@ public struct AppShellView: View {
                     .id(ObjectIdentifier(parts.session))
             } else if shell.route == "skyglow", let panel = shell.skyglowParts() {
                 SkyglowToolView(panel: panel, scene: shell.skyglowScene, assets: AppShell.bevyAssets)
-            } else if shell.route == "tm25", let panel = shell.tm25Parts() {
-                Tm25ToolView(panel: panel, path: shell.tm25Path, onMake: { shell.tm25View = $0 })
+            } else if shell.route == "tm25", let parts = shell.tm25Parts() {
+                Tm25ToolView(session: parts.session, panel: parts.panel)
                     .background(.background)
+                    .id(ObjectIdentifier(parts.session))
             } else if shell.route == "greenhouse" {
                 GreenhouseToolView()
             } else if shell.route == "scene3d", let panel = shell.scene3dParts() {

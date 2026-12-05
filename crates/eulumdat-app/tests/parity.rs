@@ -135,8 +135,8 @@ const SHELLS: [Shell; 5] = [
             ("intent", "the host (the older view a fragment lives in)"),
         ],
         engines: &[
-            ("light_scene", "the Light scene tab draws beside its panel (not yet through a `viewport` node)"),
-            ("bevy:*", "lazy bundles: the 3D Scene tab, the TM-25, Skyglow and greenhouse pages; the TM-25 viewer and the 3D scene with the shared panels (not yet through a `viewport` node)"),
+            ("light_scene", "the Light scene tab draws beside its panel; the TM-25 page's rays with the same engine (`eulumdat_rt::rays`, WebGPU) under the shared panel (not yet through a `viewport` node)"),
+            ("bevy:*", "lazy bundles: the 3D Scene tab, the Skyglow and greenhouse pages; the 3D scene with its shared panel (not yet through a `viewport` node)"),
         ],
         tests: "`crates/eulumdat-wasm/checks` in a browser (real mouse and key input), in process and with `?wire=1`",
     },
@@ -160,8 +160,8 @@ const SHELLS: [Shell; 5] = [
             ("intent", "the app: appearance, language, menus, the Light scene's, the globe's and the Bevy tools' hand-overs"),
         ],
         engines: &[
-            ("light_scene", "a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on the Mac, iPhone and iPad (frames on a thread of their own there; not yet through a `viewport` node)"),
-            ("bevy:*", "`BevyView` in the app's view (Mac, iPhone, iPad): TM-25 viewer, Skyglow, 3D scene (the greenhouse demo hosted but not offered: it draws nothing natively yet)"),
+            ("light_scene", "a Metal layer drawn by Rust (`LightSceneSession`), a tool of the shell on the Mac, iPhone and iPad (frames on a thread of their own there); the TM-25 rays the same way (`RaySession`) (not yet through a `viewport` node)"),
+            ("bevy:*", "`BevyView` in the app's view (Mac, iPhone, iPad): Skyglow, 3D scene (the greenhouse demo hosted but not offered: it draws nothing natively yet)"),
         ],
         tests: "`swift test` (the store against the real session; the golden files)",
     },
@@ -185,8 +185,8 @@ const SHELLS: [Shell; 5] = [
             ("intent", "the app: appearance, language, the Light scene's, the globe's and the Bevy tools' hand-overs"),
         ],
         engines: &[
-            ("light_scene", "a texture on the app's own wgpu device, a tool of the shell (not yet through a `viewport` node)"),
-            ("bevy:*", "a second window of the app's event loop: Skyglow, TM-25 viewer, 3D scene (GLDF 3D in the local build; the greenhouse demo hosted but not offered: it draws nothing natively yet)"),
+            ("light_scene", "a texture on the app's own wgpu device, a tool of the shell; the TM-25 rays the same way (`eulumdat_rt::rays`), drawn when something changed (not yet through a `viewport` node)"),
+            ("bevy:*", "a second window of the app's event loop: Skyglow, 3D scene (GLDF 3D in the local build; the greenhouse demo hosted but not offered: it draws nothing natively yet)"),
         ],
         tests: "`cargo test -p candelabra-desktop` (real pointer and key input through the accessibility tree)",
     },
@@ -210,8 +210,8 @@ const SHELLS: [Shell; 5] = [
             ("intent", "the app: appearance, language, the Light scene's and the globe's hand-overs"),
         ],
         engines: &[
-            ("light_scene", "a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell (not yet through a `viewport` node)"),
-            ("bevy:*", "not yet; the TM-25 panel reads ray files itself there (`tm25-panel`, no 3D view of the rays)"),
+            ("light_scene", "a SurfaceView drawn by Rust (`LightSceneSession` on Vulkan or GL), a tool of the shell; the TM-25 rays the same way (`RaySession`) (not yet through a `viewport` node)"),
+            ("bevy:*", "not yet"),
         ],
         tests: "`./gradlew testDebugUnitTest` (the golden files); `EulumdatAndroid/checks` drive the app with adb",
     },

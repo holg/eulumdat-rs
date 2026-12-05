@@ -20,9 +20,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use serde::{Deserialize, Serialize};
 
-mod host;
-pub use host::{host_file, host_state, set_settings, HostState};
-
 use crate::photometric::{
     photometric_solid_material, photometric_solid_mesh, PhotometricData, PhotometricMeshResolution,
 };

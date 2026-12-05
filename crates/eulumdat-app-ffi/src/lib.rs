@@ -27,6 +27,8 @@ pub mod light_scene;
 pub mod luminaire;
 pub mod ocr;
 pub mod project;
+#[cfg(feature = "light-scene")]
+pub mod rays;
 pub mod render;
 pub mod report;
 pub mod screens;

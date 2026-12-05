@@ -1,8 +1,9 @@
-// Spike S1 on macOS: a Bevy app (the TM-25 ray viewer) inside our own view,
-// no winit. Bevy runs on the main thread, one update per display refresh.
-// Prints frames per second; --cycles N closes and reopens it N times.
+// Spike S1 on macOS: a Bevy app (the Skyglow demo's urban street; the TM-25
+// ray viewer it measured first is drawn without Bevy now) inside our own
+// view, no winit. Bevy runs on the main thread, one update per display
+// refresh. Prints frames per second; --cycles N closes and reopens it N times.
 //
-//   swift run BevyMac [file.TM25RAY] [--seconds 8] [--cycles 20]
+//   swift run BevyMac [--seconds 8] [--cycles 20]
 //
 // Drag = orbit, right drag = pan, scroll = zoom.
 import AppKit
@@ -12,21 +13,16 @@ import QuartzCore
 setvbuf(stdout, nil, _IOLBF, 0)
 
 struct Options {
-    var file: String
     var seconds: Double? = nil
     var cycles = 0
 
     init(_ args: [String]) {
-        let repo = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent()
-        file = repo.appendingPathComponent("tmp/s1/coloured.TM25RAY").path
         var i = 1
         while i < args.count {
             switch args[i] {
             case "--seconds": i += 1; seconds = Double(args[i])
             case "--cycles": i += 1; cycles = Int(args[i]) ?? 0
-            default: file = args[i]
+            default: break
             }
             i += 1
         }
@@ -65,7 +61,7 @@ final class BevyHostView: NSView {
         let ptr = UInt64(UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque()))
         let t0 = CACurrentMediaTime()
         do {
-            bevy = try BevyView.tm25(view: ptr, width: w, height: h, scale: s, path: options.file, options: "")
+            bevy = try BevyView.skyglow(view: ptr, width: w, height: h, scale: s, scene: "urban", assets: "", options: "")
             print(String(format: "opened in %.0f ms (%u×%u px)", (CACurrentMediaTime() - t0) * 1000, w, h))
         } catch {
             print("open failed: \(error)")

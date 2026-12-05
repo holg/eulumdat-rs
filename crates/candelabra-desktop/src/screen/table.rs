@@ -32,70 +32,78 @@ impl Walk<'_> {
         };
         // (columns without names: a list of pairs, no header row)
         let named = p.columns.iter().any(|c| !c.title.is_empty() || c.sortable);
-        egui::Grid::new("table")
-            .striped(true)
-            .spacing(egui::vec2(14.0, 3.0))
+        // a table wider than its place scrolls sideways (it would widen the
+        // whole column, and every picture below would be drawn too wide)
+        egui::ScrollArea::horizontal()
+            .id_salt(("table", &node.id))
+            .auto_shrink([true, true])
             .show(ui, |ui| {
-                for (i, column) in p.columns.iter().enumerate().filter(|_| named) {
-                    ui.with_layout(align(i), |ui| {
-                        let sorted = p.sort == column.key;
-                        let mark = if !sorted {
-                            ""
-                        } else if p.descending {
-                            " ▼"
-                        } else {
-                            " ▲"
-                        };
-                        let title = RichText::new(format!("{}{mark}", column.title))
-                            .small()
-                            .weak();
-                        if column.sortable {
-                            if ui.add(egui::Button::new(title).frame(false)).clicked() {
-                                self.events.push(UiEvent::new(
-                                    &node.id,
-                                    EventKind::Sort {
-                                        column: column.key.clone(),
-                                        descending: sorted && !p.descending,
-                                    },
-                                ));
+                egui::Grid::new("table")
+                    .striped(true)
+                    .spacing(egui::vec2(14.0, 3.0))
+                    .show(ui, |ui| {
+                        for (i, column) in p.columns.iter().enumerate().filter(|_| named) {
+                            ui.with_layout(align(i), |ui| {
+                                let sorted = p.sort == column.key;
+                                let mark = if !sorted {
+                                    ""
+                                } else if p.descending {
+                                    " ▼"
+                                } else {
+                                    " ▲"
+                                };
+                                let title = RichText::new(format!("{}{mark}", column.title))
+                                    .small()
+                                    .weak();
+                                if column.sortable {
+                                    if ui.add(egui::Button::new(title).frame(false)).clicked() {
+                                        self.events.push(UiEvent::new(
+                                            &node.id,
+                                            EventKind::Sort {
+                                                column: column.key.clone(),
+                                                descending: sorted && !p.descending,
+                                            },
+                                        ));
+                                    }
+                                } else {
+                                    ui.label(title);
+                                }
+                            });
+                        }
+                        if named {
+                            ui.end_row();
+                        }
+                        if p.rows.is_empty() && !p.empty.is_empty() {
+                            ui.weak(&p.empty);
+                            ui.end_row();
+                        }
+                        for row in &p.rows {
+                            let picked = p.selection.contains(&row.key);
+                            let color = tone_color(ui, row.tone);
+                            for (i, cell) in row.cells.iter().enumerate() {
+                                ui.with_layout(align(i), |ui| {
+                                    let mut text = RichText::new(cell);
+                                    if let Some(color) = color {
+                                        text = text.color(color);
+                                    }
+                                    if p.selectable {
+                                        if ui.add(egui::Button::selectable(picked, text)).clicked()
+                                        {
+                                            self.events.push(UiEvent::new(
+                                                &node.id,
+                                                EventKind::Select {
+                                                    keys: vec![row.key.clone()],
+                                                },
+                                            ));
+                                        }
+                                    } else {
+                                        ui.label(text);
+                                    }
+                                });
                             }
-                        } else {
-                            ui.label(title);
+                            ui.end_row();
                         }
                     });
-                }
-                if named {
-                    ui.end_row();
-                }
-                if p.rows.is_empty() && !p.empty.is_empty() {
-                    ui.weak(&p.empty);
-                    ui.end_row();
-                }
-                for row in &p.rows {
-                    let picked = p.selection.contains(&row.key);
-                    let color = tone_color(ui, row.tone);
-                    for (i, cell) in row.cells.iter().enumerate() {
-                        ui.with_layout(align(i), |ui| {
-                            let mut text = RichText::new(cell);
-                            if let Some(color) = color {
-                                text = text.color(color);
-                            }
-                            if p.selectable {
-                                if ui.add(egui::Button::selectable(picked, text)).clicked() {
-                                    self.events.push(UiEvent::new(
-                                        &node.id,
-                                        EventKind::Select {
-                                            keys: vec![row.key.clone()],
-                                        },
-                                    ));
-                                }
-                            } else {
-                                ui.label(text);
-                            }
-                        });
-                    }
-                    ui.end_row();
-                }
             });
     }
 

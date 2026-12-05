@@ -359,6 +359,18 @@ public final class ScreenStore {
         }
     }
 
+    /// A file the screen asked to read, open (`fd`, handed over: the
+    /// session reads and closes it).
+    public func giveFd(_ name: String, fd: Int32, size: Int) {
+        queue.async { [weak self, session] in
+            let reply = session.giveFd(name: name, fd: fd, size: UInt64(max(size, 0)))
+            DispatchQueue.main.async {
+                if let decoded = UIReply.decode(reply) { self?.apply(decoded) }
+                self?.onReply?()
+            }
+        }
+    }
+
     /// The folders the app's own files are looked for in: those named by
     /// `CANDELABRA_ASSETS` (divided by ":"), then the app's resources, and
     /// last, for a program built from the repository (`swift run`), the web
@@ -418,11 +430,22 @@ public final class ScreenStore {
             let token = effect.fields.string("token")
             let url = files[token] ?? URL(string: token) ?? URL(fileURLWithPath: token)
             DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                // (a file from the system's picker is the app's only inside this pair)
+                // the open file to Rust (it reads it, in pieces where the
+                // screen can: a ray file of gigabytes never passes through
+                // the app's memory). A file from the system's picker is the
+                // app's only inside this pair; the descriptor stays open.
                 let scoped = url.startAccessingSecurityScopedResource()
-                let bytes = (try? Data(contentsOf: url)) ?? Data()
-                if scoped { url.stopAccessingSecurityScopedResource() }
-                DispatchQueue.main.async { self?.give("file:\(token)", bytes) }
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                if let handle = try? FileHandle(forReadingFrom: url) {
+                    let fd = dup(handle.fileDescriptor)
+                    try? handle.close()
+                    if fd >= 0 {
+                        DispatchQueue.main.async { self?.giveFd("file:\(token)", fd: fd, size: size) }
+                        return
+                    }
+                }
+                DispatchQueue.main.async { self?.give("file:\(token)", Data()) }
             }
             return true
         case "fetch":
