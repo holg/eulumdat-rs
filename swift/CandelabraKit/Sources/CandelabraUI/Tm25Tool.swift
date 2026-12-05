@@ -132,12 +132,13 @@ public final class RaysMetalView: UIView {
         super.init(frame: .zero)
         metalLayer.pixelFormat = .bgra8Unorm_srgb
         isMultipleTouchEnabled = true
-        let turn = UIPanGestureRecognizer(target: self, action: #selector(turn(_:)))
+        // (not named `move`: UIResponder has a `move:` action of its own)
+        let turn = UIPanGestureRecognizer(target: self, action: #selector(turned(_:)))
         turn.maximumNumberOfTouches = 1
-        let move = UIPanGestureRecognizer(target: self, action: #selector(move(_:)))
-        move.minimumNumberOfTouches = 2
-        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinch(_:)))
-        for g in [turn, move, pinch] as [UIGestureRecognizer] { addGestureRecognizer(g) }
+        let shift = UIPanGestureRecognizer(target: self, action: #selector(shifted(_:)))
+        shift.minimumNumberOfTouches = 2
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched(_:)))
+        for g in [turn, shift, pinch] as [UIGestureRecognizer] { addGestureRecognizer(g) }
     }
 
     @available(*, unavailable)
@@ -192,19 +193,19 @@ public final class RaysMetalView: UIView {
         _ = session.frame()
     }
 
-    @objc func turn(_ g: UIPanGestureRecognizer) {
+    @objc func turned(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: self)
         g.setTranslation(.zero, in: self)
         session.orbit(dx: Float(t.x), dy: Float(t.y))
     }
 
-    @objc func move(_ g: UIPanGestureRecognizer) {
+    @objc func shifted(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: self)
         g.setTranslation(.zero, in: self)
         session.pan(dx: Float(t.x), dy: Float(t.y))
     }
 
-    @objc func pinch(_ g: UIPinchGestureRecognizer) {
+    @objc func pinched(_ g: UIPinchGestureRecognizer) {
         session.zoom(factor: Float(1 / max(g.scale, 0.1)))
         g.scale = 1
     }
