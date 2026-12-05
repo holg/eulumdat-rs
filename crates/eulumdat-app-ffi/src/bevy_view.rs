@@ -175,7 +175,7 @@ impl BevyView {
     }
 
     /// eulumdat-bevy's 3D scene viewer in the view at `view` (as
-    /// [`BevyView::tm25`]): a room, a road, a parking lot or an outdoor area
+    /// [`BevyView::skyglow`]): a room, a road, a parking lot or an outdoor area
     /// lit by the app's luminaire; its panel ([`scene3d_panel`]) and the
     /// app follow it ([`BevyView::scene3d_follow`]).
     #[uniffi::constructor]
@@ -196,7 +196,7 @@ impl BevyView {
     }
 
     /// eulumdat-bevy's greenhouse demo in the view at `view` (as
-    /// [`BevyView::tm25`]; its own panel is inside it).
+    /// [`BevyView::skyglow`]; its own panel is inside it).
     #[uniffi::constructor]
     pub fn greenhouse(
         view: u64,
