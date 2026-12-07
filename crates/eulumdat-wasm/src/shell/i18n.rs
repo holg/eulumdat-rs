@@ -56,7 +56,9 @@ pub fn init_language() -> Language {
     if let Some(code) = get_url_param("lang") {
         return Language::from_code(&code);
     }
-    get_saved_language().unwrap_or_else(detect_browser_language)
+    get_saved_language()
+        .or_else(crate::shell::branding::first_language)
+        .unwrap_or_else(detect_browser_language)
 }
 
 /// Provide the language context at the app root
@@ -78,7 +80,10 @@ pub fn I18nProvider(children: Children) -> impl IntoView {
 /// Get the current locale from context
 pub fn use_locale() -> Memo<Locale> {
     let (language, _) = use_context::<LanguageSignal>().expect("I18nProvider not found");
-    Memo::new(move |_| Locale::for_language(language.get()))
+    // (under the build's own name, when its config gives one)
+    Memo::new(move |_| {
+        eulumdat_app::config::get().renamed_texts(Locale::for_language(language.get()))
+    })
 }
 
 /// Get the language signal from context

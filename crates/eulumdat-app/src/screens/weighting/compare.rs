@@ -48,9 +48,6 @@ pub const COPY_LINK: &str = "copy_link";
 pub const SOURCE_FILES: [&str; 6] = [".spd", ".spdx", ".csv", ".txt", ".xml", ".json"];
 pub const FILTER_FILES: [&str; 4] = [".spdx", ".txt", ".csv", ".spd"];
 
-/// Where the app itself is found (a link made without a host).
-const SITE: &str = "https://candelabra.eu/app/";
-
 /// A spectrum being typed in.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Typed {
@@ -800,10 +797,10 @@ impl Weighting {
             .iter()
             .map(|(key, value)| format!("{key}={}", enc(value)))
             .collect();
-        format!(
-            "{SITE}#tab=spectral&spectralview=weighting&{}",
+        crate::config::get().app_link(&format!(
+            "#tab=spectral&spectralview=weighting&{}",
             pairs.join("&")
-        )
+        ))
     }
 
     /// The typed spectrum becomes a source (and, with a host that keeps

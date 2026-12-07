@@ -2128,6 +2128,12 @@ elif [[ "$HAVE_BROTLI" == "true" ]]; then
                [[ "$basename_f" == "rt-viewer-loader.js" ]]; then
                 continue
             fi
+            # The theme file is the build owner's to edit in place: a
+            # compressed copy beside it would be served instead of the edit
+            if [[ "$basename_f" == "theme.css" ]]; then
+                rm -f "${f}.br"
+                continue
+            fi
             # Skip if .br exists and is at least as new as source
             if [[ -f "${f}.br" ]]; then
                 src_time=$(stat -f '%m' "$f" 2>/dev/null || stat -c '%Y' "$f" 2>/dev/null)

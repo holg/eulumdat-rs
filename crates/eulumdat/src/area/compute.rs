@@ -363,6 +363,21 @@ pub fn compute_area_illuminance_polygon(
     finalize_grid_masked(lux_grid, mask, area_width, area_depth, grid_resolution)
 }
 
+/// Illuminance (lux) on a horizontal plane from one luminaire `h` above it,
+/// at the point (`dx`, `dy`) from the luminaire's foot: the kernel of the
+/// area functions, for other planners in this crate.
+pub(crate) fn illuminance_from(
+    ldt: &Eulumdat,
+    dx: f64,
+    dy: f64,
+    h: f64,
+    tilt_rad: f64,
+    rot_rad: f64,
+    flux_scale: f64,
+) -> f64 {
+    compute_single_illuminance(ldt, dx, dy, h, tilt_rad, rot_rad, flux_scale)
+}
+
 /// Compute illuminance contribution from one luminaire at one ground point.
 ///
 /// `dx`, `dy`: vector from luminaire to ground point in meters.

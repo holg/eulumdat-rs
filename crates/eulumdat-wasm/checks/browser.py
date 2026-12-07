@@ -120,10 +120,12 @@ class Page:
             pass
         self.send("Network.enable")
         self.send("Network.setCacheDisabled", {"cacheDisabled": True})
-        # the app's language, once per tab (a check may change it afterwards)
-        self.send("Page.addScriptToEvaluateOnNewDocument", {"source":
-                  "try { if (!sessionStorage.getItem('__check_lang')) { localStorage.setItem('eulumdat_language', %s); "
-                  "sessionStorage.setItem('__check_lang', '1'); } } catch (e) {}" % json.dumps(lang)})
+        # the app's language, once per tab (a check may change it afterwards);
+        # `lang=None` leaves it to the app (a first visit)
+        if lang is not None:
+            self.send("Page.addScriptToEvaluateOnNewDocument", {"source":
+                      "try { if (!sessionStorage.getItem('__check_lang')) { localStorage.setItem('eulumdat_language', %s); "
+                      "sessionStorage.setItem('__check_lang', '1'); } } catch (e) {}" % json.dumps(lang)})
 
     # --- WebSocket ---------------------------------------------------------
     def _write(self, text):

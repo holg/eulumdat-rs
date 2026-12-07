@@ -785,15 +785,24 @@ impl Screen for Overview {
                     .help(&g.open_editor_desc)
                     .enabled(has)
                     .on_press(|_, cx| Self::go("diagrams", cx));
-                ui.button("interior", title_of("interior"))
-                    .enabled(has)
-                    .on_press(|_, cx| Self::go("interior", cx));
-                ui.button("outdoor", title_of("outdoor"))
-                    .enabled(has)
-                    .on_press(|_, cx| Self::go("outdoor", cx));
-                ui.button("street", title_of("street"))
-                    .enabled(has)
-                    .on_press(|_, cx| Self::go("street", cx));
+                // (a tool the build leaves out has no button here either)
+                if !title_of("interior").is_empty() {
+                    ui.button("interior", title_of("interior"))
+                        .enabled(has)
+                        .on_press(|_, cx| Self::go("interior", cx));
+                }
+                // (a tool the build leaves out has no button here either)
+                if !title_of("outdoor").is_empty() {
+                    ui.button("outdoor", title_of("outdoor"))
+                        .enabled(has)
+                        .on_press(|_, cx| Self::go("outdoor", cx));
+                }
+                // (a tool the build leaves out has no button here either)
+                if !title_of("street").is_empty() {
+                    ui.button("street", title_of("street"))
+                        .enabled(has)
+                        .on_press(|_, cx| Self::go("street", cx));
+                }
                 if env.has(crate::screens::interior::CAP_LIGHT_SCENE) {
                     ui.button("light_scene", format!("💡 {}", g.light_scene))
                         .help(&g.light_scene_desc)

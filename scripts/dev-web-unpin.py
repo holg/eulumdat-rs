@@ -20,6 +20,14 @@ with open(path, encoding="utf-8") as f:
 replaced = r"(?:eulumdat-wasm-[0-9a-f]+(?:_bg)?\.(?:js|wasm)|styles-[0-9a-f]+\.css)"
 out = re.sub(rf'(<link[^>]*{replaced}[^>]*?) integrity="[^"]*"', r"\1", page)
 out = re.sub(rf"({replaced})(?:\?dev=\d+)?", rf"\1?dev={stamp}", out)
+# the theme file's link, for a page written by a full build older than it
+if 'href="theme.css"' not in out:
+    out = re.sub(
+        r'(<link[^>]*styles-[0-9a-f]+\.css[^>]*>)',
+        r'\1<link rel="stylesheet" href="theme.css">',
+        out,
+        count=1,
+    )
 if out != page:
     with open(path, "w", encoding="utf-8") as f:
         f.write(out)

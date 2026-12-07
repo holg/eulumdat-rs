@@ -211,7 +211,7 @@ fn the_report_with_sensors_emergency_lighting_and_the_observer() {
     // the emergency lighting alone
     let (file, alone) = design.emergency_report().expect("its own report");
     assert_eq!(file, "emergency_lighting_en1838");
-    assert!(alone.starts_with("#set page(") && alone.contains("= Emergency Lighting Report"));
+    assert!(alone.contains("#show: report.with(") && alone.contains("= Emergency Lighting Report"));
     assert!(alone.contains("10.0 × 8.0 m, 3.0 m high, 80.0 m² floor"));
     assert!(!alone.contains("== Presence Sensors"));
     typst_cli_compiles(&alone, "interior_design_emergency").expect("it compiles");

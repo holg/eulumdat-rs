@@ -1500,7 +1500,7 @@ impl InteriorDesigner {
                     cx.intent(intent::COPY_LINK);
                 } else {
                     cx.effect(Effect::CopyText {
-                        text: format!("https://candelabra.eu/app/#interior?{}", m.query()),
+                        text: crate::config::get().app_link(&format!("#interior?{}", m.query())),
                     });
                 }
                 cx.toast(cx.env.locale.designer.copied.clone());

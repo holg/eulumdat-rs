@@ -115,6 +115,24 @@ pub fn tab_of_route(route: &str, link: &[(String, String)]) -> Option<Tab> {
     })
 }
 
+/// The catalogue tool a sub-tab stands for (`candelabra.config.json` leaves
+/// tools out by these names); `None` for a view of a tool with several.
+pub fn tool_of_tab(tab: Tab) -> Option<&'static str> {
+    Some(match tab {
+        Tab::Intensity => "intensity-table",
+        Tab::LispTab => "lisp-console",
+        Tab::Spectral => "spectral",
+        Tab::Greenhouse => "ppfd",
+        Tab::BimTab => "bim",
+        Tab::GldfTab => "gldf",
+        Tab::Gldf3dTab => "gldf-3d-panel",
+        Tab::L3dTab => "l3d",
+        Tab::SceneRtTab => "light-scene",
+        Tab::Scene3DTab => "scene3d",
+        _ => return None,
+    })
+}
+
 /// A tab's name in the editor's tab bar.
 pub fn tab_label(tab: Tab, locale: &eulumdat_i18n::Locale) -> String {
     match tab {

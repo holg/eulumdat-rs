@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "name": "Candelabra",
+  "logo": "",
+  "home": "../",
+  "site": "https://candelabra.eu/app/",
+  "start": "",
+  "defaults": {
+    "language": "",
+    "units": "",
+    "theme": ""
+  },
+  "tools": {
+    "only": [],
+    "hide": []
+  },
+  "report": {
+    "style": ""
+  }
+}

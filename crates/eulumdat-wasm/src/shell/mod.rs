@@ -13,6 +13,7 @@ use crate::screen::{web_env, ScreenHandle};
 mod app_bar;
 mod app_bridge;
 pub(crate) mod bevy_scene;
+pub mod branding;
 mod chart;
 mod compare;
 mod daylight;
@@ -69,7 +70,7 @@ pub use sensor_plan::{sensor_plan_results, sensor_planner, SensorPlanLinks, Sens
 pub use spectral::{spectral_tab, SpectralViewRequest};
 pub use spectrum_lab::spectrum_lab_page;
 pub use street::street_tab;
-pub use tabs::{link_key_tab, tab_label, tab_link_id, tab_of_route};
+pub use tabs::{link_key_tab, tab_label, tab_link_id, tab_of_route, tool_of_tab};
 
 /// The link keys after `#` in the address bar (`#scene=office&mode=points`).
 pub fn hash_pairs() -> LinkPairs {
@@ -274,6 +275,14 @@ fn at_home<S: 'static>(
 /// Start the page: `?screen=<route>` shows one shared screen by itself (the
 /// gallery, a tool being worked on), anything else the app.
 pub fn mount() {
+    // (the build's own settings first: they decide what is shown)
+    wasm_bindgen_futures::spawn_local(async {
+        branding::load().await;
+        mount_now();
+    });
+}
+
+fn mount_now() {
     let screen = crate::i18n::get_url_param("screen");
     leptos::mount::mount_to_body(move || match screen.clone() {
         Some(route) => view! {
@@ -366,7 +375,7 @@ pub fn screen_page(route: String) -> AnyView {
     let theme = if dark { "theme-dark" } else { "theme-light" };
     view! {
         <div class=format!("{theme} shell-page")>
-            <a class="shell-back" href="./">"← Candelabra"</a>
+            <a class="shell-back" href="./">{format!("← {}", branding::name())}</a>
             <main class="shell-screen">{handle.view()}</main>
             <pre class="shell-asked" data-count=move || asked.with(Vec::len).to_string()>
                 {move || asked.get().join("\n")}

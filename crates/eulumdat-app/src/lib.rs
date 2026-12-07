@@ -22,6 +22,7 @@
 
 pub mod app;
 pub mod chart;
+pub mod config;
 pub mod demo;
 pub mod emergency_plan;
 pub mod floor_plan;

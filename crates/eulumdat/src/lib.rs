@@ -349,6 +349,9 @@ pub mod interpolate;
 mod parser;
 #[cfg(feature = "std")]
 pub mod radiosity;
+/// The look of every PDF report: one replaceable Typst file.
+#[cfg(feature = "std")]
+pub mod report_style;
 #[cfg(feature = "std")]
 pub mod road_luminance;
 #[cfg(feature = "std")]

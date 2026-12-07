@@ -18,7 +18,7 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `validation` | Validation | 2 | notice, screen | – |
 | `daylight-sky` | Daylight & Sky | 40 | button, choice, graphic, label, notice, number, screen, section, stack, text, value | – |
 | `spectral` | Spectral Power Distribution | 2 | notice, screen | – |
-| `weighting` | Weighted dose | 19 | button, choice, file_pick, label, notice, screen, section, stack, table, text, text_area | – |
+| `weighting` | Weighted dose | 20 | button, choice, file_pick, label, notice, screen, section, stack, table, text, text_area | – |
 | `spectrum-lab` | Spectrum Lab | 20 | button, choice, file_pick, label, notice, number, screen, section, stack, value | – |
 | `goniometer` | Virtual Goniophotometer | 29 | button, choice, file_pick, label, progress, screen, section, split, stack, value | – |
 | `street` | Street Lighting Designer | 34 | button, choice, label, number, screen, section, stack | – |

@@ -225,12 +225,14 @@ impl InteriorDesign<'_> {
             &ldt.luminaire_name
         };
 
-        let mut typ = String::from(
-            "#set page(paper: \"a4\", margin: 1.5cm)\n\
-             #set text(font: \"Helvetica\", size: 10pt)\n\n\
-             = Interior Lighting Design Report\n\
-             === Zonal Cavity Method\n\n",
-        );
+        let mut typ = eulumdat::report_style::Head {
+            title: "Interior Lighting Design Report",
+            margin: "1.5cm",
+            font: Some("Helvetica"),
+            ..Default::default()
+        }
+        .preamble();
+        typ.push_str("= Interior Lighting Design Report\n=== Zonal Cavity Method\n\n");
         typ.push_str(&format!("*Luminaire:* {name}\n\n"));
         typ.push_str(&format!(
             "*Lumens:* {:.0} lm  |  *Power:* {:.1} W  |  *DFF:* {:.1}%  |  *S/MH:* {:.2}\n\n",

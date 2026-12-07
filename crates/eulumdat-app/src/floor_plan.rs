@@ -772,8 +772,14 @@ pub fn report_typst(
         s.push_str("</svg>");
         s
     };
-    let mut typ = String::new();
-    typ.push_str("#set page(paper: \"a4\", flipped: true, margin: 1.5cm)\n#set text(size: 9pt)\n");
+    let mut typ = eulumdat::report_style::Head {
+        title: &floor.name,
+        margin: "1.5cm",
+        flipped: true,
+        size: "9pt",
+        ..Default::default()
+    }
+    .preamble();
     typ.push_str(&format!(
         "= {}\n\n",
         esc(&fill(&t.report_title, &[("{name}", floor.name.clone())]))

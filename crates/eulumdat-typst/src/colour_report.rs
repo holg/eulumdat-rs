@@ -22,7 +22,7 @@ pub fn colour_quality_chapter(spd: &SpectralDistribution, name: &str) -> Option<
     let mut s = String::from("= Colour quality\n");
     if !name.trim().is_empty() {
         s.push_str(&format!(
-            "#text(size: 9pt, fill: gray)[{}]\n",
+            "#text(size: 9pt, fill: style-muted)[{}]\n",
             esc(name.trim())
         ));
     }
@@ -175,7 +175,7 @@ mod tests {
         let ch = colour_quality_chapter(&warm_led(), "Warm LED (synthetic)").unwrap();
         std::fs::write(
             out,
-            format!("#set page(paper: \"a4\")\n#set text(size: 10pt)\n{ch}"),
+            format!("{}{ch}", eulumdat::report_style::Head::default().preamble()),
         )
         .unwrap();
     }

@@ -35,7 +35,8 @@ pub fn initial_theme() -> ThemeMode {
     match kept.as_deref() {
         Some("dark") => ThemeMode::Dark,
         Some("light") => ThemeMode::Light,
-        _ => crate::shell::theme::detect_system_theme(),
+        _ => crate::shell::branding::first_theme()
+            .unwrap_or_else(crate::shell::theme::detect_system_theme),
     }
 }
 

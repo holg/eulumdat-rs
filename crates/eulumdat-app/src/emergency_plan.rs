@@ -1341,11 +1341,17 @@ fn typ_text(s: &str) -> String {
 /// standard, the room, then `section` ([`typst_section`], its page break
 /// dropped).
 pub fn report_typst(r: &EmResult, room: &eulumdat::zonal::Room, section: &str) -> String {
-    let mut t = format!(
-        "#set page(paper: \"a4\", margin: 1.5cm, footer: align(center)[#text(size: 8pt, fill: gray)[Candelabra · emergency lighting · {}]])\n#set text(font: \"Helvetica\", size: 10pt)\n\n= Emergency Lighting Report\n=== {}\n\n",
-        typ_text(&r.limits.name),
-        typ_text(&r.limits.name)
-    );
+    let standard = typ_text(&r.limits.name);
+    let mut t = eulumdat::report_style::Head {
+        title: "Emergency Lighting Report",
+        footer: Some(&format!("Candelabra · emergency lighting · {standard}")),
+        footer_centred: true,
+        margin: "1.5cm",
+        font: Some("Helvetica"),
+        ..Default::default()
+    }
+    .preamble();
+    t.push_str(&format!("= Emergency Lighting Report\n=== {standard}\n\n"));
     t.push_str(&format!(
         "*Room:* {:.1} × {:.1} m, {:.1} m high, {:.1} m² floor  |  *Region:* {}\n\n",
         room.length,
@@ -1627,7 +1633,7 @@ mod tests {
         assert!(section.contains("*Result:*"));
         let room = eulumdat::zonal::Room::new(10.0, 8.0, 3.0, 0.8, 0.0);
         let report = report_typst(&result, &room, &section);
-        assert!(report.starts_with("#set page(") && !report.contains("#pagebreak()"));
+        assert!(report.contains("#show: report.with(") && !report.contains("#pagebreak()"));
         assert!(report.contains("= Emergency Lighting Report") && report.contains("80.0 m² floor"));
         // the rows of the results: what, value, required, the mark
         let locale = eulumdat_i18n::Locale::for_code("en");

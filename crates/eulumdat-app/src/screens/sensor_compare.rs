@@ -41,9 +41,6 @@ pub mod intent {
     pub const COPY_LINK: &str = "copy_link";
 }
 
-/// Where a link to a comparison leads when no host says otherwise.
-const SITE: &str = "https://candelabra.eu/app/";
-
 /// A view of the comparison.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum View {
@@ -1050,7 +1047,7 @@ impl Screen for SensorCompare {
                         cx.intent_with(intent::COPY_LINK, serde_json::json!({ "hash": hash }));
                     } else {
                         cx.effect(Effect::CopyText {
-                            text: format!("{SITE}{hash}"),
+                            text: crate::config::get().app_link(&hash),
                         });
                     }
                     cx.toast(&copied);

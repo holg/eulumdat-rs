@@ -54,9 +54,16 @@ impl Words {
             .map_or("", String::as_str)
     }
 
-    /// A text without markup, and the links it held.
+    /// A text without markup, and the links it held. Under the build's own
+    /// name when its config gives one.
     pub fn get(&self, key: &str) -> String {
-        links::plain(self.raw(key)).0
+        let text = links::plain(self.raw(key)).0;
+        let config = crate::config::get();
+        if config.renamed() {
+            text.replace(&crate::config::Config::default().name, &config.name)
+        } else {
+            text
+        }
     }
 
     pub fn links(&self, key: &str) -> Vec<(String, String)> {

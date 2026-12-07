@@ -773,9 +773,13 @@ pub fn report_typst(
             .replace('<', "\\<")
     };
     let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-    let mut typ = String::from(
-        "#set page(paper: \"a4\", margin: 1.5cm)\n#set text(size: 10pt)\n\n= Area Lighting Design Report\n\n",
-    );
+    let mut typ = eulumdat::report_style::Head {
+        title: "Area Lighting Design Report",
+        margin: "1.5cm",
+        ..Default::default()
+    }
+    .preamble();
+    typ.push_str("= Area Lighting Design Report\n\n");
     typ.push_str(&format!("*Luminaire:* {}\n\n", esc_text(name)));
     typ.push_str(&format!(
         "*Area:* {:.0} {dl} × {:.0} {dl}\n\n",
@@ -834,7 +838,7 @@ pub fn report_typst(
         }
         typ.push_str(")\n\n");
     }
-    typ.push_str("#v(1fr)\n#align(center)[#text(size: 8pt, fill: gray)[candelabra.eu]]\n");
+    typ.push_str("#v(1fr)\n#align(center)[#text(size: 8pt, fill: style-muted)[candelabra.eu]]\n");
     typ
 }
 

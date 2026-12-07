@@ -1110,7 +1110,8 @@ impl OutdoorDesigner {
                         cx.intent(intent::COPY_LINK);
                     } else {
                         cx.effect(Effect::CopyText {
-                            text: format!("https://candelabra.eu/app/#designer?{}", m.query()),
+                            text: crate::config::get()
+                                .app_link(&format!("#designer?{}", m.query())),
                         });
                     }
                     cx.toast(cx.env.locale.designer.copied.clone());

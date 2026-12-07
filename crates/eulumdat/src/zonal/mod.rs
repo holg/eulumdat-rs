@@ -7,6 +7,7 @@
 mod compute;
 pub mod floor;
 pub mod floor3d;
+pub mod placed;
 mod presets;
 mod svg;
 
@@ -20,5 +21,6 @@ pub use floor::{
     design_room, layout_key, FloorDesign, FloorEmergency, FloorPlanRef, FloorRoom, FloorTotals,
     RoomParams, RoomSummary,
 };
+pub use placed::{design_placed, PlacedLuminaire, PlacedPhotometry, PlacedResult};
 pub use presets::{LlfPreset, ReflectancePreset, RoomPreset};
 pub use svg::{PlanFrame, ZonalSvg};

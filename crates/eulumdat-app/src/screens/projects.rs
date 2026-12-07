@@ -250,10 +250,8 @@ impl Screen for ProjectsScreen {
                         return;
                     }
                     cx.effect(Effect::CopyText {
-                        text: format!(
-                            "https://candelabra.eu/app/#{}={payload}",
-                            crate::project::SHARE_LINK_KEY
-                        ),
+                        text: crate::config::get()
+                            .app_link(&format!("#{}={payload}", crate::project::SHARE_LINK_KEY)),
                     });
                     cx.toast(fill(&po.link_copied, &[("{name}", linked.clone())]));
                 });

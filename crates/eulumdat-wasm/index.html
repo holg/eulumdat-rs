@@ -10,6 +10,13 @@
     <meta property="og:type" content="website">
     <link data-trunk rel="rust" data-bin="eulumdat-wasm" data-wasm-opt="0">
     <link data-trunk rel="css" href="src/static/styles.css">
+    <!-- A theme of your own: this file is loaded after the app's styles and is
+         never renamed, so it can be replaced beside the build (docs/theming.md) -->
+    <link data-trunk rel="copy-file" href="src/static/theme.css">
+    <link rel="stylesheet" href="theme.css">
+    <!-- The build's settings and the reports' style, to edit beside the build -->
+    <link data-trunk rel="copy-file" href="src/static/candelabra.config.json">
+    <link data-trunk rel="copy-file" href="src/static/report-style.typ">
     <!-- Typst PDF compiler (lazy-loaded on demand for PDF export) -->
     <link data-trunk rel="copy-file" href="src/static/typst-loader.js">
     <link data-trunk rel="copy-dir" href="src/static/typst">

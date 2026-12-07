@@ -1,0 +1,22 @@
+/* Your theme. This file is loaded after the app's own styles and keeps its
+   name from build to build, so it can be edited or replaced beside the build.
+
+   Set the app's named values anew, for the light and the dark appearance;
+   docs/theming.md lists every name. What the app gains later uses the same
+   names and so takes this theme by itself. An example:
+
+   :root {
+       --font-family: "Inter", sans-serif;
+       --radius-large: 2px;
+   }
+   .theme-light {
+       --primary-color: #0a7d4b;
+       --primary-hover: #086a40;
+       --tab-active: #0a7d4b;
+   }
+   .theme-dark {
+       --primary-color: #4fd39a;
+       --primary-hover: #33c486;
+       --tab-active: #4fd39a;
+   }
+*/

@@ -48,6 +48,11 @@ cp "$OUT/eulumdat-wasm_bg.wasm" "$APP/$WASM"
 [[ -d "$OUT/snippets" ]] && cp -R "$OUT/snippets" "$APP/"
 cp "$ROOT/crates/eulumdat-wasm/src/static/styles.css" "$APP/styles.css"
 [[ -n "$CSS" ]] && cp "$ROOT/crates/eulumdat-wasm/src/static/styles.css" "$APP/$CSS"
+# the files a build's owner edits beside it (docs/theming.md): put there
+# when the last full build is older than they are, never written over
+for f in theme.css candelabra.config.json report-style.typ; do
+  [[ -f "$APP/$f" ]] || cp "$ROOT/crates/eulumdat-wasm/src/static/$f" "$APP/$f"
+done
 # the page pins the bundle of the full build by integrity hashes (without
 # this the browser refuses the replaced files: a blank page), and the file
 # names stay: stamp the URLs so nothing compiled from the old content is reused

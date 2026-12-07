@@ -424,6 +424,9 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
     // the shell's own tools (the Light scene, the globe, the Bevy tools: an
     // engine of the shell, the shared panel beside it) only where it has them
     tools.retain(|t| shell_capability(t.route).is_none_or(|cap| env.has(cap)));
+    // (what the build's owner left out: `candelabra.config.json`)
+    let config = crate::config::get();
+    tools.retain(|t| config.shows(t.route));
     if developer {
         tools.push(tool(
             "gallery",
@@ -444,7 +447,7 @@ pub fn shell_strings(env: &Env) -> serde_json::Value {
     let t = &env.locale.ui;
     let a = &t.app_bar;
     serde_json::json!({
-        "app": t.header.title,
+        "app": crate::config::get().name_or(&t.header.title),
         "about": t.header.about,
         "help": a.help,
         "hide": a.mac_hide,

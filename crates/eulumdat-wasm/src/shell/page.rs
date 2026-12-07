@@ -377,10 +377,18 @@ fn load_unit_system() -> UnitSystem {
                 if val == "imperial" {
                     return UnitSystem::Imperial;
                 }
+                if val == "metric" {
+                    return UnitSystem::Metric;
+                }
             }
         }
     }
-    UnitSystem::Metric
+    // A first visit: what the build's owner set
+    if crate::shell::branding::first_imperial() {
+        UnitSystem::Imperial
+    } else {
+        UnitSystem::Metric
+    }
 }
 
 /// Save unit system to localStorage.
@@ -2033,7 +2041,7 @@ pub fn App() -> impl IntoView {
 
     view! {
         <ThemeProvider mode=theme_mode>
-            <div class=move || format!("app {}", theme_mode.get().class_name()) role="application" aria-label="Candelabra">
+            <div class=move || format!("app {}", theme_mode.get().class_name()) role="application" aria-label=crate::shell::branding::name()>
                 // "All projects" (inside the themed container: dark mode applies)
                 {crate::shell::projects::projects_overlay(open_project_item, (view_mode, set_view_mode))}
                 // Skip to main content link for keyboard users
@@ -2041,7 +2049,7 @@ pub fn App() -> impl IntoView {
 
                 // Header with navigation landmark
                 <header class="header" role="banner">
-                    <h1><a class="brand-link" href="../" title="Candelabra">{move || locale.get().ui.header.title.clone()}</a></h1>
+                    <h1>{crate::shell::branding::brand(Signal::derive(move || locale.get().ui.header.title.clone()))}</h1>
                     <div class="header-actions">
                         {crate::shell::app_bar(crate::shell::AppBarLinks {
                             set_theme: set_theme_mode,
@@ -2097,36 +2105,42 @@ pub fn App() -> impl IntoView {
                         // Main Tabs - navigation landmark
                         <nav class="tabs main-tabs" role="tablist" aria-label="Editor sections">
                             <button
+                                data-tool="luminaire-data"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::Info { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Info))
                             >
                                 {move || locale.get().ui.tabs.info.clone()}
                             </button>
                             <button
+                                data-tool="intensity-table"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::Data { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Data))
                             >
                                 {move || locale.get().ui.tabs.data.clone()}
                             </button>
                             <button
+                                data-tool="diagrams"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::Diagrams { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Diagrams))
                             >
                                 {move || locale.get().ui.tabs.diagrams.clone()}
                             </button>
                             <button
+                                data-tool="spectral"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::Analysis { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Analysis))
                             >
                                 {move || locale.get().ui.tabs.analysis.clone()}
                             </button>
                             <button
+                                data-tool="validation"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::Validation { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Validation))
                             >
                                 {move || locale.get().ui.tabs.validation.clone()}
                             </button>
                             <button
+                                data-tool="compare"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::Compare { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Compare))
                             >
@@ -2137,6 +2151,7 @@ pub fn App() -> impl IntoView {
                                 if has_bim_data(&atla_doc.get()) {
                                     Some(view! {
                                         <button
+                                            data-tool="bim"
                                             class=move || format!("tab{}", if active_main_tab.get() == MainTab::Bim { " active" } else { "" })
                                             on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Bim))
                                             title=move || locale.get().ui.bim.tooltip.clone()
@@ -2149,42 +2164,49 @@ pub fn App() -> impl IntoView {
                                 }
                             }}
                             <button
+                                data-tool="light-scene"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::Scene3D { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::Scene3D))
                             >
                                 {move || locale.get().ui.tabs.scene_3d.clone()}
                             </button>
                             <button
+                                data-tool="outdoor"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::AreaDesigner { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::AreaDesigner))
                             >
                                 {move || format!("📐 {}", locale.get().ui.tabs.area_designer)}
                             </button>
                             <button
+                                data-tool="interior"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::ZonalDesigner { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::ZonalDesigner))
                             >
                                 {move || format!("🏢 {}", locale.get().ui.tabs.zonal_designer)}
                             </button>
                             <button
+                                data-tool="goniometer"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::GonioSim { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::GonioSim))
                             >
                                 {move || format!("🔬 {}", locale.get().goniosim.title)}
                             </button>
                             <button
+                                data-tool="spectrum-lab"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::SpectrumDemo { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::SpectrumDemo))
                             >
                                 {move || format!("🌈 {}", locale.get().spectrum_lab.title)}
                             </button>
                             <button
+                                data-tool="daylight-sky"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::DaylightSky { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::DaylightSky))
                             >
                                 {move || format!("🌇 {}", locale.get().spectrum_lab.sky_tab_title)}
                             </button>
                             <button
+                                data-tool="street"
                                 class=move || format!("tab{}", if active_main_tab.get() == MainTab::StreetDesign { " active" } else { "" })
                                 on:click=move |_| set_active_tab.set(Tab::default_for_main(MainTab::StreetDesign))
                             >
@@ -2203,6 +2225,8 @@ pub fn App() -> impl IntoView {
                                             let label = crate::shell::tab_label(tab, &locale.get());
                                             view! {
                                                 <button
+                                                    data-tab=crate::shell::tab_link_id(tab).unwrap_or("")
+                                                    data-tool=crate::shell::tool_of_tab(tab)
                                                     class=move || format!("tab{}", if active_tab.get() == tab { " active" } else { "" })
                                                     on:click=move |_| set_active_tab.set(tab)
                                                 >

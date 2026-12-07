@@ -671,7 +671,8 @@ impl AppBar {
         // the shell's own
         items.extend(self.host_items.iter().cloned());
         // the app itself
-        let app = t.ui.header.title.as_str();
+        let config = crate::config::get();
+        let app = config.name_or(&t.ui.header.title);
         if env.has(CAP_MENU_BAR) {
             let label = match Settings::from_stored(&env.stored).menus {
                 MenuPlace::Window => &t.ui.app_bar.menus_menubar,
