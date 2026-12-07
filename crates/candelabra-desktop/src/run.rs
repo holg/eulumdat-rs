@@ -117,7 +117,7 @@ impl Options {
         env.today = date_of(secs.div_euclid(86_400));
         // the Light scene and the globe are this shell's own (on the app's
         // GPU); the globe picks the places tools ask for
-        let env = env.with_caps(&[
+        env.with_caps(&[
             eulumdat_app::screens::interior::CAP_LIGHT_SCENE,
             eulumdat_app::screens::globe::CAP_GLOBE,
             eulumdat_app::screens::light_scene::CAP_PLACE_PICKER,
@@ -126,8 +126,7 @@ impl Options {
             eulumdat_app::screens::scene3d::CAP_SCENE3D,
             // (not CAP_GREENHOUSE yet: the greenhouse demo draws nothing
             // natively, also as its own binary; the web's bundle draws)
-        ]);
-        env
+        ])
     }
 }
 
