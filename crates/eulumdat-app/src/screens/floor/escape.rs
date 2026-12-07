@@ -4,6 +4,7 @@
 //! doors where routes cross them) and the floor in 3D (its model as IFC,
 //! glTF and OBJ, the Light scene when the shell has one).
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::emergency::floor::{auto_layout_floor, Door, FloorInput};

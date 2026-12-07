@@ -53,15 +53,7 @@ impl Group {
 pub const LIGHT_SCENE: &str = "light-scene";
 
 /// Tools a shell draws itself (no shared screen of that route).
-pub const SHELL_ROUTES: [&str; 7] = [
-    LIGHT_SCENE,
-    GLOBE,
-    SKYGLOW,
-    TM25,
-    GLDF_3D,
-    SCENE3D,
-    GREENHOUSE,
-];
+pub const SHELL_ROUTES: [&str; 6] = [LIGHT_SCENE, GLOBE, SKYGLOW, TM25, SCENE3D, GREENHOUSE];
 
 /// The greenhouse demo of eulumdat-bevy ("vom Schweinestall zum
 /// Gewächshaus": daylight through glazing, grow lights, canopy PPFD, the
@@ -93,21 +85,16 @@ pub fn shell_capability(route: &str) -> Option<&'static str> {
         GLOBE => Some(super::globe::CAP_GLOBE),
         SKYGLOW => Some(super::skyglow::CAP_SKYGLOW),
         TM25 => Some(super::tm25::CAP_TM25),
-        GLDF_3D => Some(CAP_GLDF_3D),
         SCENE3D => Some(super::scene3d::CAP_SCENE3D),
         GREENHOUSE => Some(CAP_GREENHOUSE),
         _ => None,
     }
 }
 
-/// gldf.icu's 3D variant viewer (gldf-bevy): run by the shells that host it
-/// in a window of their own, the shared panel (`gldf-3d-panel`) choosing the
-/// variant of the app's GLDF document.
-pub const GLDF_3D: &str = "gldf-3d";
-
-/// A shell that hosts gldf-bevy says so (it is only built where the
-/// gldf-rs checkout is beside this one).
-pub const CAP_GLDF_3D: &str = "gldf_3d";
+/// The 3D view of a variant of the GLDF editor's document (gldf-rs-app's
+/// panel: the variant's model as a picture that turns).
+#[cfg(feature = "gldf")]
+pub const GLDF_3D: &str = <super::gldf3d::Gldf3dPanel as crate::ui::Screen>::ROUTE;
 
 /// The globe of geodb-rs: drawn by the shell (its own wgpu view), the shared
 /// panel ([`super::globe::GlobePanel`]) beside it.
@@ -391,15 +378,27 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
         &t.ui.gldf.about,
         false,
     ));
-    // gldf.icu's 3D variant viewer (the shells that host gldf-bevy)
+    // gldf-rs-app's 3D view of the GLDF document's variants, and l3d-rs's
+    // L3D editor (the luminaire's 3D model: parts, joints, light emitting
+    // objects, geometry files), as gldf.icu titles them
     #[cfg(feature = "gldf")]
     {
         let title = super::gldf::g("gldf.bevy_viewer.title", &env.lang);
-        let about = super::gldf::g("gldf.bevy_viewer.description", &env.lang);
+        let about = super::gldf::g("gldf.bevy_viewer.model_description", &env.lang);
         tools.push(tool(
             GLDF_3D,
             title.trim_start_matches('🎬').trim(),
             "🎬",
+            Group::Luminaire,
+            &about,
+            false,
+        ));
+        let title = super::gldf::g("l3d.title", &env.lang);
+        let about = super::gldf::g("l3d.about", &env.lang);
+        tools.push(tool(
+            <super::l3d::L3dEditor as crate::ui::Screen>::ROUTE,
+            title.trim_start_matches('🧊').trim(),
+            "🧊",
             Group::Luminaire,
             &about,
             false,
@@ -475,12 +474,11 @@ mod tests {
         // parts of other screens: no tools of their own (the TM-25 panel
         // is a tool by itself where no viewer runs: so here, without
         // capabilities)
-        const PARTS: [&str; 19] = [
+        const PARTS: [&str; 18] = [
             "app-bar",
             "skyglow-panel",
             "scene3d-panel",
             "globe-panel",
-            "gldf-3d-panel",
             // (the digitizer's first prototype: kept for its tests)
             "picture-colours",
             "floor",
@@ -523,12 +521,7 @@ mod tests {
                 );
                 assert!(open(tool.route, env.clone(), &Vec::new()).is_some());
             }
-            // (the GLDF 3D panel is a screen only where gldf-rs is built in)
-            routes.extend(
-                PARTS
-                    .iter()
-                    .filter(|p| cfg!(feature = "gldf") || **p != "gldf-3d-panel"),
-            );
+            routes.extend(PARTS.iter());
             routes.sort_unstable();
             let mut all = ROUTES.to_vec();
             all.sort_unstable();

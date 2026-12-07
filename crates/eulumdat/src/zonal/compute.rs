@@ -760,21 +760,15 @@ pub fn smallest_layout(
 
 // ─── Point-by-point overlay ─────────────────────────────────────────────────
 
-/// Compute point-by-point illuminance overlay on the workplane.
-///
-/// Constructs `LuminairePlace` instances from the layout positions (moved
-/// luminaires included) and calls
-/// `compute_area_illuminance()`, then adds a uniform reflected component
-/// to approximate the inter-reflected light from zonal cavity.
-pub fn compute_ppb_overlay(
+/// The direct light of a layout on the workplane, point by point (cells on
+/// the floor only for a room with an outline).
+fn direct_grid(
     ldt: &Eulumdat,
     layout: &LuminaireLayout,
     room: &Room,
     grid_resolution: usize,
     llf_total: f64,
-    _cu: f64,
-    avg_zonal: f64,
-) -> PpbResult {
+) -> crate::area::AreaResult {
     let hrc = room.hrc();
 
     // Build placements from the layout (moved luminaires included)
@@ -787,7 +781,7 @@ pub fn compute_ppb_overlay(
 
     // Compute direct illuminance using area compute engine (cells on the
     // floor only for a room with an outline)
-    let area_result = match room.outline.as_ref() {
+    match room.outline.as_ref() {
         Some(o) => crate::area::compute_area_illuminance_polygon(
             ldt,
             &placements,
@@ -803,7 +797,41 @@ pub fn compute_ppb_overlay(
             grid_resolution,
             llf_total,
         ),
-    };
+    }
+}
+
+/// Average illuminance on the workplane from direct light alone (lux,
+/// maintained with `llf_total`): the point-by-point grid without the
+/// reflected part that [`compute_ppb_overlay`] adds.
+pub fn direct_average(
+    ldt: &Eulumdat,
+    layout: &LuminaireLayout,
+    room: &Room,
+    grid_resolution: usize,
+    llf_total: f64,
+) -> f64 {
+    if layout.count == 0 {
+        return 0.0;
+    }
+    direct_grid(ldt, layout, room, grid_resolution, llf_total).avg_lux
+}
+
+/// Compute point-by-point illuminance overlay on the workplane.
+///
+/// Constructs `LuminairePlace` instances from the layout positions (moved
+/// luminaires included) and calls
+/// `compute_area_illuminance()`, then adds a uniform reflected component
+/// to approximate the inter-reflected light from zonal cavity.
+pub fn compute_ppb_overlay(
+    ldt: &Eulumdat,
+    layout: &LuminaireLayout,
+    room: &Room,
+    grid_resolution: usize,
+    llf_total: f64,
+    _cu: f64,
+    avg_zonal: f64,
+) -> PpbResult {
+    let area_result = direct_grid(ldt, layout, room, grid_resolution, llf_total);
     let mask = area_result.mask.clone();
 
     // Add uniform reflected component:

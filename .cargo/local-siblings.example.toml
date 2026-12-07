@@ -20,8 +20,14 @@ bimifc-writer = { path = "../bimifc/crates/bimifc-writer" }
 # gldf-rs's crates and this workspace's eulumdat crates one copy each
 eulumdat-bevy = { path = "crates/eulumdat-bevy" }
 eulumdat-i18n = { path = "crates/eulumdat-i18n" }
+eulumdat-scene = { path = "crates/eulumdat-scene" }
+eulumdat-rt = { path = "crates/eulumdat-rt" }
 gldf-bevy = { path = "../gldf-rs/crates/gldf-bevy" }
 gldf-rs = { path = "../gldf-rs/crates/gldf-rs-lib" }
 gldf-rs-editor = { path = "../gldf-rs/crates/gldf-rs-editor" }
 gldf-rs-i18n = { path = "../gldf-rs/crates/gldf-rs-i18n" }
 gldf-rs-lisp = { path = "../gldf-rs/crates/gldf-rs-lisp" }
+l3d-rs-editor = { path = "../l3d-rs/crates/l3d-rs-editor" }
+l3d-rs-app = { path = "../l3d-rs/crates/l3d-rs-app" }
+gldf-rs-ui = { path = "../gldf-rs/crates/gldf-rs-ui" }
+gldf-rs-app = { path = "../gldf-rs/crates/gldf-rs-app" }

@@ -7,6 +7,7 @@
 //! The trace is [`crate::spectral::run_luminaire_trace`]; the luminaire is
 //! the app's ([`crate::app::AppCtx`]).
 
+use crate::app::CandelabraExt;
 use eulumdat::atla::SpectralDistribution;
 use eulumdat_goniosim::SourceSpectrum;
 use eulumdat_spectrum::observer::{self, NetReference, ObserverComparison};

@@ -1086,6 +1086,12 @@
       "m_r_fr": "Relación R:FR (fotones 655–665 / 725–735 nm)",
       "hazard_note": "Solo ponderación espectral. Los grupos de riesgo según IEC 62471 necesitan además la radiancia, el tamaño de la fuente y el tiempo de exposición, que esta vista no evalúa.",
       "rayleigh_note": "Intensidad relativa de la dispersión molecular en aire limpio. Indica cuánto contribuye un espectro al resplandor del cielo; no considera los aerosoles ni la sensibilidad del ojo.",
+      "name_nir": "Infrarrojo cercano 750–950 nm (según un preprint)",
+      "m_nir_mw_per_lm": "Potencia radiante en el infrarrojo cercano por lumen (750–950 nm)",
+      "m_red_nir_mw_per_lm": "Rojo profundo e infrarrojo cercano por lumen (670–900 nm)",
+      "m_soret_mw_per_lm": "Azul violeta por lumen (banda de Soret, 420–450 nm)",
+      "nir_note": "Las bandas siguen a Meihami et al. 2026, un preprint de bioRxiv sin revisión por pares (doi:10.64898/2026.09.06.747571). Informa de una glucosa en sangre más baja en 12 hombres que trabajaron con lámparas de escritorio con luz añadida de 850 nm y no da un espectro de acción. Los valores indican cuánta radiación en el infrarrojo cercano emite una fuente por lux, en comparación con la luz incandescente; no son una afirmación sobre la salud. 1 mW/lm equivale a 1 mW/m² por lux.",
+      "not_covered": "El espectro termina en {to} nm; esta curva necesita datos hasta {needs} nm. El infrarrojo cercano no se midió, por lo que no hay resultado (desconocido, no cero).",
       "general_note": "Ponderación espectral relativa. No es un espectro de acción validado ni un consejo médico.",
       "pdf": "📄 Informe PDF",
       "pdf_busy": "Creando el PDF…",
@@ -2517,7 +2523,23 @@
       "fx_sink": "Fregadero",
       "fx_worktop": "Encimera",
       "fx_appliance": "Electrodoméstico (frigorífico, lavavajillas)",
-      "fx_title": "En el local, reconocido por su forma y tamaño (reglas, parte de la superficie del local): {list}"
+      "fx_title": "En el local, reconocido por su forma y tamaño (reglas, parte de la superficie del local): {list}",
+      "remove_plan": "🗑 Descartar el plano",
+      "remove_plan_confirm": "Haga clic de nuevo para descartar el plano y todo lo encontrado en él"
+    },
+    "weighting": {
+      "open": "🚪 En el plano de trabajo de un local…",
+      "title": "{curve} en el plano de trabajo (estimación)",
+      "quantity": "Magnitud",
+      "weighted": "Irradiancia ponderada (máximo de la curva = 1)",
+      "weighted_photons": "Irradiancia fotónica ponderada (máximo de la curva = 1)",
+      "edi": "Iluminancia equivalente de luz diurna (D65) ({der} × iluminancia)",
+      "note": "Estimación: el espectro de la luminaria por la iluminancia calculada. Solo luz eléctrica, sin luz natural; el mismo espectro en todas las direcciones; el valor con reflexiones supone que el local refleja todas las longitudes de onda por igual. No es una medición.",
+      "remove": "Quitar del diseño",
+      "per_lux": "Por lux",
+      "direct": "Luz directa",
+      "with_reflections": "Con las reflexiones del local",
+      "at": "Media en el plano de trabajo, valor mantenido: {direct} lx de luz directa, {total} lx con las reflexiones del local."
     }
   },
   "dashboard": {

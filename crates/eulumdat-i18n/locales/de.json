@@ -1086,6 +1086,12 @@
       "m_r_fr": "R:FR-Verhältnis (Photonen 655–665 / 725–735 nm)",
       "hazard_note": "Nur spektrale Gewichtung. Risikogruppen nach IEC 62471 brauchen außerdem Strahldichte, Quellengröße und Expositionsdauer, die diese Ansicht nicht bewertet.",
       "rayleigh_note": "Relative Stärke der Molekülstreuung in klarer Luft. Zeigt, wie stark ein Spektrum zur Himmelsaufhellung beiträgt; Aerosole und die Empfindlichkeit des Auges sind nicht berücksichtigt.",
+      "name_nir": "Nahes Infrarot 750–950 nm (nach einem Preprint)",
+      "m_nir_mw_per_lm": "Strahlungsleistung im nahen Infrarot pro Lumen (750–950 nm)",
+      "m_red_nir_mw_per_lm": "Tiefrot und nahes Infrarot pro Lumen (670–900 nm)",
+      "m_soret_mw_per_lm": "Violettblau pro Lumen (Soret-Bande, 420–450 nm)",
+      "nir_note": "Die Bänder folgen Meihami et al. 2026, einem bioRxiv-Preprint ohne Peer-Review (doi:10.64898/2026.09.06.747571). Er berichtet von niedrigerem Blutzucker bei 12 Männern, die an Schreibtischleuchten mit zusätzlichem 850-nm-Licht arbeiteten, und nennt kein Wirkungsspektrum. Die Werte sagen, wie viel Strahlung im nahen Infrarot eine Quelle pro Lux abgibt, verglichen mit Glühlampenlicht; sie sind keine Aussage über Gesundheit. 1 mW/lm entspricht 1 mW/m² pro Lux.",
+      "not_covered": "Das Spektrum endet bei {to} nm; diese Kurve braucht Daten bis {needs} nm. Das nahe Infrarot wurde nicht gemessen, daher gibt es kein Ergebnis (unbekannt, nicht null).",
       "general_note": "Relative spektrale Gewichtung. Kein validiertes Wirkungsspektrum und keine medizinische Beratung.",
       "pdf": "📄 PDF-Bericht",
       "pdf_busy": "PDF wird erstellt…",
@@ -2517,7 +2523,23 @@
       "fx_sink": "Spüle",
       "fx_worktop": "Arbeitsplatte",
       "fx_appliance": "Gerät (Kühlschrank, Spülmaschine)",
-      "fx_title": "Im Raum, an Form und Größe erkannt (Regeln, Teil der Raumfläche): {list}"
+      "fx_title": "Im Raum, an Form und Größe erkannt (Regeln, Teil der Raumfläche): {list}",
+      "remove_plan": "🗑 Plan verwerfen",
+      "remove_plan_confirm": "Erneut klicken, um den Plan und alles darauf Gefundene zu verwerfen"
+    },
+    "weighting": {
+      "open": "🚪 Auf der Nutzebene eines Raums…",
+      "title": "{curve} auf der Nutzebene (Schätzung)",
+      "quantity": "Größe",
+      "weighted": "Gewichtete Bestrahlungsstärke (Kurvenmaximum = 1)",
+      "weighted_photons": "Gewichtete Photonenbestrahlungsstärke (Kurvenmaximum = 1)",
+      "edi": "Tageslichtäquivalente (D65) Beleuchtungsstärke ({der} × Beleuchtungsstärke)",
+      "note": "Schätzung: das Spektrum der Leuchte mal die berechnete Beleuchtungsstärke. Nur künstliches Licht, ohne Tageslicht; dasselbe Spektrum in jede Richtung; der Wert mit Reflexionen nimmt an, dass der Raum alle Wellenlängen gleich reflektiert. Keine Messung.",
+      "remove": "Aus der Planung entfernen",
+      "per_lux": "Pro Lux",
+      "direct": "Direktes Licht",
+      "with_reflections": "Mit Raumreflexionen",
+      "at": "Mittelwert auf der Nutzebene, Wartungswert: {direct} lx direktes Licht, {total} lx mit Raumreflexionen."
     }
   },
   "dashboard": {

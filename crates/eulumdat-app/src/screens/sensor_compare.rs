@@ -8,6 +8,7 @@
 //! the sensors are the app's ([`crate::app::AppCtx`]) or a host's
 //! ([`SensorCompare::hosted`]).
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::diagram::{CartesianDiagram, PolarDiagram, SvgTheme};
@@ -610,9 +611,9 @@ impl Screen for SensorCompare {
         }
         match cx.env.app.open_file(&file, &bytes) {
             Ok(Opened::Sensor) => self.pick(file),
-            // (a luminaire, a spectrum, a project: the app's now, nothing
-            // to compare here)
-            Ok(Opened::Luminaire | Opened::Spectrum | Opened::Project) => {}
+            // (a luminaire, a spectrum, a project, a 3D model: the app's
+            // now, nothing to compare here)
+            Ok(Opened::Luminaire | Opened::Spectrum | Opened::Project | Opened::Model) => {}
             Err(why) => self.error = why,
         }
     }

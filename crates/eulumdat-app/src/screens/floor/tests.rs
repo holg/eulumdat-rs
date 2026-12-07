@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::app::CandelabraExt;
 use crate::screens::interior::{InteriorDesigner, Mode};
 use crate::screens::luminaire::SAMPLES;
 use crate::ui::{EventKind, Session, UiEvent, Value};
@@ -142,6 +143,21 @@ fn a_plan_its_rooms_kept_in_the_project() {
     assert_eq!(again.model().floor.id, s.model().floor.id);
     assert_eq!(again.model().floor.rooms.len(), want.len());
     assert!(again.model().plan.is_some());
+    // the plan discarded: it and what was found on it are gone, here and
+    // after the next start (the floor itself stays, empty)
+    assert!(s.table().get("remove_plan").is_some());
+    s.dispatch(UiEvent::press("remove_plan"));
+    assert!(s.model().plan.is_none() && s.model().floor.plan.is_none());
+    assert!(s.model().floor.rooms.is_empty());
+    assert!(s.table().get("remove_plan").is_none() && s.table().get("no_rooms").is_some());
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+    let again = Session::<FloorPart>::open(Env::new("en").in_app(&app), &Vec::new());
+    assert_eq!(again.model().floor.id, s.model().floor.id);
+    assert!(again.model().plan.is_none() && again.model().floor.rooms.is_empty());
 }
 
 #[test]

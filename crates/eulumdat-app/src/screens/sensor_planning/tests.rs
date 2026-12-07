@@ -2,6 +2,7 @@
 //! designer's room, the placement, a sensor moved by hand, the app's
 //! sensor followed, an open area, the results.
 
+use crate::app::CandelabraExt;
 use eulumdat::zonal::RoomPreset;
 
 use super::*;

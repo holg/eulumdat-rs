@@ -12,6 +12,7 @@
 //! native apps); without it (the web, which has the landing page itself)
 //! the page has the texts and links only.
 
+use crate::app::CandelabraExt;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 

@@ -9,6 +9,7 @@
 //! the apps live in a thread-local table and every call must come from that
 //! thread (the main thread, as winit does it on iOS).
 
+use eulumdat_app::app::CandelabraExt;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;

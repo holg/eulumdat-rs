@@ -7,6 +7,7 @@
 //! step here: what the editor loads or edits becomes the app's luminaire,
 //! and what a shared screen opens or changes becomes the editor's.
 
+use eulumdat_app::app::CandelabraExt;
 use std::sync::Arc;
 use std::time::Duration;
 

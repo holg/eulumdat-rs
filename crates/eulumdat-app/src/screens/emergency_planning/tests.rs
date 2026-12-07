@@ -3,6 +3,7 @@
 //! standard with places, the room's own luminaires, the planning by
 //! itself, the results and the floor's legend.
 
+use crate::app::CandelabraExt;
 use eulumdat::emergency::EmphasisKind;
 
 use super::*;

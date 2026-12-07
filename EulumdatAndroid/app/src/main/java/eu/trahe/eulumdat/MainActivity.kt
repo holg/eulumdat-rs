@@ -15,6 +15,7 @@ import eu.trahe.candelabra.ui.CandelabraApp
 import eu.trahe.candelabra.ui.Services
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import uniffi.candelabra.appOpenFile
 
 /** The app: the shared screens of Candelabra in the Android shell. A file the system hands the app becomes its luminaire. */
@@ -40,7 +41,9 @@ class MainActivity : ComponentActivity() {
         val uri = intent?.data ?: return
         lifecycleScope.launch(Dispatchers.IO) {
             val bytes = try { contentResolver.openInputStream(uri)?.use { it.readBytes() } } catch (e: Exception) { null } ?: return@launch
-            try { appOpenFile(displayName(uri), bytes) } catch (e: Exception) { /* not a file the app reads */ }
+            val what = try { appOpenFile(displayName(uri), bytes) } catch (e: Exception) { null /* not a file the app reads */ }
+            // an L3D model: its editor
+            if (what == "model") withContext(Dispatchers.Main) { asked = "l3d" to "" }
         }
     }
 

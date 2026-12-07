@@ -55,6 +55,9 @@ pub struct InteriorDesign<'a> {
     pub emergency: Option<DesignEmergency<'a>>,
     /// The observer comparison for the report, in the user's language.
     pub observer: Option<(&'a InteriorComparison, &'a UiObserver)>,
+    /// A spectral weighting at the workplane (asked for from the spectral
+    /// weighting).
+    pub weighting: Option<&'a crate::workplane_weighting::AtWorkplane>,
 }
 
 /// A design with everything it is made of, owned: what a designer gathers
@@ -76,6 +79,8 @@ pub struct DesignParts {
     /// The observer comparison (when it is to be in the report) and its
     /// words in the user's language.
     pub observer: Option<(InteriorComparison, UiObserver)>,
+    /// A spectral weighting at the workplane (an estimate).
+    pub weighting: Option<crate::workplane_weighting::AtWorkplane>,
 }
 
 impl DesignParts {
@@ -103,6 +108,7 @@ impl DesignParts {
                 .as_ref()
                 .map(|(result, settings)| DesignEmergency { result, settings }),
             observer: self.observer.as_ref().map(|(c, words)| (c, words)),
+            weighting: self.weighting.as_ref(),
         }
     }
 }
@@ -351,6 +357,11 @@ impl InteriorDesign<'_> {
         }
         if let Some((comparison, words)) = self.observer {
             typ.push_str(&interior_typst(comparison, words));
+        }
+        if let Some(weighting) = self.weighting {
+            // (English like the rest of this report)
+            let en = eulumdat_i18n::Locale::english();
+            typ.push_str(&weighting.typst(&en.ui.weighting, &en.zonal_designer.weighting));
         }
 
         typ.push_str("#pagebreak()\n\n");

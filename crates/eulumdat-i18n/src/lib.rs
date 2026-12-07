@@ -1510,6 +1510,48 @@ pub struct ZonalDesignerLocale {
     pub ifc: ZonalIfc,
     #[serde(default)]
     pub floor: ZonalFloor,
+    #[serde(default)]
+    pub weighting: ZonalWeighting,
+}
+
+/// Interior designer: a spectral weighting at the workplane, as an
+/// estimate (opened from the spectral weighting). Missing keys fall back
+/// to English.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ZonalWeighting {
+    pub open: String,
+    pub title: String,
+    pub quantity: String,
+    pub weighted: String,
+    pub weighted_photons: String,
+    pub edi: String,
+    pub per_lux: String,
+    pub direct: String,
+    pub with_reflections: String,
+    pub at: String,
+    pub note: String,
+    pub remove: String,
+}
+
+impl Default for ZonalWeighting {
+    fn default() -> Self {
+        let s = |v: &str| v.to_string();
+        Self {
+            open: s("🚪 At the workplane of a room…"),
+            title: s("{curve} at the workplane (estimate)"),
+            quantity: s("Quantity"),
+            weighted: s("Weighted irradiance (curve peak = 1)"),
+            weighted_photons: s("Weighted photon irradiance (curve peak = 1)"),
+            edi: s("Equivalent daylight (D65) illuminance ({der} × illuminance)"),
+            per_lux: s("Per lux"),
+            direct: s("Direct light"),
+            with_reflections: s("With room reflections"),
+            at: s("Average on the workplane, maintained: {direct} lx of direct light, {total} lx with room reflections."),
+            note: s("Estimate: the luminaire's spectrum times the calculated illuminance. Electric light only, without daylight; the same spectrum in every direction; the value with reflections assumes the room reflects every wavelength alike. Not a measurement."),
+            remove: s("Remove from the design"),
+        }
+    }
 }
 
 /// Emergency lighting (EN 1838) in the designers. Missing keys fall back to English.
@@ -1922,6 +1964,8 @@ pub struct ZonalFloor {
     pub outside: String,
     pub clear_rooms: String,
     pub clear_confirm: String,
+    pub remove_plan: String,
+    pub remove_plan_confirm: String,
     pub col_room: String,
     pub col_type: String,
     pub col_area: String,
@@ -2034,6 +2078,8 @@ impl Default for ZonalFloor {
             outside: s("That is off the plan."),
             clear_rooms: s("Remove all rooms"),
             clear_confirm: s("Click again to remove all rooms"),
+            remove_plan: s("🗑 Discard the plan"),
+            remove_plan_confirm: s("Click again to discard the plan and everything found on it"),
             col_room: s("Room"),
             col_type: s("Type"),
             col_area: s("m²"),
@@ -4003,7 +4049,7 @@ mod tests {
         let en = raw_locale("en");
         // (block path, keys that must differ from English, (key, placeholder))
         type Block<'a> = (&'a str, &'a [&'a str], &'a [(&'a str, &'a str)]);
-        let blocks: [Block; 15] = [
+        let blocks: [Block; 16] = [
             (
                 "ui.app_bar",
                 &[
@@ -4472,6 +4518,27 @@ mod tests {
                 ],
             ),
             (
+                "zonal_designer.weighting",
+                &[
+                    "open",
+                    "title",
+                    "weighted",
+                    "weighted_photons",
+                    "edi",
+                    "direct",
+                    "with_reflections",
+                    "at",
+                    "note",
+                    "remove",
+                ],
+                &[
+                    ("title", "{curve}"),
+                    ("edi", "{der}"),
+                    ("at", "{direct}"),
+                    ("at", "{total}"),
+                ],
+            ),
+            (
                 "goniosim.spectral",
                 &[
                     "title",
@@ -4540,6 +4607,12 @@ mod tests {
                     "m_r_fr",
                     "hazard_note",
                     "rayleigh_note",
+                    "name_nir",
+                    "m_nir_mw_per_lm",
+                    "m_red_nir_mw_per_lm",
+                    "m_soret_mw_per_lm",
+                    "nir_note",
+                    "not_covered",
                     "general_note",
                     "pdf_busy",
                     "pdf_failed",
@@ -4585,6 +4658,8 @@ mod tests {
                     ("compared_range", "{to}"),
                     ("zero_below", "{from}"),
                     ("zero_above", "{to}"),
+                    ("not_covered", "{to}"),
+                    ("not_covered", "{needs}"),
                     ("zero_both", "{from}"),
                     ("zero_both", "{to}"),
                     ("truncated", "{nm}"),
@@ -6211,6 +6286,12 @@ pub struct UiWeighting {
     pub m_r_fr: String,
     pub hazard_note: String,
     pub rayleigh_note: String,
+    pub name_nir: String,
+    pub m_nir_mw_per_lm: String,
+    pub m_red_nir_mw_per_lm: String,
+    pub m_soret_mw_per_lm: String,
+    pub nir_note: String,
+    pub not_covered: String,
     pub general_note: String,
     pub pdf: String,
     pub pdf_busy: String,
@@ -6332,6 +6413,12 @@ impl Default for UiWeighting {
             m_r_fr: "R:FR ratio (655–665 / 725–735 nm photons)".into(),
             hazard_note: "Spectral weighting only. Risk groups per IEC 62471 also need radiance, source size and exposure time, which this view does not assess.".into(),
             rayleigh_note: "Relative strength of molecular scattering in clear air. Indicates how strongly a spectrum contributes to skyglow; ignores aerosols and the eye's sensitivity.".into(),
+            name_nir: "Near infrared 750–950 nm (after a preprint)".into(),
+            m_nir_mw_per_lm: "Near-infrared radiant power per lumen (750–950 nm)".into(),
+            m_red_nir_mw_per_lm: "Deep red and near infrared per lumen (670–900 nm)".into(),
+            m_soret_mw_per_lm: "Violet-blue per lumen (Soret band, 420–450 nm)".into(),
+            nir_note: "The bands follow Meihami et al. 2026, a bioRxiv preprint that has not been peer reviewed (doi:10.64898/2026.09.06.747571). It reports lower blood glucose in 12 men working at desk lamps with added 850 nm light and gives no action spectrum. The values say how much near-infrared radiation a source gives per lux, compared with incandescent light; they are no statement about health. 1 mW/lm is 1 mW/m² per lux.".into(),
+            not_covered: "Spectrum ends at {to} nm; this curve needs data up to {needs} nm. The near infrared was not measured, so there is no result (unknown, not zero).".into(),
             general_note: "Relative spectral weighting. Not a validated action spectrum and not medical advice.".into(),
             pdf: "📄 PDF report".into(),
             pdf_busy: "Making the PDF…".into(),

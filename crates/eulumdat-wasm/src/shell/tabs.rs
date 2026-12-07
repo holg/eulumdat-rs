@@ -39,6 +39,8 @@ pub fn tab_link_id(tab: Tab) -> Option<&'static str> {
         Tab::SensorTab => "sensor",
         Tab::LispTab => "lisp",
         Tab::GldfTab => "gldf",
+        Tab::Gldf3dTab => "gldf-3d",
+        Tab::L3dTab => "l3d",
     })
 }
 
@@ -107,6 +109,8 @@ pub fn tab_of_route(route: &str, link: &[(String, String)]) -> Option<Tab> {
         "scene3d" | "scene3d-panel" => Tab::Scene3DTab,
         "lisp-console" => Tab::LispTab,
         "gldf" => Tab::GldfTab,
+        "gldf-3d-panel" => Tab::Gldf3dTab,
+        "l3d" => Tab::L3dTab,
         _ => return None,
     })
 }
@@ -145,5 +149,10 @@ pub fn tab_label(tab: Tab, locale: &eulumdat_i18n::Locale) -> String {
         Tab::StreetDesignTab => locale.ui.tabs.street_design.clone(),
         Tab::SensorTab => locale.ui.sensor.tab.clone(),
         Tab::GldfTab => locale.ui.gldf.title.clone(),
+        // (gldf-rs-app's own words, as gldf.icu says them)
+        Tab::Gldf3dTab => {
+            eulumdat_app::screens::gldf::g("gldf.bevy_viewer.title", &locale.meta.code)
+        }
+        Tab::L3dTab => eulumdat_app::screens::gldf::g("l3d.title", &locale.meta.code),
     }
 }

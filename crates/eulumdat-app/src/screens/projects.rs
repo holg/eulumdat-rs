@@ -3,6 +3,7 @@
 //! luminaire and sensors come back), a new one, a project file opened, and
 //! for the one in use: edit, duplicate, save as a project file, delete.
 
+use crate::app::CandelabraExt;
 use crate::project::{export_json, ProjectMeta, DEMO_ID, FILE_SUFFIX};
 use crate::ui::{fill, Column, Cx, Effect, Env, LinkPairs, Resource, Row, Screen, Tone, Ui};
 

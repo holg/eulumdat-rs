@@ -157,6 +157,13 @@ pub const TEMPLATES: &[TemplateInfo] = &[
         format: Format::AtlaXml,
         file: "demo_led_3000k.xml",
     },
+    TemplateInfo {
+        id: "demo-led-2700k-nir",
+        name: "Demo LED 2700 K with 850 nm (spectrum to 950 nm)",
+        description: "Warm white LED lamp with a near-infrared emitter, synthetic: for the near-infrared weighting",
+        format: Format::AtlaXml,
+        file: "demo_led_2700k_nir.xml",
+    },
     #[cfg(feature = "vendor-templates")]
     TemplateInfo {
         id: "ams-osram-gy-cs8pm1-23",
@@ -554,6 +561,7 @@ pub fn content(id: &str) -> Option<&'static str> {
         "fluorescent-luminaire" => include_str!("../templates/fluorescent_luminaire.ldt"),
         "demo-two-lamp-sets" => include_str!("../templates/demo_two_lamp_sets.ldt"),
         "demo-led-3000k" => include_str!("../templates/demo_led_3000k.xml"),
+        "demo-led-2700k-nir" => include_str!("../templates/demo_led_2700k_nir.xml"),
         #[cfg(feature = "vendor-templates")]
         "ams-osram-gy-cs8pm1-23" => include_str!("../templates-restricted/ams-osram_oslon-ssl-80_gy-cs8pm1-23.xml"),
         #[cfg(feature = "vendor-templates")]

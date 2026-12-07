@@ -525,3 +525,11 @@ description = "White LED downlight with a spectrum: colour quality (TM-30, CRI)"
 file = "demo_led_3000k.xml"
 format = "AtlaXml"
 sort = 65
+
+[[template]]
+id = "demo-led-2700k-nir"
+name = "Demo LED 2700 K with 850 nm (spectrum to 950 nm)"
+description = "Warm white LED lamp with a near-infrared emitter, synthetic: for the near-infrared weighting"
+file = "demo_led_2700k_nir.xml"
+format = "AtlaXml"
+sort = 66

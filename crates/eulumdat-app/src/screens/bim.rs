@@ -5,6 +5,7 @@
 //! document is the app's luminaire's ([`crate::app::AppCtx`]) or a host's
 //! ([`Bim::show`]).
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::atla::{BimParameters, LuminaireOpticalData};

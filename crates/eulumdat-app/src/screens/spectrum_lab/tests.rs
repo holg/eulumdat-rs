@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::app::CandelabraExt;
 use crate::screens::luminaire::sample;
 use crate::ui::node::{ChoiceProps, Kind, ValueProps};
 use crate::ui::{EventKind, Session, UiEvent, Value};

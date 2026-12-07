@@ -23,7 +23,10 @@ pdf = ["dep:lopdf", "dep:ttf-parser"]
 ocr = ["pdf", "dep:rten", "dep:rten-tensor"]
 # Floor plans: DXF (own reader), SVG (quick-xml), PDF pages and pictures →
 # lines, scale, alignment and the rooms between the walls.
-plan = ["pdf", "dep:quick-xml"]
+plan = ["pdf", "dxf", "dep:quick-xml"]
+# The DXF reader on its own (no dependency): what a drawing draws, for
+# viewers that need neither rooms nor PDF.
+dxf = []
 
 [dependencies]
 lopdf = { version = "0.47", default-features = false, optional = true }

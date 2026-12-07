@@ -9,6 +9,7 @@
 //! designers' shared ones (`s/` sensors, `m/` site map, `n/` natural
 //! light, their results `sr/`, `nr/`).
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::area::{AreaResult, AreaSvg, ArrangementType, GridPreset, OptimizationRow};

@@ -1,5 +1,6 @@
 use eulumdat::atla::{Emitter, IntensityDistribution, LuminaireOpticalData};
 use eulumdat::{Eulumdat, IesParser, UnitSystem};
+use eulumdat_app::app::CandelabraExt;
 use leptos::ev;
 use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
@@ -199,9 +200,12 @@ pub enum Tab {
     ValidationTab,
     // Compare group (single tab, no sub-tabs)
     CompareTab,
-    // BIM group: the BIM data, the GLDF editor
+    // BIM group: the BIM data, the GLDF editor, the 3D view of its
+    // variants, the L3D editor of its models
     BimTab,
     GldfTab,
+    Gldf3dTab,
+    L3dTab,
     // Scene 3D group: Bevy PBR scene and the path-traced light scene
     Scene3DTab,
     SceneRtTab,
@@ -238,7 +242,7 @@ impl Tab {
             Tab::Spectral | Tab::Greenhouse | Tab::BugRating | Tab::Lcs => MainTab::Analysis,
             Tab::ValidationTab => MainTab::Validation,
             Tab::CompareTab => MainTab::Compare,
-            Tab::BimTab | Tab::GldfTab => MainTab::Bim,
+            Tab::BimTab | Tab::GldfTab | Tab::Gldf3dTab | Tab::L3dTab => MainTab::Bim,
             Tab::Scene3DTab | Tab::SceneRtTab => MainTab::Scene3D,
             Tab::AreaDesignerTab => MainTab::AreaDesigner,
             Tab::ZonalDesignerTab => MainTab::ZonalDesigner,
@@ -294,7 +298,7 @@ impl Tab {
             MainTab::Analysis => &[Tab::Spectral, Tab::Greenhouse, Tab::BugRating, Tab::Lcs],
             MainTab::Validation => &[Tab::ValidationTab],
             MainTab::Compare => &[Tab::CompareTab],
-            MainTab::Bim => &[Tab::BimTab, Tab::GldfTab],
+            MainTab::Bim => &[Tab::BimTab, Tab::GldfTab, Tab::Gldf3dTab, Tab::L3dTab],
             MainTab::Scene3D => &[Tab::SceneRtTab, Tab::Scene3DTab],
             MainTab::AreaDesigner => &[Tab::AreaDesignerTab],
             MainTab::ZonalDesigner => &[Tab::ZonalDesignerTab],
@@ -1491,6 +1495,8 @@ pub fn App() -> impl IntoView {
             "compare" => Some(Tab::CompareTab),
             "bim" | "export" => Some(Tab::BimTab),
             "gldf" => Some(Tab::GldfTab),
+            "gldf-3d" | "gldf-3d-panel" => Some(Tab::Gldf3dTab),
+            "l3d" => Some(Tab::L3dTab),
             "area" => Some(Tab::AreaDesignerTab),
             "interior" => Some(Tab::ZonalDesignerTab),
             // the map designer: the Outdoor designer on its site map
@@ -1687,6 +1693,8 @@ pub fn App() -> impl IntoView {
             | Tab::CompareTab
             | Tab::BimTab
             | Tab::GldfTab
+            | Tab::Gldf3dTab
+            | Tab::L3dTab
             | Tab::Scene3DTab
             | Tab::SceneRtTab
             | Tab::AreaDesignerTab
@@ -2231,7 +2239,7 @@ pub fn App() -> impl IntoView {
                                 Tab::Diagram3D => crate::shell::diagram_page(ldc, &[View::Butterfly]),
                                 Tab::Heatmap => crate::shell::diagram_page(ldc, &[View::Heatmap]),
                                 Tab::Cone => crate::shell::diagram_page(ldc, &[View::Cone]),
-                                Tab::Spectral => crate::shell::spectral_tab(),
+                                Tab::Spectral => crate::shell::spectral_tab(set_active_tab),
                                 Tab::Greenhouse => crate::shell::ppfd_page(),
                                 Tab::BugRating => crate::shell::diagram_page(ldc, &[View::Bug]),
                                 Tab::Lcs => crate::shell::diagram_page(ldc, &[View::Lcs]),
@@ -2243,6 +2251,8 @@ pub fn App() -> impl IntoView {
                                 Tab::CompareTab => crate::shell::compare_tab(),
                                 Tab::BimTab => crate::shell::bim_page(),
                                 Tab::GldfTab => crate::shell::tool_tab("gldf", "gldf-tab", set_active_tab),
+                                Tab::Gldf3dTab => crate::shell::tool_tab("gldf-3d-panel", "gldf3d-tab", set_active_tab),
+                                Tab::L3dTab => crate::shell::tool_tab("l3d", "l3d-tab", set_active_tab),
                                 Tab::SceneRtTab => view! { <div></div> }.into_any(),
                                 Tab::Scene3DTab => view! {
                                     <div class="scene-3d-tab">

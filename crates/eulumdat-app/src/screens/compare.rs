@@ -9,6 +9,7 @@
 //! second one is chosen here from a file, from what the host offers
 //! (a project's luminaires) or from the built-in ones.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::diagram::{

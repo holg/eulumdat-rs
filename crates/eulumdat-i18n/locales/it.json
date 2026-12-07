@@ -1086,6 +1086,12 @@
       "m_r_fr": "Rapporto R:FR (fotoni 655–665 / 725–735 nm)",
       "hazard_note": "Solo ponderazione spettrale. I gruppi di rischio secondo IEC 62471 richiedono anche radianza, dimensione della sorgente e tempo di esposizione, che questa vista non valuta.",
       "rayleigh_note": "Intensità relativa della diffusione molecolare in aria limpida. Indica quanto uno spettro contribuisce alla brillanza del cielo notturno; non considera gli aerosol né la sensibilità dell'occhio.",
+      "name_nir": "Vicino infrarosso 750–950 nm (da un preprint)",
+      "m_nir_mw_per_lm": "Potenza radiante nel vicino infrarosso per lumen (750–950 nm)",
+      "m_red_nir_mw_per_lm": "Rosso profondo e vicino infrarosso per lumen (670–900 nm)",
+      "m_soret_mw_per_lm": "Blu-violetto per lumen (banda di Soret, 420–450 nm)",
+      "nir_note": "Le bande seguono Meihami et al. 2026, un preprint bioRxiv non sottoposto a revisione paritaria (doi:10.64898/2026.09.06.747571). Riporta una glicemia più bassa in 12 uomini che lavoravano con lampade da scrivania con luce aggiunta a 850 nm e non fornisce uno spettro d'azione. I valori dicono quanta radiazione nel vicino infrarosso una sorgente emette per lux, rispetto alla luce a incandescenza; non sono un'affermazione sulla salute. 1 mW/lm corrisponde a 1 mW/m² per lux.",
+      "not_covered": "Lo spettro finisce a {to} nm; questa curva richiede dati fino a {needs} nm. Il vicino infrarosso non è stato misurato, quindi non c'è un risultato (sconosciuto, non zero).",
       "general_note": "Ponderazione spettrale relativa. Non è uno spettro d'azione validato né un consiglio medico.",
       "pdf": "📄 Rapporto PDF",
       "pdf_busy": "Creazione del PDF…",
@@ -2517,7 +2523,23 @@
       "fx_sink": "Lavello",
       "fx_worktop": "Piano di lavoro",
       "fx_appliance": "Elettrodomestico (frigorifero, lavastoviglie)",
-      "fx_title": "Nel locale, riconosciuto da forma e dimensioni (regole, parte della superficie del locale): {list}"
+      "fx_title": "Nel locale, riconosciuto da forma e dimensioni (regole, parte della superficie del locale): {list}",
+      "remove_plan": "🗑 Scarta la pianta",
+      "remove_plan_confirm": "Clicca di nuovo per scartare la pianta e tutto ciò che vi è stato trovato"
+    },
+    "weighting": {
+      "open": "🚪 Sul piano di lavoro di un locale…",
+      "title": "{curve} sul piano di lavoro (stima)",
+      "quantity": "Grandezza",
+      "weighted": "Irradianza pesata (massimo della curva = 1)",
+      "weighted_photons": "Irradianza fotonica pesata (massimo della curva = 1)",
+      "edi": "Illuminamento equivalente alla luce diurna (D65) ({der} × illuminamento)",
+      "note": "Stima: lo spettro dell'apparecchio per l'illuminamento calcolato. Solo luce elettrica, senza luce diurna; lo stesso spettro in ogni direzione; il valore con riflessioni presuppone che il locale rifletta tutte le lunghezze d'onda allo stesso modo. Non è una misura.",
+      "remove": "Togli dal progetto",
+      "per_lux": "Per lux",
+      "direct": "Luce diretta",
+      "with_reflections": "Con le riflessioni del locale",
+      "at": "Media sul piano di lavoro, valore mantenuto: {direct} lx di luce diretta, {total} lx con le riflessioni del locale."
     }
   },
   "dashboard": {

@@ -18,7 +18,8 @@ const LEAF_TRIS: usize = 4;
 /// Triangle flag: part of the light-emitting face.
 pub const TRI_LUMINOUS: u32 = 1;
 
-/// One triangle as the shaders read it: `v0.w` carries the flags as bits.
+/// One triangle as the shaders read it: `v0.w` carries the flags as bits,
+/// `e1.w` the surface colour ([`pack_colour`], 0 = the usual housing).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Pod, Zeroable)]
 pub struct GpuTri {
@@ -56,6 +57,22 @@ pub struct LuminaireMesh {
 pub struct Tri {
     pub v: [Vec3; 3],
     pub flags: u32,
+    /// Surface colour ([`pack_colour`]), 0 = the usual housing.
+    pub colour: u32,
+}
+
+/// A display colour (sRGB, 0–1) as the triangles carry it; never 0.
+pub fn pack_colour(rgb: [f32; 3]) -> u32 {
+    let c = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u32;
+    0x0100_0000 | c(rgb[0]) << 16 | c(rgb[1]) << 8 | c(rgb[2])
+}
+
+/// The linear albedo of a packed colour, `None` for 0 (no colour).
+pub fn unpack_colour(packed: u32) -> Option<Vec3> {
+    (packed != 0).then(|| {
+        let c = |shift: u32| (((packed >> shift) & 255) as f32 / 255.0).powf(2.2);
+        Vec3::new(c(16), c(8), c(0)).min(Vec3::splat(0.9))
+    })
 }
 
 /// One OBJ part of an L3D model with its placement (column-major 4×4,
@@ -64,6 +81,9 @@ pub struct Tri {
 pub struct MeshPart {
     pub obj: String,
     pub mat: [f32; 16],
+    /// The part's material library (Wavefront MTL text), may be empty: its
+    /// `Kd` colours paint the faces that name a material.
+    pub mtl: String,
 }
 
 /// Light-emitting object in the L3D frame (metres).
@@ -80,13 +100,76 @@ pub struct EmittingFace {
 pub struct MeshSource {
     pub parts: Vec<MeshPart>,
     pub faces: Vec<EmittingFace>,
+    /// The housing colour (sRGB, 0–1) of a product variant. It paints the
+    /// housing: the material that covers most of the body, and the faces
+    /// that name none. The other materials (glass, trim) keep their own.
+    pub body: Option<[f32; 3]>,
 }
 
 /// Minimal Wavefront OBJ reader: positions and faces (fan-triangulated),
 /// everything else ignored.
 pub fn parse_obj(text: &str) -> Vec<[Vec3; 3]> {
+    parse_obj_coloured(text, "")
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect()
+}
+
+/// The diffuse colours (`Kd`) of a Wavefront material library, by name.
+pub fn parse_mtl(text: &str) -> Vec<(String, [f32; 3])> {
+    let mut out: Vec<(String, [f32; 3])> = Vec::new();
+    let mut open = false;
+    for line in text.lines() {
+        let mut it = line.split_whitespace();
+        match it.next() {
+            Some("newmtl") => {
+                out.push((it.collect::<Vec<_>>().join(" "), [0.8; 3]));
+                open = true;
+            }
+            Some("Kd") if open => {
+                let v: Vec<f32> = it.filter_map(|s| s.parse().ok()).collect();
+                if let (Some(last), [r, g, b, ..]) = (out.last_mut(), v.as_slice()) {
+                    last.1 = [*r, *g, *b];
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// As [`parse_obj`], each triangle with the colour of its material in `mtl`
+/// ([`pack_colour`]; 0 where the face names none, or one `mtl` lacks).
+pub fn parse_obj_coloured(text: &str, mtl: &str) -> Vec<([Vec3; 3], u32)> {
+    parse_obj_faces(text, mtl)
+        .into_iter()
+        .map(|t| (t.v, t.colour))
+        .collect()
+}
+
+/// A triangle of an OBJ file and the face it was cut from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ObjTri {
+    pub v: [Vec3; 3],
+    /// The colour of its material ([`pack_colour`]), 0 = none.
+    pub colour: u32,
+    /// The face group it is in: every `g` line starts one (faces before
+    /// the first `g` are a group of their own), counted from 0.
+    pub group: u32,
+    /// Its `f` statement, counted from 0 within its group. The triangles
+    /// a polygon is cut into carry the same number.
+    pub face: u32,
+}
+
+/// As [`parse_obj_coloured`], each triangle with the numbers of its face
+/// (what an L3D file's `FaceAssignment` names: `groupIndex`, `faceIndex`).
+pub fn parse_obj_faces(text: &str, mtl: &str) -> Vec<ObjTri> {
+    let colours = parse_mtl(mtl);
+    let mut colour = 0u32;
     let mut pos: Vec<Vec3> = Vec::new();
     let mut tris = Vec::new();
+    // (groups begun, faces in the group at hand)
+    let (mut groups, mut faces) = (0u32, 0u32);
     for line in text.lines() {
         let line = line.trim();
         let mut it = line.split_whitespace();
@@ -98,7 +181,21 @@ pub fn parse_obj(text: &str) -> Vec<[Vec3; 3]> {
                 }
                 pos.push(Vec3::from(c));
             }
+            Some("g") => {
+                groups += 1;
+                faces = 0;
+            }
+            Some("usemtl") => {
+                let name = it.collect::<Vec<_>>().join(" ");
+                colour = colours
+                    .iter()
+                    .find(|(n, _)| *n == name)
+                    .map_or(0, |(_, c)| pack_colour(*c));
+            }
             Some("f") => {
+                if groups == 0 {
+                    groups = 1;
+                }
                 let idx: Vec<usize> = it
                     .filter_map(|s| s.split('/').next())
                     .filter_map(|s| s.parse::<i64>().ok())
@@ -109,8 +206,14 @@ pub fn parse_obj(text: &str) -> Vec<[Vec3; 3]> {
                     })
                     .collect();
                 for i in 1..idx.len().saturating_sub(1) {
-                    tris.push([pos[idx[0]], pos[idx[i]], pos[idx[i + 1]]]);
+                    tris.push(ObjTri {
+                        v: [pos[idx[0]], pos[idx[i]], pos[idx[i + 1]]],
+                        colour,
+                        group: groups - 1,
+                        face: faces,
+                    });
                 }
+                faces += 1;
             }
             _ => {}
         }
@@ -129,19 +232,44 @@ impl LuminaireMesh {
     /// along −Y. `None` when there is no usable triangle.
     pub fn from_source(src: &MeshSource) -> Option<Self> {
         let mut tris: Vec<Tri> = Vec::new();
+        let body = src.body.map(pack_colour);
         for part in &src.parts {
             let m = Mat4::from_cols_array(&part.mat);
-            for t in parse_obj(&part.obj) {
+            for (t, colour) in parse_obj_coloured(&part.obj, &part.mtl) {
                 let v = [
                     l3d_to_scene(m.transform_point3(t[0])),
                     l3d_to_scene(m.transform_point3(t[1])),
                     l3d_to_scene(m.transform_point3(t[2])),
                 ];
-                tris.push(Tri { v, flags: 0 });
+                tris.push(Tri {
+                    v,
+                    flags: 0,
+                    colour,
+                });
             }
         }
         if tris.is_empty() {
             return None;
+        }
+        if let Some(body) = body {
+            // The housing: the colour with the largest surface.
+            let mut areas: Vec<(u32, f32)> = Vec::new();
+            for t in &tris {
+                let area = (t.v[1] - t.v[0]).cross(t.v[2] - t.v[0]).length();
+                match areas.iter_mut().find(|(c, _)| *c == t.colour) {
+                    Some(entry) => entry.1 += area,
+                    None => areas.push((t.colour, area)),
+                }
+            }
+            let housing = areas
+                .iter()
+                .max_by(|a, b| a.1.total_cmp(&b.1))
+                .map_or(0, |(c, _)| *c);
+            for t in &mut tris {
+                if t.colour == housing || t.colour == 0 {
+                    t.colour = body;
+                }
+            }
         }
         let (mut bmin, mut bmax) = (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN));
         for t in &tris {
@@ -189,6 +317,7 @@ impl LuminaireMesh {
                             Vec3::new(hx * a0.cos(), y, hx * a0.sin()),
                         ],
                         flags: TRI_LUMINOUS,
+                        colour: 0,
                     });
                 }
             } else {
@@ -201,10 +330,12 @@ impl LuminaireMesh {
                 tris.push(Tri {
                     v: [c[0], c[2], c[1]],
                     flags: TRI_LUMINOUS,
+                    colour: 0,
                 });
                 tris.push(Tri {
                     v: [c[0], c[3], c[2]],
                     flags: TRI_LUMINOUS,
+                    colour: 0,
                 });
             }
         }
@@ -269,14 +400,20 @@ impl LuminaireMesh {
         out
     }
 
-    /// Closest hit in the luminaire frame: (t, normal, flags).
-    pub fn hit(&self, ro: Vec3, rd: Vec3, t_max: f32) -> Option<(f32, Vec3, u32)> {
+    /// Closest hit in the luminaire frame: (t, normal, flags, colour).
+    pub fn hit(&self, ro: Vec3, rd: Vec3, t_max: f32) -> Option<(f32, Vec3, u32, u32)> {
         self.hit_ex(ro, rd, t_max, false)
     }
 
     /// As [`hit`](Self::hit); `shadow` skips the luminous face so shadow
     /// rays towards the lamp are not blocked by it.
-    pub fn hit_ex(&self, ro: Vec3, rd: Vec3, t_max: f32, shadow: bool) -> Option<(f32, Vec3, u32)> {
+    pub fn hit_ex(
+        &self,
+        ro: Vec3,
+        rd: Vec3,
+        t_max: f32,
+        shadow: bool,
+    ) -> Option<(f32, Vec3, u32, u32)> {
         if self.nodes.is_empty() {
             return None;
         }
@@ -316,7 +453,12 @@ impl LuminaireMesh {
                     let e2 = Vec3::new(t.e2[0], t.e2[1], t.e2[2]);
                     if let Some(th) = hit_tri(ro, rd, v0, e1, e2, best) {
                         best = th;
-                        out = Some((th, e1.cross(e2).normalize_or_zero(), t.v0[3].to_bits()));
+                        out = Some((
+                            th,
+                            e1.cross(e2).normalize_or_zero(),
+                            t.v0[3].to_bits(),
+                            t.e1[3].to_bits(),
+                        ));
                     }
                 }
             }
@@ -379,7 +521,9 @@ impl Builder<'_> {
                 let t = &self.tris[i];
                 self.out.push(GpuTri {
                     v0: [t.v[0].x, t.v[0].y, t.v[0].z, f32::from_bits(t.flags)],
-                    e1: (t.v[1] - t.v[0]).extend(0.0).to_array(),
+                    e1: (t.v[1] - t.v[0])
+                        .extend(f32::from_bits(t.colour))
+                        .to_array(),
                     e2: (t.v[2] - t.v[0]).extend(0.0).to_array(),
                 });
             }
@@ -432,8 +576,10 @@ mod tests {
             parts: vec![MeshPart {
                 obj: obj.to_string(),
                 mat: Mat4::IDENTITY.to_cols_array(),
+                mtl: String::new(),
             }],
             faces: vec![],
+            body: None,
         };
         let mesh = LuminaireMesh::from_source(&src).unwrap();
         // Origin moved to the bottom centre: body spans y in [0, 2].
@@ -443,6 +589,73 @@ mod tests {
         assert!(mesh
             .hit(Vec3::new(5.0, 1.0, -5.0), Vec3::Z, 100.0)
             .is_none());
+    }
+
+    #[test]
+    fn triangles_keep_the_numbers_of_their_faces() {
+        // a quad before any group, then two groups: a triangle and a quad
+        let obj = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nf 1 2 3 4\ng a\nf 1 2 3\nf 1 3 4\ng b\nf 1 2 3 4\n";
+        let got: Vec<(u32, u32)> = parse_obj_faces(obj, "")
+            .iter()
+            .map(|t| (t.group, t.face))
+            .collect();
+        assert_eq!(got, [(0, 0), (0, 0), (1, 0), (1, 1), (2, 0), (2, 0)]);
+        // without a group line every face is in group 0
+        let plain = "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf 1 2 3\n";
+        let got: Vec<(u32, u32)> = parse_obj_faces(plain, "")
+            .iter()
+            .map(|t| (t.group, t.face))
+            .collect();
+        assert_eq!(got, [(0, 0), (0, 1)]);
+        assert_eq!(parse_obj_coloured(obj, "").len(), 6);
+    }
+
+    #[test]
+    fn faces_take_the_colour_of_their_material() {
+        let obj = "mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n\
+                   f 1 2 3\nusemtl red\nf 1 2 4\nusemtl unknown\nf 1 3 4\n";
+        let mtl = "newmtl red\nKa 0 0 0\nKd 1 0 0\nnewmtl other\nKd 0 1 0\n";
+        let tris = parse_obj_coloured(obj, mtl);
+        assert_eq!(tris.len(), 3);
+        assert_eq!((tris[0].1, tris[2].1), (0, 0));
+        let red = unpack_colour(tris[1].1).unwrap();
+        assert!(red.x > 0.85 && red.y == 0.0 && red.z == 0.0, "{red}");
+        // The colour reaches the packed triangles and the hit.
+        let src = MeshSource {
+            parts: vec![MeshPart {
+                obj: obj.to_string(),
+                mat: Mat4::IDENTITY.to_cols_array(),
+                mtl: mtl.to_string(),
+            }],
+            faces: vec![],
+            body: None,
+        };
+        let mesh = LuminaireMesh::from_source(&src).unwrap();
+        assert!(mesh.tris.iter().any(|t| t.e1[3].to_bits() == tris[1].1));
+        // A housing colour paints the faces without a material (here the
+        // largest surface too); the red material keeps its colour.
+        let white = MeshSource {
+            body: Some([1.0; 3]),
+            ..src
+        };
+        let mesh = LuminaireMesh::from_source(&white).unwrap();
+        let count = |c: u32| mesh.tris.iter().filter(|t| t.e1[3].to_bits() == c).count();
+        assert_eq!((count(pack_colour([1.0; 3])), count(tris[1].1)), (2, 1));
+        // Where one material covers most of the body, that one is the housing.
+        let obj =
+            "v 0 0 0\nv 9 0 0\nv 0 9 0\nv 0 0 1\nusemtl other\nf 1 2 3\nusemtl red\nf 1 2 4\n";
+        let src = MeshSource {
+            parts: vec![MeshPart {
+                obj: obj.to_string(),
+                mat: Mat4::IDENTITY.to_cols_array(),
+                mtl: mtl.to_string(),
+            }],
+            faces: vec![],
+            body: Some([1.0; 3]),
+        };
+        let mesh = LuminaireMesh::from_source(&src).unwrap();
+        let count = |c: u32| mesh.tris.iter().filter(|t| t.e1[3].to_bits() == c).count();
+        assert_eq!((count(pack_colour([1.0; 3])), count(tris[1].1)), (1, 1));
     }
 
     #[test]
@@ -457,6 +670,7 @@ mod tests {
                     Vec3::new(x, 0.05, 0.0),
                 ],
                 flags: 0,
+                colour: 0,
             });
         }
         let mesh = LuminaireMesh::from_tris(&tris);

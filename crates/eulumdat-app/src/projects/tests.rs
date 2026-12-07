@@ -3,6 +3,7 @@
 //! in and out, and what the app's state does with them.
 
 use super::*;
+use crate::app::CandelabraExt;
 use crate::app::{AppCtx, Opened};
 use crate::screens::luminaire::SAMPLES;
 

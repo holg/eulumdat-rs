@@ -12,7 +12,8 @@
 //! - TEXT, MTEXT (formatting codes stripped), ATTRIB (block attributes:
 //!   room stamps) → texts.
 //!
-//! DIMENSION, 3D entities, viewports and images are skipped. Entities with
+//! DIMENSION, 3D entities, viewports and images are skipped, and so is what
+//! is drawn in paper space when there is a model. Entities with
 //! a mirrored extrusion (0, 0, −1) have their x mirrored. Binary DXF and
 //! DWG files are refused with a message saying what to export instead.
 
@@ -352,6 +353,13 @@ fn mtext_plain(t: &str) -> String {
 
 /// Read a DXF file.
 pub fn parse(bytes: &[u8]) -> Result<Dxf, DxfError> {
+    parse_with(bytes, false)
+}
+
+/// As [`parse`], and with `annotations` also what a viewer shows but a plan
+/// reader has no use for: DIMENSION entities, drawn through the block the
+/// CAD program rendered them into, and LEADER lines.
+pub fn parse_with(bytes: &[u8], annotations: bool) -> Result<Dxf, DxfError> {
     if bytes.starts_with(b"AutoCAD Binary DXF") {
         return Err(DxfError::Binary);
     }
@@ -413,6 +421,17 @@ pub fn parse(bytes: &[u8]) -> Result<Dxf, DxfError> {
             _ => {}
         }
         i = end + 1;
+    }
+
+    if annotations {
+        annotate(&mut entities);
+        blocks.values_mut().for_each(|(list, _)| annotate(list));
+    }
+
+    // Paper space (group 67 = 1: layouts with their title blocks) lies in
+    // its own coordinates over the model: left out, unless it is all there is.
+    if entities.iter().any(|e| e.i(67) != 1) {
+        entities.retain(|e| e.i(67) != 1);
     }
 
     let mut skipped: HashMap<String, usize> = HashMap::new();
@@ -557,6 +576,34 @@ fn group(list: Vec<Raw>) -> Vec<Raw> {
         }
     }
     out
+}
+
+/// Annotations as entities the reader draws: a DIMENSION becomes an insert
+/// of its rendered block (group 2, in world coordinates), a LEADER a
+/// polyline through its vertices. A DIMENSION without a block stays as it
+/// is, and is counted as skipped.
+fn annotate(list: &mut [Raw]) {
+    for r in list.iter_mut() {
+        let keep = |codes: &[i32]| -> Vec<Pair> {
+            r.pairs
+                .iter()
+                .filter(|(c, _)| codes.contains(c))
+                .cloned()
+                .collect()
+        };
+        match r.kind.as_str() {
+            "DIMENSION" if r.get(2).is_some_and(|name| !name.trim().is_empty()) => {
+                // layer, paper space, block name: placed as drawn, unscaled
+                r.pairs = keep(&[8, 67, 2]);
+                r.kind = "INSERT".to_string();
+            }
+            "LEADER" => {
+                r.pairs = keep(&[8, 67, 10, 20]);
+                r.kind = "LWPOLYLINE".to_string();
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Points of an arc (centre, radius, start / end angle in degrees,
@@ -1110,6 +1157,41 @@ mod tests {
 
     fn near(a: (f64, f64), b: (f64, f64)) -> bool {
         (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6
+    }
+
+    #[test]
+    fn annotations_are_drawn_only_when_asked_for() {
+        let block = "0\nBLOCK\n8\n0\n2\n*D1\n10\n0\n20\n0\n0\nLINE\n8\n0\n10\n0\n20\n9\n11\n5\n21\n9\n0\nENDBLK\n";
+        let ents = "0\nDIMENSION\n8\nWALLS\n2\n*D1\n10\n0\n20\n9\n70\n0\n\
+                    0\nLEADER\n8\nWALLS\n76\n2\n10\n1\n20\n1\n10\n3\n20\n4\n";
+        let plain = parse(dxf(ents, block).as_bytes()).unwrap();
+        assert!(lines(&plain).is_empty() && plain.skipped.len() == 2);
+        let drawn = parse_with(dxf(ents, block).as_bytes(), true).unwrap();
+        let l = lines(&drawn);
+        assert_eq!(l.len(), 2, "{l:?}");
+        assert!(
+            l[0].0 == "WALLS" && near(l[0].1[1], (5.0, 9.0)),
+            "the dimension line, on its layer"
+        );
+        assert!(
+            near(l[1].1[0], (1.0, 1.0)) && near(l[1].1[1], (3.0, 4.0)),
+            "the leader"
+        );
+        assert!(drawn.skipped.is_empty());
+    }
+
+    #[test]
+    fn paper_space_is_left_out_unless_it_is_all_there_is() {
+        let model = "0\nLINE\n8\nWALLS\n10\n0\n20\n0\n11\n5\n21\n0\n";
+        let paper = "0\nLINE\n8\nWALLS\n67\n1\n10\n0\n20\n0\n11\n420\n21\n297\n";
+        let both = parse(dxf(&format!("{model}{paper}"), "").as_bytes()).unwrap();
+        assert_eq!(lines(&both).len(), 1);
+        assert!(near(lines(&both)[0].1[1], (5.0, 0.0)), "the model's line");
+        let sheet = parse(dxf(paper, "").as_bytes()).unwrap();
+        assert!(
+            near(lines(&sheet)[0].1[1], (420.0, 297.0)),
+            "only a sheet: shown"
+        );
     }
 
     #[test]

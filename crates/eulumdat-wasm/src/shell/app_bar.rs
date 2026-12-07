@@ -8,6 +8,7 @@
 //! the observer the panel sets are the app's: the page follows them.
 
 use eulumdat::UnitSystem;
+use eulumdat_app::app::CandelabraExt;
 use eulumdat_app::screens::app_bar::{intent, AppBar, CAP_HOST_OPEN};
 use eulumdat_app::screens::overview::{intent as overview_intent, CAP_HOST_SENSORS};
 use eulumdat_app::ui::{Effect as ShellEffect, Opt, Screen};

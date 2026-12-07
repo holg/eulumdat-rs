@@ -127,10 +127,6 @@ impl Options {
             // (not CAP_GREENHOUSE yet: the greenhouse demo draws nothing
             // natively, also as its own binary; the web's bundle draws)
         ]);
-        // what a build with more in it adds (gldf.icu's 3D viewer)
-        if crate::hooks::bevy().is_some() {
-            return env.with_caps(&[eulumdat_app::screens::catalog::CAP_GLDF_3D]);
-        }
         env
     }
 }
@@ -201,7 +197,7 @@ impl BevyWindow {
         let options = eulumdat_bevy::host::HostOptions {
             assets: match &wanted {
                 Wanted::Skyglow { assets, .. } => assets.clone(),
-                Wanted::Scene3d { .. } | Wanted::Greenhouse { .. } | Wanted::Gldf { .. } => None,
+                Wanted::Scene3d { .. } | Wanted::Greenhouse { .. } => None,
             },
             ..Default::default()
         };
@@ -211,8 +207,6 @@ impl BevyWindow {
             (size.width, size.height, window.scale_factor() as f32),
             &options,
             move |app| match tool {
-                // a tool this build has more for (gldf.icu's 3D viewer)
-                _ if crate::hooks::bevy().is_some_and(|add| add(&tool, app)) => {}
                 Wanted::Skyglow { scene, .. } => {
                     app.add_plugins(eulumdat_bevy::skyglow::SkyglowPlugin {
                         scene: Some(scene),
@@ -226,7 +220,6 @@ impl BevyWindow {
                 Wanted::Greenhouse { .. } => {
                     app.add_plugins(eulumdat_bevy::greenhouse::GreenhousePlugin::default());
                 }
-                Wanted::Gldf { .. } => {}
             },
         )?;
         window.request_redraw();
@@ -523,8 +516,7 @@ impl ApplicationHandler for Shell {
     }
 }
 
-/// The app: what `candelabra` runs (and a build with more in it, after
-/// registering its additions in [`crate::hooks`]).
+/// The app: what `candelabra` runs.
 pub fn main() {
     let options = Options::parse();
     let mut app = DesktopApp::new(options.env());
@@ -556,10 +548,14 @@ pub fn main() {
             eprintln!("{}: {}", file.display(), app.note);
         }
     }
-    // (a file alone: its diagrams; else the welcome page, unless the user
-    // turned that off)
+    // (a file alone: its diagrams, an L3D model's editor; else the welcome
+    // page, unless the user turned that off)
+    let is_model =
+        |f: &std::path::PathBuf| f.extension().is_some_and(|e| e.eq_ignore_ascii_case("l3d"));
     let first = options.screen.clone().or_else(|| {
-        if !options.files.is_empty() {
+        if !options.files.is_empty() && options.files.iter().all(is_model) {
+            Some("l3d".to_string())
+        } else if !options.files.is_empty() {
             Some("diagrams".to_string())
         } else if options.shot.is_some() {
             None

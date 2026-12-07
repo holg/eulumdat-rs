@@ -25,12 +25,16 @@ pub mod chart;
 pub mod demo;
 pub mod emergency_plan;
 pub mod floor_plan;
+/// A luminaire file as a GLDF container (gldf-rs-app's).
 #[cfg(feature = "gldf")]
-pub mod gldf_export;
+pub use gldf_rs_app::gldf_export;
+#[cfg(feature = "gldf")]
+pub mod gldf_host;
 pub mod goniometer;
 pub mod interior_design;
+/// An L3D model as a picture, the same on every platform (l3d-rs's).
 #[cfg(feature = "gldf")]
-pub mod l3d_render;
+pub use l3d_rs_app::l3d_render;
 pub mod ldc_chart;
 pub mod library;
 pub mod links;
@@ -46,9 +50,13 @@ pub mod sensors;
 pub mod settings;
 pub mod sky_viz;
 pub mod spectral;
-pub mod ui;
+/// The screen protocol: nodes, the builder, sessions, events, patches,
+/// effects (gldf-rs-ui's: one runtime for Candelabra, the GLDF app and the
+/// L3D app).
+pub use gldf_rs_ui::ui;
 pub mod weighting;
 pub mod weighting_compare;
+pub mod workplane_weighting;
 
 /// The strings of the app's languages (a screen's [`ui::Env`] holds one).
 pub use eulumdat_i18n as i18n;

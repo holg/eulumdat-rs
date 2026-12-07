@@ -11,10 +11,10 @@ mod presets;
 mod svg;
 
 pub use compute::{
-    compute_cavity_ratios, compute_ppb_overlay, compute_zonal, effective_cavity_reflectance,
-    find_best_layout, find_layout_in_room, interpolate_cu, smallest_layout, CavityResults,
-    LayoutCheck, LightLossFactor, LuminaireLayout, PpbResult, Reflectances, Room, SolveMode,
-    ZonalResult,
+    compute_cavity_ratios, compute_ppb_overlay, compute_zonal, direct_average,
+    effective_cavity_reflectance, find_best_layout, find_layout_in_room, interpolate_cu,
+    smallest_layout, CavityResults, LayoutCheck, LightLossFactor, LuminaireLayout, PpbResult,
+    Reflectances, Room, SolveMode, ZonalResult,
 };
 pub use floor::{
     design_room, layout_key, FloorDesign, FloorEmergency, FloorPlanRef, FloorRoom, FloorTotals,

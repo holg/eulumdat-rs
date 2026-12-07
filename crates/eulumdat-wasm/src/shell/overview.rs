@@ -3,6 +3,7 @@
 //! luminaires in one of three layouts, their diagrams, the sensors, every
 //! tool as a card). Where it leads the web goes ([`super::nav::Nav`]).
 
+use eulumdat_app::app::CandelabraExt;
 use eulumdat_app::screens::overview::{intent, Overview, CAP_HOST_SENSORS, CAP_WEB_PAGES};
 use eulumdat_app::screens::{
     catalog::CAP_GREENHOUSE, interior::CAP_LIGHT_SCENE, scene3d::CAP_SCENE3D, skyglow::CAP_SKYGLOW,

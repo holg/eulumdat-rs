@@ -282,9 +282,21 @@ impl SourceRow {
         self.dose.ratio_to_a
     }
 
+    /// [`ratio_to_a`](Self::ratio_to_a) when it is a result: `None` for a
+    /// spectrum that ends before the wavelength the curve needs
+    /// ([`WeightedDose::not_covered`]).
+    pub fn known_ratio_to_a(&self) -> Option<f64> {
+        self.dose
+            .not_covered()
+            .is_none()
+            .then_some(self.dose.ratio_to_a)
+    }
+
     /// The ratio to the curve's own reference (A, or D65 for the α-opic
-    /// curves); `None` for curves without one.
+    /// curves); `None` for curves without one, and for a spectrum the
+    /// curve's range was not measured for.
     pub fn ratio_to_reference(&self) -> Option<f64> {
+        self.dose.not_covered().is_none().then_some(())?;
         self.dose.ratio_to_reference
     }
 }

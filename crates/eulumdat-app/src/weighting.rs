@@ -102,6 +102,17 @@ pub fn zero_note(l: &UiWeighting, d: &WeightedDose) -> Option<String> {
     }
 }
 
+/// "Spectrum ends at X nm; this curve needs data up to Y nm …": for a
+/// spectrum the curve's range was not measured for
+/// ([`WeightedDose::not_covered`]); its ratio is then shown as unknown.
+pub fn not_covered_note(l: &UiWeighting, d: &WeightedDose) -> Option<String> {
+    let to = d.not_covered()?;
+    Some(fill(
+        &l.not_covered,
+        &[("{to}", num(to)), ("{needs}", num(d.needs_to?))],
+    ))
+}
+
 /// The preset's name in the UI language (the data file's English name for
 /// curves without a translation).
 pub fn preset_name(l: &UiWeighting, c: &WeightingCurve) -> String {
@@ -117,6 +128,7 @@ pub fn preset_name(l: &UiWeighting, c: &WeightingCurve) -> String {
         Some("scotopic") => &l.name_scotopic,
         Some("blue_light_hazard") => &l.name_blue_light_hazard,
         Some("aphakic_hazard") => &l.name_aphakic_hazard,
+        Some("nir") => &l.name_nir,
         Some("rayleigh") => &l.name_rayleigh,
         Some("par") => &l.name_par,
         Some("mccree") => &l.name_mccree,
@@ -166,6 +178,9 @@ pub fn metric_label(l: &UiWeighting, id: &str) -> String {
         "ypf_per_lm" => l.m_ypf_per_lm.clone(),
         "pss" => l.m_pss.clone(),
         "r_fr" => l.m_r_fr.clone(),
+        "nir_mw_per_lm" => l.m_nir_mw_per_lm.clone(),
+        "red_nir_mw_per_lm" => l.m_red_nir_mw_per_lm.clone(),
+        "soret_mw_per_lm" => l.m_soret_mw_per_lm.clone(),
         other => other.to_string(),
     }
 }
@@ -185,12 +200,15 @@ pub fn metric_value(m: &ExtraMetric) -> String {
     }
 }
 
-/// The note a preset adds under its result (hazard functions, Rayleigh).
+/// The note a preset adds under its result (hazard functions, Rayleigh,
+/// the near-infrared bands of a preprint).
 pub fn preset_note(l: &UiWeighting, c: &WeightingCurve) -> Option<String> {
     if c.kind() == Some(CurveKind::Hazard) {
         Some(l.hazard_note.clone())
     } else if c.id() == Some("rayleigh") {
         Some(l.rayleigh_note.clone())
+    } else if c.id() == Some("nir") {
+        Some(l.nir_note.clone())
     } else {
         None
     }
@@ -226,6 +244,11 @@ pub fn headline(
     curve: &WeightingCurve,
     extras: &[ExtraMetric],
 ) -> (String, String, String, Vec<ExtraMetric>) {
+    if let Some(unknown) = not_covered_note(t, d) {
+        // the curve's range was not measured: no ratio, the values that
+        // the spectrum does cover stay listed
+        return (t.ratio_label.clone(), "–".into(), unknown, extras.to_vec());
+    }
     let (label, value, note) = match (d.reference, d.ratio_to_reference) {
         (RatioReference::D65, Some(r)) => (
             der_label(t, curve),
@@ -383,14 +406,23 @@ pub fn chart_svg(
     let (w, h) = (700.0_f64, 260.0_f64);
     let (left, right, top, bottom) = (40.0, 12.0, 14.0, 30.0);
     let (pw, ph) = (w - left - right, h - top - bottom);
-    let x = |nm: f64| left + (nm - GRID_START_NM) / (GRID_END_NM - GRID_START_NM) * pw;
+    // to 800 nm, or to the grid's end for a curve that reaches further
+    let end = if curve.grid_values()[(800.0 - GRID_START_NM) as usize + 1..]
+        .iter()
+        .any(|v| *v > 0.0)
+    {
+        GRID_END_NM
+    } else {
+        800.0
+    };
+    let x = |nm: f64| left + (nm - GRID_START_NM) / (end - GRID_START_NM) * pw;
     let y = |v: f64| top + ph * (1.0 - v.clamp(0.0, 1.05));
     let (fg, grid, muted) = if dark {
         ("#e6edf3", "#30363d", "#8b949e")
     } else {
         ("#1f2328", "#d0d7de", "#57606a")
     };
-    let nm: Vec<f64> = (0..=(GRID_END_NM - GRID_START_NM) as usize)
+    let nm: Vec<f64> = (0..=(end - GRID_START_NM) as usize)
         .map(|i| GRID_START_NM + i as f64)
         .collect();
     let s: Vec<f64> = nm.iter().map(|&l| spd.value_at(l)).collect();
@@ -423,7 +455,7 @@ pub fn chart_svg(
     let mut svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="100%" style="font-family:system-ui,sans-serif;font-size:11px">"#
     );
-    for tick in (300..=780).step_by(50) {
+    for tick in (300..=end as usize - 20).step_by(50) {
         let t = tick as f64;
         svg.push_str(&format!(
             r#"<line x1="{0:.1}" y1="{1:.1}" x2="{0:.1}" y2="{2:.1}" stroke="{grid}" stroke-width="0.6"/><text x="{0:.1}" y="{3:.1}" fill="{muted}" text-anchor="middle">{tick}</text>"#,

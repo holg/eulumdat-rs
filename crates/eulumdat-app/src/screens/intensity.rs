@@ -6,6 +6,7 @@
 //! sample. As a fragment in the web editor's Data tab the editor brings the
 //! luminaire and takes it back when a value was changed.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::{Eulumdat, SymmetryHandler};

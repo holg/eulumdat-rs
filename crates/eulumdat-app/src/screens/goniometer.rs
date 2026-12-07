@@ -12,6 +12,7 @@
 //! a GPU tracer of its own offers that too ([`CAP_GPU_TRACER`]): it is asked
 //! with an intent and answers with the traced bins.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::atla::SpectralDistribution;

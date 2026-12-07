@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::app::CandelabraExt;
 use crate::sensors::demo_sensor_sources;
 use crate::ui::node::{ChoiceProps, Kind, TableProps};
 use crate::ui::{EventKind, Session, UiEvent, Value};

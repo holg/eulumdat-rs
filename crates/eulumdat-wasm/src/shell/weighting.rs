@@ -133,7 +133,7 @@ thread_local! {
 
 /// Spectral weighting below the Spectral tab's chooser: one source, or
 /// several side by side.
-pub(super) fn weighting_part() -> AnyView {
+pub(super) fn weighting_part(set_tab: WriteSignal<crate::shell::page::Tab>) -> AnyView {
     let env = super::env_now();
     let link = weighting_link();
     // (a link's view first; else the one left earlier in this session)
@@ -175,6 +175,14 @@ pub(super) fn weighting_part() -> AnyView {
     screen.on_effect({
         let screen = screen.clone();
         move |effect| {
+            // the weighting at the workplane of a room: the Interior
+            // designer's tab (it takes the curve from the app's state)
+            if let ShellEffect::Navigate { route, link } = effect {
+                if let Some(tab) = super::tab_of_route(route, link) {
+                    set_tab.set(tab);
+                }
+                return;
+            }
             let ShellEffect::Intent { name, arg } = effect else {
                 return;
             };

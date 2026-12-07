@@ -6,6 +6,7 @@ use candelabra_desktop::app::DesktopApp;
 use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
+use eulumdat_app::app::CandelabraExt;
 use eulumdat_app::screens::luminaire::SAMPLES;
 use eulumdat_app::ui::Env;
 

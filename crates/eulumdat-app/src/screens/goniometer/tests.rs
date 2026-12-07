@@ -2,6 +2,7 @@
 //! paused and taken up again, a cover, the luminaire's spectrum, a ray file
 //! in the luminaire's place, a shell's GPU, the link.
 
+use crate::app::CandelabraExt;
 use std::collections::VecDeque;
 use std::sync::Mutex;
 

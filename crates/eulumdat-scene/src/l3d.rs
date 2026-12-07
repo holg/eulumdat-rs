@@ -26,8 +26,10 @@ pub fn mesh_source_from_l3d(bytes: &[u8]) -> Option<MeshSource> {
         let Some(asset) = asset else {
             continue;
         };
+        let obj = String::from_utf8_lossy(&asset.content).into_owned();
         src.parts.push(MeshPart {
-            obj: String::from_utf8_lossy(&asset.content).into_owned(),
+            mtl: material_library(&l3d.file.assets, &asset.name, &obj),
+            obj,
             mat: part.mat,
         });
     }
@@ -35,6 +37,38 @@ pub fn mesh_source_from_l3d(bytes: &[u8]) -> Option<MeshSource> {
         collect_faces(&lum.structure.geometry, Vec3::ZERO, &mut src.faces);
     }
     (!src.parts.is_empty()).then_some(src)
+}
+
+/// The material libraries an OBJ names (`mtllib`), read from its own folder
+/// of the archive; without such a line, the `.mtl` files beside it.
+fn material_library(assets: &[l3d_rs::BufFile], obj_name: &str, obj: &str) -> String {
+    let folder = obj_name.rsplit_once('/').map_or("", |(f, _)| f);
+    let named: Vec<String> = obj
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("mtllib "))
+        .flat_map(|l| l.split_whitespace())
+        .map(|n| {
+            n.rsplit(['/', '\\'])
+                .next()
+                .unwrap_or(n)
+                .to_ascii_lowercase()
+        })
+        .collect();
+    let mut out = String::new();
+    for a in assets {
+        let (dir, file) = a.name.rsplit_once('/').unwrap_or(("", &a.name));
+        let file = file.to_ascii_lowercase();
+        let wanted = if named.is_empty() {
+            file.ends_with(".mtl")
+        } else {
+            named.contains(&file)
+        };
+        if wanted && dir.eq_ignore_ascii_case(folder) {
+            out.push_str(&String::from_utf8_lossy(&a.content));
+            out.push('\n');
+        }
+    }
+    out
 }
 
 fn collect_faces(geo: &l3d_rs::Geometry, parent: Vec3, out: &mut Vec<EmittingFace>) {

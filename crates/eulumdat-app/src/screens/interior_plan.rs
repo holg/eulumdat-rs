@@ -10,6 +10,7 @@
 //! room, the grid's lines, the labels); the luminaires lie over it as
 //! handles in the room's own metres.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::diagram::SvgTheme;

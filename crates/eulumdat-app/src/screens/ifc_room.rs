@@ -9,6 +9,7 @@
 //! a model holds, and the photometry of the room's luminaires becomes the
 //! app's luminaire.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::Eulumdat;

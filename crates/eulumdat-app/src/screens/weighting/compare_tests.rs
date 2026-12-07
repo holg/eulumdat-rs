@@ -2,6 +2,7 @@
 //! comparison starts with, adding and removing, filters, a spectrum typed
 //! in, files, the table's order, what is taken away (CSV, report, link).
 
+use crate::app::CandelabraExt;
 use eulumdat_spectrum::weighting_compare::MAX_SOURCES;
 
 use super::compare::{Notice, COPY_LINK, KEEP_SPECTRUM};
@@ -318,6 +319,7 @@ fn sources_come_and_go() {
             "bb".into(),
             "lum".into(),
             "tpl:demo-led-3000k".into(),
+            "tpl:demo-led-2700k-nir".into(),
             "tpl:tm-33-23-horticultural-led".into(),
         ]),
         "{menu:?}"

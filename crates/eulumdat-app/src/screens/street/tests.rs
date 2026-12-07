@@ -2,6 +2,7 @@
 //! questions, the geometry, the plan's markings, the optimizer, the
 //! observer comparison, the exports, the link.
 
+use crate::app::CandelabraExt;
 use eulumdat::street::layout_tradeoff_markers;
 
 use super::*;

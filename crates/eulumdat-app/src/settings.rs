@@ -6,6 +6,7 @@
 //! The keys of the units, the observer and the language are the web's, so
 //! a setting means the same on every shell.
 
+use crate::app::CandelabraExt;
 use std::collections::BTreeMap;
 
 use eulumdat::UnitSystem;

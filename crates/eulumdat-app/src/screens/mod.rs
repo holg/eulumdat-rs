@@ -64,11 +64,19 @@ pub mod daylight;
 pub mod diagrams;
 pub mod emergency_planning;
 pub mod floor;
-pub mod gallery;
+/// gldf.icu's GLDF editor (gldf-rs-app's; Candelabra's state answers it:
+/// [`crate::gldf_host`]).
 #[cfg(feature = "gldf")]
-pub mod gldf;
+pub use gldf_rs_app::screens::gldf;
+/// The 3D view of a variant of the GLDF editor's document (gldf-rs-app's):
+/// its model as a picture that turns.
 #[cfg(feature = "gldf")]
-pub mod gldf3d;
+pub use gldf_rs_app::screens::gldf3d;
+/// l3d-rs's L3D editor (through gldf-rs-app: the GLDF product's models are
+/// edited in place).
+#[cfg(feature = "gldf")]
+pub use gldf_rs_app::screens::l3d;
+pub use gldf_rs_ui::screens::gallery;
 pub mod globe;
 pub mod goniometer;
 pub mod ifc_room;
@@ -147,6 +155,8 @@ pub const ROUTES: &[&str] = &[
     gldf::GldfEditor::ROUTE,
     #[cfg(feature = "gldf")]
     gldf3d::Gldf3dPanel::ROUTE,
+    #[cfg(feature = "gldf")]
+    l3d::L3dEditor::ROUTE,
     sensors::SensorScreen::ROUTE,
     sensor_compare::SensorCompare::ROUTE,
     sensor_planning::SensorPlanning::ROUTE,
@@ -177,6 +187,18 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
     fn boxed<S: Screen>(env: Env, link: &LinkPairs) -> Box<dyn DynSession> {
         Box::new(Session::<S>::open(env, link))
     }
+    // gldf-rs-app's screens, Candelabra's state answering them
+    #[cfg(feature = "gldf")]
+    if [
+        gldf::GldfEditor::ROUTE,
+        gldf3d::Gldf3dPanel::ROUTE,
+        l3d::L3dEditor::ROUTE,
+    ]
+    .contains(&route)
+    {
+        crate::gldf_host::install(&env);
+        return gldf_rs_app::screens::open(route, env, link);
+    }
     match route {
         app_bar::AppBar::ROUTE => Some(boxed::<app_bar::AppBar>(env, link)),
         luminaire::LuminaireHub::ROUTE => Some(boxed::<luminaire::LuminaireHub>(env, link)),
@@ -202,10 +224,6 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         scene3d::Scene3dPanel::ROUTE => Some(boxed::<scene3d::Scene3dPanel>(env, link)),
         #[cfg(feature = "lisp")]
         lisp::LispConsole::ROUTE => Some(boxed::<lisp::LispConsole>(env, link)),
-        #[cfg(feature = "gldf")]
-        gldf::GldfEditor::ROUTE => Some(boxed::<gldf::GldfEditor>(env, link)),
-        #[cfg(feature = "gldf")]
-        gldf3d::Gldf3dPanel::ROUTE => Some(boxed::<gldf3d::Gldf3dPanel>(env, link)),
         sensors::SensorScreen::ROUTE => Some(boxed::<sensors::SensorScreen>(env, link)),
         sensor_compare::SensorCompare::ROUTE => {
             Some(boxed::<sensor_compare::SensorCompare>(env, link))
@@ -252,6 +270,7 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::CandelabraExt;
 
     #[test]
     fn every_route_opens() {

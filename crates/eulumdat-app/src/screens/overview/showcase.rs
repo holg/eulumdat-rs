@@ -5,6 +5,7 @@
 //! sensor planning, colour quality, the Light scene's views), each opening
 //! where it shows.
 
+use crate::app::CandelabraExt;
 use eulumdat::diagram::{ButterflyDiagram, CartesianDiagram, HeatmapDiagram, PolarDiagram};
 
 use super::Overview;
@@ -64,7 +65,7 @@ fn picture_of(route: &str) -> Picture {
         "luminaire-data" => Picture::Live(Live::Cartesian),
         "diagrams" => Picture::Live(Live::Butterfly),
         "intensity-table" => Picture::Live(Live::Heatmap),
-        "gldf" | "gldf-3d" => Picture::Live(Live::Model),
+        "gldf" | "gldf-3d-panel" | "l3d" => Picture::Live(Live::Model),
         "daylight-sky" => Picture::Live(Live::Sky),
         "outdoor" => Picture::Live(Live::Outdoor),
         "weighting" => Picture::Live(Live::Weighting),

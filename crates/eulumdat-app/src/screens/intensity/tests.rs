@@ -1,6 +1,7 @@
 //! The intensity table driven like a renderer drives it.
 
 use super::*;
+use crate::app::CandelabraExt;
 use crate::ui::node::Kind;
 use crate::ui::{EventKind, Session, UiEvent, Value};
 

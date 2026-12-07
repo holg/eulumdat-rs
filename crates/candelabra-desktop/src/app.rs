@@ -5,6 +5,7 @@
 //! the platform can do for a screen (reports, the clipboard, links, saving
 //! files).
 
+use eulumdat_app::app::CandelabraExt;
 use std::sync::mpsc::{channel, Receiver};
 
 use eulumdat_app::app::{AppCtx, Opened};
@@ -71,8 +72,6 @@ pub struct DesktopApp {
     /// The greenhouse demo, when it is the tool shown (in a window of its
     /// own).
     pub greenhouse: Option<crate::greenhouse::GreenhouseTool>,
-    /// gldf.icu's 3D viewer (where gldf-bevy is built in).
-    pub gldf3d: Option<crate::gldf3d::Gldf3dTool>,
     /// The tool that asked for a place, put aside while the globe picks
     /// one (its state kept as it was).
     parked: Option<Parked>,
@@ -131,7 +130,6 @@ impl DesktopApp {
             tm25: None,
             scene3d: None,
             greenhouse: None,
-            gldf3d: None,
             parked: None,
         }
     }
@@ -150,17 +148,7 @@ impl DesktopApp {
         self.scene3d = None;
         self.greenhouse = None;
         self.tm25 = None;
-        {
-            self.gldf3d = None;
-        }
         self.parked = None;
-        // gldf.icu's 3D viewer is the shell's own (its window, the panel here)
-        if route == eulumdat_app::screens::catalog::GLDF_3D {
-            self.screen = None;
-            self.light = None;
-            self.gldf3d = Some(crate::gldf3d::Gldf3dTool::new(&self.env, link));
-            return true;
-        }
         // the TM-25 viewer is the shell's own (the rays drawn beside the
         // panel by the Light scene's engine)
         if route == eulumdat_app::screens::catalog::TM25 {
@@ -273,9 +261,6 @@ impl DesktopApp {
         if let Some(greenhouse) = &mut self.greenhouse {
             greenhouse.set_env(self.env.clone());
         }
-        if let Some(gldf3d) = &mut self.gldf3d {
-            gldf3d.set_env(self.env.clone());
-        }
     }
 
     /// The Bevy demo the event loop is to run in its own window (the
@@ -295,11 +280,6 @@ impl DesktopApp {
                     .as_ref()
                     .and_then(crate::greenhouse::GreenhouseTool::wanted)
             });
-        let wanted = wanted.or_else(|| {
-            self.gldf3d
-                .as_ref()
-                .and_then(crate::gldf3d::Gldf3dTool::wanted)
-        });
         wanted
     }
 
@@ -313,9 +293,6 @@ impl DesktopApp {
         }
         if let Some(greenhouse) = &mut self.greenhouse {
             greenhouse.window_closed();
-        }
-        if let Some(gldf3d) = &mut self.gldf3d {
-            gldf3d.window_closed();
         }
     }
 
@@ -455,6 +432,12 @@ impl DesktopApp {
                 self.note = name;
                 true
             }
+            // an L3D model: its editor
+            Ok(Opened::Model) => {
+                self.note = name;
+                self.open("l3d", &Vec::new());
+                true
+            }
             Err(why) => {
                 self.note = why;
                 false
@@ -537,9 +520,7 @@ impl DesktopApp {
                     )
                     .truncate(),
                 );
-                let gldf3d = self.gldf3d.is_some();
                 let current = match (&self.light, &self.globe, &self.skyglow) {
-                    _ if gldf3d => Some(eulumdat_app::screens::catalog::GLDF_3D),
                     _ if self.tm25.is_some() => Some(eulumdat_app::screens::catalog::TM25),
                     _ if self.scene3d.is_some() => Some(eulumdat_app::screens::catalog::SCENE3D),
                     _ if self.greenhouse.is_some() => {
@@ -619,10 +600,6 @@ impl DesktopApp {
         }
         if let Some(greenhouse) = &mut self.greenhouse {
             greenhouse.show(ui);
-            return;
-        }
-        if let Some(gldf3d) = &mut self.gldf3d {
-            gldf3d.show(ui);
             return;
         }
         if let Some(globe) = &mut self.globe {
@@ -706,19 +683,6 @@ impl DesktopApp {
             }
             if self.tm25.is_none() {
                 self.tm25 = Some(tool);
-            }
-        }
-        // the 3D viewer's panel: another screen (the GLDF editor)
-        if let Some(mut tool) = self.gldf3d.take() {
-            for effect in std::mem::take(&mut tool.pending) {
-                if let Some(Asked::Go(route, link)) =
-                    self.answer(effect, &mut tool.panel, false, ctx)
-                {
-                    go = Some((route, link));
-                }
-            }
-            if self.gldf3d.is_none() {
-                self.gldf3d = Some(tool);
             }
         }
         if let Some(code) = language {

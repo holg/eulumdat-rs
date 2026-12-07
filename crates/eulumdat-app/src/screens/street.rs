@@ -10,6 +10,7 @@
 //! The arithmetic is `eulumdat::street` and `eulumdat::standards`. Every
 //! value is a maintained one ([`MF`]).
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::area::AreaResult;

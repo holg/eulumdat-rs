@@ -9,6 +9,7 @@
 //! are the core's (`eulumdat::atla`). A host may add views of its own to
 //! the chooser ([`Spectral::host_views`]).
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::atla::spectral::{

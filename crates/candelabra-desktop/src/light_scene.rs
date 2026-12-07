@@ -9,6 +9,7 @@
 //! frame shows it), and frames keep coming until the picture has all its
 //! samples.
 
+use eulumdat_app::app::CandelabraExt;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

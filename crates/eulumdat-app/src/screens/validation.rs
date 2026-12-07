@@ -5,6 +5,7 @@
 //! saved in (ATLA S001, IES TM-33-23, TM-32-24 BIM). This screen lists what
 //! they find, in the user's language.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::atla::validate::{validate_with_schema, ValidationSchema};

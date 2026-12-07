@@ -996,6 +996,13 @@ impl Weighting {
                                     .id("cut")
                                     .tone(Tone::Warning);
                             }
+                            let unknown = r
+                                .result
+                                .as_ref()
+                                .and_then(|x| crate::weighting::not_covered_note(l, &x.dose));
+                            if let Some(note) = unknown {
+                                ui.label(note).id("not_covered").tone(Tone::Warning);
+                            }
                         })
                         .tight()
                         .id("what");

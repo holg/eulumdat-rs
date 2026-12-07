@@ -65,7 +65,7 @@ fn every_preset_has_its_fields() {
 /// tabulated D65: within 0.001).
 #[test]
 fn references_against_themselves() {
-    let a = illuminant_a(300.0, 1.0, 800.0);
+    let a = illuminant_a(300.0, 1.0, 950.0);
     let d65 = d_illuminant(6500.0).resampled(380.0, 1.0, 780.0);
     for c in builtin_curves() {
         let id = c.id().unwrap().to_string();
@@ -280,7 +280,7 @@ fn photochemcad_uroporphyrins() {
         );
         assert_eq!(peak.0, soret);
         // illuminant A against itself
-        let a = illuminant_a(300.0, 1.0, 800.0);
+        let a = illuminant_a(300.0, 1.0, 950.0);
         assert_relative_eq!(
             weighted_dose(&a, &c).unwrap().ratio_to_reference.unwrap(),
             1.0,
@@ -350,4 +350,82 @@ fn observer_v10_changes_per_lux_values_not_the_der() {
     let p10 = extra_metrics_with(&s, &preset("par"), Observer::V10)[0].value;
     let r = eulumdat_spectrum::observer::ratio(&s).unwrap();
     assert!((p2 / p10 / r - 1.0).abs() < 1e-3, "{p2} / {p10} vs R {r}");
+}
+
+/// The near-infrared preset (bands after Meihami et al. 2026, a preprint):
+/// illuminant A is the reference, the per-lux values are band integrals on
+/// the spectrum's own points, and a spectrum that was not measured into the
+/// near infrared has no result (not zero).
+#[test]
+fn near_infrared_per_lux() {
+    let c = preset("nir");
+    assert_eq!(c.group(), Some(PresetGroup::Health));
+    assert_eq!(c.reference(), RatioReference::IlluminantA);
+    assert_eq!(c.needs_to(), Some(900.0));
+    // the source says what it is
+    let source = c.meta("source").unwrap();
+    assert!(source.contains("preprint (not peer reviewed)"));
+    assert!(source.contains("https://doi.org/10.64898/2026.09.06.747571"));
+
+    // incandescent light, measured to 950 nm
+    let a = illuminant_a(380.0, 1.0, 950.0);
+    let d = weighted_dose(&a, &c).unwrap();
+    assert_eq!(d.range_nm, (380.0, 950.0));
+    assert_eq!(d.not_covered(), None);
+    assert_relative_eq!(d.ratio_to_a, 1.0, epsilon = 1e-12);
+    let nir_a = extra(&a, "nir", "nir_mw_per_lm");
+    let red_a = extra(&a, "nir", "red_nir_mw_per_lm");
+    let soret_a = extra(&a, "nir", "soret_mw_per_lm");
+    // by hand: the band's watts over 683 · ∫A·V
+    let lumens = 683.0 * a.integral_weighted(eulumdat_spectrum::lut::photopic);
+    let by_hand = 1000.0 * a.resampled(750.0, 1.0, 950.0).integral() / lumens;
+    assert_relative_eq!(nir_a, by_hand, epsilon = 1e-9);
+    // incandescent: several mW/m² per lx in the near infrared, little blue
+    assert!((7.0..10.0).contains(&nir_a), "{nir_a}");
+    assert!(red_a > nir_a && soret_a < 0.2, "{red_a} {soret_a}");
+
+    // a warm white LED with an 850 nm emitter: visible part unchanged, the
+    // near infrared is the emitter's watts per lumen
+    let white = eulumdat_spectrum::synth::synthesize(2700.0);
+    let w: Vec<f64> = (380..=950).map(f64::from).collect();
+    let emitter = |nm: f64| (-((nm - 850.0) / 18.0).powi(2)).exp();
+    let peak = white.values().iter().copied().fold(0.0, f64::max);
+    let with: Vec<f64> = w
+        .iter()
+        .map(|&nm| {
+            let visible = if nm <= 740.0 { white.value_at(nm) } else { 0.0 };
+            visible + 3.0 * peak * emitter(nm)
+        })
+        .collect();
+    let lamp = Spd::new(&w, &with);
+    let lm = 683.0 * lamp.integral_weighted(eulumdat_spectrum::lut::photopic);
+    let emitted = 1000.0
+        * Spd::new(
+            &w,
+            &w.iter()
+                .map(|&nm| 3.0 * peak * emitter(nm))
+                .collect::<Vec<_>>(),
+        )
+        .resampled(750.0, 1.0, 950.0)
+        .integral()
+        / lm;
+    let nir = extra(&lamp, "nir", "nir_mw_per_lm");
+    assert!(nir >= emitted && nir < emitted * 1.1, "{nir} {emitted}");
+    let ratio = weighted_dose(&lamp, &c).unwrap().ratio_to_a;
+    assert_relative_eq!(ratio, nir / nir_a, epsilon = 2e-3);
+
+    // the same LED as its datasheet lists it, to 780 nm: unknown
+    let listed = white.resampled(380.0, 5.0, 780.0);
+    let d = weighted_dose(&listed, &c).unwrap();
+    assert_eq!(d.not_covered(), Some(780.0));
+    let ids: Vec<_> = extra_metrics(&listed, &c).iter().map(|m| m.id).collect();
+    assert_eq!(ids, ["soret_mw_per_lm"]);
+    // other curves need nothing
+    assert_eq!(
+        weighted_dose(&listed, &preset("ppix"))
+            .unwrap()
+            .not_covered(),
+        None
+    );
+    println!("A: nir {nir_a:.3} red+nir {red_a:.3} soret {soret_a:.4} mW/lm; lamp nir {nir:.3} = {ratio:.3} x A");
 }

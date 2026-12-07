@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::app::CandelabraExt;
 use crate::screens::luminaire::SAMPLES;
 use crate::ui::{EventKind, Session, UiEvent, Value};
 

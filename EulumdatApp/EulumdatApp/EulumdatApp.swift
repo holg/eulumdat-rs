@@ -37,10 +37,11 @@ struct CandelabraApp: App {
 
     private var window: some View {
         AppShellView(shell: shell)
-            // a file handed to the app (Finder, Files, AirDrop): its diagrams
+            // a file handed to the app (Finder, Files, AirDrop): its diagrams,
+            // an L3D model's editor
             .onOpenURL { url in
                 if shell.open(file: url) {
-                    shell.go("diagrams")
+                    shell.go(shell.openedRoute)
                 }
             }
     }

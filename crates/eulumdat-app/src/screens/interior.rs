@@ -16,6 +16,7 @@
 //! The link is the designer's (`#interior?…`): the room's keys
 //! ([`RoomParams`]), `view`, and the parts' keys.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::diagram::SvgTheme;
@@ -46,6 +47,8 @@ use crate::ui::{
     fill, key_of, Column, Cx, Effect, Env, LinkPairs, Opt, PointerPhase, Resource, Row, Screen,
     Tone, Ui,
 };
+use crate::weighting::SpectrumOrigin;
+use crate::workplane_weighting::{self, AtWorkplane, Weigh};
 
 /// What the screen asks its host to do.
 pub mod intent {
@@ -245,6 +248,11 @@ pub struct InteriorDesigner {
     emergency_legend: EmergencyResults,
     pub ifc: IfcRoom,
     pub observer: InteriorObserver,
+    /// The weighting curve the workplane's light is weighed with (asked
+    /// for from the spectral weighting, or by a link's `wplane`).
+    pub weigh: Option<Weigh>,
+    /// What it gives for the design (an estimate).
+    weighed: Option<AtWorkplane>,
     report_busy: bool,
     report_failed: bool,
     computed: Computed,
@@ -330,6 +338,11 @@ impl InteriorDesigner {
             },
             ifc: IfcRoom::hosted(),
             observer,
+            weigh: link
+                .iter()
+                .find(|(k, _)| k == workplane_weighting::LINK_KEY)
+                .and_then(|(_, token)| Weigh::of_token(env, token)),
+            weighed: None,
             report_busy: false,
             report_failed: false,
             computed: Computed::default(),
@@ -385,6 +398,18 @@ impl InteriorDesigner {
         add(self.sensors.link_query());
         add(self.emergency.link_query());
         rest.extend(self.observer.setting_pairs());
+        // (a curve of the user's own with a name a link cannot carry
+        // plainly stays out of it)
+        if let Some(weigh) = self
+            .weigh
+            .as_ref()
+            .filter(|w| !w.token.contains(['&', '=', '#', '%', ' ']))
+        {
+            rest.push((
+                workplane_weighting::LINK_KEY.to_string(),
+                weigh.token.clone(),
+            ));
+        }
         params.rest = rest;
         params.to_query()
     }
@@ -426,6 +451,7 @@ impl InteriorDesigner {
                 .comparison()
                 .filter(|_| self.observer.include)
                 .zip(words),
+            weighting: self.weighed.as_ref(),
         }))
     }
 
@@ -923,6 +949,22 @@ impl Screen for InteriorDesigner {
             |m: &mut Self| &mut m.observer,
             |sub| self.observer.derive(sub),
         );
+        // a weighting at the workplane: the curve the spectral weighting
+        // handed over, the app's luminaire's spectrum, the design's light
+        if cx.env.app.read(|app| app.weigh_at_workplane.is_some()) {
+            self.weigh = cx.env.app.update(|app| app.weigh_at_workplane.take());
+        }
+        self.weighed = match (
+            &self.weigh,
+            cx.env.app.read(|app| app.luminaire.clone()),
+            self.plan.ldt.as_ref(),
+            self.plan.result(),
+        ) {
+            (Some(weigh), Some(l), Some(ldt), Some(r)) => {
+                AtWorkplane::of_design(&l.doc, ldt, &self.plan.params.room(), r, &weigh.curve)
+            }
+            _ => None,
+        };
         // what the luminaire box tells
         let of = self
             .plan
@@ -1708,6 +1750,88 @@ impl InteriorDesigner {
             .fact("u0", format!("{:.3}", ppb.uniformity_min_avg))
             .hook("interior-points");
         }
+        self.weighting_view(ui);
+    }
+
+    /// The weighting at the workplane: an estimate, or that it is unknown
+    /// for a spectrum that ends before the curve's range.
+    fn weighting_view(&self, ui: &mut Ui<'_, Self>) {
+        let Some(at) = &self.weighed else {
+            return;
+        };
+        let env = ui.env();
+        let (w, z) = (
+            &env.locale.ui.weighting,
+            &env.locale.zonal_designer.weighting,
+        );
+        let rows = at.rows(w, z);
+        ui.group("weighting", |ui| {
+            ui.row(|ui| {
+                ui.heading(fill(&z.title, &[("{curve}", at.name(w))]))
+                    .id("title");
+                ui.button("remove", &z.remove)
+                    .on_press(|m, _| m.weigh = None);
+            });
+            if let Some(unknown) = at.unknown(w) {
+                ui.hint(unknown).id("unknown");
+                return;
+            }
+            ui.label(at.per_lux_line(w)).id("per_lux");
+            ui.table(
+                "values",
+                vec![
+                    Column::new("quantity", &z.quantity),
+                    Column::new("per_lux", &z.per_lux).end(),
+                    Column::new("direct", &z.direct).end(),
+                    Column::new("total", &z.with_reflections).end(),
+                ],
+                rows.iter()
+                    .map(|r| {
+                        Row::new(
+                            &r.key,
+                            vec![
+                                r.label.clone(),
+                                r.per_lx.clone(),
+                                r.direct.clone(),
+                                r.total.clone(),
+                            ],
+                        )
+                    })
+                    .collect(),
+            )
+            .fact("curve", at.curve.id().unwrap_or("custom"))
+            .fact("rows", rows.len())
+            .fact(
+                "total",
+                rows.first()
+                    .map_or(String::new(), |r| format!("{:.3}", r.value)),
+            )
+            .fact("direct-lx", format!("{:.1}", at.direct_lx))
+            .fact("total-lx", format!("{:.1}", at.total_lx))
+            .hook("interior-weighting");
+            ui.hint(fill(
+                &z.at,
+                &[
+                    ("{direct}", format!("{:.0}", at.direct_lx)),
+                    ("{total}", format!("{:.0}", at.total_lx)),
+                ],
+            ))
+            .id("at");
+            match at.origin {
+                SpectrumOrigin::Measured => {}
+                SpectrumOrigin::Synthesized => {
+                    ui.hint(&w.source_synth).id("origin");
+                }
+                SpectrumOrigin::Sample => {
+                    ui.hint(&w.source_sample).id("origin");
+                }
+            }
+            ui.hint(&z.note).id("note");
+            if let Some(note) = at.preset_note(w) {
+                ui.hint(note).id("preset_note");
+            }
+            ui.hint(&w.general_note).id("general_note");
+        });
     }
 
     /// The view chosen: the heatmap, the schedule, the 3D room, the cavity

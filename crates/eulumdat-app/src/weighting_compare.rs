@@ -613,6 +613,10 @@ pub fn sources(
 /// The first column of a row: the ratio to the curve's reference (A or
 /// D65), or, for a curve without one, its first own value.
 pub fn main_value(x: &SourceRow) -> Option<f64> {
+    if x.dose.not_covered().is_some() {
+        // the curve's range was not measured: unknown, not a small number
+        return None;
+    }
     x.ratio_to_reference()
         .or_else(|| x.extras.first().map(|m| m.value))
 }
@@ -649,7 +653,7 @@ pub fn base_ratio(sources: &[Source], baseline: Option<u32>) -> Option<f64> {
         .find(|x| x.key == b)?
         .result
         .as_ref()
-        .map(SourceRow::ratio_to_a)
+        .and_then(SourceRow::known_ratio_to_a)
 }
 
 /// A row's number in a column (what it is sorted by).
@@ -658,7 +662,7 @@ pub fn value(r: &Source, col: Col, base: Option<f64>) -> Option<f64> {
     Some(match col {
         Col::Source => return None,
         Col::RatioA => main_value(x)?,
-        Col::RatioBase => relative_to(x.ratio_to_a(), base?)?,
+        Col::RatioBase => relative_to(x.known_ratio_to_a()?, base?)?,
         Col::Ler => x.ler_lm_per_w,
         Col::Below => x.dose.shares[0],
         Col::Mid => x.dose.shares[1],
@@ -716,7 +720,7 @@ pub fn cells(r: &Source, base: Option<f64>) -> [String; 9] {
     let shares = res.map(|x| x.dose.shares);
     [
         main,
-        res.and_then(|x| relative_to(x.ratio_to_a(), base?))
+        res.and_then(|x| relative_to(x.known_ratio_to_a()?, base?))
             .map(ratio_text)
             .unwrap_or_else(dash),
         res.map(|x| format!("{:.0}", x.ler_lm_per_w))
@@ -784,7 +788,10 @@ pub fn csv(
             csv_field(&r.origin),
             f(res.and_then(main_value), 6),
             csv_field(quantity),
-            f(res.and_then(|x| relative_to(x.ratio_to_a(), base?)), 4),
+            f(
+                res.and_then(|x| relative_to(x.known_ratio_to_a()?, base?)),
+                4
+            ),
             csv_field(base_name),
             f(res.map(|x| x.ler_lm_per_w), 1),
             observer.id(),
@@ -1245,6 +1252,13 @@ pub fn compare_report(loc: &Locale, input: &ReportInput<'_>) -> (String, String)
                 r.name,
                 fill(&tw.truncated, &[("{nm}", num(nm))])
             )));
+        }
+        if let Some(note) = r
+            .result
+            .as_ref()
+            .and_then(|x| crate::weighting::not_covered_note(tw, &x.dose))
+        {
+            b.push(Block::Warning(format!("{}: {note}", r.name)));
         }
     }
     if v10 {

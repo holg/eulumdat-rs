@@ -7,6 +7,7 @@
 //! ([`crate::app::AppCtx`]); a host with one of its own brings it with
 //! [`LuminaireData::show`] and takes the changed one from the model.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::{

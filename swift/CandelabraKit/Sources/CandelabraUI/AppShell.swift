@@ -49,6 +49,9 @@ public final class AppShell {
     public private(set) var luminaire: String?
     /// What happened last (a file that could not be opened).
     public private(set) var note = ""
+    /// The screen for the file opened last: its diagrams, or an L3D model's
+    /// editor.
+    public private(set) var openedRoute = "diagrams"
     /// The top panel: File and Project menus, appearance, units, observer,
     /// language, Help (a part of the app core, as every shell shows it).
     public private(set) var bar: ScreenStore?
@@ -477,6 +480,7 @@ public final class AppShell {
         do {
             let what = try appOpenFile(name: url.lastPathComponent, bytes: bytes)
             note = what == "sensor" ? "📡 \(url.lastPathComponent)" : ""
+            openedRoute = what == "model" ? "l3d" : "diagrams"
             luminaire = appLuminaireName()
             return true
         } catch {

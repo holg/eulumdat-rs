@@ -18,6 +18,7 @@
 //! camera ([`Tm25Panel::beside_a_view`]). Without a view (`tm25-panel` by
 //! itself) the map is seen from a direction set in the panel.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};

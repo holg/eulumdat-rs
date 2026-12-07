@@ -10,6 +10,7 @@
 //! The unit (automatic from the chart's words), the lamp's flux and power,
 //! name, manufacturer and source make the LDT.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat_digitize::chart::{sample_raster_absolute, Candidate, CurveSource};

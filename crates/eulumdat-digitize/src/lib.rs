@@ -43,7 +43,7 @@ pub mod chart;
 /// Luminaire data read from a datasheet PDF's text (feature `pdf`).
 #[cfg(feature = "pdf")]
 pub mod datasheet;
-#[cfg(feature = "plan")]
+#[cfg(feature = "dxf")]
 pub mod dxf;
 #[cfg(feature = "plan")]
 pub mod floorplan;

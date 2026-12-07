@@ -115,7 +115,8 @@ check("with both variants", wait(p, f"({FACT('page/variants', 'n')}) === '2'", 1
 
 # the pages gldf.icu has besides
 page(p, "viewer")
-check("the File Viewer shows a file", wait(p, f"!!{N('page/file')} && !!document.querySelector('{ROOT} [data-node=\"page/polar\"] svg')", 10))
+# (a light distribution: one of ten diagrams, the polar first)
+check("the File Viewer shows a file", wait(p, f"!!{N('page/file')} && !!document.querySelector('{ROOT} [data-node=\"page/diagram/svg\"] svg')", 10))
 page(p, "linkage")
 check("the Linkage page lists what refers to what", wait(p, f"!!{N('page/links')} && {N('page/links')}.querySelectorAll('tbody tr').length > 3", 10))
 page(p, "statistics")
@@ -132,6 +133,22 @@ press(p, "builder")
 check("the builder", wait(p, f"!!{N('b_header')} && !!{N('b_photometry/photometry_file')}", 10))
 press(p, "cancel")
 check("back from the builder", wait(p, f"!!{N('page')}", 10))
+
+# a variant in 3D: gldf-rs-app's panel in its own tab, the same document
+# (no page load), the variant it was sent with
+page(p, "variants")
+check("the variants page again", wait(p, f"!!{N('page/new_name')}", 10))
+p.ev(f"""(() => {{ const b = [...document.querySelectorAll('{ROOT} [data-node$="/in_3d"] [data-part]')][1]; if (b) b.click(); }})()""")
+P3 = '[data-screen="gldf-3d-panel"]'
+check("the 3D variant tab", wait(p, f"!!document.querySelector('{P3} [data-node=\"file\"]')", 10),
+      p.ev("[...document.querySelectorAll('button.tab.active')].map(b => b.innerText).join(' | ')"))
+check("on the second variant", wait(p, f"document.querySelector('{P3} .gldf-3d-variant select')?.value === '1'", 10),
+      p.ev(f"document.querySelector('{P3} .gldf-3d-variant select')?.value"))
+p.ev(f"""(() => {{ const b = document.querySelector('{P3} [data-node="editor"] [data-part]') || document.querySelector('{P3} [data-node="editor"]'); if (b) b.click(); }})()""")
+check("back in the GLDF editor, both variants", wait(p, f"({FACT('page/list', 'variants')}) === '2' || ({FACT('page/variants', 'n')}) === '2'", 10))
+# l3d-rs's L3D editor in its own tab
+p.ev("[...document.querySelectorAll('button.tab')].find(b => /L3D/.test(b.innerText))?.click()")
+check("the L3D editor tab", wait(p, "!!document.querySelector('[data-screen=\"l3d\"] [data-node=\"open\"]')", 10))
 
 print("\n" + ("all good" if not fails else f"{len(fails)} FAILED: {fails}"))
 sys.exit(1 if fails else 0)

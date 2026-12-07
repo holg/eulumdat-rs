@@ -4,6 +4,7 @@
 //! taken off (luminaires), remove. Link `project=<id>`; without one the
 //! project in use.
 
+use crate::app::CandelabraExt;
 use crate::project::{ItemKind, ProjectItem, DEMO_ID};
 use crate::projects::{item_of, kind_of};
 use crate::ui::{fill, key_of, Cx, Effect, Env, LinkPairs, Opt, Resource, Screen, Tone, Ui};

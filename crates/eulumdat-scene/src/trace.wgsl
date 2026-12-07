@@ -216,6 +216,7 @@ struct Hit {
     mat: i32,
     lamp: i32, // lamp whose body or face was hit, else -1
     rho: f32,  // reflectance override of the hit primitive, 0 = none
+    tint: u32, // colour of the hit body triangle, 0 = none
 }
 
 // ---------- Luminaire body mesh ----------
@@ -223,6 +224,7 @@ struct MHit {
     t: f32,
     n: vec3<f32>,
     flags: u32,
+    tint: u32,
 }
 
 // Moeller-Trumbore, two-sided; -1 when missed.
@@ -247,6 +249,7 @@ fn hit_mesh_local(ro: vec3<f32>, rd: vec3<f32>, t_max: f32, shadow: bool) -> MHi
     var out: MHit;
     out.t = t_max;
     out.flags = 0u;
+    out.tint = 0u;
     out.n = vec3<f32>(0.0, 1.0, 0.0);
     let nn = P.size.z;
     if (nn == 0u) { return out; }
@@ -279,13 +282,15 @@ fn hit_mesh_local(ro: vec3<f32>, rd: vec3<f32>, t_max: f32, shadow: bool) -> MHi
                 let a = mesh[base + i * 3u];
                 let fl = bitcast<u32>(a.w);
                 if (shadow && (fl & 1u) != 0u) { continue; }
-                let e1 = mesh[base + i * 3u + 1u].xyz;
+                let b = mesh[base + i * 3u + 1u];
+                let e1 = b.xyz;
                 let e2 = mesh[base + i * 3u + 2u].xyz;
                 let t = tri_hit(ro, rd, a.xyz, e1, e2, out.t);
                 if (t > 0.0) {
                     out.t = t;
                     out.n = normalize(cross(e1, e2));
                     out.flags = fl;
+                    out.tint = bitcast<u32>(b.w);
                 }
             }
         }
@@ -414,6 +419,7 @@ fn trace_scene(ro: vec3<f32>, rd: vec3<f32>, primary: bool) -> Hit {
     h.mat = -1;
     h.lamp = -1;
     h.rho = 0.0;
+    h.tint = 0u;
     h.n = vec3<f32>(0.0, 1.0, 0.0);
     let ground = P.flags.x;
     if (ground > 0u && rd.y < 0.0 && ro.y > 0.0) {
@@ -432,6 +438,7 @@ fn trace_scene(ro: vec3<f32>, rd: vec3<f32>, primary: bool) -> Hit {
             h.n = ph.n;
             h.mat = i32(pr.material);
             h.rho = pr.rho;
+            h.tint = 0u;
         }
     }
     if (P.size.w > 0u) {
@@ -446,6 +453,7 @@ fn trace_scene(ro: vec3<f32>, rd: vec3<f32>, primary: bool) -> Hit {
                 h.mat = select(MAT_HOUSING, MAT_LUMINOUS, (mh.flags & 1u) != 0u);
                 h.lamp = i32(li);
                 h.rho = 0.0;
+                h.tint = mh.tint;
             }
         }
     }
@@ -634,6 +642,15 @@ fn with_rho(mn: MatN, rho: f32) -> MatN {
     var out = mn;
     let y = max(dot(mn.m.albedo, LUMA), 1.0e-4);
     out.m.albedo = min(mn.m.albedo * (rho / y), vec3<f32>(0.98));
+    return out;
+}
+
+// A body triangle's own colour (sRGB bytes in the low 24 bits, 0 = none).
+fn with_tint(mn: MatN, tint: u32) -> MatN {
+    if (tint == 0u) { return mn; }
+    var out = mn;
+    let c = vec3<f32>(f32((tint >> 16u) & 255u), f32((tint >> 8u) & 255u), f32(tint & 255u)) / 255.0;
+    out.m.albedo = min(pow(c, vec3<f32>(2.2)), vec3<f32>(0.9));
     return out;
 }
 
@@ -1018,7 +1035,7 @@ fn trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         let p = ro + rd * hit.t;
         var geom_n = hit.n;
         if (dot(geom_n, rd) > 0.0) { geom_n = -geom_n; }
-        let mn = with_rho(material(hit.mat, p, geom_n), hit.rho);
+        let mn = with_tint(with_rho(material(hit.mat, p, geom_n), hit.rho), hit.tint);
         var n = mn.n;
         if (dot(n, rd) > 0.0) { n = geom_n; }
         let m = mn.m;
@@ -1129,7 +1146,7 @@ fn probe_irradiance(p: vec3<f32>, n: vec3<f32>) -> f32 {
         let hp = ro + rd * hit.t;
         var geom_n = hit.n;
         if (dot(geom_n, rd) > 0.0) { geom_n = -geom_n; }
-        let mn = with_rho(material(hit.mat, hp, geom_n), hit.rho);
+        let mn = with_tint(with_rho(material(hit.mat, hp, geom_n), hit.rho), hit.tint);
         var nn = mn.n;
         if (dot(nn, rd) > 0.0) { nn = geom_n; }
         let v = -rd;

@@ -10,6 +10,7 @@
 //! hands it to the results. By themselves they plan a room of a link (the
 //! Interior designer's keys) with the app's sensors.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::area::AreaPolygon;

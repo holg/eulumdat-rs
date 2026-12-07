@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::app::CandelabraExt;
 use crate::ui::{Session, UiEvent, Value};
 
 fn console(app: &AppCtx) -> Session<LispConsole> {

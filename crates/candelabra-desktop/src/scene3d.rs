@@ -4,6 +4,7 @@
 //! event loop), the shared panel (`scene3d-panel`) in the main window. The
 //! viewer follows the panel's settings and the app's luminaire.
 
+use eulumdat_app::app::CandelabraExt;
 use eulumdat_app::screens::scene3d::Scene3dPanel;
 use eulumdat_app::ui::{Env, LinkPairs, Screen};
 use eulumdat_bevy::host::HostedApp;

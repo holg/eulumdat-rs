@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::app::CandelabraExt;
 use crate::screens::luminaire::sample;
 use crate::ui::node::{ChoiceProps, Kind, TableProps, TextAreaProps, ValueProps};
 use crate::ui::{EventKind, Session, UiEvent, Value};
@@ -313,4 +314,91 @@ fn every_language() {
         assert_eq!(s.table().problems(), Vec::<String>::new(), "{lang}");
         assert!(s.table().get("dose").is_some(), "{lang}");
     }
+}
+
+/// The near-infrared preset (bands after a preprint): a spectrum listed to
+/// 780 nm has no result, one measured to 950 nm compares with incandescent
+/// light, and screen and report say that the source is a preprint.
+#[test]
+fn near_infrared_after_a_preprint() {
+    // the demo LED's spectrum ends at 780 nm
+    let app = app();
+    let mut s = open_in(&app, &[("weighting", "nir")]);
+    assert_eq!(curves(&s).0, "builtin:nir");
+    let dose = value(&s, "dose");
+    assert_eq!(dose.text, "–");
+    assert!(
+        dose.detail.contains("780") && dose.detail.contains("900"),
+        "{}",
+        dose.detail
+    );
+    // what the spectrum does cover is still listed
+    let listed = table(&s, "extras/values");
+    assert_eq!(listed.rows.len(), 1);
+    assert_eq!(listed.rows[0].key, "soret_mw_per_lm");
+    // preprint, in the curve's source and in the note under the result
+    let meta = table(&s, "meta");
+    let source = &meta.rows.iter().find(|r| r.key == "source").unwrap().cells[1];
+    assert!(source.contains("preprint (not peer reviewed)") && source.contains("10.64898"));
+    let Kind::Label(note) = &s.table().get("preset_note").unwrap().kind else {
+        panic!("a text")
+    };
+    assert!(note.text.contains("preprint") && note.text.contains("not been peer reviewed"));
+    s.dispatch(UiEvent::press("report"));
+    let Some(Resource::Text { text: source, .. }) = s.resource("typst") else {
+        panic!("the report's source")
+    };
+    assert!(source.contains("preprint (not peer reviewed)") && source.contains("10.64898"));
+
+    // a lamp measured into the near infrared: warm white with an 850 nm
+    // emitter
+    let mut model = Weighting::page(&Env::new("en"), &vec![("weighting".into(), "nir".into())]);
+    model.hosted = true;
+    let mut s = Session::with_model(Env::new("en"), model);
+    let white = eulumdat_spectrum::synth::synthesize(2700.0);
+    let peak = white.values().iter().copied().fold(0.0, f64::max);
+    let w: Vec<f64> = (380..=950).map(f64::from).collect();
+    let v: Vec<f64> = w
+        .iter()
+        .map(|&nm| {
+            let visible = if nm <= 740.0 { white.value_at(nm) } else { 0.0 };
+            visible + 3.0 * peak * (-((nm - 850.0) / 18.0_f64).powi(2)).exp()
+        })
+        .collect();
+    let lamp = eulumdat::atla::SpectralDistribution {
+        wavelengths: w,
+        values: v,
+        ..Default::default()
+    };
+    s.update(|m, _| m.show(Some((Arc::new(lamp), SpectrumOrigin::Measured)), "NIR lamp"));
+    let ratio: f64 = fact(&s, "dose", "ratio").parse().unwrap();
+    assert!((ratio - 0.50).abs() < 0.01, "{ratio}");
+    assert!(value(&s, "dose").text.contains("0.50"));
+    let keys: Vec<String> = table(&s, "extras/values")
+        .rows
+        .iter()
+        .map(|r| r.key.clone())
+        .collect();
+    assert_eq!(
+        keys,
+        ["nir_mw_per_lm", "red_nir_mw_per_lm", "soret_mw_per_lm"]
+    );
+}
+
+/// The demo lamp with an 850 nm emitter (synthetic, spectrum to 950 nm):
+/// the near-infrared preset has a result for it.
+#[test]
+fn the_near_infrared_demo_lamp() {
+    let app = AppCtx::new();
+    app.set_luminaire(sample("demo-led-2700k-nir").unwrap());
+    let s = open_in(&app, &[("weighting", "nir")]);
+    let ratio: f64 = fact(&s, "dose", "ratio").parse().unwrap();
+    let rows = table(&s, "extras/values").rows;
+    // 2705 K white with an 850 nm emitter: half of incandescent light's
+    // near infrared per lux
+    assert!((ratio - 0.499).abs() < 0.002, "{ratio}");
+    let values: Vec<&str> = rows.iter().map(|r| r.cells[1].as_str()).collect();
+    assert_eq!(values, ["3.59 mW/lm", "3.80 mW/lm", "0.109 mW/lm"]);
+    assert!(s.table().get("zero").is_none() && s.table().get("cut_above").is_none());
+    assert_eq!(rows.len(), 3);
 }

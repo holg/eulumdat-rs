@@ -1086,6 +1086,12 @@
       "m_r_fr": "Rapport R:FR (photons 655–665 / 725–735 nm)",
       "hazard_note": "Pondération spectrale uniquement. Les groupes de risque selon l'IEC 62471 nécessitent aussi la luminance énergétique, la taille de la source et la durée d'exposition, que cette vue n'évalue pas.",
       "rayleigh_note": "Intensité relative de la diffusion moléculaire dans l'air clair. Indique dans quelle mesure un spectre contribue à la luminance du ciel nocturne ; ne tient compte ni des aérosols ni de la sensibilité de l'œil.",
+      "name_nir": "Proche infrarouge 750–950 nm (d'après une prépublication)",
+      "m_nir_mw_per_lm": "Puissance rayonnante dans le proche infrarouge par lumen (750–950 nm)",
+      "m_red_nir_mw_per_lm": "Rouge profond et proche infrarouge par lumen (670–900 nm)",
+      "m_soret_mw_per_lm": "Bleu-violet par lumen (bande de Soret, 420–450 nm)",
+      "nir_note": "Les bandes suivent Meihami et al. 2026, une prépublication bioRxiv non évaluée par les pairs (doi:10.64898/2026.09.06.747571). Elle rapporte une glycémie plus basse chez 12 hommes travaillant sous des lampes de bureau avec un ajout de lumière à 850 nm et ne donne pas de spectre d'action. Les valeurs indiquent combien de rayonnement proche infrarouge une source émet par lux, par rapport à la lumière incandescente ; elles ne disent rien sur la santé. 1 mW/lm vaut 1 mW/m² par lux.",
+      "not_covered": "Le spectre s'arrête à {to} nm ; cette courbe demande des données jusqu'à {needs} nm. Le proche infrarouge n'a pas été mesuré : pas de résultat (inconnu, et non zéro).",
       "general_note": "Pondération spectrale relative. Ni un spectre d'action validé, ni un avis médical.",
       "pdf": "📄 Rapport PDF",
       "pdf_busy": "Création du PDF…",
@@ -2517,7 +2523,23 @@
       "fx_sink": "Évier",
       "fx_worktop": "Plan de travail",
       "fx_appliance": "Appareil (réfrigérateur, lave-vaisselle)",
-      "fx_title": "Dans la pièce, reconnu par sa forme et sa taille (règles, compté dans la surface de la pièce) : {list}"
+      "fx_title": "Dans la pièce, reconnu par sa forme et sa taille (règles, compté dans la surface de la pièce) : {list}",
+      "remove_plan": "🗑 Abandonner le plan",
+      "remove_plan_confirm": "Cliquez encore pour abandonner le plan et tout ce qui y a été trouvé"
+    },
+    "weighting": {
+      "open": "🚪 Sur le plan utile d'une pièce…",
+      "title": "{curve} sur le plan utile (estimation)",
+      "quantity": "Grandeur",
+      "weighted": "Éclairement énergétique pondéré (maximum de la courbe = 1)",
+      "weighted_photons": "Éclairement photonique pondéré (maximum de la courbe = 1)",
+      "edi": "Éclairement équivalent lumière du jour (D65) ({der} × éclairement)",
+      "note": "Estimation : le spectre du luminaire multiplié par l'éclairement calculé. Lumière électrique seule, sans lumière du jour ; le même spectre dans toutes les directions ; la valeur avec réflexions suppose que la pièce réfléchit toutes les longueurs d'onde de la même façon. Ce n'est pas une mesure.",
+      "remove": "Retirer du projet",
+      "per_lux": "Par lux",
+      "direct": "Lumière directe",
+      "with_reflections": "Avec les réflexions de la pièce",
+      "at": "Moyenne sur le plan utile, valeur maintenue : {direct} lx de lumière directe, {total} lx avec les réflexions de la pièce."
     }
   },
   "dashboard": {

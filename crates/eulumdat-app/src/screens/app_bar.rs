@@ -16,6 +16,7 @@
 //! builds its menu bar from those two buttons' items, sends their presses to
 //! this panel, and leaves [`MENUS`] out of the panel it draws.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::atla::tm33;
@@ -487,6 +488,13 @@ impl Screen for AppBar {
         } else {
             match cx.env.app.open_file(&file, &bytes) {
                 Ok(Opened::Luminaire) => {
+                    Ok(fill(&t.ui.app_bar.opened, &[("{name}", file.clone())]))
+                }
+                Ok(Opened::Model) => {
+                    cx.effect(Effect::Navigate {
+                        route: "l3d".into(),
+                        link: Vec::new(),
+                    });
                     Ok(fill(&t.ui.app_bar.opened, &[("{name}", file.clone())]))
                 }
                 Ok(Opened::Sensor) => Ok(format!("{}: {file}", t.ui.sensor.tab)),

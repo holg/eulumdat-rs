@@ -2,6 +2,7 @@
 //! sensors.
 
 use super::*;
+use crate::app::CandelabraExt;
 use crate::ui::{Kind, Session, UiEvent, Value};
 
 fn open(link: &[(&str, &str)]) -> Session<SensorScreen> {

@@ -70,6 +70,7 @@ impl Classroom {
             sensors: None,
             emergency: None,
             observer: None,
+            weighting: None,
         }
     }
 

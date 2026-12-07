@@ -2,6 +2,7 @@
 //! a screen (the address bar, the clipboard, downloads), and a page that
 //! shows one screen by itself.
 
+use eulumdat_app::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs, Resource, Screen};

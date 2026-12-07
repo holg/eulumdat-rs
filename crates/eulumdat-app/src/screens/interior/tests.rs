@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::app::AppCtx;
+use crate::app::CandelabraExt;
 use crate::screens::luminaire::sample;
 use crate::ui::node::{ChoiceProps, Kind, TableProps};
 use crate::ui::{EventKind, Session, UiEvent, Value};
@@ -643,5 +644,89 @@ fn what_the_design_is_handed_on_as() {
             has(&s, "results") && has(&s, "er/emergency/checks"),
             "{lang}"
         );
+    }
+}
+
+/// A weighting at the workplane: nothing unless asked for; by a link, or
+/// handed over from the spectral weighting; removed again; in the report.
+#[test]
+fn a_weighting_at_the_workplane() {
+    let lamp = || {
+        let app = AppCtx::new();
+        app.set_luminaire(sample("demo-led-2700k-nir").expect("the demo lamp"));
+        app
+    };
+    // not asked for: nothing
+    let app = lamp();
+    let s: Session<InteriorDesigner> =
+        Session::open(Env::new("en").in_app(&app), &link("preset=2"));
+    assert!(!has(&s, "weighting/values") && !has(&s, "weighting/title"));
+    assert!(!s.model().query().contains("wplane"));
+
+    // a link names the curve
+    let mut s: Session<InteriorDesigner> =
+        Session::open(Env::new("en").in_app(&app), &link("preset=2&wplane=nir"));
+    assert!(
+        s.table().problems().is_empty(),
+        "{:?}",
+        s.table().problems()
+    );
+    assert!(has(&s, "weighting/values") && has(&s, "weighting/note"));
+    assert_eq!(fact(&s, "weighting/values", "curve"), "nir");
+    assert_eq!(fact(&s, "weighting/values", "rows"), "3");
+    let total: f64 = fact(&s, "weighting/values", "total").parse().unwrap();
+    let achieved: f64 = fact(&s, "results", "achieved").parse().unwrap();
+    assert!((total - 3.59e-3 * achieved).abs() < 0.02, "{total}");
+    assert!(text_of(&s, "weighting/title").contains("Near infrared"));
+    assert!(text_of(&s, "weighting/preset_note").contains("preprint"));
+    assert!(s.model().query().contains("wplane=nir"));
+    let report = s
+        .model()
+        .with_design(None, |d| d.report())
+        .expect("a report");
+    assert!(report.contains("at the workplane (estimate)") && report.contains("preprint"));
+    // removed again
+    s.dispatch(UiEvent::press("weighting/remove"));
+    assert!(!has(&s, "weighting/values") && !s.model().query().contains("wplane"));
+    let report = s
+        .model()
+        .with_design(None, |d| d.report())
+        .expect("a report");
+    assert!(!report.contains("at the workplane (estimate)"));
+
+    // handed over by the spectral weighting: its button, then the designer
+    let app = lamp();
+    let mut weighting: Session<crate::screens::weighting::Weighting> =
+        Session::open(Env::new("en").in_app(&app), &link("weighting=melanopic"));
+    weighting.dispatch(UiEvent::press("room"));
+    let effects = weighting.take_effects();
+    assert!(
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Navigate { route, link }
+            if route == "interior" && link.iter().any(|(k, v)| k == "wplane" && v == "melanopic"))),
+        "{effects:?}"
+    );
+    let s: Session<InteriorDesigner> =
+        Session::open(Env::new("en").in_app(&app), &link("preset=2"));
+    assert_eq!(fact(&s, "weighting/values", "curve"), "melanopic");
+    assert_eq!(fact(&s, "weighting/values", "rows"), "2");
+    // (taken: the next designer starts without it)
+    assert!(app.read(|a| a.weigh_at_workplane.is_none()));
+
+    // a spectrum that ends at 780 nm: unknown for the near infrared
+    let (_app, s) = designer("preset=2&wplane=nir");
+    assert!(has(&s, "weighting/unknown") && !has(&s, "weighting/values"));
+    assert!(text_of(&s, "weighting/unknown").contains("780"));
+
+    // every language
+    for lang in ["de", "fr", "es", "it", "ru", "pt-BR", "zh"] {
+        let app = lamp();
+        let s: Session<InteriorDesigner> = Session::open(
+            Env::new(lang).in_app(&app),
+            &link("preset=2&wplane=melanopic"),
+        );
+        assert!(has(&s, "weighting/values"), "{lang}");
+        assert!(s.table().problems().is_empty(), "{lang}");
     }
 }

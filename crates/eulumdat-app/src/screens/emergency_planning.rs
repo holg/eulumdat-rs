@@ -12,6 +12,7 @@
 //! itself the planning takes a link's room (the Interior designer's keys)
 //! and the app's luminaire.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::area::AreaPolygon;

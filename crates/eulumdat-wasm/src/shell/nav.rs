@@ -5,6 +5,7 @@
 //! saved Light scene, and the web's own pages (the landing page, the quiz,
 //! the Bevy demos).
 
+use eulumdat_app::app::CandelabraExt;
 use eulumdat_app::ui::LinkPairs;
 use leptos::prelude::*;
 

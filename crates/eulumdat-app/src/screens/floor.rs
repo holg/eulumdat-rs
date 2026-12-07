@@ -14,6 +14,7 @@
 //! project's floors are offered to switch to. Reading a plan, finding rooms
 //! and reading texts run beside the UI.
 
+use crate::app::CandelabraExt;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -304,6 +305,17 @@ impl FloorPart {
             loaded: self.kept.loaded.take(),
             ..Kept::default()
         };
+    }
+
+    /// The plan thrown away with everything found on it (rooms, doors,
+    /// escape routes): the floor is as it was before a plan was opened.
+    fn discard_plan(&mut self) {
+        let mut f = self.floor.clone();
+        f.plan = None;
+        f.rooms.clear();
+        f.doors.clear();
+        f.emergency = None;
+        self.set_floor(f);
     }
 
     /// The floor has nothing to keep yet (no plan, no rooms).
@@ -1073,7 +1085,9 @@ impl FloorPart {
 
     /// Keep the floor in the project when it changed.
     fn save(&mut self, cx: &mut Cx<'_, Self>) {
-        if self.is_empty() || cx.live() {
+        // (an empty floor is not kept, unless it was kept before: a plan
+        // that was thrown away must not come back with the next start)
+        if cx.live() || (self.is_empty() && self.saved == 0) {
             return;
         }
         let json = serde_json::to_string(&self.floor).unwrap_or_default();
@@ -1628,6 +1642,11 @@ impl FloorPart {
                     }
                     m.kept.finder = None;
                 });
+            ui.button("remove_plan", &t.remove_plan)
+                .danger()
+                .confirm(&t.remove_plan_confirm)
+                .hook("floor-remove-plan")
+                .on_press(|m, _| m.discard_plan());
         })
         .wrap()
         .id("plan_tools");

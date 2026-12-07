@@ -19,6 +19,7 @@
 //! it. Lock order with the panel: the panel's session before the viewer,
 //! and never a frame's locks while the panel is told.
 
+use eulumdat_app::app::CandelabraExt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};

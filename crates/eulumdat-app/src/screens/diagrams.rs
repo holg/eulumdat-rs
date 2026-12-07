@@ -10,6 +10,7 @@
 //! of its own (the web's editor until it has moved) brings it with
 //! [`Diagrams::show`].
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::diagram::{

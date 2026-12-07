@@ -4,6 +4,7 @@
 //! the dashboard's [`ProjectsCtx`] keeps signals that mirror it (by its
 //! revision), and follows the changes shared screens make.
 
+use eulumdat_app::app::CandelabraExt;
 use std::cell::{Cell, RefCell};
 
 use eulumdat_app::ui::{Effect as ShellEffect, LinkPairs};

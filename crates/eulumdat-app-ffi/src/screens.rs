@@ -14,6 +14,7 @@
 //! safe: a renderer may send from a queue of its own and never block its
 //! UI thread.
 
+use eulumdat_app::app::CandelabraExt;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -578,7 +579,8 @@ pub(crate) fn app() -> eulumdat_app::app::AppCtx {
 /// shell picked): a luminaire (EULUMDAT, IES, ATLA / TM-33) becomes the one
 /// every tool works on, a sensor file joins the sensors, a spectrum is
 /// attached to the luminaire, a project file becomes a project. Gives
-/// `"luminaire"`, `"sensor"`, `"spectrum"` or `"project"`; every open screen
+/// `"luminaire"`, `"sensor"`, `"spectrum"`, `"project"` or `"model"` (an
+/// L3D file: the L3D editor's document now, route `l3d`); every open screen
 /// is refreshed.
 #[uniffi::export]
 pub fn app_open_file(name: String, bytes: Vec<u8>) -> Result<String, CandelabraError> {
@@ -588,6 +590,7 @@ pub fn app_open_file(name: String, bytes: Vec<u8>) -> Result<String, CandelabraE
         Ok(Opened::Sensor) => Ok("sensor".into()),
         Ok(Opened::Spectrum) => Ok("spectrum".into()),
         Ok(Opened::Project) => Ok("project".into()),
+        Ok(Opened::Model) => Ok("model".into()),
         Err(message) => Err(CandelabraError::Parse { message }),
     }
 }

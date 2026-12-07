@@ -138,6 +138,15 @@ pub const DEMO_LED_3000K: Template = Template {
     id: "demo-led-3000k",
 };
 
+/// Synthetic warm white LED with an 850 nm emitter, spectrum to 950 nm
+/// (`crates/eulumdat/tests/fixtures/near_infrared/make_demo_nir.py`).
+pub const DEMO_LED_2700K_NIR: Template = Template {
+    name: "Demo LED 2700 K with 850 nm (spectrum to 950 nm)",
+    description: "Warm white LED lamp with a near-infrared emitter, synthetic: for the near-infrared weighting",
+    format: TemplateFormat::AtlaXml,
+    id: "demo-led-2700k-nir",
+};
+
 /// Vendor LED templates with spectra (feature `vendor-templates`, our own
 /// site build only; added by hand like the demo templates).
 #[cfg(feature = "vendor-templates")]
@@ -534,6 +543,7 @@ pub const ALL_TEMPLATES: &[&Template] = &[
     &FLUORESCENT_LUMINAIRE,
     &DEMO_TWO_LAMP_SETS,
     &DEMO_LED_3000K,
+    &DEMO_LED_2700K_NIR,
     #[cfg(feature = "vendor-templates")]
     &AMS_OSRAM_GY_CS8PM1_23,
     #[cfg(feature = "vendor-templates")]

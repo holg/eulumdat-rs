@@ -32,6 +32,10 @@ gldf = [
     "gldf-rs-editor/xsd",
     # the L3D reader of the scene crate (the GLDF editor's 3D pictures)
     "eulumdat-scene/l3d",
+    # an L3D model as a picture (l3d-rs's, the same as gldf.icu's)
+    "dep:l3d-rs-app",
+    # gldf.icu's GLDF editor, its 3D variant view and l3d-rs's L3D editor
+    "dep:gldf-rs-app",
 ]
 # The Lisp console (AutoLISP through acadlisp, as on gldf.icu and bimifc.de):
 # acadlisp always brings wasm-bindgen and web-sys, which the app core must
@@ -76,6 +80,13 @@ gldf-rs = { version = "0.5.1", default-features = false, features = ["eulumdat"]
 gldf-rs-editor = { version = "0.5.1", optional = true }
 gldf-rs-i18n = { version = "0.5.1", optional = true }
 gldf-rs-lisp = { version = "0.5.1", optional = true }
+# the screen protocol and its runtime (with the gallery of every node kind)
+gldf-rs-ui = { version = "0.5.1", features = ["gallery"] }
+# l3d-rs's app core: an L3D model as a picture
+l3d-rs-app = { version = "0.2.5", optional = true }
+# the GLDF app's core (gldf.icu's screens: the GLDF editor, the 3D view of
+# its variants, the L3D editor of its models)
+gldf-rs-app = { version = "0.5.1", optional = true }
 # pictures the user opens become pixels here, the same on every platform
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 miniz_oxide = "0.8"

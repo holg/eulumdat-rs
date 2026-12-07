@@ -2,6 +2,11 @@
 //! the sensors at hand, the units. One [`AppCtx`] per app; every screen's
 //! environment carries it ([`crate::ui::Env::app`]).
 //!
+//! The context itself is the protocol's: it knows no tool and keeps what a
+//! part of the app shares under a key ([`AppCtx::kept`]). Candelabra's
+//! state ([`AppState`]) is kept there, and [`CandelabraExt`] is how the
+//! tools read and change it (`use crate::app::CandelabraExt`).
+//!
 //! A screen reads it when it opens and whenever it is refreshed
 //! (`derive`): when one tool changes the shared state, every open screen is
 //! refreshed and shows the same luminaire. A screen changes it from a
@@ -10,13 +15,13 @@
 //! On the web the older views keep their own state for now; a bridge keeps
 //! the two in step until the last of them has moved.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::sync::{Arc, RwLock};
 
 use eulumdat::atla::LuminaireOpticalData;
 use eulumdat::{Eulumdat, UnitSystem};
 
 use crate::sensors::SensorEntry;
+pub use gldf_rs_ui::app::{AppCtx, Watch};
 
 /// The luminaire the app works on.
 #[derive(Clone)]
@@ -104,43 +109,9 @@ pub struct AppState {
     pub projects: crate::projects::Projects,
     /// The shell keeps projects: opened files join the one in use.
     pub keeps_projects: bool,
-}
-
-type Watcher = Arc<dyn Fn() + Send + Sync>;
-
-/// What a part of the app keeps while the app runs ([`AppCtx::kept`]).
-type Kept = Arc<dyn std::any::Any + Send + Sync>;
-
-#[derive(Default)]
-struct Shared {
-    state: RwLock<AppState>,
-    version: AtomicU64,
-    watchers: Mutex<Vec<(u64, Watcher)>>,
-    next: AtomicU64,
-    kept: Mutex<Vec<(&'static str, Kept)>>,
-}
-
-/// The app's shared state, as every screen holds it. Cloning it gives the
-/// same state.
-#[derive(Clone, Default)]
-pub struct AppCtx {
-    shared: Arc<Shared>,
-}
-
-/// Keeps a watcher of an [`AppCtx`] told; dropping it ends that.
-pub struct Watch {
-    shared: Weak<Shared>,
-    id: u64,
-}
-
-impl Drop for Watch {
-    fn drop(&mut self) {
-        if let Some(shared) = self.shared.upgrade() {
-            if let Ok(mut watchers) = shared.watchers.lock() {
-                watchers.retain(|(id, _)| *id != self.id);
-            }
-        }
-    }
+    /// A weighting curve the spectral weighting hands to the Interior
+    /// designer ("at the workplane of a room"): taken by the designer.
+    pub weigh_at_workplane: Option<crate::workplane_weighting::Weigh>,
 }
 
 /// What a file turned out to be when the app opened it.
@@ -154,112 +125,113 @@ pub enum Opened {
     Spectrum,
     /// A project file: a project of the user's now, the one in use.
     Project,
+    /// An L3D file (a luminaire's 3D model): the L3D editor's document now.
+    Model,
 }
 
-impl AppCtx {
-    pub fn new() -> Self {
-        Self::default()
-    }
+/// Where the app context keeps Candelabra's state.
+const KEPT: &str = "candelabra";
 
-    /// True when both are the same app's state.
-    pub fn same(&self, other: &AppCtx) -> bool {
-        Arc::ptr_eq(&self.shared, &other.shared)
-    }
+/// How Candelabra's tools read and change what they share: [`AppState`],
+/// kept in the protocol's [`AppCtx`]. Every change tells the app's watchers
+/// ([`AppCtx::touch`]), so each open screen is refreshed.
+pub trait CandelabraExt {
+    fn read<R>(&self, read: impl FnOnce(&AppState) -> R) -> R;
 
-    /// Counts every change of the shared state.
-    pub fn version(&self) -> u64 {
-        self.shared.version.load(Ordering::Acquire)
-    }
+    /// Change the shared state; whoever watches is told afterwards.
+    fn update<R>(&self, change: impl FnOnce(&mut AppState) -> R) -> R;
 
-    pub fn read<R>(&self, read: impl FnOnce(&AppState) -> R) -> R {
-        let state = self.shared.state.read().unwrap_or_else(|e| e.into_inner());
+    fn luminaire(&self) -> Option<Luminaire>;
+
+    /// The luminaire's LDT and how often the luminaire has changed.
+    fn ldt(&self) -> (Option<Arc<Eulumdat>>, u64);
+
+    /// Another luminaire is the one in work.
+    fn set_luminaire(&self, luminaire: Luminaire);
+
+    /// The luminaire the one in work is compared with.
+    fn other(&self) -> Option<Luminaire>;
+
+    /// Compare the luminaire in work with this one (`None`: with none).
+    fn set_other(&self, other: Option<Luminaire>);
+
+    /// Change the luminaire through its LDT (a value of its table, a header
+    /// field). Nothing happens without a luminaire or when `change` leaves
+    /// it as it was.
+    fn edit_ldt(&self, change: impl FnOnce(&mut Eulumdat));
+
+    /// Attach a spectrum file (`.spd`, `.csv`, `.spdx`) to the luminaire in
+    /// work: the emitter of the lamp set looked at gets it, the photometry
+    /// stays as it is. The error says why not (no luminaire, no spectrum in
+    /// the file).
+    fn attach_spectrum(&self, name: &str, text: &str) -> Result<(), String>;
+
+    /// Open a file by what it is: a luminaire (EULUMDAT, IES LM-63, ATLA /
+    /// TM-33 XML or JSON) becomes the one in work, a sensor (a sensor LDT,
+    /// SensXML) joins the sensors at hand, a spectrum (SPD, SPDX, CSV) is
+    /// attached to the luminaire in work, a project file becomes a project.
+    /// Where the shell keeps projects, luminaires, sensors and attached
+    /// spectra join the project in use (in the Demo a new one starts).
+    fn open_file(&self, name: &str, bytes: &[u8]) -> Result<Opened, String>;
+
+    /// Keep projects in `projects` from now on (a shell's start); the one in
+    /// use comes back with its luminaire and sensors.
+    fn set_projects(&self, projects: crate::projects::Projects);
+
+    /// Use another project: its luminaire (the one open last) is the one in
+    /// work and its sensors are the sensors at hand (the Demo: the samples,
+    /// none of the user's sensors).
+    fn choose_project(&self, id: &str);
+
+    /// Open an item of the project in use: a luminaire is the one in work
+    /// (and kept as the project's open one), a sensor joins the sensors.
+    fn open_item(&self, item: &str) -> Result<Opened, String>;
+}
+
+impl CandelabraExt for AppCtx {
+    fn read<R>(&self, read: impl FnOnce(&AppState) -> R) -> R {
+        let kept = self.kept::<RwLock<AppState>>(KEPT);
+        let state = kept.read().unwrap_or_else(|e| e.into_inner());
         read(&state)
     }
 
-    /// Change the shared state; whoever watches is told afterwards.
-    pub fn update<R>(&self, change: impl FnOnce(&mut AppState) -> R) -> R {
+    fn update<R>(&self, change: impl FnOnce(&mut AppState) -> R) -> R {
+        let kept = self.kept::<RwLock<AppState>>(KEPT);
         let result = {
-            let mut state = self.shared.state.write().unwrap_or_else(|e| e.into_inner());
+            let mut state = kept.write().unwrap_or_else(|e| e.into_inner());
             change(&mut state)
         };
-        self.shared.version.fetch_add(1, Ordering::AcqRel);
         // (outside the lock: a watcher may read)
-        let watchers: Vec<Watcher> = self
-            .shared
-            .watchers
-            .lock()
-            .map(|w| w.iter().map(|(_, f)| f.clone()).collect())
-            .unwrap_or_default();
-        for told in watchers {
-            told();
-        }
+        self.touch();
         result
-    }
-
-    /// Be told of every change (from the thread that made it) for as long
-    /// as the returned [`Watch`] lives.
-    pub fn watch(&self, told: impl Fn() + Send + Sync + 'static) -> Watch {
-        let id = self.shared.next.fetch_add(1, Ordering::Relaxed);
-        if let Ok(mut watchers) = self.shared.watchers.lock() {
-            watchers.push((id, Arc::new(told)));
-        }
-        Watch {
-            shared: Arc::downgrade(&self.shared),
-            id,
-        }
-    }
-
-    /// What a part of the app keeps for as long as the app runs, made on
-    /// first use: every screen that asks for `key` gets the same one (the
-    /// Lisp console's interpreter and history: a script that shows another
-    /// tool finds its console as it left it). Not part of the state: no one
-    /// is told of its changes.
-    pub fn kept<T: Default + Send + Sync + 'static>(&self, key: &'static str) -> Arc<T> {
-        let mut kept = self.shared.kept.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, any)) = kept.iter().find(|(k, _)| *k == key) {
-            if let Ok(found) = any.clone().downcast::<T>() {
-                return found;
-            }
-        }
-        let made = Arc::new(T::default());
-        kept.retain(|(k, _)| *k != key);
-        kept.push((key, made.clone()));
-        made
     }
 
     // ------------------------------------------------------- the luminaire
 
-    pub fn luminaire(&self) -> Option<Luminaire> {
+    fn luminaire(&self) -> Option<Luminaire> {
         self.read(|s| s.luminaire.clone())
     }
 
-    /// The luminaire's LDT and how often the luminaire has changed.
-    pub fn ldt(&self) -> (Option<Arc<Eulumdat>>, u64) {
+    fn ldt(&self) -> (Option<Arc<Eulumdat>>, u64) {
         self.read(|s| (s.luminaire.as_ref().map(|l| l.ldt.clone()), s.luminaire_rev))
     }
 
-    /// Another luminaire is the one in work.
-    pub fn set_luminaire(&self, luminaire: Luminaire) {
+    fn set_luminaire(&self, luminaire: Luminaire) {
         self.update(|s| {
             s.luminaire = Some(luminaire);
             s.luminaire_rev += 1;
         });
     }
 
-    /// The luminaire the one in work is compared with.
-    pub fn other(&self) -> Option<Luminaire> {
+    fn other(&self) -> Option<Luminaire> {
         self.read(|s| s.other.clone())
     }
 
-    /// Compare the luminaire in work with this one (`None`: with none).
-    pub fn set_other(&self, other: Option<Luminaire>) {
+    fn set_other(&self, other: Option<Luminaire>) {
         self.update(|s| s.other = other);
     }
 
-    /// Change the luminaire through its LDT (a value of its table, a header
-    /// field). Nothing happens without a luminaire or when `change` leaves
-    /// it as it was.
-    pub fn edit_ldt(&self, change: impl FnOnce(&mut Eulumdat)) {
+    fn edit_ldt(&self, change: impl FnOnce(&mut Eulumdat)) {
         let Some(mut luminaire) = self.luminaire() else {
             return;
         };
@@ -275,11 +247,7 @@ impl AppCtx {
         self.set_luminaire(luminaire);
     }
 
-    /// Attach a spectrum file (`.spd`, `.csv`, `.spdx`) to the luminaire in
-    /// work: the emitter of the lamp set looked at gets it, the photometry
-    /// stays as it is. The error says why not (no luminaire, no spectrum in
-    /// the file).
-    pub fn attach_spectrum(&self, name: &str, text: &str) -> Result<(), String> {
+    fn attach_spectrum(&self, name: &str, text: &str) -> Result<(), String> {
         let spectrum = crate::spectral::spectrum_from_file(name, text)?;
         let Some(mut luminaire) = self.luminaire() else {
             return Err("no luminaire to attach it to".to_string());
@@ -301,13 +269,7 @@ impl AppCtx {
 
     // --------------------------------------------------------------- files
 
-    /// Open a file by what it is: a luminaire (EULUMDAT, IES LM-63, ATLA /
-    /// TM-33 XML or JSON) becomes the one in work, a sensor (a sensor LDT,
-    /// SensXML) joins the sensors at hand, a spectrum (SPD, SPDX, CSV) is
-    /// attached to the luminaire in work, a project file becomes a project.
-    /// Where the shell keeps projects, luminaires, sensors and attached
-    /// spectra join the project in use (in the Demo a new one starts).
-    pub fn open_file(&self, name: &str, bytes: &[u8]) -> Result<Opened, String> {
+    fn open_file(&self, name: &str, bytes: &[u8]) -> Result<Opened, String> {
         let text = text_of(bytes);
         if crate::projects::is_project_file(name, &text) {
             let id = self.update(|s| s.projects.import(&text))?;
@@ -321,11 +283,18 @@ impl AppCtx {
         let ending = name
             .rsplit_once('.')
             .map_or(String::new(), |(_, e)| e.to_lowercase());
+        // GLDF containers and L3D models: gldf-rs-app's, Candelabra's state
+        // answering them (its luminaire is the variant's)
         #[cfg(feature = "gldf")]
-        if ending == "gldf" {
-            let opened = crate::screens::gldf::open_in_app(self, name, bytes)?;
-            self.keep_item(name, bytes, crate::project::ItemKind::Luminaire);
-            return Ok(opened);
+        if ending == "gldf" || ending == "l3d" {
+            gldf_rs_app::app::set_host(self, crate::gldf_host::host());
+            if ending == "l3d" {
+                gldf_rs_app::screens::l3d::open_in_app(self, name, bytes)?;
+                return Ok(Opened::Model);
+            }
+            gldf_rs_app::screens::gldf::open_in_app(self, name, bytes)?;
+            keep_item(self, name, bytes, crate::project::ItemKind::Luminaire);
+            return Ok(Opened::Luminaire);
         }
         let sens_xml = bytes.windows(8).take(800).any(|w| w == b"<SensXML");
         let sensor_ldt = ending == "ldt"
@@ -336,43 +305,18 @@ impl AppCtx {
             } else {
                 "sensor/sensldt"
             };
-            let opened = self.add_sensor(name, kind, bytes)?;
-            self.keep_item(name, bytes, crate::project::ItemKind::Sensor);
+            let opened = add_sensor(self, name, kind, bytes)?;
+            keep_item(self, name, bytes, crate::project::ItemKind::Sensor);
             return Ok(opened);
         }
         self.set_luminaire(Luminaire::from_file(name, bytes)?);
-        self.keep_item(name, bytes, crate::project::ItemKind::Luminaire);
+        keep_item(self, name, bytes, crate::project::ItemKind::Luminaire);
         Ok(Opened::Luminaire)
-    }
-
-    /// A file the user opened joins the project in use (where the shell
-    /// keeps projects).
-    fn keep_item(&self, name: &str, bytes: &[u8], kind: crate::project::ItemKind) {
-        if !self.read(|s| s.keeps_projects) {
-            return;
-        }
-        let item = crate::projects::item_of(name, bytes, kind);
-        self.update(|s| {
-            s.projects.add(item);
-        });
-    }
-
-    fn add_sensor(&self, name: &str, content_type: &str, bytes: &[u8]) -> Result<Opened, String> {
-        let entry = SensorEntry::from_bytes(name, content_type, bytes)
-            .ok_or_else(|| format!("{name}: the sensor file could not be read"))?;
-        self.update(|s| {
-            // the same file again takes the place of its older copy, on top
-            s.sensors.retain(|e| e.name != entry.name);
-            s.sensors.insert(0, entry);
-        });
-        Ok(Opened::Sensor)
     }
 
     // ------------------------------------------------------------ projects
 
-    /// Keep projects in `projects` from now on (a shell's start); the one in
-    /// use comes back with its luminaire and sensors.
-    pub fn set_projects(&self, projects: crate::projects::Projects) {
+    fn set_projects(&self, projects: crate::projects::Projects) {
         let current = projects.current_id().to_string();
         self.update(|s| {
             s.projects = projects;
@@ -383,10 +327,7 @@ impl AppCtx {
         }
     }
 
-    /// Use another project: its luminaire (the one open last) is the one in
-    /// work and its sensors are the sensors at hand (the Demo: the samples,
-    /// none of the user's sensors).
-    pub fn choose_project(&self, id: &str) {
+    fn choose_project(&self, id: &str) {
         let (luminaire, sensors) = self.update(|s| {
             s.projects.choose(id);
             let Some(p) = s.projects.current() else {
@@ -418,9 +359,7 @@ impl AppCtx {
         }
     }
 
-    /// Open an item of the project in use: a luminaire is the one in work
-    /// (and kept as the project's open one), a sensor joins the sensors.
-    pub fn open_item(&self, item: &str) -> Result<Opened, String> {
+    fn open_item(&self, item: &str) -> Result<Opened, String> {
         let found = self.read(|s| {
             s.projects
                 .current()
@@ -439,7 +378,8 @@ impl AppCtx {
                 });
                 Ok(Opened::Luminaire)
             }
-            crate::project::ItemKind::Sensor => self.add_sensor(
+            crate::project::ItemKind::Sensor => add_sensor(
+                self,
                 &found.name,
                 found.sensor_content_type(),
                 found.content.as_bytes(),
@@ -447,6 +387,34 @@ impl AppCtx {
             _ => Err(format!("{}: opened elsewhere", found.name)),
         }
     }
+}
+
+/// A file the user opened joins the project in use (where the shell
+/// keeps projects).
+fn keep_item(app: &AppCtx, name: &str, bytes: &[u8], kind: crate::project::ItemKind) {
+    if !app.read(|s| s.keeps_projects) {
+        return;
+    }
+    let item = crate::projects::item_of(name, bytes, kind);
+    app.update(|s| {
+        s.projects.add(item);
+    });
+}
+
+fn add_sensor(
+    app: &AppCtx,
+    name: &str,
+    content_type: &str,
+    bytes: &[u8],
+) -> Result<Opened, String> {
+    let entry = SensorEntry::from_bytes(name, content_type, bytes)
+        .ok_or_else(|| format!("{name}: the sensor file could not be read"))?;
+    app.update(|s| {
+        // the same file again takes the place of its older copy, on top
+        s.sensors.retain(|e| e.name != entry.name);
+        s.sensors.insert(0, entry);
+    });
+    Ok(Opened::Sensor)
 }
 
 /// A luminaire to start from ("New" in the File menu): one LED lamp,
@@ -493,6 +461,7 @@ pub fn text_of(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
     const ROAD: &str = include_str!("../../eulumdat-scene/samples/road_luminaire.ldt");
 

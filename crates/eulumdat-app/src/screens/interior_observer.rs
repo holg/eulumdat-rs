@@ -10,6 +10,7 @@
 //! keeps the panel's settings in its own link. By itself it designs the
 //! room of a link (the Interior designer's keys) with the app's luminaire.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::zonal::{Room, RoomParams, ZonalResult};

@@ -4,6 +4,7 @@
 //! designer's maintenance factor (so the values compare).
 
 use eulumdat::street::StreetLayout;
+use eulumdat_app::app::CandelabraExt;
 use eulumdat_app::screens::street::{intent, StreetDesigner, CAP_LIGHT_SCENE};
 use eulumdat_app::ui::Effect as ShellEffect;
 use eulumdat_scene::scene::ScenePlan;

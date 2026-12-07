@@ -2235,6 +2235,17 @@ echo ""
 # separate quiz app is gone. `quiz.html` (src/static, copied with the app)
 # forwards older links there.
 echo "[9/$TOTAL_STEPS] Quiz: part of the app (quiz.html forwards to ?screen=quiz)"
+# (Trunk's post-build copy of src/static does not reach the output; the
+# server holds the old quiz app's quiz.html and its .br, which nginx
+# prefers: both are written anew)
+if [[ -f "$WASM_DIR/src/static/quiz.html" ]]; then
+    cp "$WASM_DIR/src/static/quiz.html" "$DIST_DIR/quiz.html"
+    rm -f "$DIST_DIR/quiz.html.br"
+    if [[ "$ACTION" != "servesimple" ]] && command -v brotli >/dev/null 2>&1; then
+        brotli -f -q 11 -k "$DIST_DIR/quiz.html"
+    fi
+    echo "  quiz.html: copied"
+fi
 echo ""
 
 # =============================================================================

@@ -133,6 +133,14 @@ struct Material {
     metal: f32,
 }
 
+/// A body triangle's own colour (as `with_tint` in the WGSL).
+fn with_tint(mut m: Material, tint: u32) -> Material {
+    if let Some(albedo) = crate::mesh::unpack_colour(tint) {
+        m.albedo = albedo;
+    }
+    m
+}
+
 /// A primitive's reflectance override (as `with_rho` in the WGSL).
 fn with_rho(m: Material, rho: f32) -> Material {
     if rho <= 0.0 {
@@ -366,6 +374,7 @@ impl<'a> Scene<'a> {
             mat: -1,
             lamp: -1,
             rho: 0.0,
+            tint: 0,
         };
         let ground = self.p.flags.x;
         if ground > 0 && rd.y < 0.0 && ro.y > 0.0 {
@@ -385,6 +394,7 @@ impl<'a> Scene<'a> {
                 h.n = n;
                 h.mat = pr.material;
                 h.rho = pr.rho;
+                h.tint = 0;
             }
         }
         if let Some(mesh) = self.mesh {
@@ -392,7 +402,7 @@ impl<'a> Scene<'a> {
                 let rt = l.rot.transpose();
                 let o = rt * (ro - l.pos);
                 let d = rt * rd;
-                if let Some((t, n, flags)) = mesh.hit(o, d, h.t) {
+                if let Some((t, n, flags, tint)) = mesh.hit(o, d, h.t) {
                     h.t = t;
                     h.n = l.rot * n;
                     h.mat = if flags & TRI_LUMINOUS != 0 {
@@ -402,6 +412,7 @@ impl<'a> Scene<'a> {
                     };
                     h.lamp = li as i32;
                     h.rho = 0.0;
+                    h.tint = tint;
                 }
             }
         }
@@ -840,7 +851,7 @@ impl<'a> Scene<'a> {
                 geom_n = -geom_n;
             }
             let (m, mut n) = self.material(hit.mat, p, geom_n);
-            let m = with_rho(m, hit.rho);
+            let m = with_tint(with_rho(m, hit.rho), hit.tint);
             if n.dot(rd) > 0.0 {
                 n = geom_n;
             }
@@ -949,7 +960,7 @@ impl<'a> Scene<'a> {
                 geom_n = -geom_n;
             }
             let (m, mut nn) = self.material(hit.mat, hp, geom_n);
-            let m = with_rho(m, hit.rho);
+            let m = with_tint(with_rho(m, hit.rho), hit.tint);
             if nn.dot(rd) > 0.0 {
                 nn = geom_n;
             }
@@ -985,6 +996,8 @@ struct Hit {
     lamp: i32,
     /// Reflectance override of the hit primitive, 0 = none.
     rho: f32,
+    /// Colour of the hit body triangle (`mesh::pack_colour`), 0 = none.
+    tint: u32,
 }
 
 fn safe_inv(d: Vec3) -> Vec3 {

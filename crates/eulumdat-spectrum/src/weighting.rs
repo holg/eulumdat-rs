@@ -50,12 +50,14 @@ use core::fmt;
 
 /// First wavelength of the weighting grid (nm).
 pub const GRID_START_NM: f64 = 300.0;
-/// Last wavelength of the weighting grid (nm).
-pub const GRID_END_NM: f64 = 800.0;
+/// Last wavelength of the weighting grid (nm): the near infrared up to
+/// where office spectroradiometers usually stop (the long-wavelength preset
+/// counts 750–950 nm).
+pub const GRID_END_NM: f64 = 950.0;
 /// Step of the weighting grid (nm).
 pub const GRID_STEP_NM: f64 = 1.0;
 /// Number of grid points.
-pub const GRID_LEN: usize = 501;
+pub const GRID_LEN: usize = 651;
 
 /// A curve needs at least this many points.
 pub const MIN_POINTS: usize = 5;
@@ -465,6 +467,17 @@ impl WeightingCurve {
         Some(elr * 683.002 / 1000.0)
     }
 
+    /// The wavelength a spectrum must reach for a result with this curve
+    /// (`# needs_to: 900`): a curve that weights the near infrared says
+    /// nothing about a spectrum that was only measured to 780 nm.
+    pub fn needs_to(&self) -> Option<f64> {
+        self.meta("needs_to")?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    }
+
     /// The weight as used for a dose: the curve, times λ on a photon basis
     /// (photons per joule ∝ λ; the constant cancels in every ratio).
     pub fn dose_weight(&self, wl_nm: f64) -> f64 {
@@ -653,6 +666,7 @@ const PRESET_ORDER: &[&str] = &[
     "uro3",
     "blue_light_hazard",
     "aphakic_hazard",
+    "nir",
     "rayleigh",
     "par",
     "mccree",
@@ -791,6 +805,39 @@ fn par_curve() -> WeightingCurve {
     )
 }
 
+/// Near infrared 750–950 nm: every watt in the band counts 1 (a band, not
+/// an action spectrum; none is published).
+fn nir_curve() -> WeightingCurve {
+    let (lo, hi) = NIR_BAND_NM;
+    code_curve(
+        (lo as i32..=hi as i32).map(|nm| (nm as f64, 1.0)).collect(),
+        alloc::vec![
+            meta("id", "nir"),
+            meta("aliases", "near-infrared, long-wavelength"),
+            meta("name", "Near infrared (750–950 nm)"),
+            meta("kind", "physical"),
+            meta("group", "health"),
+            meta("reference", "A"),
+            meta("basis", "energy"),
+            meta(
+                "extra",
+                "nir_mw_per_lm, red_nir_mw_per_lm, soret_mw_per_lm"
+            ),
+            meta("needs_to", "900"),
+            meta(
+                "source",
+                "definition: radiant power from 750 to 950 nm counts 1, outside 0. The bands follow Meihami K, Unwin Teji J, Barrett E, Jeffery G (2026), \"Importance of the Unseen: Near-Infrared Light Regulates Human Glucose Levels in the Built Environment\", bioRxiv preprint (not peer reviewed), https://doi.org/10.64898/2026.09.06.747571: irradiance above 750 nm of its Table 2, the 670–900 nm and 420–450 nm bands of its text",
+            ),
+            meta("status", "preprint, not peer reviewed"),
+            meta("range", "750–950 nm"),
+            meta(
+                "note",
+                "How much near-infrared radiation a source gives per lux. The preprint reports an effect of added 850 nm light on blood glucose in 24 men; it gives no action spectrum, and this is no statement about health.",
+            ),
+        ],
+    )
+}
+
 /// Every curve that comes with this build, hidden companions included.
 fn all_curves() -> Vec<WeightingCurve> {
     let mut out = Vec::new();
@@ -808,6 +855,7 @@ fn all_curves() -> Vec<WeightingCurve> {
     out.push(scotopic_curve());
     out.push(rayleigh_curve());
     out.push(par_curve());
+    out.push(nir_curve());
     let rank = |c: &WeightingCurve| {
         c.id()
             .and_then(|id| PRESET_ORDER.iter().position(|p| *p == id))
@@ -868,6 +916,9 @@ pub struct WeightedDose {
     /// A; the α-opic equivalent daylight efficacy ratio (DER) for D65;
     /// `None` when the curve has no reference.
     pub ratio_to_reference: Option<f64>,
+    /// The wavelength the curve needs a spectrum to reach
+    /// ([`WeightingCurve::needs_to`]).
+    pub needs_to: Option<f64>,
 }
 
 impl WeightedDose {
@@ -881,6 +932,16 @@ impl WeightedDose {
     /// range (above it the spectrum counts as zero).
     pub fn no_data_above(&self) -> Option<f64> {
         (self.spectrum_nm.1 < self.range_nm.1).then_some(self.spectrum_nm.1)
+    }
+
+    /// The spectrum's last wavelength when it ends before the one the curve
+    /// needs ([`WeightingCurve::needs_to`]): the weighted range was not
+    /// measured, so the ratio is not a result (it only counts what the
+    /// spectrum lists) and is to be shown as unknown.
+    pub fn not_covered(&self) -> Option<f64> {
+        self.needs_to
+            .filter(|n| self.spectrum_nm.1 < *n)
+            .map(|_| self.spectrum_nm.1)
     }
 
     /// Where the spectrum starts while still emitting (first value above
@@ -1002,6 +1063,7 @@ pub fn weighted_dose_with(
         edge_share: (v[0] / peak, v[v.len() - 1] / peak),
         reference,
         ratio_to_reference,
+        needs_to: curve.needs_to(),
     })
 }
 
@@ -1013,7 +1075,8 @@ pub fn weighted_dose_with(
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ExtraMetric {
     /// `sp_ratio`, `hazard_mw_per_lm`, `ppf_per_lm`, `ppf_per_w`,
-    /// `ypf_per_lm`, `pss`, `r_fr`.
+    /// `ypf_per_lm`, `pss`, `r_fr`, `nir_mw_per_lm`, `red_nir_mw_per_lm`,
+    /// `soret_mw_per_lm`.
     pub id: &'static str,
     pub value: f64,
     /// Unit as written after the value (`""` for a ratio).
@@ -1035,7 +1098,11 @@ pub fn umol_per_joule(wl_nm: f64) -> f64 {
 /// - `ypf_per_lm`: photon flux weighted with the curve, per lumen;
 /// - `pss`: phytochrome photostationary state ∫N·σR / (∫N·σR + ∫N·σFR),
 ///   N the photon flux, σFR from the `companion` curve;
-/// - `r_fr`: photon flux 655–665 nm over 725–735 nm.
+/// - `r_fr`: photon flux 655–665 nm over 725–735 nm;
+/// - `nir_mw_per_lm`, `red_nir_mw_per_lm`, `soret_mw_per_lm`: radiant power
+///   in [`NIR_BAND_NM`], [`RED_NIR_BAND_NM`] and [`SORET_BAND_NM`] per lumen
+///   (mW/lm = mW/m² per lx); a band the spectrum does not list to its end
+///   (the near-infrared ones: to 900 nm at least) is left out, not zero.
 pub fn extra_metrics(spd: &Spd, curve: &WeightingCurve) -> Vec<ExtraMetric> {
     extra_metrics_with(spd, curve, crate::observer::Observer::V2)
 }
@@ -1088,6 +1155,14 @@ pub fn extra_metrics_with(
                     let f = spd.integral_weighted(|wl| umol_per_joule(wl) * fr.absolute_at(wl));
                     (r + f > 0.0).then(|| ("pss", r / (r + f), ""))
                 }),
+            "nir_mw_per_lm" => {
+                band_mw_per_lm(spd, NIR_BAND_NM, lumens).map(|v| ("nir_mw_per_lm", v, "mW/lm"))
+            }
+            "red_nir_mw_per_lm" => band_mw_per_lm(spd, RED_NIR_BAND_NM, lumens)
+                .map(|v| ("red_nir_mw_per_lm", v, "mW/lm")),
+            "soret_mw_per_lm" => {
+                band_mw_per_lm(spd, SORET_BAND_NM, lumens).map(|v| ("soret_mw_per_lm", v, "mW/lm"))
+            }
             "r_fr" => {
                 let band =
                     |a: f64, b: f64| spd.resampled(a, 0.1, b).integral_weighted(umol_per_joule);
@@ -1101,6 +1176,45 @@ pub fn extra_metrics_with(
         }
     }
     out
+}
+
+/// Near infrared as the long-wavelength preset counts it (nm): from the
+/// 750 nm of Meihami et al. 2026 (preprint), Table 2, to the 950 nm their
+/// spectra end at.
+pub const NIR_BAND_NM: (f64, f64) = (750.0, 950.0);
+/// Deep red and near infrared (nm): the band the preprint's text calls
+/// supportive of mitochondrial function.
+pub const RED_NIR_BAND_NM: (f64, f64) = (670.0, 900.0);
+/// The Soret band as the preprint gives it (nm).
+pub const SORET_BAND_NM: (f64, f64) = (420.0, 450.0);
+/// A near-infrared band counts as measured when the spectrum reaches this
+/// wavelength (nm): past an 850 nm emitter's peak.
+pub const NIR_NEEDS_TO_NM: f64 = 900.0;
+
+/// Radiant power of `spd` in `band` per lumen, in mW/lm (= mW/m² per lx),
+/// on a 1 nm grid over the part of the band the spectrum lists. `None`
+/// without lumens, or when the spectrum does not reach the band's end (for
+/// bands beyond [`NIR_NEEDS_TO_NM`]: that wavelength): not measured is not
+/// zero.
+pub fn band_mw_per_lm(spd: &Spd, band: (f64, f64), lumens: f64) -> Option<f64> {
+    let w = spd.wavelengths();
+    let (first, last) = (*w.first()?, *w.last()?);
+    if lumens <= 0.0 || last < band.1.min(NIR_NEEDS_TO_NM) {
+        return None;
+    }
+    let (a, b) = (band.0.max(first.ceil()), band.1.min(last.floor()));
+    if b - a < 2.0 * GRID_STEP_NM {
+        // the spectrum starts above the band: it lists nothing there
+        return Some(0.0);
+    }
+    Some(1000.0 * spd.resampled(a, GRID_STEP_NM, b).integral() / lumens)
+}
+
+/// [`band_mw_per_lm`] with the spectrum's own lumens under V(λ): the band's
+/// irradiance per illuminance, mW/m² per lx.
+pub fn band_mw_per_lx(spd: &Spd, band: (f64, f64)) -> Option<f64> {
+    let lumens = crate::constants::KM_PHOTOPIC * spd.integral_weighted(crate::lut::photopic);
+    band_mw_per_lm(spd, band, lumens)
 }
 
 #[cfg(test)]

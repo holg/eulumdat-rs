@@ -11,6 +11,7 @@
 //! shell; camera moves and pauses wait for a 3D view to play them (later:
 //! scripted videos).
 
+use crate::app::CandelabraExt;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use eulumdat_lisp::acadlisp::{Expr, ForeignContext, Interpreter};
@@ -258,6 +259,7 @@ mod gldf {
     use eulumdat_lisp::acadlisp::Interpreter;
     use gldf_rs_lisp::{GldfState as LispState, SceneCommand};
 
+    use crate::app::CandelabraExt;
     use crate::screens::gldf::doc_of;
     use crate::ui::{fill, Env};
 

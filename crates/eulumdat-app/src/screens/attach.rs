@@ -3,6 +3,7 @@
 //! it ([`crate::app::AppCtx::attach_spectrum`]); a host that keeps spectra
 //! with its luminaires (a project) is asked by an intent instead.
 
+use crate::app::CandelabraExt;
 use crate::ui::{fill, Cx, Effect, Tone, Ui};
 
 /// A spectrum file was picked for the luminaire: the host attaches it its

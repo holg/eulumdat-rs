@@ -9,6 +9,7 @@
 //! app's samples (and the last file opened where the shell keeps no
 //! projects).
 
+use crate::app::CandelabraExt;
 use std::sync::{Arc, OnceLock};
 
 use eulumdat::bug_rating::BugRating;

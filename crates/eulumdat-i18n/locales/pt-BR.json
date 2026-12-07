@@ -1086,6 +1086,12 @@
       "m_r_fr": "Razão R:FR (fótons 655–665 / 725–735 nm)",
       "hazard_note": "Apenas ponderação espectral. Os grupos de risco segundo a IEC 62471 também exigem radiância, tamanho da fonte e tempo de exposição, que esta vista não avalia.",
       "rayleigh_note": "Intensidade relativa do espalhamento molecular no ar limpo. Indica o quanto um espectro contribui para o brilho do céu; ignora aerossóis e a sensibilidade do olho.",
+      "name_nir": "Infravermelho próximo 750–950 nm (segundo um preprint)",
+      "m_nir_mw_per_lm": "Potência radiante no infravermelho próximo por lúmen (750–950 nm)",
+      "m_red_nir_mw_per_lm": "Vermelho profundo e infravermelho próximo por lúmen (670–900 nm)",
+      "m_soret_mw_per_lm": "Azul-violeta por lúmen (banda de Soret, 420–450 nm)",
+      "nir_note": "As bandas seguem Meihami et al. 2026, um preprint do bioRxiv sem revisão por pares (doi:10.64898/2026.09.06.747571). Ele relata glicose no sangue mais baixa em 12 homens que trabalharam com luminárias de mesa com luz adicional de 850 nm e não fornece um espectro de ação. Os valores dizem quanta radiação no infravermelho próximo uma fonte emite por lux, em comparação com a luz incandescente; não são uma afirmação sobre saúde. 1 mW/lm equivale a 1 mW/m² por lux.",
+      "not_covered": "O espectro termina em {to} nm; esta curva precisa de dados até {needs} nm. O infravermelho próximo não foi medido, portanto não há resultado (desconhecido, não zero).",
       "general_note": "Ponderação espectral relativa. Não é um espectro de ação validado nem aconselhamento médico.",
       "pdf": "📄 Relatório PDF",
       "pdf_busy": "Gerando o PDF…",
@@ -2517,7 +2523,23 @@
       "fx_sink": "Pia",
       "fx_worktop": "Bancada",
       "fx_appliance": "Eletrodoméstico (geladeira, lava-louças)",
-      "fx_title": "No ambiente, reconhecido por forma e tamanho (regras, parte da área do ambiente): {list}"
+      "fx_title": "No ambiente, reconhecido por forma e tamanho (regras, parte da área do ambiente): {list}",
+      "remove_plan": "🗑 Descartar a planta",
+      "remove_plan_confirm": "Clique de novo para descartar a planta e tudo o que foi encontrado nela"
+    },
+    "weighting": {
+      "open": "🚪 No plano de trabalho de um ambiente…",
+      "title": "{curve} no plano de trabalho (estimativa)",
+      "quantity": "Grandeza",
+      "weighted": "Irradiância ponderada (máximo da curva = 1)",
+      "weighted_photons": "Irradiância fotônica ponderada (máximo da curva = 1)",
+      "edi": "Iluminância equivalente de luz natural (D65) ({der} × iluminância)",
+      "note": "Estimativa: o espectro da luminária vezes a iluminância calculada. Apenas luz elétrica, sem luz natural; o mesmo espectro em todas as direções; o valor com reflexões supõe que o ambiente reflete todos os comprimentos de onda por igual. Não é uma medição.",
+      "remove": "Remover do projeto",
+      "per_lux": "Por lux",
+      "direct": "Luz direta",
+      "with_reflections": "Com as reflexões do ambiente",
+      "at": "Média no plano de trabalho, valor mantido: {direct} lx de luz direta, {total} lx com as reflexões do ambiente."
     }
   },
   "dashboard": {

@@ -3,6 +3,7 @@
 //! comes from the project (its luminaires and sensors; the bundled
 //! templates and demo sensors in the Demo).
 
+use eulumdat_app::app::CandelabraExt;
 use eulumdat_app::app::Luminaire;
 use eulumdat_app::screens::compare::{intent, Compare, Mode, Other};
 use eulumdat_app::screens::sensor_compare::{intent as sensor_intent, SensorCompare};

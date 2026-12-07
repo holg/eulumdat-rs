@@ -1086,6 +1086,12 @@
       "m_r_fr": "R:FR ratio (655–665 / 725–735 nm photons)",
       "hazard_note": "Spectral weighting only. Risk groups per IEC 62471 also need radiance, source size and exposure time, which this view does not assess.",
       "rayleigh_note": "Relative strength of molecular scattering in clear air. Indicates how strongly a spectrum contributes to skyglow; ignores aerosols and the eye's sensitivity.",
+      "name_nir": "Near infrared 750–950 nm (after a preprint)",
+      "m_nir_mw_per_lm": "Near-infrared radiant power per lumen (750–950 nm)",
+      "m_red_nir_mw_per_lm": "Deep red and near infrared per lumen (670–900 nm)",
+      "m_soret_mw_per_lm": "Violet-blue per lumen (Soret band, 420–450 nm)",
+      "nir_note": "The bands follow Meihami et al. 2026, a bioRxiv preprint that has not been peer reviewed (doi:10.64898/2026.09.06.747571). It reports lower blood glucose in 12 men working at desk lamps with added 850 nm light and gives no action spectrum. The values say how much near-infrared radiation a source gives per lux, compared with incandescent light; they are no statement about health. 1 mW/lm is 1 mW/m² per lux.",
+      "not_covered": "Spectrum ends at {to} nm; this curve needs data up to {needs} nm. The near infrared was not measured, so there is no result (unknown, not zero).",
       "general_note": "Relative spectral weighting. Not a validated action spectrum and not medical advice.",
       "pdf": "📄 PDF report",
       "pdf_busy": "Making the PDF…",
@@ -2517,7 +2523,23 @@
       "fx_sink": "Kitchen sink",
       "fx_worktop": "Worktop",
       "fx_appliance": "Appliance (fridge, dishwasher)",
-      "fx_title": "In the room, recognised by shape and size (rules, part of the room's area): {list}"
+      "fx_title": "In the room, recognised by shape and size (rules, part of the room's area): {list}",
+      "remove_plan": "🗑 Discard the plan",
+      "remove_plan_confirm": "Click again to discard the plan and everything found on it"
+    },
+    "weighting": {
+      "open": "🚪 At the workplane of a room…",
+      "title": "{curve} at the workplane (estimate)",
+      "quantity": "Quantity",
+      "weighted": "Weighted irradiance (curve peak = 1)",
+      "weighted_photons": "Weighted photon irradiance (curve peak = 1)",
+      "edi": "Equivalent daylight (D65) illuminance ({der} × illuminance)",
+      "note": "Estimate: the luminaire's spectrum times the calculated illuminance. Electric light only, without daylight; the same spectrum in every direction; the value with reflections assumes the room reflects every wavelength alike. Not a measurement.",
+      "remove": "Remove from the design",
+      "per_lux": "Per lux",
+      "direct": "Direct light",
+      "with_reflections": "With room reflections",
+      "at": "Average on the workplane, maintained: {direct} lx of direct light, {total} lx with room reflections."
     }
   },
   "dashboard": {

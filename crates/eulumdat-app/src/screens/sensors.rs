@@ -10,6 +10,7 @@
 //! project) or are the demo sensors; the loaded luminaire file can be read
 //! as a sensor LDT.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::diagram::{PolarDiagram, SvgTheme};

@@ -22,6 +22,7 @@
 //! values ([`Data`]: flux, power, CCT, CRI, sizes … read from the text, a
 //! picture's by text recognition), which fill the other two.
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat_digitize::chart::{calibrate, vector_candidates, Calibration, Candidate, Rect};

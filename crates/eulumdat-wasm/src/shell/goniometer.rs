@@ -7,6 +7,7 @@
 //! The screen asks for it with an intent and is told what it found; when
 //! the GPU cannot, the screen traces on the CPU.
 
+use eulumdat_app::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::Eulumdat;

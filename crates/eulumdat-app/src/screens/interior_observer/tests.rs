@@ -2,6 +2,7 @@
 //! the settings, the comparison only while it is wanted, the panel by
 //! itself.
 
+use crate::app::CandelabraExt;
 use eulumdat::zonal::{RoomParams, RoomPreset};
 use eulumdat::CuTable;
 

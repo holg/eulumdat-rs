@@ -6,6 +6,7 @@
 //! every other tool shows it. Below: its name and the numbers that say what
 //! kind of luminaire it is.
 
+use crate::app::CandelabraExt;
 use eulumdat::{PhotometricSummary, Symmetry};
 
 use crate::app::{Luminaire, Opened};
@@ -16,7 +17,7 @@ use crate::ui::{fill, fmt, Cx, Effect, Env, LinkPairs, Screen, Tone, Ui};
 /// of the editor's templates (kept equal by tests), a small choice to start
 /// with: light distributions of several kinds, one with a spectrum, one with
 /// BIM data, a grow light, and the two IES files the Help page compares.
-pub const SAMPLES: [(&str, &str, &str, &str); 11] = [
+pub const SAMPLES: [(&str, &str, &str, &str); 12] = [
     (
         "road-luminaire",
         "Road luminaire",
@@ -58,6 +59,12 @@ pub const SAMPLES: [(&str, &str, &str, &str); 11] = [
         "LED 3000 K (with spectrum)",
         "demo_led_3000k.xml",
         include_str!("../../demo/demo_led_3000k.xml"),
+    ),
+    (
+        "demo-led-2700k-nir",
+        "LED 2700 K with 850 nm (spectrum to 950 nm)",
+        "demo_led_2700k_nir.xml",
+        include_str!("../../demo/demo_led_2700k_nir.xml"),
     ),
     (
         "tm-32-24-office-downlight-bim",
@@ -183,6 +190,10 @@ impl Screen for LuminaireHub {
             Ok(Opened::Luminaire | Opened::Project) => self.sample.clear(),
             Ok(Opened::Sensor) => cx.toast(format!("{}: {file}", t.ui.sensor.tab)),
             Ok(Opened::Spectrum) => cx.toast(file),
+            Ok(Opened::Model) => cx.effect(Effect::Navigate {
+                route: "l3d".into(),
+                link: Vec::new(),
+            }),
             Err(why) => self.error = fill(&t.ui.digitize.failed, &[("{error}", why)]),
         }
     }

@@ -16,6 +16,7 @@
 
 pub mod compare;
 
+use crate::app::CandelabraExt;
 use std::sync::Arc;
 
 use eulumdat::atla::SpectralDistribution;
@@ -703,6 +704,30 @@ impl Screen for Weighting {
             .height(320.0);
         }
         ui.row(|ui| {
+            // the same weighting for the light of a room: the Interior
+            // designer takes the curve
+            ui.button("room", &env.locale.zonal_designer.weighting.open)
+                .enabled(self.curve().is_some())
+                .on_press(|m, cx| {
+                    let Some(curve) = m.computed.curve.clone() else {
+                        return;
+                    };
+                    let token = match &m.choice {
+                        Choice::Builtin(id) => id.clone(),
+                        Choice::Saved(name) => format!("saved:{name}"),
+                        Choice::Editor => "draft".to_string(),
+                    };
+                    cx.env.app.update(|app| {
+                        app.weigh_at_workplane = Some(crate::workplane_weighting::Weigh {
+                            token: token.clone(),
+                            curve,
+                        })
+                    });
+                    cx.effect(Effect::Navigate {
+                        route: "interior".into(),
+                        link: vec![(crate::workplane_weighting::LINK_KEY.into(), token)],
+                    });
+                });
             ui.button(
                 "report",
                 if self.report_busy {

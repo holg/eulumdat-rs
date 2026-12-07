@@ -39,7 +39,7 @@ fn link_view() -> Option<String> {
 }
 
 /// The Spectral tab.
-pub fn spectral_tab() -> AnyView {
+pub fn spectral_tab(set_tab: WriteSignal<crate::shell::page::Tab>) -> AnyView {
     let locale = crate::i18n::use_locale();
     // (contexts are taken now: a handler cannot look them up)
     let attach = use_context::<AttachSpectrum>();
@@ -134,7 +134,7 @@ pub fn spectral_tab() -> AnyView {
     view! {
         <div class="spectral-tab">
             <div class="spectral-page">{screen.view()}</div>
-            {move || weighting.get().then(super::weighting::weighting_part)}
+            {move || weighting.get().then(|| super::weighting::weighting_part(set_tab))}
         </div>
     }
     .into_any()
