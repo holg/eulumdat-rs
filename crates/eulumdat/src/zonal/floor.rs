@@ -38,6 +38,9 @@ pub struct RoomParams {
     pub reflectance_preset: ReflectancePreset,
     pub reflectances: Reflectances,
     pub llf_preset: LlfPreset,
+    /// A maintenance factor of one's own (the product of the loss factors,
+    /// 0.3 to 1), `mf`: used in place of the preset's when set.
+    pub maintenance: Option<f64>,
     pub mode: SolveMode,
     pub count: usize,
     pub lpd: f64,
@@ -52,9 +55,12 @@ pub struct RoomParams {
     pub rest: Vec<(String, String)>,
 }
 
+/// The smallest maintenance factor a link may ask for.
+pub const MAINTENANCE_MIN: f64 = 0.3;
+
 /// Keys [`RoomParams`] reads itself.
 const OWN_KEYS: &[&str] = &[
-    "preset", "l", "w", "h", "wp", "sus", "target", "refl", "rc", "rw", "rf", "llf", "mode",
+    "preset", "l", "w", "h", "wp", "sus", "target", "refl", "rc", "rw", "rf", "llf", "mf", "mode",
     "count", "lpd", "shape", "lfix", "lmove",
 ];
 
@@ -349,6 +355,7 @@ impl RoomParams {
             reflectance_preset: refl,
             reflectances: refl.to_reflectances(),
             llf_preset: LlfPreset::Led,
+            maintenance: None,
             mode: SolveMode::TargetToCount,
             count: 12,
             lpd: 10.0,
@@ -402,6 +409,9 @@ impl RoomParams {
             .and_then(|v| v.parse::<usize>().ok())
             .and_then(|i| LlfPreset::all().get(i).copied())
             .unwrap_or(LlfPreset::Led);
+        p.maintenance = num("mf")
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(MAINTENANCE_MIN, 1.0));
         p.mode = match get("mode") {
             Some("count") => SolveMode::CountToIlluminance,
             Some("lpd") => SolveMode::TargetToLpd,
@@ -461,6 +471,9 @@ impl RoomParams {
                     .unwrap_or(0)
             ),
         ];
+        if let Some(mf) = self.maintenance {
+            parts.push(format!("mf={mf:.3}"));
+        }
         parts.push(
             match self.mode {
                 SolveMode::TargetToCount => "mode=target",
@@ -516,8 +529,22 @@ impl RoomParams {
         .with_outline(self.shape_m())
     }
 
+    /// The loss factors: the preset's, or the maintenance factor of one's
+    /// own as one factor (the others 1).
     pub fn llf(&self) -> LightLossFactor {
-        self.llf_preset.to_llf()
+        match self.maintenance {
+            Some(mf) => LightLossFactor::new(mf.clamp(MAINTENANCE_MIN, 1.0), 1.0, 1.0, 1.0),
+            None => self.llf_preset.to_llf(),
+        }
+    }
+
+    /// Keeps `llf` in the link: nothing more when it is the preset's, else
+    /// its product as the maintenance factor of one's own.
+    pub fn set_llf(&mut self, llf: &LightLossFactor) {
+        let preset = self.llf_preset.to_llf().total();
+        let total = llf.total();
+        self.maintenance =
+            ((total - preset).abs() > 5e-4).then(|| total.clamp(MAINTENANCE_MIN, 1.0));
     }
 
     /// The design with this luminaire: the count, layout and illuminance,

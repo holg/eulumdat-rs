@@ -730,3 +730,26 @@ fn a_weighting_at_the_workplane() {
         assert!(s.table().problems().is_empty(), "{lang}");
     }
 }
+
+/// A maintenance factor of one's own travels in the link (`mf`), and the
+/// loss factors moved by hand are kept as one.
+#[test]
+fn a_maintenance_factor_of_ones_own_in_the_link() {
+    let (_app, s) = designer("mf=0.8");
+    assert_eq!(text_of(&s, "llf/total"), "0.800");
+    assert!(
+        s.model().query().contains("mf=0.800"),
+        "{}",
+        s.model().query()
+    );
+    // the preset's factors: no key
+    let (_app, plain) = designer("");
+    assert!(!plain.model().query().contains("mf="));
+    // the illuminance follows the factor
+    let with = |mf: &str| {
+        let (_app, s) = designer(&format!("mode=count&count=12&mf={mf}"));
+        s.model().result().expect("a design").achieved_illuminance
+    };
+    let ratio = with("0.8") / with("0.4");
+    assert!((ratio - 2.0).abs() < 1e-6, "{ratio}");
+}

@@ -8,9 +8,10 @@
 #![allow(clippy::type_complexity)]
 
 use super::{
-    apply_cri_adjustment, kelvin_to_color, luminaire_material, luminaire_mesh,
-    photometric_solid_material, photometric_solid_mesh, BevyLightMarker, LuminaireModel,
-    PhotometricData, PhotometricLight, PhotometricMeshResolution, PhotometricSolid,
+    apply_cri_adjustment, kelvin_to_color, luminaire_body_material, luminaire_material,
+    luminaire_mesh, photometric_solid_material, photometric_solid_mesh, BevyLightMarker,
+    LuminaireBody, LuminaireModel, PhotometricData, PhotometricLight, PhotometricMeshResolution,
+    PhotometricSolid,
 };
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
@@ -21,7 +22,9 @@ pub fn spawn_photometric_lights<T: PhotometricData>(
     query: Query<(Entity, &PhotometricLight<T>, &GlobalTransform), Added<PhotometricLight<T>>>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    body: Option<Res<LuminaireBody>>,
 ) {
+    let body = body.as_ref().and_then(|b| b.mesh.as_ref());
     for (entity, light, global_transform) in query.iter() {
         spawn_lights_for_entity(
             &mut commands,
@@ -30,6 +33,7 @@ pub fn spawn_photometric_lights<T: PhotometricData>(
             global_transform,
             &mut meshes,
             &mut materials,
+            body,
         );
     }
 }
@@ -49,7 +53,9 @@ pub fn update_photometric_lights<T: PhotometricData>(
     models: Query<(Entity, &LuminaireModel<T>)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    body: Option<Res<LuminaireBody>>,
 ) {
+    let body = body.as_ref().and_then(|b| b.mesh.as_ref());
     for (entity, light, global_transform) in changed_query.iter() {
         // Skip entities that were just added this frame — spawn system handles those
         if added.contains(entity) {
@@ -80,6 +86,7 @@ pub fn update_photometric_lights<T: PhotometricData>(
             global_transform,
             &mut meshes,
             &mut materials,
+            body,
         );
     }
 }
@@ -123,6 +130,7 @@ fn spawn_lights_for_entity<T: PhotometricData>(
     global_transform: &GlobalTransform,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
+    body: Option<&Mesh>,
 ) {
     let data = &light.data;
     let position = global_transform.translation();
@@ -284,8 +292,12 @@ fn spawn_lights_for_entity<T: PhotometricData>(
 
     // Spawn luminaire model (apply rotation)
     if light.show_model {
-        let mesh = luminaire_mesh(data);
-        let material = luminaire_material(light_color);
+        // (the product's own 3D model when the host has one, else a box
+        // of the file's dimensions)
+        let (mesh, material) = match body {
+            Some(body) => (body.clone(), luminaire_body_material()),
+            None => (luminaire_mesh(data), luminaire_material(light_color)),
+        };
 
         commands.spawn((
             Mesh3d(meshes.add(mesh)),

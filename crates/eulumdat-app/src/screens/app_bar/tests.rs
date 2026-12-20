@@ -533,3 +533,172 @@ fn the_luminaire_as_a_gldf() {
         assert!(!gldf.embedded_files.is_empty(), "{id}");
     }
 }
+
+/// The Demo's GLDF and L3D files open in their editors and leave the Demo
+/// the Demo.
+#[cfg(feature = "gldf")]
+#[test]
+fn the_demo_gldf_and_l3d() {
+    let app = AppCtx::new();
+    let mut s = bar(&app);
+    assert_eq!(
+        items(&s, "project")
+            .iter()
+            .filter(|o| o.key.starts_with("demo_file:"))
+            .count(),
+        2
+    );
+    pick(&mut s, "project", "demo_file:pendant-gldf");
+    let went: Vec<String> = s
+        .take_effects()
+        .iter()
+        .filter_map(|e| match e {
+            Effect::Navigate { route, .. } => Some(route.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(went, ["gldf"]);
+    // its variant is the luminaire in work, the model its body
+    let l = app.luminaire().expect("the variant's luminaire");
+    assert!(l.body.is_some(), "the L3D model as the body");
+    assert!((l.ldt.luminous_flux() - 2000.0).abs() < 400.0);
+    pick(&mut s, "project", "demo_file:pendant-l3d");
+    let went = s
+        .take_effects()
+        .iter()
+        .any(|e| matches!(e, Effect::Navigate { route, .. } if route == "l3d"));
+    assert!(went);
+    assert!(title(&s, "project").contains("Demo project"));
+}
+
+/// The demo GLDF meets the schema it names, and its model is a drawable one.
+#[cfg(feature = "gldf")]
+#[test]
+fn the_demo_gldf_is_valid() {
+    let f = crate::demo::FILES[0];
+    let gldf = gldf_rs::EditableGldf::from_buf(f.bytes.to_vec()).expect("reads");
+    for schema in [
+        gldf_rs::GldfSchemaVersion::Rc3,
+        gldf_rs::GldfSchemaVersion::Rc4,
+    ] {
+        let report = gldf_rs_editor::validation_report(&gldf.product, &gldf.embedded_files, schema);
+        assert!(
+            report.errors.is_empty() && report.xsd.is_empty(),
+            "{schema:?}: {:?} {:?}",
+            report.errors,
+            report.xsd
+        );
+    }
+    let l3d = crate::demo::FILES[1];
+    let source = eulumdat_scene::l3d::mesh_source_from_l3d(l3d.bytes).expect("a model");
+    assert!(eulumdat_scene::mesh::LuminaireMesh::from_source(&source).is_some());
+}
+
+/// The GLDF, 3D variant and L3D editors open with the Demo files when
+/// nothing is loaded, and leave an open document and the luminaire alone.
+#[cfg(feature = "gldf")]
+#[test]
+fn editors_start_empty_and_take_the_demo_on_demand() {
+    use gldf_rs_app::screens::{gldf, l3d};
+    let app = crate::app::AppCtx::default();
+    let env = crate::ui::Env::new("en").in_app(&app);
+    // opened plainly: nothing in them
+    for route in ["l3d", "gldf", "gldf-3d-panel"] {
+        drop(crate::screens::open(route, env.clone(), &Vec::new()).expect(route));
+    }
+    assert!(l3d::l3d_doc_of(&env).lock().unwrap().state.is_none());
+    assert!(!gldf::doc_of(&env).lock().unwrap().open);
+    // asked for by a link
+    let demo = vec![("demo".to_string(), "1".to_string())];
+    drop(crate::screens::open("l3d", env.clone(), &demo).expect("l3d editor"));
+    assert!(l3d::l3d_doc_of(&env).lock().unwrap().state.is_some());
+    assert!(!gldf::doc_of(&env).lock().unwrap().open);
+    drop(crate::screens::open("gldf", env.clone(), &demo).expect("gldf editor"));
+    {
+        let doc = gldf::doc_of(&env);
+        let d = doc.lock().unwrap();
+        assert!(d.open);
+        assert_eq!(d.name, "demo_pendant.gldf");
+    }
+    // a document open stays
+    let rev = gldf::doc_of(&env).lock().unwrap().rev;
+    let _ = crate::screens::open("gldf-3d-panel", env.clone(), &demo);
+    assert_eq!(gldf::doc_of(&env).lock().unwrap().rev, rev);
+}
+
+/// The Demo GLDF's variants: each has its own light and its model in its
+/// housing colour.
+#[cfg(feature = "gldf")]
+#[test]
+fn the_demo_gldf_has_variants() {
+    use gldf_rs_app::screens::gldf;
+    let app = crate::app::AppCtx::default();
+    let env = crate::ui::Env::new("en").in_app(&app);
+    crate::demo::fill_empty_editor(&env, "gldf");
+    let doc = gldf::doc_of(&env);
+    let d = doc.lock().unwrap();
+    let mut seen = Vec::new();
+    for i in 0..5 {
+        let l = gldf::variant_luminaire(&d.state, i).unwrap_or_else(|| panic!("variant {i}"));
+        assert!(l.body.is_some(), "variant {i}: its model");
+        let flux = l.ldt.luminous_flux();
+        let cct = l.ldt.lamp_sets[0].color_appearance.clone();
+        let peak = l.ldt.max_intensity();
+        seen.push((
+            flux.round() as i64,
+            cct,
+            peak.round() as i64,
+            l.body.clone(),
+        ));
+    }
+    let fluxes: Vec<i64> = seen.iter().map(|s| s.0).collect();
+    assert_eq!(fluxes, [2000, 2400, 1600, 1900, 1800]);
+    let ccts: Vec<&str> = seen.iter().map(|s| s.1.as_str()).collect();
+    assert_eq!(ccts, ["3000K", "4000K", "2700K", "4000K", "2700K"]);
+    // narrow beams peak far higher than the wide ones
+    assert!(seen[2].2 > 2 * seen[0].2 && seen[3].2 > 2 * seen[1].2);
+    // a model per housing colour and light colour: all five differ
+    for i in 0..5 {
+        for j in i + 1..5 {
+            assert_ne!(seen[i].3, seen[j].3, "variants {i} and {j}");
+        }
+    }
+}
+
+/// A build that loads and keeps the work itself takes the File and Project
+/// menus away (`tools.hide`); About stays within reach.
+#[test]
+fn the_menus_hidden_by_the_config() {
+    use crate::config::{self, Config, FILE_MENU, PROJECT_MENU};
+    let mut c = Config::default();
+    c.tools.hide = vec![FILE_MENU.into(), PROJECT_MENU.into()];
+    config::with(c, || {
+        let app = AppCtx::new();
+        let mut s = bar(&app);
+        assert!(s.table().get("file").is_none());
+        assert!(s.table().get("project").is_none());
+        assert!(s.table().get("language").is_some());
+        assert!(
+            s.table().problems().is_empty(),
+            "{:?}",
+            s.table().problems()
+        );
+        s.dispatch(UiEvent::new(
+            "about_app",
+            EventKind::Press {
+                item: String::new(),
+            },
+        ));
+        assert!(s.table().get("about").is_some());
+        assert!(
+            s.table().problems().is_empty(),
+            "{:?}",
+            s.table().problems()
+        );
+    });
+    // as usual: both menus, no button of its own
+    let app = AppCtx::new();
+    let s = bar(&app);
+    assert!(s.table().get("file").is_some() && s.table().get("project").is_some());
+    assert!(s.table().get("about_app").is_none());
+}

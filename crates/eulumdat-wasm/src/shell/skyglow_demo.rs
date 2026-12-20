@@ -203,7 +203,7 @@ pub fn SkyglowDemo() -> impl IntoView {
     };
 
     view! {
-        <div style="width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; background: #0a0a1a; overflow: hidden;">
+        <div style="width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; background: var(--view-background, #0a0a1a); overflow: hidden;">
             <canvas
                 id="skyglow-canvas"
                 style="width: 100%; height: 100%; display: block; touch-action: none;"
@@ -214,7 +214,7 @@ pub fn SkyglowDemo() -> impl IntoView {
                     <div style="
                         position: absolute; top: 0; left: 0; right: 0; bottom: 0;
                         display: flex; flex-direction: column; align-items: center; justify-content: center;
-                        background: rgba(5,5,20,0.95); color: white; cursor: pointer;
+                        background: var(--view-chrome, rgba(5,5,20,0.95)); color: var(--view-text, white); cursor: pointer;
                     " on:click=start_loading>
                         <div style="font-size: 14px; text-transform: uppercase; letter-spacing: 4px; color: #6ab0ff; margin-bottom: 12px;">
                             "Skyglow"
@@ -222,7 +222,7 @@ pub fn SkyglowDemo() -> impl IntoView {
                         <div style="font-size: 28px; font-weight: 300; margin-bottom: 8px;">
                             "Darkness Preservation Simulator"
                         </div>
-                        <div style="font-size: 14px; color: #777; margin-bottom: 32px;">
+                        <div style="font-size: 14px; color: var(--view-text-muted, #777); margin-bottom: 32px;">
                             "Interactive light pollution analysis with photometric data"
                         </div>
                         <button style="
@@ -232,7 +232,7 @@ pub fn SkyglowDemo() -> impl IntoView {
                             cursor: pointer; letter-spacing: 1px;
                             transition: all 0.2s;
                         ">"Launch Demo"</button>
-                        <div style="margin-top: 24px; font-size: 12px; color: #555;">
+                        <div style="margin-top: 24px; font-size: 12px; color: var(--view-text-muted, #555);">
                             "Bistro Exterior scene \u{00b7} ~25 MB download \u{00b7} WebGPU recommended (WebGL2 fallback available)"
                         </div>
                     </div>
@@ -242,17 +242,17 @@ pub fn SkyglowDemo() -> impl IntoView {
                     <div style="
                         position: absolute; top: 0; left: 0; right: 0; bottom: 0;
                         display: flex; flex-direction: column; align-items: center; justify-content: center;
-                        background: rgba(5,5,20,0.95); color: white;
+                        background: var(--view-chrome, rgba(5,5,20,0.95)); color: var(--view-text, white);
                     ">
                         <div class="spinner" style="
                             width: 40px; height: 40px; border: 2px solid #222;
                             border-top-color: #6ab0ff; border-radius: 50%;
                             animation: spin 1s linear infinite;
                         "></div>
-                        <div style="margin-top: 20px; font-size: 16px; color: #aaa;">
+                        <div style="margin-top: 20px; font-size: 16px; color: var(--view-text-muted, #aaa);">
                             "Loading Skyglow Demo..."
                         </div>
-                        <div style="margin-top: 8px; font-size: 12px; color: #555;">
+                        <div style="margin-top: 8px; font-size: 12px; color: var(--view-text-muted, #555);">
                             "Probing WebGPU and downloading scene assets"
                         </div>
                     </div>
@@ -311,7 +311,7 @@ pub fn SkyglowDemo() -> impl IntoView {
                             // Bottom controls hint.
                             <div style="
                                 position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
-                                background: rgba(0,0,0,0.5); color: #888; padding: 6px 14px;
+                                background: var(--view-overlay, rgba(0,0,0,0.5)); color: var(--view-text-muted, #888); padding: 6px 14px;
                                 border-radius: 4px; font-size: 11px; pointer-events: none;
                             ">
                                 "WASD: move \u{00b7} Right-click: look \u{00b7} Space: toggle mode \u{00b7} R: reset"
@@ -324,12 +324,12 @@ pub fn SkyglowDemo() -> impl IntoView {
                     <div style="
                         position: absolute; top: 0; left: 0; right: 0; bottom: 0;
                         display: flex; flex-direction: column; align-items: center; justify-content: center;
-                        background: rgba(5,5,20,0.95); color: white;
+                        background: var(--view-chrome, rgba(5,5,20,0.95)); color: var(--view-text, white);
                     ">
                         <div style="font-size: 18px; color: #ff6b6b; margin-bottom: 12px;">
                             "Failed to load Skyglow Demo"
                         </div>
-                        <div style="font-size: 12px; color: #666; max-width: 400px; text-align: center;">
+                        <div style="font-size: 12px; color: var(--view-text-muted, #666); max-width: 400px; text-align: center;">
                             {move || error_msg.get().unwrap_or_default()}
                         </div>
                         <button
@@ -433,7 +433,7 @@ pub(crate) fn render_webgpu_missing(hint: BrowserHint) -> impl IntoView {
         <div style="
             position: absolute; top: 0; left: 0; right: 0; bottom: 0;
             display: flex; flex-direction: column; align-items: center; justify-content: center;
-            background: rgba(5,5,20,0.97); color: white; padding: 24px;
+            background: var(--view-chrome, rgba(5,5,20,0.97)); color: var(--view-text, white); padding: 24px;
             text-align: center;
         ">
             <div style="font-size: 14px; text-transform: uppercase; letter-spacing: 4px; color: #6ab0ff; margin-bottom: 12px;">
@@ -442,14 +442,14 @@ pub(crate) fn render_webgpu_missing(hint: BrowserHint) -> impl IntoView {
             <div style="font-size: 22px; font-weight: 300; margin-bottom: 24px; max-width: 600px;">
                 {title}
             </div>
-            <div style="font-size: 13px; color: #888; max-width: 500px; margin-bottom: 20px; line-height: 1.6;">
-                "This 3D demo needs " <strong style="color: #aaa">"WebGPU"</strong>
-                " (preferred) or " <strong style="color: #aaa">"WebGL2"</strong>
+            <div style="font-size: 13px; color: var(--view-text-muted, #888); max-width: 500px; margin-bottom: 20px; line-height: 1.6;">
+                "This 3D demo needs " <strong style="color: var(--view-text-muted, #aaa)">"WebGPU"</strong>
+                " (preferred) or " <strong style="color: var(--view-text-muted, #aaa)">"WebGL2"</strong>
                 ". Neither was available in your browser/GPU/driver combination."
             </div>
             <ol style="
                 text-align: left; max-width: 500px; margin: 0 0 24px;
-                padding-left: 20px; color: #ccc; font-size: 14px; line-height: 1.8;
+                padding-left: 20px; color: var(--view-text-muted, #ccc); font-size: 14px; line-height: 1.8;
             ">
                 {steps.into_iter().map(|s| view! { <li>{s}</li> }).collect_view()}
             </ol>
@@ -469,13 +469,13 @@ pub(crate) fn render_webgpu_missing(hint: BrowserHint) -> impl IntoView {
                     href=alt_url
                     style="
                         padding: 10px 22px; font-size: 13px;
-                        background: transparent; color: #888;
+                        background: transparent; color: var(--view-text-muted, #888);
                         border: 1px solid #555; border-radius: 4px;
                         text-decoration: none; letter-spacing: 0.5px;
                     "
                 >"Try the 2D goniosim demo instead"</a>
             </div>
-            <div style="margin-top: 28px; font-size: 11px; color: #555;">
+            <div style="margin-top: 28px; font-size: 11px; color: var(--view-text-muted, #555);">
                 "The rest of the eulumdat editor (file open, diagrams, validation, street designer) works fine on every browser."
             </div>
         </div>

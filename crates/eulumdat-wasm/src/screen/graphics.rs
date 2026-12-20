@@ -1079,7 +1079,10 @@ pub(crate) fn view(r: &Renderer, cell: &Cell) -> AnyView {
     let picture = {
         let r = r.clone();
         move || match base.get().and_then(|b| r.resource(&b.id)) {
-            Some(Resource::Text { mime, text }) if mime == "image/svg+xml" => text,
+            // (a picture wears the page's theme: `picture_theme`)
+            Some(Resource::Text { mime, text }) if mime == "image/svg+xml" => {
+                eulumdat_app::picture_theme::wear(&text, super::page_dark())
+            }
             Some(picture @ Resource::Bytes { .. }) => {
                 format!(
                     "<img alt=\"\" draggable=\"false\" src=\"{}\">",

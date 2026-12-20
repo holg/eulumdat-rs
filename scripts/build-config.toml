@@ -112,6 +112,11 @@ url = "https://candelabra.eu/"
 target = "iesna.eu:/var/www/iesna.eu/html/"
 # Additional rsync flags (never use --delete!)
 rsync_flags = "-avz"
+# After a deploy: check the site as its visitors get it (run.py --deployed: its
+# config and theme, every tool opens, every colour from the theme). The site is
+# only read. Empty = no check. A site behind a login: give it in the environment
+# instead (DEPLOY_CHECK_SITE=https://user:password@host/path); DEPLOY_CHECK=0 skips.
+check_site = "https://candelabra.eu"
 
 [deploy.local]
 # Local server settings

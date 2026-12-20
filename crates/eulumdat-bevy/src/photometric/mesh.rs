@@ -174,6 +174,27 @@ pub fn luminaire_mesh<T: PhotometricData>(data: &T) -> Mesh {
     }
 }
 
+/// The luminaire's own body (a product's 3D model), drawn in place of the
+/// box of [`luminaire_mesh`]: in the luminaire's frame (Y up, light leaving
+/// along −Y, the photometric centre at the origin), with a colour per
+/// vertex. A host sets it; without it, or with `mesh: None`, the box.
+#[derive(Resource, Default, Clone)]
+pub struct LuminaireBody {
+    pub mesh: Option<Mesh>,
+}
+
+/// The material of a [`LuminaireBody`]: its vertex colours, matt.
+pub fn luminaire_body_material() -> StandardMaterial {
+    StandardMaterial {
+        base_color: Color::WHITE,
+        metallic: 0.1,
+        perceptual_roughness: 0.6,
+        double_sided: true,
+        cull_mode: None,
+        ..default()
+    }
+}
+
 /// Create a material for the luminaire model.
 ///
 /// Returns a semi-emissive metallic material that glows with the light color.

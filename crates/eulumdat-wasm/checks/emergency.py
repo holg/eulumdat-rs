@@ -118,7 +118,7 @@ def designer():
           and p.ev(VALUE("emergency/luminaire")) == "route" and p.ev(VALUE("emergency/flux")) == "180", p.ev(TEXT("emergency/routes/r0/name")))
     check("what the luminaire reaches at its height", "15.2" in p.ev(TEXT("emergency/spacing_note")), p.ev(TEXT("emergency/spacing_note")))
     drawn = p.ev(f"""(() => {{ const h = {PLAN}; if (!h) return [0, 0];
-        return [h.querySelectorAll('polygon[fill="#00924a"]').length, [...h.querySelectorAll('text')].filter(t => t.textContent === 'E').length]; }})()""")
+        return [h.querySelectorAll('polygon[fill*="#00924a"]').length, [...h.querySelectorAll('text')].filter(t => t.textContent === 'E').length]; }})()""")
     check("the plan draws the route's band and a square per luminaire", drawn == [1, 11], str(drawn))
     check("the link keeps the settings", wait(p, f"{HASH}.includes('em=1&eml=route&emstd=en1838&emr=19.50,3.75;5.00,3.75;5.00,14.50~2.00&emp=fe:15.00,7.40,270_')", 8), p.ev(HASH)[-260:])
     check("the report of the emergency lighting alone is offered", p.ev("(document.querySelector('.interior-em-report') || {innerText: ''}).innerText.includes('EN 1838:2013')"))

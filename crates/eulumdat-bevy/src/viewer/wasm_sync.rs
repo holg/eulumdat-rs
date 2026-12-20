@@ -125,6 +125,50 @@ pub fn load_default_ldc() -> Option<Eulumdat> {
     }
 }
 
+/// The luminaire's 3D body the editor left in the browser's storage:
+/// `eulumdat_body_timestamp` says when it changed, `eulumdat_current_body`
+/// holds its triangles (base64 of [`super::body::bytes_of_tris`]; absent =
+/// no body).
+#[derive(Resource, Default)]
+pub struct BodyTimestamp(pub String);
+
+/// Poll localStorage for another 3D body of the luminaire.
+#[cfg(all(target_arch = "wasm32", feature = "wasm-sync"))]
+pub fn poll_body_changes(world: &mut World) {
+    let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else {
+        return;
+    };
+    let stamp = storage
+        .get_item("eulumdat_body_timestamp")
+        .ok()
+        .flatten()
+        .unwrap_or_default();
+    if world
+        .get_resource::<BodyTimestamp>()
+        .is_some_and(|seen| seen.0 == stamp)
+    {
+        return;
+    }
+    world.insert_resource(BodyTimestamp(stamp));
+    let tris = storage
+        .get_item("eulumdat_current_body")
+        .ok()
+        .flatten()
+        .and_then(|text| web_sys::window()?.atob(&text).ok())
+        .map(|binary| {
+            let bytes: Vec<u8> = binary.chars().map(|c| c as u32 as u8).collect();
+            super::body::tris_of_bytes(&bytes)
+        });
+    web_sys::console::log_1(
+        &format!(
+            "[Bevy] luminaire body: {} triangles",
+            tris.as_ref().map_or(0, Vec::len)
+        )
+        .into(),
+    );
+    super::body::set_body(world, tris.as_deref());
+}
+
 /// Poll localStorage for LDT changes.
 #[cfg(feature = "wasm-sync")]
 #[allow(unused_mut, unused_variables)]

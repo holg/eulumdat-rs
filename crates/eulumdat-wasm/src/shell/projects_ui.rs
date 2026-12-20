@@ -436,7 +436,7 @@ impl ProjectsCtx {
                 })
                 .collect();
             super::file_handler::download_file(
-                &format!("{safe}{}", projects::FILE_SUFFIX),
+                &eulumdat_app::config::get().project_file(&safe),
                 &json,
                 "application/json",
             );

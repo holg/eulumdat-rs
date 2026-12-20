@@ -188,6 +188,9 @@ def run():
 
 
 if __name__ == "__main__":
+    if not browser.LOCAL:
+        print("skip: this check rewrites the build's own pages; it runs on the local build only")
+        sys.exit(0)
     browser.ensure_site()
     kept = {}
     for name in FILES:

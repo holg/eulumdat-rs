@@ -2439,6 +2439,26 @@ if [[ "$ACTION" == "deploy" ]]; then
     echo ""
     echo "Deploy complete!"
 
+    # The site as its visitors get it now: its own config and theme held against this
+    # checkout, every offered tool opened, every colour from the theme
+    # (crates/eulumdat-wasm/checks/run.py --deployed). The site is only read.
+    # Which site: DEPLOY_CHECK_SITE in the environment (a login as
+    # https://user:password@host/path stays out of this file), else [deploy] check_site;
+    # neither = no check. DEPLOY_CHECK=0 skips it.
+    CHECK_AT="${DEPLOY_CHECK_SITE:-$(toml_get "deploy.check_site" "")}"
+    if [[ -n "$CHECK_AT" && "${DEPLOY_CHECK:-1}" != "0" ]]; then
+        echo ""
+        echo "=== Checking the deployed site ==="
+        if CHECK_SITE="${CHECK_AT%/}" python3 "$ROOT_DIR/crates/eulumdat-wasm/checks/run.py" --deployed; then
+            echo "The deployed site passes its checks."
+        else
+            echo ""
+            echo "WARNING: the deployed site fails its checks (logs: tmp/checks/deployed.log, theme_sweep.log)."
+            echo "The deploy itself is done; nothing was rolled back."
+            exit 2
+        fi
+    fi
+
 elif [[ "$ACTION" == "serve" ]]; then
     echo ""
     echo "=== Starting local server on port $LOCAL_PORT ==="

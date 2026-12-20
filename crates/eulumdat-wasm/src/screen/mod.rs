@@ -613,6 +613,14 @@ fn through_json<T: serde::Serialize + serde::de::DeserializeOwned>(value: &T) ->
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("wire mode: {e} in {text}"))
 }
 
+/// Whether the page wears its dark appearance now.
+pub(crate) fn page_dark() -> bool {
+    web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| d.query_selector(".theme-dark").ok().flatten())
+        .is_some()
+}
+
 /// Where a screen runs in this page: the app's language and appearance,
 /// today's date.
 pub fn web_env(lang: &str, locale: Arc<eulumdat_i18n::Locale>, dark: bool) -> Env {

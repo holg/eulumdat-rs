@@ -144,6 +144,9 @@ pub struct ScreenSession {
     /// An effect a host in Rust answers itself (true = done, the shell
     /// does not get it).
     effect_hook: Mutex<Option<EffectHook>>,
+    /// Pro is sold in this shell and not bought (`eulumdat_app::tier`): a
+    /// paid tool's save, share and report lead to the Pro screen.
+    selling: std::sync::atomic::AtomicBool,
 }
 
 impl ScreenSession {
@@ -169,8 +172,18 @@ impl ScreenSession {
                 observer: Mutex::new(None),
                 after: Mutex::new(None),
                 effect_hook: Mutex::new(None),
+                selling: std::sync::atomic::AtomicBool::new(false),
             }
         })
+    }
+
+    /// Whether Pro is sold and not bought here (from the screen's `env`).
+    fn sells(self: Arc<Self>, env: &Env) -> Arc<Self> {
+        self.selling.store(
+            eulumdat_app::tier::selling(env),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        self
     }
 
     /// A screen with its model (a fragment whose host brings the state).
@@ -201,10 +214,15 @@ impl ScreenSession {
             return;
         }
         let hook = self.effect_hook.lock().unwrap();
+        let selling = self.selling.load(std::sync::atomic::Ordering::Relaxed);
+        let route = inner.session.route();
         for effect in fresh {
-            if !hook.as_ref().is_some_and(|h| h(&effect)) {
-                inner.effects.push(effect);
+            if hook.as_ref().is_some_and(|h| h(&effect)) {
+                continue;
             }
+            // (a paid tool's output where Pro is not bought: the Pro screen)
+            let effect = eulumdat_app::tier::gated(selling, route, &effect).unwrap_or(effect);
+            inner.effects.push(effect);
         }
     }
 
@@ -413,6 +431,10 @@ impl ScreenSession {
     /// gives the reply.
     pub fn set_env(&self, env: String) -> Result<String, CandelabraError> {
         let env = env_from_json(&env)?;
+        self.selling.store(
+            eulumdat_app::tier::selling(&env),
+            std::sync::atomic::Ordering::Relaxed,
+        );
         let mut inner = self.inner.lock().unwrap();
         let patch = inner.session.set_env(env);
         merge(&mut inner.waiting, patch);
@@ -677,8 +699,9 @@ pub fn open_screen(
 ) -> Result<Arc<ScreenSession>, CandelabraError> {
     let env = env_from_json(&env)?;
     let pairs = link_pairs(&link);
+    let sells = env.clone();
     eulumdat_app::screens::open(&route, env, &pairs)
-        .map(ScreenSession::new)
+        .map(|session| ScreenSession::new(session).sells(&sells))
         .ok_or(CandelabraError::InvalidInput {
             field: "route".into(),
             message: route,

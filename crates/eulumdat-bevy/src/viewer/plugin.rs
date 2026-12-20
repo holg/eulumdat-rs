@@ -115,6 +115,8 @@ impl Plugin for EulumdatViewerPlugin {
                     super::wasm_sync::poll_ldt_changes,
                     super::wasm_sync::poll_viewer_settings_changes,
                     super::wasm_sync::poll_designer_changes,
+                    #[cfg(target_arch = "wasm32")]
+                    super::wasm_sync::poll_body_changes,
                     sync_ldt_to_light,
                     ApplyDeferred,
                     sync_viewer_to_lights,

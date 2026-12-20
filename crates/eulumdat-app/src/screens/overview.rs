@@ -71,20 +71,70 @@ pub enum Layout {
     /// The AEC columns with the number of lamps; isocandela, polar,
     /// isolux, BUG.
     Alternative,
+    /// A layout of the site's own (`overview.layouts` in
+    /// `candelabra.config.json`), by its place there.
+    Own(usize),
 }
 
 impl Layout {
     pub const ALL: [Layout; 3] = [Layout::Standard, Layout::Aec, Layout::Alternative];
 
-    pub fn key(self) -> &'static str {
+    /// The layouts the site offers: the built-in ones it keeps, then its
+    /// own. Never none (the standard one where nothing is left).
+    pub fn offered() -> Vec<Layout> {
+        let config = crate::config::get();
+        let mut all: Vec<Layout> = Self::ALL
+            .into_iter()
+            .filter(|l| config.overview.offers(&l.key()))
+            .collect();
+        all.extend((0..config.overview.layouts.len()).map(Layout::Own));
+        if all.is_empty() {
+            all.push(Layout::Standard);
+        }
+        all
+    }
+
+    /// The layout a visit starts with that kept none.
+    pub fn first() -> Layout {
+        let offered = Self::offered();
+        let wanted = Self::from_key(crate::config::get().overview.layout.trim());
+        if offered.contains(&wanted) {
+            wanted
+        } else {
+            offered[0]
+        }
+    }
+
+    /// The site's own layout, when this is one (and the site still has it).
+    fn own(self) -> Option<crate::config::ListLayout> {
         match self {
-            Layout::Standard => "default",
-            Layout::Aec => "aec",
-            Layout::Alternative => "alternative",
+            Layout::Own(i) => crate::config::get().overview.layouts.get(i).cloned(),
+            _ => None,
+        }
+    }
+
+    /// `default`, `aec`, `alternative`, or the name of a layout of the
+    /// site's own.
+    pub fn key(self) -> String {
+        match self {
+            Layout::Standard => "default".into(),
+            Layout::Aec => "aec".into(),
+            Layout::Alternative => "alternative".into(),
+            Layout::Own(_) => self
+                .own()
+                .map_or_else(|| "default".into(), |l| l.name.trim().to_string()),
         }
     }
 
     pub fn from_key(key: &str) -> Self {
+        let own = crate::config::get()
+            .overview
+            .layouts
+            .iter()
+            .position(|l| l.name.trim() == key.trim());
+        if let Some(i) = own {
+            return Layout::Own(i);
+        }
         match key.to_ascii_lowercase().as_str() {
             "aec" => Layout::Aec,
             "alternative" => Layout::Alternative,
@@ -98,14 +148,25 @@ impl Layout {
             Layout::Standard => &l.standard,
             Layout::Aec => &l.aec,
             Layout::Alternative => &l.alternative,
+            Layout::Own(_) => return self.key(),
         }
         .clone()
     }
 
     /// The table's columns.
-    fn columns(self) -> &'static [Col] {
-        match self {
-            Layout::Standard => &[
+    fn columns(self) -> Vec<Col> {
+        if let Some(own) = self.own() {
+            let columns: Vec<Col> = own
+                .columns
+                .iter()
+                .filter_map(|k| Col::from_key(k))
+                .collect();
+            if !columns.is_empty() {
+                return columns;
+            }
+        }
+        let columns: &[Col] = match self {
+            Layout::Standard | Layout::Own(_) => &[
                 Col::Name,
                 Col::Cct,
                 Col::Power,
@@ -134,13 +195,29 @@ impl Layout {
                 Col::Bug,
                 Col::Cri,
             ],
-        }
+        };
+        columns.to_vec()
+    }
+
+    /// Whether the diagram sets (overview, beam angles, cone) can be chosen.
+    fn has_sets(self) -> bool {
+        matches!(self, Layout::Aec | Layout::Alternative)
     }
 
     /// The diagrams under the table.
     fn views(self, set: DiagramSet) -> Vec<View> {
+        if crate::config::get().overview.hides("diagrams") {
+            return Vec::new();
+        }
+        if let Some(own) = self.own() {
+            return own
+                .diagrams
+                .iter()
+                .filter_map(|d| View::from_id(d))
+                .collect();
+        }
         match (self, set) {
-            (Layout::Standard, _) => VIEWS.to_vec(),
+            (Layout::Standard | Layout::Own(_), _) => VIEWS.to_vec(),
             (_, DiagramSet::Beam) => vec![View::Beam, View::Beam],
             (_, DiagramSet::Cone) => vec![View::Cone],
             (Layout::Aec, DiagramSet::Overview) => {
@@ -240,7 +317,7 @@ impl Col {
         let c = &t.dashboard.columns;
         let title = match self {
             // (the AEC layouts call it the light distribution)
-            Col::Name if layout != Layout::Standard => &c.light_dist,
+            Col::Name if layout.has_sets() => &c.light_dist,
             Col::Name => &c.name,
             Col::Cct => &c.cct,
             Col::Power => &c.power,
@@ -658,7 +735,8 @@ impl Screen for Overview {
             .or_else(|| get("dashboard"))
             .or_else(|| env.stored(LAYOUT_KEY))
             .map(Layout::from_key)
-            .unwrap_or_default();
+            .filter(|l| Layout::offered().contains(l))
+            .unwrap_or_else(Layout::first);
         let mut overview = Self {
             layout,
             showcase_open: env
@@ -672,6 +750,13 @@ impl Screen for Overview {
     }
 
     fn derive(&mut self, cx: &mut Cx<'_, Self>) {
+        // (the site's layouts can change under a screen that is open: the
+        // admin tries them out)
+        if !Layout::offered().contains(&self.layout) {
+            self.layout = Layout::first();
+            self.sort.clear();
+        }
+        self.sync_cards();
         let (luminaire, sensors, units) = cx.env.app.read(|a| {
             (
                 a.luminaire.clone(),
@@ -769,70 +854,73 @@ impl Screen for Overview {
         ui.screen().title(&t.ui.app_bar.overview);
 
         // ---- what to do with the luminaire in work
-        ui.group("guide", |ui| {
-            ui.heading(&g.title).id("title");
-            ui.hint(&g.step1).id("step");
-            let selected = self
-                .luminaire
-                .as_ref()
-                .map_or_else(|| g.nothing_selected.clone(), display_name);
-            ui.value("selected", g.selected.trim_end_matches(':'), selected)
-                .fact("luminaire", self.luminaire.is_some());
-            let has = self.luminaire.is_some();
-            ui.row(|ui| {
-                ui.button("editor", format!("📈 {}", g.open_editor))
-                    .primary()
-                    .help(&g.open_editor_desc)
-                    .enabled(has)
-                    .on_press(|_, cx| Self::go("diagrams", cx));
-                // (a tool the build leaves out has no button here either)
-                if !title_of("interior").is_empty() {
-                    ui.button("interior", title_of("interior"))
+        let site = crate::config::get();
+        if !site.overview.hides("guide") {
+            ui.group("guide", |ui| {
+                ui.heading(&g.title).id("title");
+                ui.hint(&g.step1).id("step");
+                let selected = self
+                    .luminaire
+                    .as_ref()
+                    .map_or_else(|| g.nothing_selected.clone(), display_name);
+                ui.value("selected", g.selected.trim_end_matches(':'), selected)
+                    .fact("luminaire", self.luminaire.is_some());
+                let has = self.luminaire.is_some();
+                ui.row(|ui| {
+                    ui.button("editor", format!("📈 {}", g.open_editor))
+                        .primary()
+                        .help(&g.open_editor_desc)
                         .enabled(has)
-                        .on_press(|_, cx| Self::go("interior", cx));
-                }
-                // (a tool the build leaves out has no button here either)
-                if !title_of("outdoor").is_empty() {
-                    ui.button("outdoor", title_of("outdoor"))
+                        .on_press(|_, cx| Self::go("diagrams", cx));
+                    // (a tool the build leaves out has no button here either)
+                    if !title_of("interior").is_empty() {
+                        ui.button("interior", title_of("interior"))
+                            .enabled(has)
+                            .on_press(|_, cx| Self::go("interior", cx));
+                    }
+                    // (a tool the build leaves out has no button here either)
+                    if !title_of("outdoor").is_empty() {
+                        ui.button("outdoor", title_of("outdoor"))
+                            .enabled(has)
+                            .on_press(|_, cx| Self::go("outdoor", cx));
+                    }
+                    // (a tool the build leaves out has no button here either)
+                    if !title_of("street").is_empty() {
+                        ui.button("street", title_of("street"))
+                            .enabled(has)
+                            .on_press(|_, cx| Self::go("street", cx));
+                    }
+                    if env.has(crate::screens::interior::CAP_LIGHT_SCENE) {
+                        ui.button("light_scene", format!("💡 {}", g.light_scene))
+                            .help(&g.light_scene_desc)
+                            .enabled(has)
+                            .on_press(|_, cx| Self::go(crate::screens::catalog::LIGHT_SCENE, cx));
+                    }
+                    ui.button("compare", format!("↔️ {}", g.compare))
+                        .help(&g.compare_hint)
                         .enabled(has)
-                        .on_press(|_, cx| Self::go("outdoor", cx));
-                }
-                // (a tool the build leaves out has no button here either)
-                if !title_of("street").is_empty() {
-                    ui.button("street", title_of("street"))
-                        .enabled(has)
-                        .on_press(|_, cx| Self::go("street", cx));
-                }
-                if env.has(crate::screens::interior::CAP_LIGHT_SCENE) {
-                    ui.button("light_scene", format!("💡 {}", g.light_scene))
-                        .help(&g.light_scene_desc)
-                        .enabled(has)
-                        .on_press(|_, cx| Self::go(crate::screens::catalog::LIGHT_SCENE, cx));
-                }
-                ui.button("compare", format!("↔️ {}", g.compare))
-                    .help(&g.compare_hint)
-                    .enabled(has)
-                    .on_press(|_, cx| Self::go("compare", cx));
-                let pdf = if self.report_busy {
-                    t.ui.header.generating_pdf.clone()
-                } else {
-                    format!("📄 {}", g.pdf)
-                };
-                ui.button("report", pdf)
-                    .enabled(has && !self.report_busy)
-                    .on_press(|m, cx| {
-                        if let Some(l) = &m.luminaire {
-                            m.report_busy = true;
-                            cx.effect(Effect::Report {
-                                name: format!("{}.pdf", crate::screens::app_bar::file_base(l)),
-                                typst: REPORT_TYPST.to_string(),
-                            });
-                        }
-                    });
-            })
-            .wrap()
-            .id("actions");
-        });
+                        .on_press(|_, cx| Self::go("compare", cx));
+                    let pdf = if self.report_busy {
+                        t.ui.header.generating_pdf.clone()
+                    } else {
+                        format!("📄 {}", g.pdf)
+                    };
+                    ui.button("report", pdf)
+                        .enabled(has && !self.report_busy)
+                        .on_press(|m, cx| {
+                            if let Some(l) = &m.luminaire {
+                                m.report_busy = true;
+                                cx.effect(Effect::Report {
+                                    name: format!("{}.pdf", crate::screens::app_bar::file_base(l)),
+                                    typst: REPORT_TYPST.to_string(),
+                                });
+                            }
+                        });
+                })
+                .wrap()
+                .id("actions");
+            });
+        }
         let rev = self
             .luminaire
             .as_ref()
@@ -842,54 +930,64 @@ impl Screen for Overview {
         });
 
         // ---- every tool, like the landing page shows them
-        self.showcase(ui, &tools, env);
+        if !site.overview.hides("showcase") {
+            self.showcase(ui, &tools, env);
+        }
 
         // ---- the luminaires at hand
         ui.section("luminaires", &t.dashboard.projects.luminaires_title, |ui| {
-            self.project_bar(ui);
-            ui.row(|ui| {
-                ui.choice(
-                    "layout",
-                    "",
-                    self.layout.key(),
-                    Layout::ALL
-                        .iter()
-                        .map(|l| crate::ui::Opt::new(l.key(), l.label(t)))
-                        .collect(),
-                )
-                .segmented()
-                .hook("overview-layout")
-                .on_change(|m, key, cx| {
-                    m.layout = Layout::from_key(key);
-                    // (a sort by a column the layout has not is dropped)
-                    if !m.layout.columns().iter().any(|c| c.key() == m.sort) {
-                        m.sort.clear();
+            if !site.hides(crate::config::PROJECT_MENU) {
+                self.project_bar(ui);
+            }
+            let offered = Layout::offered();
+            let switch = offered.len() > 1 && !site.overview.hides("layout-switch");
+            if switch || self.layout.has_sets() {
+                ui.row(|ui| {
+                    if switch {
+                        ui.choice(
+                            "layout",
+                            "",
+                            &self.layout.key(),
+                            offered
+                                .iter()
+                                .map(|l| crate::ui::Opt::new(l.key(), l.label(t)))
+                                .collect(),
+                        )
+                        .segmented()
+                        .hook("overview-layout")
+                        .on_change(|m, key, cx| {
+                            m.layout = Layout::from_key(key);
+                            // (a sort by a column the layout has not is dropped)
+                            if !m.layout.columns().iter().any(|c| c.key() == m.sort) {
+                                m.sort.clear();
+                            }
+                            m.sync_cards();
+                            cx.store(LAYOUT_KEY, Some(&m.layout.key()));
+                        });
                     }
-                    m.sync_cards();
-                    cx.store(LAYOUT_KEY, Some(m.layout.key()));
-                });
-                if self.layout != Layout::Standard {
-                    ui.choice(
-                        "diagram_set",
-                        "",
-                        self.set.key(),
-                        DiagramSet::ALL
-                            .iter()
-                            .map(|d| crate::ui::Opt::new(d.key(), d.label(t)))
-                            .collect(),
-                    )
-                    .chips()
-                    .on_change(|m, key, _| {
-                        m.set = DiagramSet::ALL
-                            .into_iter()
-                            .find(|d| d.key() == key)
-                            .unwrap_or_default();
-                        m.sync_cards();
-                    });
-                }
-            })
-            .wrap()
-            .id("layouts");
+                    if self.layout.has_sets() {
+                        ui.choice(
+                            "diagram_set",
+                            "",
+                            self.set.key(),
+                            DiagramSet::ALL
+                                .iter()
+                                .map(|d| crate::ui::Opt::new(d.key(), d.label(t)))
+                                .collect(),
+                        )
+                        .chips()
+                        .on_change(|m, key, _| {
+                            m.set = DiagramSet::ALL
+                                .into_iter()
+                                .find(|d| d.key() == key)
+                                .unwrap_or_default();
+                            m.sync_cards();
+                        });
+                    }
+                })
+                .wrap()
+                .id("layouts");
+            }
             let columns: Vec<Column> = self
                 .layout
                 .columns()
@@ -1027,6 +1125,9 @@ impl Screen for Overview {
 
         // ---- the sensors at hand
         let pm = &t.dashboard.projects;
+        if site.overview.hides("sensors") {
+            return;
+        }
         ui.section("sensors", &pm.sensors_title, |ui| {
             if self.sensors.is_empty() {
                 ui.hint(&t.ui.sensor.none).id("empty");

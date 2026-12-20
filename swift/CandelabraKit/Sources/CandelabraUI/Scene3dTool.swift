@@ -18,7 +18,7 @@ public struct Scene3dToolView: View {
         ToolSplit(panel: panel) {
             BevyPicture(
                 make: { ptr, w, h, s in
-                    try BevyView.scene3d(view: ptr, width: w, height: h, scale: s, options: "")
+                    try BevyView.scene3d(view: ptr, width: w, height: h, scale: s, options: DeviceGPU.bevyOptions)
                 },
                 onFrame: { [session = panel.session] bevy, frame in
                     // six times a second at 60 frames

@@ -59,6 +59,22 @@ pub mod intent {
 /// sensors (sensor LDT, SensXML) and spectra to attach (SPD, SPDX, CSV).
 pub const OPENS: [&str; 7] = [".ldt", ".ies", ".xml", ".json", ".spd", ".spdx", ".csv"];
 
+/// The theme editor's route (a demonstration of `theme.css`).
+const THEME_EDITOR: &str = <super::theme::ThemeEditor as crate::ui::Screen>::ROUTE;
+
+/// The name `candelabra.config.json` leaves the API documentation's menu
+/// entry out by (`tools.hide`).
+const API_DOCS: &str = "api-docs";
+
+/// The calculation API's documentation page (Swagger UI): beside the
+/// endpoint the config names for product suggestions
+/// (`products.suggest`: `…/api/v1/catalogs/<id>/suggest`).
+pub fn api_docs(config: &crate::config::Config) -> Option<String> {
+    let suggest = config.products.suggest.trim();
+    let at = suggest.find("/api/v1/")?;
+    Some(format!("{}/api/v1/docs/", &suggest[..at]))
+}
+
 /// The source code.
 pub const SOURCE_URL: &str = "https://github.com/holg/eulumdat-rs";
 
@@ -296,7 +312,7 @@ impl AppBar {
             "project_file" => {
                 if let Some((_, name)) = &self.project {
                     cx.effect(Effect::SaveFile {
-                        name: format!("{}{}", name.trim(), crate::project::FILE_SUFFIX),
+                        name: crate::config::get().project_file(name),
                         mime: "application/json".into(),
                         resource: PROJECT_FILE.into(),
                     });
@@ -305,6 +321,19 @@ impl AppBar {
             "github" => cx.effect(Effect::OpenUrl {
                 url: SOURCE_URL.to_string(),
             }),
+            "theme" => cx.effect(Effect::Navigate {
+                route: THEME_EDITOR.to_string(),
+                link: Vec::new(),
+            }),
+            "admin" => cx.effect(Effect::Navigate {
+                route: super::admin::ROUTE.to_string(),
+                link: Vec::new(),
+            }),
+            "api_docs" => {
+                if let Some(url) = api_docs(&crate::config::get()) {
+                    cx.effect(Effect::OpenUrl { url });
+                }
+            }
             "about" => self.about = true,
             #[cfg(feature = "gldf")]
             "gldf" => {
@@ -351,6 +380,17 @@ impl AppBar {
                 return go("project-editor", cx);
             }
             _ => {}
+        }
+        #[cfg(feature = "gldf")]
+        if let Some(id) = item.strip_prefix("demo_file:") {
+            match crate::demo::open_file(&cx.env.app, id) {
+                Ok(route) => go(route, cx),
+                Err(why) => cx.effect(Effect::Toast {
+                    text: why,
+                    tone: Tone::Error,
+                }),
+            }
+            return;
         }
         if let Some(id) = item.strip_prefix("item:") {
             // a floor: the Interior designer shows it
@@ -567,8 +607,20 @@ impl Screen for AppBar {
         }
 
         ui.row(|ui| {
-            self.file_menu(ui, env);
-            self.project_menu(ui, env);
+            // (`candelabra.config.json` may take the menus away: a host
+            // that loads and keeps the work itself)
+            let config = crate::config::get();
+            if config.hides(crate::config::FILE_MENU) {
+                // what the File menu held about the app itself stays
+                ui.button("about_app", "ⓘ")
+                    .help(&env.locale.ui.header.about)
+                    .on_press(|m, _| m.about = true);
+            } else {
+                self.file_menu(ui, env);
+            }
+            if !config.hides(crate::config::PROJECT_MENU) {
+                self.project_menu(ui, env);
+            }
             self.settings(ui, env);
         })
         .wrap()
@@ -680,6 +732,18 @@ impl AppBar {
             };
             items.push(Opt::new("menus", label).group(app));
         }
+        // the theme editor, a demonstration, where the shell wears CSS
+        if env.has(super::CAP_CSS_VARIABLES) && config.shows(THEME_EDITOR) {
+            items.push(Opt::new("theme", &t.ui.theme_editor.menu).group(app));
+        }
+        // the site's settings, where the shell reads them
+        if env.has(super::CAP_CSS_VARIABLES) && config.shows(super::admin::ROUTE) {
+            items.push(Opt::new("admin", &t.ui.admin.menu).group(app));
+        }
+        // the calculation API's documentation, where one is set up
+        if api_docs(&config).is_some() && config.shows(API_DOCS) {
+            items.push(Opt::new("api_docs", &t.ui.app_bar.api_docs).group(app));
+        }
         items.push(Opt::new("github", &t.ui.header.github).group(app));
         items.push(Opt::new("about", &t.ui.header.about).group(app));
         ui.button("file", &t.ui.header.file)
@@ -743,6 +807,14 @@ impl AppBar {
                         o
                     }
                 }));
+                #[cfg(feature = "gldf")]
+                {
+                    let group = format!("📦 {}", t.ui.app_bar.demo_models);
+                    items.extend(crate::demo::FILES.iter().map(|f| {
+                        Opt::new(format!("demo_file:{}", f.id), f.title(&t.ui.app_bar))
+                            .group(&group)
+                    }));
+                }
                 items.extend(
                     self.sensors
                         .iter()

@@ -50,7 +50,7 @@ cp "$ROOT/crates/eulumdat-wasm/src/static/styles.css" "$APP/styles.css"
 [[ -n "$CSS" ]] && cp "$ROOT/crates/eulumdat-wasm/src/static/styles.css" "$APP/$CSS"
 # the files a build's owner edits beside it (docs/theming.md): put there
 # when the last full build is older than they are, never written over
-for f in theme.css candelabra.config.json report-style.typ; do
+for f in theme.css candelabra.config.json report-style.typ favicon.svg; do
   [[ -f "$APP/$f" ]] || cp "$ROOT/crates/eulumdat-wasm/src/static/$f" "$APP/$f"
 done
 # the page pins the bundle of the full build by integrity hashes (without

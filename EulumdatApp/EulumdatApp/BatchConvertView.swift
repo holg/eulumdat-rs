@@ -143,7 +143,7 @@ struct BatchConvertView: View {
                 Section("Output") {
                     Picker("Format", selection: $outputFormat) {
                         ForEach(OutputFormat.allCases) { format in
-                            Text(format.rawValue).tag(format)
+                            Text(LocalizedStringKey(format.rawValue)).tag(format)
                         }
                     }
 
@@ -167,7 +167,7 @@ struct BatchConvertView: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                             ForEach(DiagramKind.allCases) { kind in
-                                Toggle(kind.rawValue, isOn: Binding(
+                                Toggle(LocalizedStringKey(kind.rawValue), isOn: Binding(
                                     get: { selectedDiagrams.contains(kind) },
                                     set: { on in
                                         if on {
@@ -268,7 +268,7 @@ struct BatchConvertView: View {
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
-        panel.message = "Select folder containing LDT files"
+        panel.message = String(localized: "Select folder containing LDT files")
 
         if panel.runModal() == .OK {
             sourceFolder = panel.url
@@ -281,7 +281,7 @@ struct BatchConvertView: View {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = "Select output folder for converted files"
+        panel.message = String(localized: "Select output folder for converted files")
 
         if panel.runModal() == .OK {
             outputFolder = panel.url
@@ -363,7 +363,7 @@ struct BatchConvertView: View {
                     inputPath: url.path,
                     outputPath: outputURL.path,
                     success: false,
-                    error: "Failed to read file: \(error.localizedDescription)"
+                    error: String(localized: "Failed to read file: \(error.localizedDescription)")
                 ))
             }
         }
@@ -388,7 +388,7 @@ struct BatchConvertView: View {
             if fm.fileExists(atPath: outputURL.path) && !overwriteExisting {
                 results.append(FileConversionResult(
                     inputPath: originalURL.path, outputPath: outputURL.path,
-                    success: false, error: "File already exists"))
+                    success: false, error: String(localized: "File already exists")))
                 continue
             }
 
@@ -430,7 +430,7 @@ struct BatchConvertView: View {
                                         success: true, error: nil)
         } catch {
             return FileConversionResult(inputPath: originalURL.path, outputPath: outputURL.path,
-                                        success: false, error: "Failed to write file: \(error.localizedDescription)")
+                                        success: false, error: String(localized: "Failed to write file: \(error.localizedDescription)"))
         }
     }
 
@@ -462,7 +462,7 @@ struct BatchConvertView: View {
                                         destination: destination, suffix: diagrams.first?.fileSuffix ?? "")
                 results.append(FileConversionResult(
                     inputPath: input.url.path, outputPath: outURL.path,
-                    success: false, error: "Failed to parse: \(error.localizedDescription)"))
+                    success: false, error: String(localized: "Failed to parse: \(error.localizedDescription)")))
                 continue
             }
 
@@ -472,7 +472,7 @@ struct BatchConvertView: View {
                 if fm.fileExists(atPath: outURL.path) && !overwriteExisting {
                     results.append(FileConversionResult(
                         inputPath: input.url.path, outputPath: outURL.path,
-                        success: false, error: "File already exists"))
+                        success: false, error: String(localized: "File already exists")))
                     continue
                 }
                 let svg = kind.render(ldt: ldt, size: size, theme: theme)

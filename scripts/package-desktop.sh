@@ -101,6 +101,8 @@ case "$OS" in
         strip -S -x "$APP/Contents/MacOS/candelabra"
         copy_assets "$APP/Contents/Resources"
         cp LICENSE "$APP/Contents/Resources/LICENSE.txt" 2>/dev/null || true
+        # (the icon: scripts/make-icons.py)
+        cp crates/candelabra-desktop/assets/Candelabra.icns "$APP/Contents/Resources/Candelabra.icns"
         cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -110,6 +112,7 @@ case "$OS" in
     <key>CFBundleDisplayName</key><string>Candelabra</string>
     <key>CFBundleIdentifier</key><string>eu.trahe.candelabra.desktop</string>
     <key>CFBundleExecutable</key><string>candelabra</string>
+    <key>CFBundleIconFile</key><string>Candelabra</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
     <key>CFBundleVersion</key><string>$VERSION</string>

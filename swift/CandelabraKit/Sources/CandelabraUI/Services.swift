@@ -133,6 +133,25 @@ extension View {
 struct ShellServices: ViewModifier {
     let store: ScreenStore
 
+    #if os(iOS)
+    // UIKit's own pickers: SwiftUI's `fileImporter` / `fileExporter` on one
+    // view, or one inside another's, show nothing on iOS 17
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: store.picking) { _, asked in
+                guard let asked else { return }
+                store.picking = nil
+                SystemFiles.pick(types: asked.types, multiple: asked.multiple) { urls in
+                    for url in urls { store.picked(asked.node, url: url) }
+                }
+            }
+            .onChange(of: store.exporting) { _, file in
+                guard let file else { return }
+                store.exporting = nil
+                SystemFiles.export(name: file.name, data: file.data, share: file.share)
+            }
+    }
+    #else
     func body(content: Content) -> some View {
         @Bindable var store = store
         content
@@ -153,7 +172,75 @@ struct ShellServices: ViewModifier {
                 defaultFilename: store.exporting?.name
             ) { _ in store.exporting = nil }
     }
+    #endif
 }
+
+#if os(iOS)
+/// The system's file dialogs on iPhone / iPad, shown over whatever is in
+/// front.
+@MainActor
+enum SystemFiles {
+    private final class Answer: NSObject, UIDocumentPickerDelegate {
+        let done: ([URL]) -> Void
+        init(done: @escaping ([URL]) -> Void) { self.done = done }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            SystemFiles.waiting = nil
+            done(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            SystemFiles.waiting = nil
+        }
+    }
+
+    /// (a picker does not keep its delegate)
+    private static var waiting: Answer?
+
+    /// The view controller in front (over sheets and popovers).
+    private static var front: UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+        var top = scene?.keyWindow?.rootViewController
+        while let over = top?.presentedViewController, !over.isBeingDismissed { top = over }
+        return top
+    }
+
+    /// Files to open, in place (security scoped: a large ray file is not
+    /// copied).
+    static func pick(types: [UTType], multiple: Bool, done: @escaping ([URL]) -> Void) {
+        guard let front else { return }
+        // every file can be chosen: photometric files have no system type,
+        // and one made from an ending leaves files of other apps greyed out
+        _ = types
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.item])
+        picker.allowsMultipleSelection = multiple
+        let answer = Answer(done: done)
+        waiting = answer
+        picker.delegate = answer
+        front.present(picker, animated: true)
+    }
+
+    /// A file to keep (the Files dialog) or to hand on (the share sheet).
+    static func export(name: String, data: Data, share: Bool) {
+        guard let front else { return }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appendingPathComponent(name.isEmpty ? "file" : name)
+        guard (try? data.write(to: url)) != nil else { return }
+        if share {
+            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = front.view
+            sheet.popoverPresentationController?.sourceRect = CGRect(
+                x: front.view.bounds.midX, y: front.view.bounds.midY, width: 1, height: 1)
+            sheet.popoverPresentationController?.permittedArrowDirections = []
+            front.present(sheet, animated: true)
+        } else {
+            front.present(UIDocumentPickerViewController(forExporting: [url], asCopy: true), animated: true)
+        }
+    }
+}
+#endif
 
 struct ToastStack: View {
     let store: ScreenStore

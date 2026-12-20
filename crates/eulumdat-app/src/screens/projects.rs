@@ -4,7 +4,7 @@
 //! for the one in use: edit, duplicate, save as a project file, delete.
 
 use crate::app::CandelabraExt;
-use crate::project::{export_json, ProjectMeta, DEMO_ID, FILE_SUFFIX};
+use crate::project::{export_json, ProjectMeta, DEMO_ID};
 use crate::ui::{fill, Column, Cx, Effect, Env, LinkPairs, Resource, Row, Screen, Tone, Ui};
 
 /// The resource of the project file.
@@ -213,7 +213,7 @@ impl Screen for ProjectsScreen {
                             cx.env.app.choose_project(&new);
                         }
                     });
-                let file = format!("{}{FILE_SUFFIX}", name.trim());
+                let file = crate::config::get().project_file(&name);
                 ui.button("export", &po.export).on_press(move |_, cx| {
                     cx.effect(Effect::SaveFile {
                         name: file.clone(),
@@ -223,7 +223,7 @@ impl Screen for ProjectsScreen {
                 });
                 // to someone else: the file through the system's share
                 // sheet, or a link that carries the whole project
-                let shared = format!("{}{FILE_SUFFIX}", name.trim());
+                let shared = crate::config::get().project_file(&name);
                 ui.button("share", &po.share_file).on_press(move |_, cx| {
                     cx.effect(Effect::Share {
                         name: shared.clone(),

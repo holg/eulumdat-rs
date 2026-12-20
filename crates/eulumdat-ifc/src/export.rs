@@ -240,7 +240,7 @@ pub fn room_to_ifc(
         slab_thickness: None,
         slab_only: false,
     }];
-    bimifc_writer::write_ifc(&data)
+    share_photometry(&bimifc_writer::write_ifc(&data))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -498,5 +498,149 @@ pub fn floor_to_ifc(
             }
         })
         .collect();
-    bimifc_writer::write_ifc(&data)
+    share_photometry(&bimifc_writer::write_ifc(&data))
+}
+
+/// The property set that carries a luminaire's LDT.
+const LDT_SET: &str = "'Pset_GLDF_LDTRawContent'";
+
+/// One LDT per luminaire type instead of one per luminaire: the writer
+/// gives every light fixture its own `Pset_GLDF_LDTRawContent`; sets with
+/// the same content become one set that one `IfcRelDefinesByProperties`
+/// assigns to all its fixtures (a room of 24 alike luminaires carries the
+/// file once). Every other line stays as it is; a file whose lines are not
+/// the writer's (one entity per line) comes back unchanged.
+pub fn share_photometry(ifc: &str) -> String {
+    use std::collections::HashMap;
+    // `#12=NAME(args);` → (12, "NAME(args)")
+    let entity = |line: &str| -> Option<(u32, usize)> {
+        let rest = line.strip_prefix('#')?;
+        let eq = rest.find('=')?;
+        Some((rest[..eq].parse().ok()?, eq + 2))
+    };
+    // the `#ids` of a list `(#1,#2)`
+    let refs = |list: &str| -> Option<Vec<u32>> {
+        list.trim()
+            .trim_start_matches('(')
+            .trim_end_matches(')')
+            .split(',')
+            .map(|r| r.trim().strip_prefix('#')?.parse().ok())
+            .collect()
+    };
+    let lines: Vec<&str> = ifc.lines().collect();
+    let mut at: HashMap<u32, usize> = HashMap::new();
+    for (i, line) in lines.iter().enumerate() {
+        if let Some((id, _)) = entity(line) {
+            at.insert(id, i);
+        }
+    }
+    let body = |i: usize| entity(lines[i]).map_or("", |(_, from)| &lines[i][from..]);
+
+    // the LDT sets: (line, set id, property ids, content)
+    let mut sets: Vec<(usize, u32, Vec<u32>, String)> = Vec::new();
+    for (i, line) in lines.iter().enumerate() {
+        let Some((id, from)) = entity(line) else {
+            continue;
+        };
+        let text = &line[from..];
+        if !(text.starts_with("IFCPROPERTYSET(") && text.contains(LDT_SET)) {
+            continue;
+        }
+        // …,'Pset_GLDF_LDTRawContent',$,(#a,#b));
+        let Some(open) = text.rfind(",(") else {
+            return ifc.to_string();
+        };
+        let list = text[open + 1..].trim_end_matches(';').trim_end_matches(')');
+        let Some(props) = refs(&format!("{list})")) else {
+            return ifc.to_string();
+        };
+        let mut content = String::new();
+        for p in &props {
+            let Some(&j) = at.get(p) else {
+                return ifc.to_string();
+            };
+            content.push_str(body(j));
+            content.push('\n');
+        }
+        sets.push((i, id, props, content));
+    }
+    if sets.len() < 2 {
+        return ifc.to_string();
+    }
+    // the relation that assigns each set: …,(#fixture),#set);
+    let mut rel_of: HashMap<u32, (usize, Vec<u32>)> = HashMap::new();
+    for (i, line) in lines.iter().enumerate() {
+        let Some((_, from)) = entity(line) else {
+            continue;
+        };
+        let text = &line[from..];
+        if !text.starts_with("IFCRELDEFINESBYPROPERTIES(") {
+            continue;
+        }
+        let Some(comma) = text.rfind(",#") else {
+            continue;
+        };
+        let Ok(set) = text[comma + 2..]
+            .trim_end_matches(';')
+            .trim_end_matches(')')
+            .parse::<u32>()
+        else {
+            continue;
+        };
+        if !sets.iter().any(|s| s.1 == set) {
+            continue;
+        }
+        let head = &text[..comma];
+        let Some(open) = head.rfind('(') else {
+            return ifc.to_string();
+        };
+        let Some(objects) = refs(&head[open..]) else {
+            return ifc.to_string();
+        };
+        rel_of.insert(set, (i, objects));
+    }
+    if sets.iter().any(|s| !rel_of.contains_key(&s.1)) {
+        return ifc.to_string();
+    }
+
+    // the first set of each content keeps its lines and takes the others'
+    // fixtures; the others' lines go
+    let mut first: HashMap<&str, u32> = HashMap::new();
+    let mut objects: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut gone: Vec<bool> = vec![false; lines.len()];
+    for (line, id, props, content) in &sets {
+        let keeper = *first.entry(content.as_str()).or_insert(*id);
+        let (rel_line, related) = &rel_of[id];
+        objects.entry(keeper).or_default().extend(related);
+        if keeper != *id {
+            gone[*line] = true;
+            gone[*rel_line] = true;
+            for p in props {
+                gone[at[p]] = true;
+            }
+        }
+    }
+    let mut out = String::with_capacity(ifc.len());
+    let rewritten: HashMap<usize, u32> = objects.keys().map(|set| (rel_of[set].0, *set)).collect();
+    for (i, line) in lines.iter().enumerate() {
+        if gone[i] {
+            continue;
+        }
+        match rewritten.get(&i) {
+            Some(set) => {
+                // …,(#old),#set); with every fixture of the type
+                let comma = line.rfind(",#").unwrap_or(line.len());
+                let open = line[..comma].rfind('(').unwrap_or(comma);
+                let list: Vec<String> = objects[set].iter().map(|o| format!("#{o}")).collect();
+                out.push_str(&line[..open]);
+                out.push('(');
+                out.push_str(&list.join(","));
+                out.push(')');
+                out.push_str(&line[comma..]);
+            }
+            None => out.push_str(line),
+        }
+        out.push('\n');
+    }
+    out
 }

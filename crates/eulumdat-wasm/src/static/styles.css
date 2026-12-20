@@ -200,6 +200,22 @@ html {
 }
 /* tokens:end */
 
+/* Sliders, tick boxes, radio buttons and progress bars the browser draws
+   itself wear the accent (they are the system's blue otherwise). */
+.app,
+.shell-screen,
+.ui-root {
+    accent-color: var(--primary-color);
+}
+
+/* Controls wear the theme's font (a browser gives them its own otherwise). */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
+}
+
 * {
     box-sizing: border-box;
     margin: 0;
@@ -3181,4 +3197,11 @@ button.ui-section-head {
 
 .app-bar-host [data-node="observer"] select {
     max-width: 14em;
+}
+
+/* The theme editor is a demonstration the File menu opens: its tab has no
+   button until it is shown. */
+.sub-tabs .tab[data-tab="theme"]:not(.active),
+.sub-tabs .tab[data-tab="admin"]:not(.active) {
+    display: none;
 }

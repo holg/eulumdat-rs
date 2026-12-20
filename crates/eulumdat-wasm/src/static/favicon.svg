@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Candelabra icon: a polar diagram with a batwing distribution (scripts/make-icons.py) -->
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="75%">
+      <stop offset="0" stop-color="#25303f"/><stop offset="1" stop-color="#161d28"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0" stop-color="#fff6dc" stop-opacity="0.95"/>
+      <stop offset="0.25" stop-color="#f4c869" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#f4c869" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <clipPath id="rounded"><rect width="1024" height="1024" rx="224"/></clipPath>
+  <g clip-path="url(#rounded)">
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g fill="none" stroke="#8b95a5" stroke-opacity="0.55" stroke-width="5.0"><circle cx="512" cy="470" r="95.0"/><circle cx="512" cy="470" r="190.0"/><circle cx="512" cy="470" r="285.0"/><circle cx="512" cy="470" r="380.0"/><line x1="512" y1="470" x2="892.0" y2="470.0"/><line x1="512" y1="470" x2="841.1" y2="660.0"/><line x1="512" y1="470" x2="702.0" y2="799.1"/><line x1="512" y1="470" x2="512.0" y2="850.0"/><line x1="512" y1="470" x2="322.0" y2="799.1"/><line x1="512" y1="470" x2="182.9" y2="660.0"/><line x1="512" y1="470" x2="132.0" y2="470.0"/><line x1="512" y1="470" x2="182.9" y2="280.0"/><line x1="512" y1="470" x2="322.0" y2="140.9"/><line x1="512" y1="470" x2="512.0" y2="90.0"/><line x1="512" y1="470" x2="702.0" y2="140.9"/><line x1="512" y1="470" x2="841.1" y2="280.0"/></g>
+  <circle cx="512" cy="620.0" r="150.0" fill="none" stroke="#56b9d6" stroke-width="12.0"/>
+  <g fill="#e8ad45" fill-opacity="0.38" stroke="#f0b95a" stroke-width="12.0" stroke-linejoin="round">
+    <ellipse cx="512" cy="635.0" rx="100.0" ry="165.0" transform="rotate(52 512 470)"/><ellipse cx="512" cy="635.0" rx="100.0" ry="165.0" transform="rotate(-52 512 470)"/>
+  </g>
+  <circle cx="512" cy="470" r="90.0" fill="url(#glow)"/>
+  <path d="M512.0 436.0 L521.0 461.0 L546.0 470.0 L521.0 479.0 L512.0 504.0 L503.0 479.0 L478.0 470.0 L503.0 461.0 Z" fill="#fffaf0"/>
+  </g>
+</svg>

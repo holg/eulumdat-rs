@@ -13,8 +13,33 @@ struct CandelabraApp: App {
 
     init() {
         // (the system's appearance follows as soon as the window is shown)
-        let shell = AppShell(dark: false, menuBar: false)
-        shell.go(shell.startsWithWelcome ? "welcome" : "overview")
+        // Candelabra Pro is sold here (StoreKit): the paid tools are locked
+        // until it is bought
+        let shell = AppShell(dark: false, menuBar: false, shop: StoreManager.shared)
+        StoreManager.shared.onProChange = { [weak shell] in shell?.proChanged() }
+        // scripted runs: `--route light-scene [--link scene=office]`
+        let args = ProcessInfo.processInfo.arguments
+        func value(_ name: String) -> String? {
+            args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        }
+        if let route = value("--route") {
+            shell.go(route, link: value("--link") ?? "")
+            // what the tool shown is doing, every five seconds
+            Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    var line = "route \(shell.route ?? "-")"
+                    if let scene = shell.lightScene {
+                        line += " · light scene: \(scene.session.statusLine())"
+                    }
+                    if let rays = shell.tm25 {
+                        line += " · tm25: \(rays.session.pictures()) pictures"
+                    }
+                    print(line)
+                }
+            }
+        } else {
+            shell.go(shell.startsWithWelcome ? "welcome" : "overview")
+        }
         _shell = State(initialValue: shell)
     }
 

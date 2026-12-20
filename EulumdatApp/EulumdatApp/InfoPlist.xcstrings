@@ -8,49 +8,49 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "光度查看器"
+            "value" : "Candelabra"
           }
         }
       }
@@ -62,57 +62,155 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eulumdat"
+            "value" : "Candelabra"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "光度查看器"
+            "value" : "Candelabra"
           }
         }
       }
     },
     "Eulumdat Photometric Data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EULUMDAT-Lichtverteilung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos fotométricos EULUMDAT"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Données photométriques EULUMDAT"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dati fotometrici EULUMDAT"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dados fotométricos EULUMDAT"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фотометрические данные EULUMDAT"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "EULUMDAT 光度数据"
+          }
+        }
+      }
+    },
+    "GLDF Luminaire Data" : {
 
     },
     "IES Photometric Data" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IES-Lichtverteilung"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Datos fotométricos IES"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Données photométriques IES"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dati fotometrici IES"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dados fotométricos IES"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Фотометрические данные IES"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "IES 光度数据"
+          }
+        }
+      }
+    },
+    "IES TM-25 Ray File" : {
+
+    },
+    "IES TM-27 Spectrum" : {
+
+    },
+    "L3D Luminaire Model" : {
 
     },
     "NSHumanReadableCopyright" : {
@@ -122,13 +220,56 @@
         "en" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Copyright © 2025 Holger Trahe. All rights reserved."
+            "value" : "Copyright © 2025–2026 Holger Trahe. All rights reserved."
           }
         }
       }
     },
     "SVG Image" : {
-
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG-Bild"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagen SVG"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image SVG"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immagine SVG"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagem SVG"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Изображение SVG"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SVG 图像"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

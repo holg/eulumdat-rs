@@ -1022,7 +1022,7 @@ fn card(r: &Renderer, cell: &Cell) -> AnyView {
                         eulumdat_app::ui::Resource::Text { text, .. },
                         eulumdat_app::ui::node::BaseKind::Svg,
                     ) => {
-                        let svg = text.clone();
+                        let svg = eulumdat_app::picture_theme::wear(text, super::page_dark());
                         view! { <span class="ui-card-pic" inner_html=svg></span> }.into_any()
                     }
                     _ => {

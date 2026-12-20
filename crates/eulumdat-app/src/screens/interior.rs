@@ -35,6 +35,7 @@ use super::floor::{self, FloorPart};
 use super::ifc_room::{self, IfcRoom, IfcRoomChoice};
 use super::interior_observer::InteriorObserver;
 use super::interior_plan::{self, InteriorPlan, Mark};
+use super::room_products::{self, RoomProducts};
 use super::sensor_planning::{self, SensorPlanResults, SensorPlanning, Site};
 use super::sensors::add_demo_sensors;
 use crate::app::Luminaire;
@@ -247,6 +248,8 @@ pub struct InteriorDesigner {
     emergency_results: EmergencyResults,
     emergency_legend: EmergencyResults,
     pub ifc: IfcRoom,
+    /// Luminaires of the product database for this room.
+    pub products: RoomProducts,
     pub observer: InteriorObserver,
     /// The weighting curve the workplane's light is weighed with (asked
     /// for from the spectral weighting, or by a link's `wplane`).
@@ -337,6 +340,7 @@ impl InteriorDesigner {
                 ..EmergencyResults::default()
             },
             ifc: IfcRoom::hosted(),
+            products: RoomProducts::hosted(),
             observer,
             weigh: link
                 .iter()
@@ -865,7 +869,10 @@ impl Screen for InteriorDesigner {
         }
         // the design: the plan makes it, with the grid a view asks for
         self.plan.point_by_point = self.view.point_by_point();
-        self.plan.llf = Some(self.llf());
+        // (factors of one's own stay in the link as the maintenance factor)
+        let llf = self.llf();
+        self.plan.params.set_llf(&llf);
+        self.plan.llf = Some(llf);
         cx.with_part(|m: &mut Self| &mut m.plan, |sub| self.plan.derive(sub));
         let result = self.plan.result_shared();
         let design_of = result.as_ref().map_or(0, |r| Arc::as_ptr(r) as usize);
@@ -941,6 +948,19 @@ impl Screen for InteriorDesigner {
         cx.with_part(|m: &mut Self| &mut m.plan, |sub| self.plan.derive(sub));
         // the room of a building model
         cx.with_part(|m: &mut Self| &mut m.ifc, |sub| self.ifc.derive(sub));
+        // the room the product database is asked about
+        {
+            let p = &self.plan.params;
+            self.products.show(room_products::Asked {
+                length: p.length,
+                width: p.width,
+                height: p.height,
+                workplane: p.workplane,
+                target: p.target,
+                maintenance: self.llf().total(),
+                room_type: room_products::room_type(p.preset),
+            });
+        }
         // the observer comparison of the design
         if let (Some(ldt), Some(result)) = (self.plan.ldt.clone(), result) {
             self.observer.show(ldt, room, result);
@@ -1008,6 +1028,13 @@ impl Screen for InteriorDesigner {
             cx.with_part(
                 |m: &mut Self| &mut m.floor,
                 |sub| self.floor.bytes(name, bytes, sub),
+            );
+            return;
+        }
+        if RoomProducts::takes(name) {
+            cx.with_part(
+                |m: &mut Self| &mut m.products,
+                |sub| self.products.bytes(name, bytes, sub),
             );
             return;
         }
@@ -1246,6 +1273,12 @@ impl InteriorDesigner {
             |m: &Self| &m.ifc,
             |m: &mut Self| &mut m.ifc,
             |ui| self.ifc.view(ui),
+        );
+        ui.scope(
+            "rp",
+            |m: &Self| &m.products,
+            |m: &mut Self| &mut m.products,
+            |ui| self.products.view(ui),
         );
         if let Some(fixed) = &self.plan.params.fixed {
             ui.group("fixed", |ui| {

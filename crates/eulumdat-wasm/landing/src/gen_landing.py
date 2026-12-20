@@ -187,6 +187,7 @@ page = f'''<!doctype html>
 <meta property="og:type" content="website">
 <meta property="og:url" content="{SITE_URL}">
 <meta property="og:image" content="{SITE_URL}img/street_render.jpg">
+<link rel="icon" type="image/svg+xml" href="img/favicon.svg">
 <link rel="canonical" href="{SITE_URL}">
 <script>
   // Links from before the landing page existed point at the root with a
@@ -256,7 +257,7 @@ page = f'''<!doctype html>
   .hero p.lead {{ font-size: 1.1rem; color: var(--muted); margin: 0 0 22px; }}
   .hero .cta {{ display: flex; gap: 10px; flex-wrap: wrap; }}
   .hero .fine {{ margin-top: 12px; font-size: .85rem; color: var(--muted); }}
-  .shot {{ position: relative; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: #07080a; aspect-ratio: 16 / 10; }}
+  .shot {{ position: relative; border-radius: 14px; overflow: hidden; box-shadow: var(--shadow); background: var(--view-background, #07080a); aspect-ratio: 16 / 10; }}
   .shot img {{ position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 1.2s ease; }}
   .shot img.on {{ opacity: 1; }}
   .shot .cap {{ position: absolute; left: 12px; bottom: 10px; background: rgba(0,0,0,.55); color: #fff; font-size: .78rem; padding: 4px 9px; border-radius: 6px; }}
@@ -342,7 +343,7 @@ page = f'''<!doctype html>
 <div class="wrap">
   <header class="top">
     <a class="brand" href="./">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="12" r="7" fill="#f6c343"/><path d="M6 30 L16 14 L26 30 Z" fill="#2563eb" opacity=".85"/></svg>
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="12" r="7" fill="#f6c343"/><path d="M6 30 L16 14 L26 30 Z" fill="var(--accent, #2563eb)" opacity=".85"/></svg>
       Candelabra
     </a>
     <nav class="top">

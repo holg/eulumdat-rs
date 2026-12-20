@@ -1,0 +1,201 @@
+/* Candelabra (eulumdat-rs web editor) styles */
+
+/* tokens:start: every colour, font and corner the app uses is named here.
+   A theme file loaded after this one (theme.css) sets them anew;
+   docs/theming.md lists them. Nothing below tokens:end names a colour. */
+
+/* ============================================
+   LIGHT THEME (default)
+   WCAG AA compliant color contrast ratios
+   ============================================ */
+:root,
+.theme-light {
+    /* Base colors */
+    --primary-color: #2563eb;
+    --primary-hover: #1d4ed8;
+    --secondary-color: #475569; /* Darkened from #64748b for 4.5:1 contrast on white */
+    --success-color: #16a34a;   /* Darkened from #22c55e for better contrast */
+    --warning-color: #d97706;   /* Darkened from #f59e0b for better contrast */
+    --error-color: #dc2626;     /* Darkened from #ef4444 for better contrast */
+
+    /* Background and surface */
+    --background: #f8fafc;
+    --surface: #ffffff;
+    --surface-elevated: #ffffff;
+    --border: #e2e8f0;
+
+    /* Text colors - all meet WCAG AA 4.5:1 on white/light backgrounds */
+    --text-primary: #1e293b;    /* ~12:1 contrast on white */
+    --text-secondary: #475569;  /* ~7:1 contrast on white (was #64748b ~4.5:1) */
+    --text-muted: #64748b;      /* ~4.5:1 contrast on white (was #94a3b8 ~3:1) */
+
+    /* Tab colors - tab-inactive meets 4.5:1 on light backgrounds */
+    --tab-active: #2563eb;
+    --tab-inactive: #64748b;  /* Darkened from #94a3b8 for 4.5:1 contrast */
+
+    /* Diagram colors - consistent across all visualizations */
+    --diagram-bg: #ffffff;
+    --diagram-surface: #fafafa;
+    --diagram-legend-bg: rgba(255, 255, 255, 0.95);
+    --diagram-grid: #e0e0e0;
+    --diagram-grid-minor: #f0f0f0;
+    --diagram-axis: #c0c0c0;
+    --diagram-text: #333333;
+    --diagram-text-secondary: #666666;
+    --diagram-text-muted: #999999;
+
+    /* C-plane line colors */
+    --diagram-c0: #ef4444;    /* Red - C0/C180 */
+    --diagram-c90: #3b82f6;   /* Blue - C90/C270 */
+    --diagram-c45: #22c55e;   /* Green - C45/C225 */
+    --diagram-c135: #f97316;  /* Orange - C135/C315 */
+
+    /* C-plane fill colors (semi-transparent) */
+    --diagram-c0-fill: rgba(239, 68, 68, 0.15);
+    --diagram-c90-fill: rgba(59, 130, 246, 0.2);
+    --diagram-c45-fill: rgba(34, 197, 94, 0.15);
+    --diagram-c135-fill: rgba(249, 115, 22, 0.15);
+
+    /* Zone colors (BUG/LCS) */
+    --diagram-forward: #22c55e;  /* Green */
+    --diagram-back: #3b82f6;     /* Blue */
+    --diagram-uplight: #ef4444;  /* Red */
+
+    /* Rating colors */
+    --rating-good: #22c55e;
+    --rating-ok: #eab308;
+    --rating-warn: #f97316;
+    --rating-bad: #ef4444;
+
+    /* Rating background colors */
+    --rating-bg-good: #dcfce7;
+    --rating-bg-ok: #fef9c3;
+    --rating-bg-warn: #ffedd5;
+    --rating-bg-bad: #fee2e2;
+
+    /* Zone fill colors */
+    --zone-fill-good: #ecfdf5;
+    --zone-fill-warn: #fef3c7;
+    --zone-fill-danger: #fee2e2;
+
+    /* Text on the primary colour, tints made from it */
+    --on-primary: #ffffff;
+    --primary-tint: color-mix(in srgb, var(--primary-color) 5%, transparent);
+    --focus-ring: color-mix(in srgb, var(--primary-color) 20%, transparent);
+
+    /* Behind a dialog; shadows */
+    --scrim: rgba(0, 0, 0, 0.5);
+    --shadow-small: 0 1px 3px rgba(0, 0, 0, 0.1);
+    --shadow-medium: 0 6px 24px rgba(0, 0, 0, 0.18);
+    --shadow-large: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+
+    /* Things dragged on a plan: their edge, the ring round the one held */
+    --handle-border: rgba(15, 23, 42, 0.8);
+    --mark-color: #f59e0b;
+}
+
+/* ============================================
+   DARK THEME
+   WCAG AA compliant color contrast ratios
+   ============================================ */
+.theme-dark {
+    /* Base colors */
+    --primary-color: #60a5fa;   /* Lightened for contrast on dark backgrounds */
+    --primary-hover: #3b82f6;
+    --secondary-color: #94a3b8;
+    --success-color: #4ade80;
+    --warning-color: #fbbf24;
+    --error-color: #f87171;
+
+    /* Background and surface */
+    --background: #0f172a;
+    --surface: #1e293b;
+    --surface-elevated: #334155;
+    --border: #475569;          /* Lightened for visibility */
+
+    /* Text colors - all meet WCAG AA 4.5:1 on dark backgrounds */
+    --text-primary: #f1f5f9;    /* ~15:1 contrast on #1e293b */
+    --text-secondary: #cbd5e1;  /* ~10:1 contrast on #1e293b */
+    --text-muted: #94a3b8;      /* ~6:1 contrast on #1e293b (was #64748b ~4:1) */
+
+    /* Tab colors */
+    --tab-active: #60a5fa;      /* Lightened to match primary */
+    --tab-inactive: #94a3b8;    /* Lightened for 4.5:1 on dark */
+
+    /* Diagram colors - consistent across all visualizations */
+    --diagram-bg: #1a1a2e;
+    --diagram-surface: #16213e;
+    --diagram-legend-bg: rgba(22, 33, 62, 0.95);
+    --diagram-grid: #404060;
+    --diagram-grid-minor: #2a2a4a;
+    --diagram-axis: #606080;
+    --diagram-text: #e0e0e0;
+    --diagram-text-secondary: #bebebe;
+    --diagram-text-muted: #808080;
+
+    /* C-plane line colors (brighter for dark mode) */
+    --diagram-c0: #f87171;    /* Red - C0/C180 */
+    --diagram-c90: #60a5fa;   /* Blue - C90/C270 */
+    --diagram-c45: #4ade80;   /* Green - C45/C225 */
+    --diagram-c135: #fb923c;  /* Orange - C135/C315 */
+
+    /* C-plane fill colors (semi-transparent, brighter for dark mode) */
+    --diagram-c0-fill: rgba(248, 113, 113, 0.2);
+    --diagram-c90-fill: rgba(96, 165, 250, 0.25);
+    --diagram-c45-fill: rgba(74, 222, 128, 0.2);
+    --diagram-c135-fill: rgba(251, 146, 60, 0.2);
+
+    /* Zone colors (BUG/LCS - matching reference SVG) */
+    --diagram-forward: #62c58a;  /* Green */
+    --diagram-back: #42b4ff;     /* Blue */
+    --diagram-uplight: #f87171;  /* Red */
+
+    /* Rating colors */
+    --rating-good: #4ade80;
+    --rating-ok: #facc15;
+    --rating-warn: #fb923c;
+    --rating-bad: #f87171;
+
+    /* Rating background colors (darker versions for dark mode) */
+    --rating-bg-good: #166534;
+    --rating-bg-ok: #854d0e;
+    --rating-bg-warn: #9a3412;
+    --rating-bg-bad: #991b1b;
+
+    /* Zone fill colors (darker versions for dark mode) */
+    --zone-fill-good: #14532d;
+    --zone-fill-warn: #78350f;
+    --zone-fill-danger: #7f1d1d;
+}
+
+/* ============================================
+   SHAPE AND TYPE (the same in both themes)
+   ============================================ */
+:root {
+    --font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    /* every text size is a multiple of this one */
+    --font-size: 100%;
+
+    --radius-small: 4px;
+    --radius-medium: 6px;
+    --radius-large: 8px;
+    --radius-xlarge: 10px;
+    --radius-dialog: 12px;
+
+    /* Round 3D pictures and the globe, dark in both themes */
+    --view-background: #0d0f14;
+    --view-chrome: #0c1220;
+    --view-border: rgba(140, 170, 220, 0.3);
+    --view-text: #ffffff;
+    --view-text-muted: #aaaaaa;
+    --view-overlay: rgba(0, 0, 0, 0.6);
+    --view-overlay-strong: rgba(0, 0, 0, 0.8);
+    --view-accent: #2a78d6;
+    --view-error: #e66767;
+}
+
+html {
+    font-size: var(--font-size);
+}
+/* tokens:end */

@@ -181,10 +181,21 @@ struct BevyWindow {
     frames_since_follow: u32,
 }
 
+/// The Candelabra icon for a window's title bar and task bar (Windows,
+/// Linux; a Mac app's icon is its bundle's). `scripts/make-icons.py`.
+fn window_icon() -> Option<winit::window::Icon> {
+    let picture = image::load_from_memory(include_bytes!("../assets/icon.png"))
+        .ok()?
+        .into_rgba8();
+    let (width, height) = picture.dimensions();
+    winit::window::Icon::from_rgba(picture.into_raw(), width, height).ok()
+}
+
 impl BevyWindow {
     fn open(event_loop: &ActiveEventLoop, wanted: crate::skyglow::Wanted) -> Result<Self, String> {
         let attributes = Window::default_attributes()
             .with_title(wanted.title().to_string())
+            .with_window_icon(window_icon())
             .with_inner_size(winit::dpi::LogicalSize::new(1280.0, 760.0));
         let window = Arc::new(
             event_loop
@@ -292,6 +303,7 @@ impl Shell {
     fn start(&mut self, event_loop: &ActiveEventLoop) -> Result<Running, String> {
         let attributes = Window::default_attributes()
             .with_title("Candelabra")
+            .with_window_icon(window_icon())
             .with_inner_size(winit::dpi::LogicalSize::new(
                 f64::from(self.options.size.0),
                 f64::from(self.options.size.1),

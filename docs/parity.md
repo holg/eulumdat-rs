@@ -4,7 +4,7 @@ Written by `cargo test -p eulumdat-app --test parity` from the code (`PARITY=upd
 
 A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by one renderer per platform; protocol v1 is what crosses between them (`crates/eulumdat-app/tests/golden`).
 
-## Screens written once (43)
+## Screens written once (47)
 
 | Route | Title | Nodes | Node kinds it uses | Engines |
 |---|---|---:|---|---|
@@ -45,10 +45,14 @@ A tool's screen is written once (`crates/eulumdat-app/src/screens`) and drawn by
 | `intensity-table` | Luminous Intensity (cd/klm) | 5 | button, label, screen, stack, table | – |
 | `picture-colours` | Spectrum from a chart | 4 | file_pick, label, screen, stack | – |
 | `chart-digitizer` | Spectrum from a chart | 3 | file_pick, label, screen | – |
+| `products` | 🗄 Product database | 2 | notice, screen | – |
+| `theme-editor` | 🖌 Theme editor | 80 | button, choice, file_pick, graphic, label, notice, number, screen, section, stack, table, text, toggle, value | – |
+| `admin` | ⚙ Site settings | 54 | button, choice, file_pick, label, list, screen, section, stack, text, toggle | – |
 | `quiz` | Photometric Knowledge Quiz | 11 | button, choice, label, number, screen, stack | – |
 | `gallery` | Gallery | 42 | button, choice, file_pick, label, list, number, screen, section, split, stack, tabs, text, text_area, toggle, value | – |
 | `welcome` | Candelabra | 303 | button, label, screen, section, stack, toggle | – |
 | `overview` | Overview | 63 | button, card, choice, label, screen, section, stack, table, value | – |
+| `pro` | ⭐ Candelabra Pro | 16 | button, label, screen, section, stack, value | – |
 | `projects` | Projects on this device | 7 | button, file_pick, label, screen, stack, table | – |
 | `project-editor` | ✎ Edit project… | 3 | button, label, screen | – |
 

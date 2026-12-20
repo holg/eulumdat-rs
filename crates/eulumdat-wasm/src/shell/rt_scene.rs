@@ -1355,7 +1355,7 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                 restart: set_restart,
             })}
 
-            <div style="flex: 1; position: relative; min-width: 0; background: #07080a; border-radius: 0 8px 8px 0; overflow: hidden;">
+            <div style="flex: 1; position: relative; min-width: 0; background: var(--view-background, #07080a); border-radius: 0 8px 8px 0; overflow: hidden;">
                 <canvas
                     node_ref=canvas_ref
                     style=move || format!("width: 100%; height: 100%; display: block; touch-action: none; cursor: {};", if move_mode.get() { "move" } else { "grab" })
@@ -1380,23 +1380,23 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
 
                 {move || match load_state.get() {
                     LoadState::Idle | LoadState::Starting => view! {
-                        <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(7,8,10,0.92); color: white; text-align: center; padding: 24px;">
+                        <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--view-chrome, rgba(7,8,10,0.92)); color: var(--view-text, white); text-align: center; padding: 24px;">
                             <div style="font-size: 20px; font-weight: 300; margin-bottom: 8px;">"Light scene"</div>
-                            <div style="font-size: 13px; color: #9aa4b2; max-width: 520px; line-height: 1.5;">
+                            <div style="font-size: 13px; color: var(--view-text-muted, #9aa4b2); max-width: 520px; line-height: 1.5;">
                                 {move || t.get().starting}
                             </div>
                         </div>
                     }.into_any(),
                     LoadState::Running => view! {
                         // Progress: thin bar along the bottom edge plus a readable pill.
-                        <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,0.06); pointer-events: none;">
+                        <div style="position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--view-border, rgba(255,255,255,0.06)); pointer-events: none;">
                             <div style=move || {
                                 let s = status.get();
                                 let p = if s.max_samples > 0 { s.samples as f32 / s.max_samples as f32 } else { 0.0 };
                                 format!("height: 100%; width: {:.1}%; background: var(--primary-color); opacity: {};", p * 100.0, if p >= 1.0 { 0 } else { 1 })
                             }></div>
                         </div>
-                        <div style="position: absolute; bottom: 10px; left: 8px; background: rgba(0,0,0,0.6); color: #ccc; font-size: 11px; padding: 4px 8px; border-radius: 6px; pointer-events: none; font-variant-numeric: tabular-nums;">
+                        <div style="position: absolute; bottom: 10px; left: 8px; background: var(--view-overlay, rgba(0,0,0,0.6)); color: var(--view-text-muted, #ccc); font-size: 11px; padding: 4px 8px; border-radius: 6px; pointer-events: none; font-variant-numeric: tabular-nums;">
                             {move || {
                                 let s = status.get();
                                 let tt = t.get();
@@ -1410,7 +1410,7 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                             }}
                         </div>
                         // What the current view means and how to move: one line, centred.
-                        <div style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); max-width: 70%; background: rgba(0,0,0,0.55); color: #d6dbe3; font-size: 11px; padding: 4px 10px; border-radius: 6px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        <div style="position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); max-width: 70%; background: var(--view-overlay, rgba(0,0,0,0.55)); color: var(--view-text-muted, #d6dbe3); font-size: 11px; padding: 4px 10px; border-radius: 6px; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
                             {move || {
                                 let tt = t.get();
                                 match settings.get().mode.as_str() {
@@ -1430,13 +1430,13 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                         <button
                             title=move || t.get().help
                             aria-label=move || t.get().help
-                            style="position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.55); color: #fff; font-size: 14px; cursor: pointer;"
+                            style="position: absolute; top: 8px; left: 8px; width: 26px; height: 26px; border-radius: 13px; border: 1px solid var(--view-border, rgba(255,255,255,0.25)); background: var(--view-overlay, rgba(0,0,0,0.55)); color: var(--view-text, #fff); font-size: 14px; cursor: pointer;"
                             on:click=move |_| set_intro_open.set(true)
                         >"?"</button>
                         // Move luminaires, the person, cars and sensors by hand.
                         <div style="position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; align-items: center;">
                             {move || (status.get().moved > 0).then(|| view! {
-                                <button style="padding: 5px 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.25); background: rgba(0,0,0,0.55); color: #fff; font-size: 11.5px; cursor: pointer;"
+                                <button style="padding: 5px 10px; border-radius: 14px; border: 1px solid var(--view-border, rgba(255,255,255,0.25)); background: var(--view-overlay, rgba(0,0,0,0.55)); color: var(--view-text, #fff); font-size: 11.5px; cursor: pointer;"
                                     on:click=move |_| on_reset_moves.run(())>
                                     {move || format!("↺ {}", t.get().reset_moves)}
                                 </button>
@@ -1444,7 +1444,7 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                             <button
                                 title=move || t.get().move_hint
                                 style=move || format!(
-                                    "padding: 5px 12px; border-radius: 14px; border: 1px solid {}; background: {}; color: #fff; font-size: 11.5px; cursor: pointer;",
+                                    "padding: 5px 12px; border-radius: 14px; border: 1px solid {}; background: {}; color: var(--view-text, #fff); font-size: 11.5px; cursor: pointer;",
                                     if move_mode.get() { "var(--primary-color)" } else { "rgba(255,255,255,0.25)" },
                                     if move_mode.get() { "var(--primary-color)" } else { "rgba(0,0,0,0.55)" }
                                 )
@@ -1478,7 +1478,7 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                                 };
                                 view! {
                                     <div style=format!(
-                                        "position: absolute; top: 44px; right: 8px; max-width: 60%; background: rgba(0,0,0,0.62); color: {}; font-size: 11.5px; padding: 5px 10px; border-radius: 8px; pointer-events: none; border: 1px solid {};",
+                                        "position: absolute; top: 44px; right: 8px; max-width: 60%; background: var(--view-overlay, rgba(0,0,0,0.62)); color: {}; font-size: 11.5px; padding: 5px 10px; border-radius: 8px; pointer-events: none; border: 1px solid {};",
                                         if any { "#bbf7d0" } else { "#e2e8f0" },
                                         if any { "rgba(74,222,128,0.6)" } else { "rgba(255,255,255,0.15)" }
                                     )>
@@ -1488,7 +1488,7 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                             })
                         }}
                         {move || move_mode.get().then(|| view! {
-                            <div style="position: absolute; top: 40px; left: 8px; max-width: 45%; background: rgba(0,0,0,0.55); color: #d6dbe3; font-size: 11px; padding: 4px 10px; border-radius: 6px; pointer-events: none;">
+                            <div style="position: absolute; top: 40px; left: 8px; max-width: 45%; background: var(--view-overlay, rgba(0,0,0,0.55)); color: var(--view-text-muted, #d6dbe3); font-size: 11px; padding: 4px 10px; border-radius: 6px; pointer-events: none;">
                                 {move || t.get().move_hint}
                             </div>
                         })}
@@ -1496,12 +1496,12 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                     LoadState::Unsupported => render_webgpu_missing(browser.get_value()).into_any(),
                 }}
                 {move || (!webgpu.get() && load_state.get() == LoadState::Running).then(|| view! {
-                    <div style="position: absolute; bottom: 36px; left: 8px; background: rgba(0,0,0,0.6); color: #ccc; font-size: 11px; padding: 4px 8px; border-radius: 6px; pointer-events: none;">
+                    <div style="position: absolute; bottom: 36px; left: 8px; background: var(--view-overlay, rgba(0,0,0,0.6)); color: var(--view-text-muted, #ccc); font-size: 11px; padding: 4px 8px; border-radius: 6px; pointer-events: none;">
                         {move || t.get().no_webgpu}
                     </div>
                 })}
                 {move || (!note.get().is_empty()).then(|| view! {
-                    <div style="position: absolute; bottom: 36px; right: 8px; background: rgba(0,0,0,0.6); color: #f0c060; font-size: 11px; padding: 4px 8px; border-radius: 6px; pointer-events: none;">
+                    <div style="position: absolute; bottom: 36px; right: 8px; background: var(--view-overlay, rgba(0,0,0,0.6)); color: #f0c060; font-size: 11px; padding: 4px 8px; border-radius: 6px; pointer-events: none;">
                         {note.get()}
                     </div>
                 })}
@@ -1516,30 +1516,30 @@ pub fn RtSceneViewer(active: Signal<bool>, ldc: ReadSignal<Eulumdat>) -> impl In
                     };
                     let step = |n: &str, title: String, body: String| view! {
                         <div style="display: flex; gap: 12px; align-items: flex-start;">
-                            <div style="flex: none; width: 26px; height: 26px; border-radius: 13px; background: var(--primary-color); color: #fff; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center;">{n.to_string()}</div>
+                            <div style="flex: none; width: 26px; height: 26px; border-radius: 13px; background: var(--primary-color); color: var(--on-primary, #fff); font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center;">{n.to_string()}</div>
                             <div>
-                                <div style="font-size: 13px; font-weight: 600; color: #fff; margin-bottom: 2px;">{title}</div>
-                                <div style="font-size: 12px; color: #b4bcc8; line-height: 1.45;">{body}</div>
+                                <div style="font-size: 13px; font-weight: 600; color: var(--view-text, #fff); margin-bottom: 2px;">{title}</div>
+                                <div style="font-size: 12px; color: var(--view-text-muted, #b4bcc8); line-height: 1.45;">{body}</div>
                             </div>
                         </div>
                     };
                     view! {
-                        <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(7,8,10,0.6); padding: 16px;"
+                        <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--view-overlay, rgba(7,8,10,0.6)); padding: 16px;"
                             on:click=move |_| close_intro()>
-                            <div style="background: rgba(18,20,26,0.96); border: 1px solid rgba(255,255,255,0.12); border-radius: 12px; padding: 22px 24px; max-width: 540px; width: 100%; color: #fff; box-shadow: 0 12px 40px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 14px;"
+                            <div style="background: var(--view-chrome, rgba(18,20,26,0.96)); border: 1px solid var(--view-border, rgba(255,255,255,0.12)); border-radius: 12px; padding: 22px 24px; max-width: 540px; width: 100%; color: var(--view-text, #fff); box-shadow: 0 12px 40px rgba(0,0,0,0.5); display: flex; flex-direction: column; gap: 14px;"
                                 on:click=move |ev: web_sys::MouseEvent| ev.stop_propagation()>
                                 <div style="font-size: 19px; font-weight: 300;">{tt.intro_title.clone()}</div>
-                                <div style="font-size: 12.5px; color: #c8ced8; line-height: 1.5;">{fill(&tt.intro_lead, &[("{name}", name)])}</div>
+                                <div style="font-size: 12.5px; color: var(--view-text-muted, #c8ced8); line-height: 1.5;">{fill(&tt.intro_lead, &[("{name}", name)])}</div>
                                 {step("1", tt.intro_step1_title.clone(), tt.intro_step1.clone())}
                                 {step("2", tt.intro_step2_title.clone(), tt.intro_step2.clone())}
                                 {step("3", tt.intro_step3_title.clone(), tt.intro_step3.clone())}
                                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 4px; flex-wrap: wrap;">
-                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #9aa4b2; cursor: pointer;">
+                                    <label style="display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--view-text-muted, #9aa4b2); cursor: pointer;">
                                         <input type="checkbox" prop:checked=move || remember.get()
                                             on:change=move |ev| set_remember.set(event_target::<web_sys::HtmlInputElement>(&ev).checked()) />
                                         {tt.intro_remember.clone()}
                                     </label>
-                                    <button style="padding: 8px 18px; background: var(--primary-color); border: none; border-radius: 6px; color: #fff; font-size: 13px; cursor: pointer;"
+                                    <button style="padding: 8px 18px; background: var(--primary-color); border: none; border-radius: 6px; color: var(--on-primary, #fff); font-size: 13px; cursor: pointer;"
                                         on:click=move |_| close_intro()>
                                         {tt.intro_start.clone()}
                                     </button>

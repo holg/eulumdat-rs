@@ -202,6 +202,29 @@ fn turned_luminaires_and_a_window_survive() {
     assert!((w.width - 2.4).abs() < 0.01, "{w:?}");
 }
 
+/// The LDT is written once per luminaire type, not once per luminaire, and
+/// every luminaire still reads its photometry.
+#[test]
+fn one_ldt_per_luminaire_type() {
+    let (plan, ph) = interior_sample();
+    let ifc = eulumdat_ifc::export::room_to_ifc(&plan, &ph, &Default::default());
+    let used: std::collections::BTreeSet<usize> = plan
+        .luminaires
+        .iter()
+        .filter_map(|l| l.photometry)
+        .collect();
+    assert!(plan.luminaires.len() > 2 * used.len());
+    assert_eq!(ifc.matches("'LDT_0_Content'").count(), used.len());
+    assert_eq!(ifc.matches("'Pset_GLDF_LDTRawContent'").count(), used.len());
+    let b = Building::parse(&ifc).unwrap();
+    let back = b.plan(0);
+    assert_eq!(back.luminaires.len(), plan.luminaires.len());
+    assert!(back.luminaires.iter().all(|l| l.photometry.is_some()));
+    // a file that is not the writer's comes back as it is
+    let other = "ISO-10303-21;\nDATA;\n#1=IFCWALL('x');\nENDSEC;\n";
+    assert_eq!(eulumdat_ifc::export::share_photometry(other), other);
+}
+
 #[test]
 fn committed_sample_is_current() {
     let (plan, ph) = interior_sample();

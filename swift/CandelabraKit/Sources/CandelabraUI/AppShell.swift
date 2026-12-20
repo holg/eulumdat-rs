@@ -18,6 +18,9 @@ public struct Tool: Identifiable, Equatable, Sendable {
     public let group: String
     public let about: String
     public let needsLuminaire: Bool
+    /// A paid tool where Pro is not bought: it works, saving and exporting
+    /// from it lead to the Pro screen.
+    public let locked: Bool
     public var id: String { route }
 
     init(_ j: JSON) {
@@ -27,7 +30,21 @@ public struct Tool: Identifiable, Equatable, Sendable {
         group = j.string("group")
         about = j.string("about")
         needsLuminaire = j.bool("needs_luminaire")
+        locked = j.bool("locked")
     }
+}
+
+/// The shop that sells Candelabra Pro (the app's: StoreKit). With one, saving,
+/// exporting and reports of the paid tools need Pro; without, all is open.
+@MainActor public protocol ProShop: AnyObject {
+    /// Pro is bought (or restored) on this device.
+    var proBought: Bool { get }
+    /// The price as the shop writes it; empty while it is not known.
+    var proPrice: String { get }
+    /// Buy Pro; what went wrong, in the user's language (nil: nothing).
+    func buyPro() async -> String?
+    /// Restore an earlier purchase; what went wrong (nil: nothing).
+    func restorePro() async -> String?
 }
 
 /// A group of tools with its heading.
@@ -68,6 +85,8 @@ public final class AppShell {
     /// before the bundle's.
     @ObservationIgnored public var assetFolders: [URL] = []
 
+    /// The shop that sells Pro (nil: nothing is sold, everything is open).
+    @ObservationIgnored private let shop: ProShop?
     @ObservationIgnored private var env: ScreenEnv
     @ObservationIgnored private var stores: [String: ScreenStore] = [:]
     /// The link a screen is opened with the next time (a screen asked to go there).
@@ -100,8 +119,9 @@ public final class AppShell {
     /// may go there; false in an app whose menu bar SwiftUI makes.
     public init(
         lang: String? = nil, dark: Bool, compact: Bool = false, developer: Bool = false, kept: KeptValues = KeptValues(),
-        projects: URL? = nil, menuBar: Bool = true
+        projects: URL? = nil, menuBar: Bool = true, shop: ProShop? = nil
     ) {
+        self.shop = shop
         self.kept = kept
         self.developer = developer
         let stored = kept.all
@@ -120,9 +140,19 @@ public final class AppShell {
         caps.append("light_scene")
         caps.append("globe")
         caps.append("place_picker")
-        caps.append("skyglow")
         caps.append("tm25")
-        caps.append("scene3d")
+        // (Bevy draws nothing on the oldest GPUs iPadOS 17 runs on)
+        if DeviceGPU.drawsBevy {
+            caps.append("skyglow")
+            caps.append("scene3d")
+        }
+        // Pro is sold here: the paid tools' output needs it until it is bought
+        if let shop {
+            caps.append("paywall")
+            if shop.proBought {
+                caps.append("pro")
+            }
+        }
         // (not "greenhouse" yet: the greenhouse demo draws nothing natively,
         // also as its own binary; the web's bundle draws)
         env = ScreenEnv(
@@ -207,6 +237,9 @@ public final class AppShell {
     public func lightSceneParts() -> (session: LightSceneSession, panel: ScreenStore)? {
         if let open = lightScene { return open }
         let session = LightSceneSession()
+        if let quality = DeviceGPU.lightSceneQuality {
+            session.setQuality(id: quality)
+        }
         _ = session.useAppLuminaire()
         if let link = links["light-scene"], !link.isEmpty {
             _ = session.applyLink(query: link)
@@ -362,7 +395,44 @@ public final class AppShell {
             self.answer(effect, of: store)
         }
         stores[route] = store
+        // the Pro screen: the shop's price
+        if let shop, !shop.proPrice.isEmpty, route == "pro" {
+            store.tell("pro", .object(["price": .string(shop.proPrice)]))
+        }
         return store
+    }
+
+    /// The shop's state changed (bought, restored, refunded; the price came):
+    /// the catalogue and every screen follow.
+    public func proChanged() {
+        guard let shop else { return }
+        if shop.proBought != env.caps.contains("pro") {
+            env.caps.removeAll { $0 == "pro" }
+            if shop.proBought {
+                env.caps.append("pro")
+            }
+            env.stored = kept.all
+            readCatalog()
+            for store in allStores { store.setEnv(env) }
+            stores["pro"]?.tell("pro", .object(["bought": .bool(shop.proBought)]))
+        }
+        if !shop.proPrice.isEmpty {
+            stores["pro"]?.tell("pro", .object(["price": .string(shop.proPrice)]))
+        }
+    }
+
+    /// Buy or restore Pro, as the Pro screen asked.
+    private func shopping(_ store: ScreenStore, restore: Bool) {
+        guard let shop else { return }
+        Task { @MainActor in
+            let error = restore ? await shop.restorePro() : await shop.buyPro()
+            if shop.proBought {
+                store.tell("pro", .object(["bought": .bool(true)]))
+                proChanged()
+            } else {
+                store.tell("pro", .object(["busy": .bool(false), "error": .string(error ?? "")]))
+            }
+        }
     }
 
     /// What a screen asks that is the app's: another screen, a report, the
@@ -400,6 +470,10 @@ public final class AppShell {
             }
         case "navigate":
             go(effect.fields.string("route"), link: Self.link(effect.fields["link"]))
+        case "intent" where effect.intent == "buy_pro":
+            shopping(store, restore: false)
+        case "intent" where effect.intent == "restore_pro":
+            shopping(store, restore: true)
         case "report":
             Task { @MainActor in
                 // made in Rust; then the user says where it goes
@@ -421,6 +495,11 @@ public final class AppShell {
 
     /// Show a tool, in the state of a link (its screen is opened anew then).
     public func go(_ route: String, link: String = "") {
+        // a Bevy tool asked for by name where Bevy draws nothing
+        if ["skyglow", "scene3d", "greenhouse"].contains(route), !DeviceGPU.drawsBevy {
+            go("overview")
+            return
+        }
         if route == "tm25" {
             self.route = route
             // a file named in the link (scripted runs: `file=…`), read by the
@@ -471,6 +550,13 @@ public final class AppShell {
     /// works on, a sensor joins the sensors. True when it was opened.
     @discardableResult
     public func open(file url: URL) -> Bool {
+        // a ray file is read by the TM-25 tool itself, piece by piece
+        if ["tm25ray", "ray"].contains(url.pathExtension.lowercased()) {
+            go("tm25")
+            tm25Parts()?.panel.picked("open", url: url)
+            openedRoute = "tm25"
+            return true
+        }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let bytes = try? Data(contentsOf: url) else {
@@ -480,7 +566,14 @@ public final class AppShell {
         do {
             let what = try appOpenFile(name: url.lastPathComponent, bytes: bytes)
             note = what == "sensor" ? "📡 \(url.lastPathComponent)" : ""
-            openedRoute = what == "model" ? "l3d" : "diagrams"
+            openedRoute =
+                switch what {
+                case "model": "l3d"
+                case "sensor": "sensors"
+                case "spectrum": "spectral"
+                case "project": "overview"
+                default: "diagrams"
+                }
             luminaire = appLuminaireName()
             return true
         } catch {
@@ -562,7 +655,7 @@ public struct AppShellView: View {
                     Section(group.title) {
                         ForEach(group.tools) { tool in
                             Label {
-                                Text(tool.title)
+                                Text(tool.locked ? "\(tool.title) · Pro" : tool.title)
                             } icon: {
                                 Text(tool.icon)
                             }

@@ -99,7 +99,7 @@ pub fn RtViewer() -> impl IntoView {
     };
 
     view! {
-        <div style="width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; background: #07080a; overflow: hidden;">
+        <div style="width: 100vw; height: 100vh; position: fixed; top: 0; left: 0; background: var(--view-background, #07080a); overflow: hidden;">
             <canvas
                 id="rt-canvas"
                 style="width: 100%; height: 100%; display: block; touch-action: none;"
@@ -110,7 +110,7 @@ pub fn RtViewer() -> impl IntoView {
                     <div style="
                         position: absolute; top: 0; left: 0; right: 0; bottom: 0;
                         display: flex; flex-direction: column; align-items: center; justify-content: center;
-                        background: rgba(7,8,10,0.96); color: white; cursor: pointer; text-align: center; padding: 24px;
+                        background: var(--view-chrome, rgba(7,8,10,0.96)); color: var(--view-text, white); cursor: pointer; text-align: center; padding: 24px;
                     " on:click=start_loading>
                         <div style="font-size: 14px; text-transform: uppercase; letter-spacing: 4px; color: #b3ec49; margin-bottom: 12px;">
                             "Path traced"
@@ -118,12 +118,12 @@ pub fn RtViewer() -> impl IntoView {
                         <div style="font-size: 28px; font-weight: 300; margin-bottom: 8px;">
                             "Scene Viewer"
                         </div>
-                        <div style="font-size: 14px; color: #9aa4b2; margin-bottom: 8px; max-width: 640px; line-height: 1.5;">
+                        <div style="font-size: 14px; color: var(--view-text-muted, #9aa4b2); margin-bottom: 8px; max-width: 640px; line-height: 1.5;">
                             "See how the light actually lands: on a street, in an open area, grazing a wall, in a room. "
                             "The intensity table drives a progressive path tracer; the same picture reads as a render, "
                             "as false-colour isolux, or as measurement points with lux values on EN 12464-1 / EN 13201-3 grids."
                         </div>
-                        <div style="font-size: 12px; color: #6a7480; margin-bottom: 32px;">
+                        <div style="font-size: 12px; color: var(--view-text-muted, #6a7480); margin-bottom: 32px;">
                             {match luminaire.get_value() {
                                 Some(n) => format!("Luminaire from the editor: {n}"),
                                 None => "No luminaire in the editor yet: the road luminaire sample is used".to_string(),
@@ -136,7 +136,7 @@ pub fn RtViewer() -> impl IntoView {
                             cursor: pointer; letter-spacing: 1px;
                             transition: all 0.2s;
                         ">"Open Viewer"</button>
-                        <div style="margin-top: 24px; font-size: 12px; color: #555;">
+                        <div style="margin-top: 24px; font-size: 12px; color: var(--view-text-muted, #555);">
                             "~15 MB download \u{b7} WebGPU required (Chrome / Edge / Safari 26+)"
                         </div>
                     </div>
@@ -146,17 +146,17 @@ pub fn RtViewer() -> impl IntoView {
                     <div style="
                         position: absolute; top: 0; left: 0; right: 0; bottom: 0;
                         display: flex; flex-direction: column; align-items: center; justify-content: center;
-                        background: rgba(7,8,10,0.96); color: white;
+                        background: var(--view-chrome, rgba(7,8,10,0.96)); color: var(--view-text, white);
                     ">
                         <div class="spinner" style="
                             width: 40px; height: 40px; border: 2px solid #223;
                             border-top-color: #b3ec49; border-radius: 50%;
                             animation: spin 1s linear infinite;
                         "></div>
-                        <div style="margin-top: 20px; font-size: 16px; color: #aaa;">
+                        <div style="margin-top: 20px; font-size: 16px; color: var(--view-text-muted, #aaa);">
                             "Loading Scene Viewer..."
                         </div>
-                        <div style="margin-top: 8px; font-size: 12px; color: #555;">
+                        <div style="margin-top: 8px; font-size: 12px; color: var(--view-text-muted, #555);">
                             "Probing WebGPU and downloading the Bevy bundle"
                         </div>
                     </div>
@@ -166,7 +166,7 @@ pub fn RtViewer() -> impl IntoView {
                 LoadState::Loaded => view! {
                     <a href="./" style="
                         position: absolute; top: 12px; right: 12px;
-                        background: rgba(0,0,0,0.55); color: #ccc; padding: 6px 12px;
+                        background: var(--view-overlay, rgba(0,0,0,0.55)); color: var(--view-text-muted, #ccc); padding: 6px 12px;
                         border-radius: 8px; font-size: 12px; text-decoration: none; font-family: system-ui, sans-serif;
                     ">"\u{2190} Editor"</a>
                 }.into_any(),
@@ -175,12 +175,12 @@ pub fn RtViewer() -> impl IntoView {
                     <div style="
                         position: absolute; top: 0; left: 0; right: 0; bottom: 0;
                         display: flex; flex-direction: column; align-items: center; justify-content: center;
-                        background: rgba(7,8,10,0.96); color: white;
+                        background: var(--view-chrome, rgba(7,8,10,0.96)); color: var(--view-text, white);
                     ">
                         <div style="font-size: 18px; color: #ff6b6b; margin-bottom: 12px;">
                             "Failed to load the Scene Viewer"
                         </div>
-                        <div style="font-size: 12px; color: #666; max-width: 400px; text-align: center;">
+                        <div style="font-size: 12px; color: var(--view-text-muted, #666); max-width: 400px; text-align: center;">
                             {move || error_msg.get().unwrap_or_default()}
                         </div>
                         <button

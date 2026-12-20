@@ -20,6 +20,12 @@ pub fn set_settings_json(world: &mut World, json: &str) -> bool {
     true
 }
 
+/// Draw the luminaire as this 3D body (the Light scene's triangles of a
+/// product's model); `None`: the box of the file's dimensions again.
+pub fn set_body(world: &mut World, tris: Option<&[eulumdat_scene::mesh::GpuTri]>) {
+    super::body::set_body(world, tris);
+}
+
 /// Light the scene with this luminaire.
 pub fn set_luminaire(world: &mut World, ldt: Eulumdat) {
     if let Some(mut settings) = world.get_resource_mut::<ViewerSettings>() {

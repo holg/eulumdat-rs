@@ -377,7 +377,7 @@ public struct SkyglowToolView: View {
     public var body: some View {
         ToolSplit(panel: panel) {
             BevyPicture { ptr, w, h, s in
-                try BevyView.skyglow(view: ptr, width: w, height: h, scale: s, scene: scene, assets: assets, options: "")
+                try BevyView.skyglow(view: ptr, width: w, height: h, scale: s, scene: scene, assets: assets, options: DeviceGPU.bevyOptions)
             }
             .background(.black)
             // (another scene: another Bevy app)

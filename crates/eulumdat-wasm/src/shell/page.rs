@@ -182,6 +182,11 @@ pub enum Tab {
     // Data group
     Intensity,
     LispTab,
+    /// The product database's picker (where one is set up).
+    ProductsTab,
+    /// The theme editor, a demonstration (no button until it is shown).
+    ThemeTab,
+    AdminTab,
     // Diagrams group
     Diagram2D,
     Diagram3D,
@@ -229,8 +234,12 @@ impl Tab {
     /// Get the main tab group this sub-tab belongs to
     pub fn main_tab(&self) -> MainTab {
         match self {
-            Tab::General | Tab::Dimensions | Tab::LampSets | Tab::DirectRatios => MainTab::Info,
-            Tab::Intensity | Tab::LispTab => MainTab::Data,
+            Tab::General
+            | Tab::Dimensions
+            | Tab::LampSets
+            | Tab::DirectRatios
+            | Tab::ProductsTab => MainTab::Info,
+            Tab::Intensity | Tab::LispTab | Tab::ThemeTab | Tab::AdminTab => MainTab::Data,
             Tab::Diagram2D
             | Tab::Diagram3D
             | Tab::Heatmap
@@ -283,8 +292,9 @@ impl Tab {
                 Tab::Dimensions,
                 Tab::LampSets,
                 Tab::DirectRatios,
+                Tab::ProductsTab,
             ],
-            MainTab::Data => &[Tab::Intensity, Tab::LispTab],
+            MainTab::Data => &[Tab::Intensity, Tab::LispTab, Tab::ThemeTab, Tab::AdminTab],
             MainTab::Diagrams => &[
                 Tab::Diagram2D,
                 Tab::Diagram3D,
@@ -862,6 +872,15 @@ pub fn App() -> impl IntoView {
     });
     provide_context((unit_system, set_unit_system));
     // the editor's luminaire is the app's: shared screens work on it
+    // Luminaire body from a GLDF container's L3D model, for the Light scene and
+    // the 3D Scene. (Before the bridge: it hands the app's luminaire's body
+    // over through this context.)
+    // Cleared whenever a luminaire that did not come from that container is
+    // loaded; GLDF-derived library rows keep the body that is current.
+    let body_mesh: RwSignal<Option<std::sync::Arc<eulumdat_scene::mesh::LuminaireMesh>>> =
+        RwSignal::new(None);
+    provide_context(body_mesh);
+    crate::shell::bevy_scene::follow_body(body_mesh);
     crate::shell::bridge(
         (atla_doc, set_atla_doc),
         (current_file, set_current_file),
@@ -951,12 +970,6 @@ pub fn App() -> impl IntoView {
         }
     });
 
-    // Luminaire body from a GLDF container's L3D model, for the Light scene.
-    // Cleared whenever a luminaire that did not come from that container is
-    // loaded; GLDF-derived library rows keep the body that is current.
-    let body_mesh: RwSignal<Option<std::sync::Arc<eulumdat_scene::mesh::LuminaireMesh>>> =
-        RwSignal::new(None);
-    provide_context(body_mesh);
     // Presence / motion sensors from GLDF containers and SensXML files.
     let sensor_files: RwSignal<Vec<SensorFile>> = RwSignal::new(Vec::new());
     provide_context(SensorFiles(sensor_files));
@@ -1517,6 +1530,9 @@ pub fn App() -> impl IntoView {
             "daylight" => Some(Tab::DaylightSkyTab),
             "sensor" | "sensors" => Some(Tab::SensorTab),
             "lisp" => Some(Tab::LispTab),
+            "products" => Some(Tab::ProductsTab),
+            "theme" => Some(Tab::ThemeTab),
+            "admin" => Some(Tab::AdminTab),
             _ => None,
         };
         if let Some(tab) = tab {
@@ -1697,6 +1713,9 @@ pub fn App() -> impl IntoView {
             | Tab::DirectRatios
             | Tab::Intensity
             | Tab::LispTab
+            | Tab::ProductsTab
+            | Tab::ThemeTab
+            | Tab::AdminTab
             | Tab::ValidationTab
             | Tab::CompareTab
             | Tab::BimTab
@@ -2041,7 +2060,26 @@ pub fn App() -> impl IntoView {
 
     view! {
         <ThemeProvider mode=theme_mode>
-            <div class=move || format!("app {}", theme_mode.get().class_name()) role="application" aria-label=crate::shell::branding::name()>
+            // (a file dropped anywhere on the app is taken, unless a tool
+            // took it: the drop box may be left out of the page)
+            <div class=move || format!("app {}", theme_mode.get().class_name()) role="application" aria-label=crate::shell::branding::name()
+                on:dragover=move |ev: ev::DragEvent| {
+                    if ev.data_transfer().is_some_and(|d| d.types().includes(&wasm_bindgen::JsValue::from_str("Files"), 0)) {
+                        ev.prevent_default();
+                    }
+                }
+                on:drop=move |ev: ev::DragEvent| {
+                    if ev.default_prevented() {
+                        return;
+                    }
+                    if let Some(list) = ev.data_transfer().and_then(|d| d.files()) {
+                        if list.length() > 0 {
+                            ev.prevent_default();
+                            open_file_list((0..list.length()).filter_map(|i| list.get(i)).collect());
+                        }
+                    }
+                }
+            >
                 // "All projects" (inside the themed container: dark mode applies)
                 {crate::shell::projects::projects_overlay(open_project_item, (view_mode, set_view_mode))}
                 // Skip to main content link for keyboard users
@@ -2259,6 +2297,9 @@ pub fn App() -> impl IntoView {
                                 Tab::DirectRatios => crate::shell::data_page(&[Part::DirectRatios]),
                                 Tab::Intensity => crate::shell::tool("intensity-table", "intensity-tab"),
                                 Tab::LispTab => crate::shell::tool_tab("lisp-console", "lisp-tab", set_active_tab),
+                                Tab::ProductsTab => crate::shell::tool_tab("products", "products-tab", set_active_tab),
+                                Tab::ThemeTab => crate::shell::tool_tab("theme-editor", "theme-tab", set_active_tab),
+                                Tab::AdminTab => crate::shell::tool_tab("admin", "admin-tab", set_active_tab),
                                 Tab::Diagram2D => crate::shell::diagram_page(ldc, &[View::Polar, View::Cartesian, View::Beam]),
                                 Tab::Diagram3D => crate::shell::diagram_page(ldc, &[View::Butterfly]),
                                 Tab::Heatmap => crate::shell::diagram_page(ldc, &[View::Heatmap]),

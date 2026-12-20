@@ -194,3 +194,109 @@ mod tests {
         SAMPLES.len()
     }
 }
+
+/// A Demo file that is no luminaire by itself: a GLDF container, an L3D
+/// model (synthetic, made by `demo/make_demo_gldf.py`).
+#[cfg(feature = "gldf")]
+#[derive(Clone, Copy, Debug)]
+pub struct DemoFile {
+    /// Its id in menus (`demo_file:<id>`).
+    pub id: &'static str,
+    pub file: &'static str,
+    pub bytes: &'static [u8],
+    /// The tool that shows it.
+    pub route: &'static str,
+}
+
+#[cfg(feature = "gldf")]
+impl DemoFile {
+    /// Its name for the user.
+    pub fn title(self, t: &UiAppBar) -> &str {
+        match self.id {
+            "pendant-l3d" => &t.demo_l3d,
+            _ => &t.demo_gldf,
+        }
+    }
+}
+
+/// The Demo project's GLDF and L3D files.
+#[cfg(feature = "gldf")]
+pub const FILES: &[DemoFile] = &[
+    DemoFile {
+        id: "pendant-gldf",
+        file: "demo_pendant.gldf",
+        bytes: include_bytes!("../demo/demo_pendant.gldf"),
+        route: "gldf",
+    },
+    DemoFile {
+        id: "pendant-l3d",
+        file: "demo_pendant.l3d",
+        bytes: include_bytes!("../demo/demo_pendant.l3d"),
+        route: "l3d",
+    },
+];
+
+/// Opens a Demo file in its editor (the GLDF's first variant becomes the
+/// luminaire in work, with its model as the body); the tool's route. The
+/// file is not added to a project: the Demo stays the Demo.
+#[cfg(feature = "gldf")]
+pub fn open_file(app: &crate::app::AppCtx, id: &str) -> Result<&'static str, String> {
+    let f = FILES
+        .iter()
+        .find(|f| f.id == id)
+        .ok_or_else(|| format!("no demo file {id}"))?;
+    gldf_rs_app::app::set_host(app, crate::gldf_host::host());
+    if f.route == "l3d" {
+        gldf_rs_app::screens::l3d::open_in_app(app, f.file, f.bytes)?;
+    } else {
+        gldf_rs_app::screens::gldf::open_in_app(app, f.file, f.bytes)?;
+    }
+    Ok(f.route)
+}
+
+/// On demand (a link's `demo=1`; the Project menu opens the files through
+/// [`open_file`]): an editor with nothing in it gets the Demo file of its
+/// kind. An editor opened plainly starts empty. (The GLDF editor and the
+/// 3D variant viewer: the Demo product; the L3D editor: the Demo model).
+/// The luminaire in work stays as it is; a document already open too.
+#[cfg(feature = "gldf")]
+pub fn fill_empty_editor(env: &crate::ui::Env, route: &str) {
+    use gldf_rs_app::screens::{gldf, l3d};
+    let product_open = {
+        let doc = gldf::doc_of(env);
+        let open = doc.lock().unwrap_or_else(|e| e.into_inner()).open;
+        open
+    };
+    if product_open {
+        return;
+    }
+    if route == "l3d" {
+        let doc = l3d::l3d_doc_of(env);
+        let empty = doc
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .state
+            .is_none();
+        if empty {
+            if let Some(f) = FILES.iter().find(|f| f.route == "l3d") {
+                let _ = l3d::open_in_app(&env.app, f.file, f.bytes);
+            }
+        }
+        return;
+    }
+    let Some(f) = FILES.iter().find(|f| f.route == "gldf") else {
+        return;
+    };
+    let Ok(editable) = gldf_rs::EditableGldf::from_buf(f.bytes.to_vec()) else {
+        return;
+    };
+    let doc = gldf::doc_of(env);
+    let mut d = doc.lock().unwrap_or_else(|e| e.into_inner());
+    d.state.apply(gldf_rs_editor::GldfAction::LoadWithFiles {
+        product: editable.product,
+        embedded_files: editable.embedded_files,
+    });
+    d.name = f.file.to_string();
+    d.open = true;
+    d.rev += 1;
+}

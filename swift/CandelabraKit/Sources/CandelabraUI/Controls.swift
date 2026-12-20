@@ -510,11 +510,21 @@ struct FilePickNode: View {
             Text(node.p.string("title")).font(.footnote).frame(maxWidth: .infinity)
         }
         .buttonStyle(.bordered)
+        #if os(iOS)
+        .onChange(of: picking) { _, asked in
+            guard asked else { return }
+            picking = false
+            SystemFiles.pick(types: [.data], multiple: node.p.bool("multiple")) { urls in
+                for url in urls { store.picked(node.id, url: url) }
+            }
+        }
+        #else
         .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: node.p.bool("multiple")) { result in
             guard case .success(let urls) = result else { return }
             // (the store keeps the file and gives the screen its bytes when asked)
             for url in urls { store.picked(node.id, url: url) }
         }
+        #endif
     }
 }
 

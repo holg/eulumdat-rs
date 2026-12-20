@@ -929,7 +929,7 @@ pub fn floor_legend_svg(bands: &[f64; 6]) -> String {
     let mut out = String::new();
     for (k, ((label, colour), w)) in labels.iter().zip(FLOOR_COLOURS).zip(&widths).enumerate() {
         out.push_str(&format!(
-            r#"<rect x="{x:.1}" y="0" width="{w:.1}" height="18" fill="{colour}"/><text x="{:.1}" y="13" font-size="11" text-anchor="middle" fill="{}">{label}</text>"#,
+            r#"<rect x="{x:.1}" y="0" width="{w:.1}" height="18" fill="{colour}"/><text data-colours="own" x="{:.1}" y="13" font-size="11" text-anchor="middle" fill="{}">{label}</text>"#,
             x + w / 2.0,
             if k >= 4 { "#111" } else { "#fff" },
             label = label.replace('<', "&lt;")

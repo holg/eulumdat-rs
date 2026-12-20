@@ -43,13 +43,35 @@ fn say(problem: &str) {
 
 /// Reads the config file and what it names, and puts them in use.
 pub async fn load() {
-    if let Some(text) = beside(config::FILE).await {
+    // (the page may name its settings file: `<meta name="candelabra-config"
+    // content=".mysite.json">`)
+    let named = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| {
+            d.query_selector("meta[name=\"candelabra-config\"]")
+                .ok()
+                .flatten()
+        })
+        .and_then(|m| m.get_attribute("content"))
+        .map(|n| n.trim().to_string())
+        .filter(|n| !n.is_empty());
+    if let Some(name) = &named {
+        config::set_file_name(name);
+    }
+    let file = config::file_name();
+    if let Some(text) = beside(&file).await {
         match Config::parse(&text) {
             Ok(c) => config::set(c),
-            Err(e) => say(&format!(
-                "{}: {e}. The usual values are used instead.",
-                config::FILE
-            )),
+            Err(e) => say(&format!("{file}: {e}. The usual values are used instead.")),
+        }
+    }
+    // what the site settings' editor tried out on this device, on top
+    let tried = web_sys::window()
+        .and_then(|w| w.local_storage().ok().flatten())
+        .and_then(|s| s.get_item(ADMIN_DRAFT).ok().flatten());
+    if let Some(text) = tried {
+        if let Ok(c) = Config::parse(&text) {
+            config::try_out(c);
         }
     }
     let config = config::get();
@@ -74,6 +96,74 @@ pub async fn load() {
         }
     }
     apply(&config);
+    // The look worn: what the theme editor kept in this browser (a look of
+    // the site's own by its name, the editor's own settings on top), else
+    // the look the config starts with.
+    let storage = web_sys::window().and_then(|w| w.local_storage().ok().flatten());
+    let kept = |key: &str| {
+        storage
+            .as_ref()
+            .and_then(|s| s.get_item(key).ok().flatten())
+    };
+    let look = match kept(DRAFT) {
+        Some(json) => serde_json::from_str::<serde_json::Value>(&json)
+            .ok()
+            .and_then(|v| v["look"].as_str().map(str::to_string))
+            .unwrap_or_default(),
+        None => config.defaults.look.clone(),
+    };
+    let file = config.look_file(&look).unwrap_or("").to_string();
+    wear_draft(&kept(DRAFT_CSS).unwrap_or_default(), &file);
+}
+
+/// Where the theme editor's settings and the theme text made from them are
+/// kept (the screen's stored values `theme_draft`, `theme_draft_css`).
+const DRAFT: &str = "eulumdat_theme_draft";
+/// The settings the site settings' editor tried out (its stored value
+/// `admin_draft`).
+const ADMIN_DRAFT: &str = "eulumdat_admin_draft";
+const DRAFT_CSS: &str = "eulumdat_theme_draft_css";
+
+/// Wears a look over the build's own `theme.css`: a theme file of the
+/// site's own (`file`; empty = none) and the theme editor's text on top
+/// (`css`; empty = nothing). Both come after the build's style sheets.
+pub fn wear_draft(css: &str, file: &str) {
+    let Some(document) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    let Some(head) = document.head() else {
+        return;
+    };
+    let text = document.get_element_by_id("theme-draft").or_else(|| {
+        let style = document.create_element("style").ok()?;
+        style.set_id("theme-draft");
+        head.append_child(&style).ok()?;
+        Some(style)
+    });
+    let Some(text) = text else {
+        return;
+    };
+    text.set_text_content(Some(css));
+    // the file: a style sheet link before the text
+    let link = document.get_element_by_id("theme-look");
+    if file.is_empty() {
+        if let Some(link) = link {
+            link.remove();
+        }
+        return;
+    }
+    let link = link.or_else(|| {
+        let link = document.create_element("link").ok()?;
+        link.set_id("theme-look");
+        let _ = link.set_attribute("rel", "stylesheet");
+        head.insert_before(&link, Some(&text)).ok()?;
+        Some(link)
+    });
+    if let Some(link) = link {
+        if link.get_attribute("href").as_deref() != Some(file) {
+            let _ = link.set_attribute("href", file);
+        }
+    }
 }
 
 /// The parts of the config the page itself carries: its title, the tools
@@ -86,15 +176,31 @@ fn apply(config: &Config) {
         let ours = Config::default().name;
         document.set_title(&document.title().replace(&ours, &config.name));
     }
-    let css = hidden_css(config);
-    if !css.is_empty() {
-        if let (Ok(style), Some(head)) = (document.create_element("style"), document.head()) {
-            style.set_id("config-tools");
-            style.set_text_content(Some(&css));
-            let _ = head.append_child(&style);
-        }
-    }
+    hide(&document, config);
     start(config);
+}
+
+/// The style rules that hide what the config leaves out (written anew
+/// when the settings change).
+fn hide(document: &web_sys::Document, config: &Config) {
+    let css = hidden_css(config);
+    let style = document.get_element_by_id("config-tools").or_else(|| {
+        let style = document.create_element("style").ok()?;
+        style.set_id("config-tools");
+        document.head()?.append_child(&style).ok()?;
+        Some(style)
+    });
+    if let Some(style) = style {
+        style.set_text_content(Some(&css));
+    }
+}
+
+/// The settings in use changed (the site settings' editor tries them out):
+/// the page hides what they leave out.
+pub fn reapply() {
+    if let Some(document) = web_sys::window().and_then(|w| w.document()) {
+        hide(&document, &config::get());
+    }
 }
 
 /// Hides what the navigation marks with `data-tool` and the config leaves out.
@@ -109,11 +215,40 @@ fn hidden_css(config: &Config) -> String {
             .collect();
         css.push_str(&format!("[data-tool]{kept}{{display:none !important}}\n"));
     }
+    // (the product database's tab only where one is set up)
+    if !config.shows("products") && !config.tools.hide.iter().any(|r| r == "products") {
+        css.push_str("[data-tool=\"products\"]{display:none !important}\n");
+    }
     for r in &config.tools.hide {
         css.push_str(&format!(
             "[data-tool=\"{}\"]{{display:none !important}}\n",
             attr(r)
         ));
+    }
+    // the parts of the page around the tools: the config's, and for this
+    // visit the link's (`?hide=header,tabs`)
+    let asked = web_sys::window()
+        .and_then(|w| w.location().search().ok())
+        .and_then(|s| web_sys::UrlSearchParams::new_with_str(&s).ok())
+        .and_then(|p| p.get("hide"))
+        .unwrap_or_default();
+    let parts = config
+        .layout
+        .hide
+        .iter()
+        .map(String::as_str)
+        .chain(asked.split(',').map(str::trim));
+    for part in parts {
+        let selector = match part {
+            "header" => ".app > .header",
+            "file-line" => ".app > .file-info",
+            "drop-zone" => ".app > .drop-zone",
+            "tabs" => ".app .main-tabs",
+            "sub-tabs" => ".app .sub-tabs",
+            "back" => ".app .editor-back-bar",
+            _ => continue,
+        };
+        css.push_str(&format!("{selector}{{display:none !important}}\n"));
     }
     css
 }

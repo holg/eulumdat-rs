@@ -209,3 +209,38 @@ pub fn BevySceneViewer() -> impl IntoView {
         </div>
     }
 }
+
+/// The luminaire's 3D body for the 3D Scene viewer, which reads it from the
+/// browser's storage as it reads the luminaire (`eulumdat_current_body`:
+/// base64 of twelve numbers a triangle, `eulumdat_body_timestamp`: when it
+/// changed). Called once by the editor; follows the Light scene's body.
+pub fn follow_body(body: RwSignal<Option<std::sync::Arc<eulumdat_scene::mesh::LuminaireMesh>>>) {
+    /// More would not fit the browser's storage beside everything else.
+    const MAX_TRIS: usize = 20_000;
+    Effect::new(move |_| {
+        let mesh = body.get();
+        let Some(storage) = web_sys::window().and_then(|w| w.local_storage().ok().flatten()) else {
+            return;
+        };
+        let text = mesh
+            .filter(|m| !m.tris.is_empty() && m.tris.len() <= MAX_TRIS)
+            .map(|m| {
+                use base64::Engine;
+                let mut bytes = Vec::with_capacity(m.tris.len() * 48);
+                for t in &m.tris {
+                    for v in t.v0.iter().chain(&t.e1).chain(&t.e2) {
+                        bytes.extend_from_slice(&v.to_le_bytes());
+                    }
+                }
+                base64::engine::general_purpose::STANDARD.encode(bytes)
+            });
+        let kept = match &text {
+            Some(text) => storage.set_item("eulumdat_current_body", text).is_ok(),
+            None => false,
+        };
+        if !kept {
+            let _ = storage.remove_item("eulumdat_current_body");
+        }
+        let _ = storage.set_item("eulumdat_body_timestamp", &js_sys::Date::now().to_string());
+    });
+}

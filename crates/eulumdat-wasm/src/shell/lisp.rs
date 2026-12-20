@@ -30,7 +30,23 @@ pub fn tool_tab(route: &'static str, class: &'static str, set_tab: WriteSignal<T
             let at = sent.iter().position(|(r, _)| r == route)?;
             Some(sent.remove(at).1)
         })
-        .unwrap_or_default();
+        // (else the address the page was opened with, when it names this
+        // tool: `#tab=products&q=downlight&env=interior`)
+        .unwrap_or_else(|| {
+            let pairs = super::hash_pairs();
+            let id = super::tab_of_route(route, &[]).and_then(super::tab_link_id);
+            let here = pairs
+                .iter()
+                .any(|(k, v)| k == "tab" && Some(v.as_str()) == id);
+            if here {
+                pairs
+                    .into_iter()
+                    .filter(|(k, _)| k != "tab" && k != "sample")
+                    .collect()
+            } else {
+                Vec::new()
+            }
+        });
     // (the web has a tab for the Light scene: the GLDF editor may send a
     // variant there)
     eulumdat_app::gldf_host::offer(&untrack(env).app, &["light-scene"]);
@@ -40,6 +56,21 @@ pub fn tool_tab(route: &'static str, class: &'static str, set_tab: WriteSignal<T
     };
     let screen = super::at_home(screen, env);
     screen.on_effect(move |effect| {
+        // the theme editor's draft, worn at once
+        if let ShellEffect::Intent { name, arg } = effect {
+            if name == eulumdat_app::screens::theme::intent::APPLY {
+                super::branding::wear_draft(
+                    arg["css"].as_str().unwrap_or(""),
+                    arg["file"].as_str().unwrap_or(""),
+                );
+            }
+        }
+        // the site settings tried out: the page shown by them
+        if let ShellEffect::Intent { name, .. } = effect {
+            if name == eulumdat_app::screens::admin::intent::APPLY {
+                super::branding::reapply();
+            }
+        }
         if let ShellEffect::Navigate { route, link } = effect {
             match super::tab_of_route(route, link) {
                 Some(tab) => {

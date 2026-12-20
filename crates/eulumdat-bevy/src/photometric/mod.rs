@@ -48,7 +48,7 @@ pub use light::{
     BevyLightMarker, LuminaireModel, PhotometricLight, PhotometricLightBundle, PhotometricSolid,
 };
 pub use mesh::{
-    luminaire_material, luminaire_mesh, photometric_solid_material, photometric_solid_mesh,
-    PhotometricMeshResolution,
+    luminaire_body_material, luminaire_material, luminaire_mesh, photometric_solid_material,
+    photometric_solid_mesh, LuminaireBody, PhotometricMeshResolution,
 };
 pub use plugin::PhotometricPlugin;

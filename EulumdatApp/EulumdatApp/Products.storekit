@@ -1,31 +1,116 @@
 {
-  "identifier" : "F1E2D3C4-0000-4000-A000-000000000001",
-  "nonRenewingSubscriptions" : [],
-  "products" : [
+  "identifier": "F1E2D3C4-0000-4000-A000-000000000001",
+  "nonRenewingSubscriptions": [],
+  "products": [
     {
-      "displayPrice" : "50.00",
-      "familyShareable" : false,
-      "internalID" : "A1B2C3D4-0000-4000-A000-000000000001",
-      "localizations" : [
+      "displayPrice": "50.00",
+      "familyShareable": false,
+      "internalID": "A1B2C3D4-0000-4000-A000-000000000001",
+      "localizations": [
         {
-          "description" : "Unlock folder-based batch conversion to IES, LDT, and themed SVG diagrams.",
-          "displayName" : "Batch Export",
-          "locale" : "en_US"
+          "description": "Convert whole folders to IES, LDT or SVG diagrams.",
+          "displayName": "Batch Export",
+          "locale": "en_US"
+        },
+        {
+          "description": "Ganze Ordner in IES, LDT oder SVG-Diagramme umwandeln.",
+          "displayName": "Stapelexport",
+          "locale": "de_DE"
+        },
+        {
+          "description": "Convierte carpetas enteras a IES, LDT o SVG.",
+          "displayName": "Exportación por lotes",
+          "locale": "es_ES"
+        },
+        {
+          "description": "Convertit des dossiers entiers en IES, LDT ou SVG.",
+          "displayName": "Export par lots",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Converte intere cartelle in IES, LDT o SVG.",
+          "displayName": "Esportazione in blocco",
+          "locale": "it_IT"
+        },
+        {
+          "description": "Converte pastas inteiras para IES, LDT ou SVG.",
+          "displayName": "Exportação em lote",
+          "locale": "pt_BR"
+        },
+        {
+          "description": "Целые папки в IES, LDT или SVG-диаграммы.",
+          "displayName": "Пакетный экспорт",
+          "locale": "ru_RU"
+        },
+        {
+          "description": "将整个文件夹转换为 IES、LDT 或 SVG 图表。",
+          "displayName": "批量导出",
+          "locale": "zh_Hans"
         }
       ],
-      "productID" : "eu.trahe.eulumdat.batchexport",
-      "referenceName" : "Batch Export Unlock",
-      "type" : "NonConsumable"
+      "productID": "eu.trahe.eulumdat.batchexport",
+      "referenceName": "Batch Export Unlock",
+      "type": "NonConsumable"
+    },
+    {
+      "displayPrice": "199.00",
+      "familyShareable": false,
+      "internalID": "A1B2C3D4-0000-4000-A000-000000000002",
+      "localizations": [
+        {
+          "description": "Designers, 3D views, editors, PDF reports. Buy once.",
+          "displayName": "Candelabra Pro",
+          "locale": "en_US"
+        },
+        {
+          "description": "Planer, 3D-Ansichten, Editoren, PDF-Berichte. Ein Kauf.",
+          "displayName": "Candelabra Pro",
+          "locale": "de_DE"
+        },
+        {
+          "description": "Diseñadores, vistas 3D, editores, informes PDF.",
+          "displayName": "Candelabra Pro",
+          "locale": "es_ES"
+        },
+        {
+          "description": "Concepteurs, vues 3D, éditeurs, rapports PDF.",
+          "displayName": "Candelabra Pro",
+          "locale": "fr_FR"
+        },
+        {
+          "description": "Progettisti, viste 3D, editor, report PDF.",
+          "displayName": "Candelabra Pro",
+          "locale": "it_IT"
+        },
+        {
+          "description": "Projetistas, vistas 3D, editores, relatórios PDF.",
+          "displayName": "Candelabra Pro",
+          "locale": "pt_BR"
+        },
+        {
+          "description": "Проектировщики, 3D-виды, редакторы, PDF-отчёты.",
+          "displayName": "Candelabra Pro",
+          "locale": "ru_RU"
+        },
+        {
+          "description": "设计器、三维视图、编辑器、PDF 报告。一次购买。",
+          "displayName": "Candelabra Pro",
+          "locale": "zh_Hans"
+        }
+      ],
+      "productID": "eu.trahe.eulumdat.pro2",
+      "referenceName": "Candelabra Pro 2",
+      "type": "NonConsumable"
     }
   ],
-  "settings" : {
-    "_applicationInternalID" : "0",
-    "_developerTeamID" : "U4GT5CZ7J7",
-    "_lastSynchronizedDate" : 0
+  "settings": {
+    "_applicationInternalID": "0",
+    "_developerTeamID": "U4GT5CZ7J7",
+    "_lastSynchronizedDate": 0
   },
-  "subscriptionGroups" : [],
-  "version" : {
-    "major" : 3,
-    "minor" : 0
+  "subscriptionGroups": [],
+  "version": {
+    "major": 3,
+    "minor": 0
   }
 }

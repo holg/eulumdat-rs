@@ -13,7 +13,12 @@ it yet).
     p.page_errors()                    # exceptions and console errors since the last call
     p.close()
 
-Environment: CHECK_SITE (default http://localhost:8042), CHECK_PORT (9391),
+A check that needs files of its own beside the app (a theme, a config) puts them
+with `put_file`: into the local build, or, for a site elsewhere, only before the
+checks' own browser (the site itself is never changed).
+
+Environment: CHECK_SITE (default http://localhost:8042; `https://user:password@host/path`
+for a site behind a login: the login is given to that site only), CHECK_PORT (9391),
 CHROME (the browser's program).
 """
 import base64, json, os, re, socket, struct, subprocess, sys, time, urllib.request
@@ -22,6 +27,28 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "../../.."))
 PORT = int(os.environ.get("CHECK_PORT", os.environ.get("SERIES_PORT", "9391")))
 SITE = os.environ.get("CHECK_SITE", "http://localhost:8042")
+# a user and password in CHECK_SITE (`http://user:password@host/…`: a site
+# behind HTTP Basic) are sent as a header, never kept in the address
+AUTH = None
+LOGIN = None
+if "@" in SITE.split("//", 1)[-1].split("/", 1)[0]:
+    import urllib.parse as _up
+    _p = _up.urlsplit(SITE)
+    AUTH = "Basic " + base64.b64encode(f"{_p.username}:{_p.password or ''}".encode()).decode()
+    LOGIN = (_up.unquote(_p.username or ""), _up.unquote(_p.password or ""))
+    SITE = _up.urlunsplit((_p.scheme, _p.hostname + (f":{_p.port}" if _p.port else ""), _p.path, "", ""))
+# (a browser writes a host in small letters: so do we, or nothing of the site is recognised)
+_scheme, _rest = SITE.split("//", 1)
+_host, _, _path = _rest.partition("/")
+SITE = f"{_scheme}//{_host.lower()}" + (f"/{_path}" if _path else "")
+SITE = SITE.rstrip("/")
+ORIGIN = "/".join(SITE.split("/", 3)[:3])
+# the local build, whose files a check may write; a site elsewhere is only read
+LOCAL = ORIGIN.split("//", 1)[-1].split(":")[0] in ("localhost", "127.0.0.1")
+DIST = os.path.join(ROOT, "crates/eulumdat-wasm/dist")
+# files put before the checks' browser for a site elsewhere: {path below the site: text}
+OVERRIDES = {}
+MIME = {".css": "text/css", ".json": "application/json", ".html": "text/html", ".typ": "text/plain", ".svg": "image/svg+xml"}
 CHROME = os.environ.get("CHROME", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
 # name -> (CSS width, CSS height, device scale factor)
 FORMATS = {"wide": (1536, 864, 1.25), "tall": (540, 960, 2.0)}
@@ -39,6 +66,58 @@ def fixture(name):
     return os.path.join(HERE, "fixtures", name)
 
 
+def site_text(path):
+    """A file of the site as text (with the site's user and password)."""
+    req = urllib.request.Request(SITE + path)
+    if AUTH:
+        req.add_header("Authorization", AUTH)
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read().decode("utf-8")
+
+
+def site_bytes(path):
+    """A file of the site as bytes (with the site's user and password)."""
+    req = urllib.request.Request(SITE + path)
+    if AUTH:
+        req.add_header("Authorization", AUTH)
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return r.read()
+
+
+def read_file(name):
+    """A file beside the site's pages (`app/theme.css`) as the site has it now, or None."""
+    if LOCAL:
+        path = os.path.join(DIST, name)
+        return open(path, encoding="utf-8").read() if os.path.exists(path) else None
+    try:
+        text = site_text("/" + name)
+    except Exception:
+        return None
+    return None if text.lstrip().lower().startswith("<!doctype html") and not name.endswith(".html") else text
+
+
+def put_file(name, text):
+    """Put a file beside the site's pages (`app/theme.css`); `None` takes it away. The local
+    build's file is written (and its compressed copies removed); for a site elsewhere the
+    file is only what the checks' own browser gets, from the next request on."""
+    if not LOCAL:
+        if text is None:
+            OVERRIDES.pop(name, None)
+        else:
+            OVERRIDES[name] = text
+        return
+    path = os.path.join(DIST, name)
+    if text is None:
+        if os.path.exists(path):
+            os.remove(path)
+    else:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+    for ending in (".br", ".gz"):
+        if os.path.exists(path + ending):
+            os.remove(path + ending)
+
+
 def _get(path, method="GET"):
     req = urllib.request.Request(f"http://127.0.0.1:{PORT}{path}", method=method)
     return json.load(urllib.request.urlopen(req, timeout=5))
@@ -46,7 +125,7 @@ def _get(path, method="GET"):
 
 def ensure_site():
     try:
-        urllib.request.urlopen(SITE + "/app/", timeout=3)
+        site_text("/app/")
     except Exception:
         if "localhost:8042" not in SITE:
             sys.exit(f"{SITE} does not answer")
@@ -115,11 +194,15 @@ class Page:
         self.send("Emulation.setDeviceMetricsOverride", {"width": w, "height": h, "deviceScaleFactor": scale, "mobile": False})
         # every run starts clean: the app keeps projects, scenes and settings in its storage
         try:
-            self.send("Storage.clearDataForOrigin", {"origin": SITE, "storageTypes": "all"})
+            self.send("Storage.clearDataForOrigin", {"origin": ORIGIN, "storageTypes": "all"})
         except Exception:
             pass
         self.send("Network.enable")
         self.send("Network.setCacheDisabled", {"cacheDisabled": True})
+        # a site elsewhere: its login is answered for its own requests only (never sent to
+        # the map tiles and other sites a page asks), and files a check put are served here
+        if not LOCAL:
+            self.send("Fetch.enable", {"patterns": [{"urlPattern": ORIGIN + "/*"}], "handleAuthRequests": bool(LOGIN)})
         # the app's language, once per tab (a check may change it afterwards);
         # `lang=None` leaves it to the app (a first visit)
         if lang is not None:
@@ -183,7 +266,33 @@ class Page:
                 msg, self.parts = json.loads(b"".join(self.parts)), []
                 return msg
 
+    def _tell(self, method, params):
+        """A command whose answer nobody waits for."""
+        self.id += 1
+        self._write(json.dumps({"id": self.id, "method": method, "params": params}))
+
     def _take(self, msg):
+        method = msg.get("method")
+        if method == "Fetch.authRequired":
+            q = msg["params"]
+            ours = q.get("authChallenge", {}).get("origin", "") == ORIGIN and LOGIN
+            self._tell("Fetch.continueWithAuth", {"requestId": q["requestId"], "authChallengeResponse":
+                       {"response": "ProvideCredentials", "username": LOGIN[0], "password": LOGIN[1]} if ours else {"response": "Default"}})
+            return
+        if method == "Fetch.requestPaused":
+            q = msg["params"]
+            path = q.get("request", {}).get("url", "").split("?")[0].split("#")[0]
+            name = path[len(SITE) + 1:] if path.startswith(SITE + "/") else None
+            if name == "":
+                name = "index.html"
+            if name in OVERRIDES and q.get("request", {}).get("method") == "GET":
+                kind = MIME.get(os.path.splitext(name)[1], "text/plain")
+                self._tell("Fetch.fulfillRequest", {"requestId": q["requestId"], "responseCode": 200,
+                           "responseHeaders": [{"name": "Content-Type", "value": kind + "; charset=utf-8"}, {"name": "Cache-Control", "value": "no-store"}],
+                           "body": base64.b64encode(OVERRIDES[name].encode("utf-8")).decode()})
+            else:
+                self._tell("Fetch.continueRequest", {"requestId": q["requestId"]})
+            return
         if msg.get("method") in self.watch:
             self.events.append((msg["method"], msg.get("params", {})))
 

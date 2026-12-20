@@ -316,6 +316,8 @@ pub fn run(
             "lamp_level": round(if viewer.settings.lamps_off { 0.0 } else { viewer.settings.dimming / base.dimming.max(1e-6) }, 4),
             "lamps_on": status.lamps_on,
             "lamps": status.lamps,
+            // false colours run from 0 to this, in the grids' unit
+            "false_colour_max": round(status.lux_max * if viewer.display_factor() > 0.0 { viewer.display_factor() } else { 1.0 }, 4),
             "camera": {
                 "eye": [round(eye.x, 3), round(eye.y, 3), round(eye.z, 3)],
                 "target": [round(view.target.x, 3), round(view.target.y, 3), round(view.target.z, 3)],

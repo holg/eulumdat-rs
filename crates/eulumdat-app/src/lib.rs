@@ -42,6 +42,7 @@ pub mod links;
 pub mod observer;
 pub mod ocr_reader;
 pub mod outdoor;
+pub mod picture_theme;
 pub mod project;
 pub mod project_files;
 pub mod projects;
@@ -51,6 +52,8 @@ pub mod sensors;
 pub mod settings;
 pub mod sky_viz;
 pub mod spectral;
+pub mod theme_tokens;
+pub mod tier;
 /// The screen protocol: nodes, the builder, sessions, events, patches,
 /// effects (gldf-rs-ui's: one runtime for Candelabra, the GLDF app and the
 /// L3D app).

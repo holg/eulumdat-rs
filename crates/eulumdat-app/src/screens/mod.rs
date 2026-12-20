@@ -77,6 +77,7 @@ pub use gldf_rs_app::screens::gldf3d;
 #[cfg(feature = "gldf")]
 pub use gldf_rs_app::screens::l3d;
 pub use gldf_rs_ui::screens::gallery;
+pub mod admin;
 pub mod globe;
 pub mod goniometer;
 pub mod ifc_room;
@@ -93,9 +94,12 @@ pub mod outdoor;
 pub mod overview;
 pub mod picture;
 pub mod ppfd;
+pub mod pro;
+pub mod products;
 pub mod project_editor;
 pub mod projects;
 pub mod quiz;
+pub mod room_products;
 pub mod scene3d;
 pub mod sensor_compare;
 pub mod sensor_planning;
@@ -105,6 +109,7 @@ pub mod skyglow;
 pub mod spectral;
 pub mod spectrum_lab;
 pub mod street;
+pub mod theme;
 pub mod tm25;
 pub mod validation;
 pub mod weighting;
@@ -174,10 +179,14 @@ pub const ROUTES: &[&str] = &[
     intensity::IntensityTable::ROUTE,
     picture::PictureColours::ROUTE,
     chart::ChartDigitizer::ROUTE,
+    products::ProductSearch::ROUTE,
+    theme::ThemeEditor::ROUTE,
+    admin::Admin::ROUTE,
     quiz::Quiz::ROUTE,
     gallery::Gallery::ROUTE,
     welcome::Welcome::ROUTE,
     overview::Overview::ROUTE,
+    pro::Pro::ROUTE,
     projects::ProjectsScreen::ROUTE,
     project_editor::ProjectEditor::ROUTE,
 ];
@@ -197,10 +206,15 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
     .contains(&route)
     {
         crate::gldf_host::install(&env);
+        // (the Demo file only when asked for: the Project menu, or `demo=1`)
+        if link.iter().any(|(k, v)| k == "demo" && v != "0") {
+            crate::demo::fill_empty_editor(&env, route);
+        }
         return gldf_rs_app::screens::open(route, env, link);
     }
     match route {
         app_bar::AppBar::ROUTE => Some(boxed::<app_bar::AppBar>(env, link)),
+        pro::Pro::ROUTE => Some(boxed::<pro::Pro>(env, link)),
         luminaire::LuminaireHub::ROUTE => Some(boxed::<luminaire::LuminaireHub>(env, link)),
         data::LuminaireData::ROUTE => Some(boxed::<data::LuminaireData>(env, link)),
         bim::Bim::ROUTE => Some(boxed::<bim::Bim>(env, link)),
@@ -254,6 +268,9 @@ pub fn open(route: &str, env: Env, link: &LinkPairs) -> Option<Box<dyn DynSessio
         }
         intensity::IntensityTable::ROUTE => Some(boxed::<intensity::IntensityTable>(env, link)),
         picture::PictureColours::ROUTE => Some(boxed::<picture::PictureColours>(env, link)),
+        products::ProductSearch::ROUTE => Some(boxed::<products::ProductSearch>(env, link)),
+        theme::ThemeEditor::ROUTE => Some(boxed::<theme::ThemeEditor>(env, link)),
+        admin::Admin::ROUTE => Some(boxed::<admin::Admin>(env, link)),
         quiz::Quiz::ROUTE => Some(boxed::<quiz::Quiz>(env, link)),
         chart::ChartDigitizer::ROUTE => Some(boxed::<chart::ChartDigitizer>(env, link)),
         gallery::Gallery::ROUTE => Some(boxed::<gallery::Gallery>(env, link)),

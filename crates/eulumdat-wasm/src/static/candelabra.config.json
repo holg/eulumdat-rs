@@ -8,7 +8,9 @@
   "defaults": {
     "language": "",
     "units": "",
-    "theme": ""
+    "theme": "",
+    "look": "",
+    "sensors": ""
   },
   "tools": {
     "only": [],
@@ -16,5 +18,21 @@
   },
   "report": {
     "style": ""
-  }
+  },
+  "products": {
+    "url": "",
+    "title": "",
+    "suggest": ""
+  },
+  "layout": {
+    "hide": []
+  },
+  "overview": {
+    "layout": "",
+    "hide_layouts": [],
+    "layouts": [],
+    "hide": []
+  },
+  "project_suffix": ".candelabra.json",
+  "looks": []
 }

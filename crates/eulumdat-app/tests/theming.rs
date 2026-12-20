@@ -169,3 +169,37 @@ fn the_files_beside_the_build_are_the_usual_values() {
     };
     assert!(outside_comments.trim().is_empty(), "{outside_comments}");
 }
+
+/// The theme editor offers the names of the stylesheet: its copy is current.
+#[test]
+fn the_editors_copy_of_the_tokens_is_current() {
+    let (tokens, _) = split();
+    assert_eq!(
+        read("crates/eulumdat-app/data/theme_tokens.css"),
+        format!("{tokens}{END}\n"),
+        "copy the stylesheet up to tokens:end into crates/eulumdat-app/data/theme_tokens.css"
+    );
+    // and the optional data colours are in the page
+    let page = read("docs/theming.md");
+    for (name, _) in eulumdat_app::picture_theme::FAMILIES {
+        assert!(
+            page.contains(&format!("`{name}`")),
+            "docs/theming.md does not list `{name}`"
+        );
+    }
+}
+
+/// The theme editor says what each name is used for, in the page's words.
+#[test]
+fn the_editors_notes_are_the_pages() {
+    let page = read("docs/theming.md");
+    for token in eulumdat_app::theme_tokens::tokens() {
+        let note = eulumdat_app::theme_tokens::note(&token.name);
+        assert!(!note.is_empty(), "no note for {}", token.name);
+        assert!(
+            page.contains(&format!("| `{}` | {note} |", token.name)),
+            "docs/theming.md says something else about `{}` than the editor (\"{note}\")",
+            token.name
+        );
+    }
+}

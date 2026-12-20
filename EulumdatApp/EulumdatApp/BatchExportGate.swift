@@ -31,7 +31,7 @@ struct BatchExportGate: View {
             Text("Batch Export")
                 .font(.title.bold())
 
-            Text("Convert whole folders to IES, LDT, or themed SVG diagrams in one pass. A one-time purchase unlocks batch export on every device signed into your Apple ID.")
+            Text("Convert whole folders to IES, LDT, or themed SVG diagrams in one pass. A one-time purchase unlocks batch export on every Mac signed into your Apple ID.")
                 .font(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -78,7 +78,7 @@ struct BatchExportGate: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func featureRow(_ text: String) -> some View {
+    private func featureRow(_ text: LocalizedStringKey) -> some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(.green)

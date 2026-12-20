@@ -77,6 +77,8 @@ def run():
         fixtures = len(re.findall(r"=\s*IFCLIGHTFIXTURE\(", text))
         check("an IFC4 file with the room", text.startswith("ISO-10303-21") and "IFC4" in text[:600] and len(re.findall(r"=\s*IFCSPACE\(", text)) == 1, text[:120])
         check("60 luminaires and 11 emergency luminaires", fixtures == 71, str(fixtures))
+        contents = len(re.findall(r"'LDT_0_Content'", text))
+        check("the LDT once per luminaire type, not per luminaire", contents == 2, f"{contents} LDT contents, {ifc.get('size')} bytes")
         check("both exits are doors", len(re.findall(r"=\s*IFCDOOR\(", text)) == 2, str(len(re.findall(r"=\s*IFCDOOR\(", text))))
     else:
         print("  (this build has no IFC export: the button is not offered)")

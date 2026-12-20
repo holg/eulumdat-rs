@@ -85,6 +85,15 @@ fn demo_copies_match_the_originals() {
     }
     // and nothing else lies there unchecked
     let listed = std::fs::read_dir(here.join("demo")).unwrap().count();
+    // the demo pendant (a GLDF container with its 3D body) is made here, by
+    // its own script: no original elsewhere
+    let made = ["demo_pendant.gldf", "demo_pendant.l3d", "make_demo_gldf.py"];
+    for name in made {
+        assert!(here.join("demo").join(name).is_file(), "demo/{name}");
+    }
     // (+ the demo LED's spectrum, + the TM-25 viewer's sample)
-    assert_eq!(listed, names.len() + documents.len() + optics.len() + 2);
+    assert_eq!(
+        listed,
+        names.len() + documents.len() + optics.len() + made.len() + 2
+    );
 }

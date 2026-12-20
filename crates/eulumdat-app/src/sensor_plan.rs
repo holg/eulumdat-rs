@@ -242,7 +242,8 @@ impl Settings {
     fn new(outdoor: bool, motion: Motion, space: SpaceType) -> Self {
         Self {
             selected: None,
-            follow: true,
+            // (a build may start without a sensor: `defaults.sensors`)
+            follow: !crate::config::get().no_sensor_at_start(),
             placement: if outdoor {
                 Placement::Luminaires
             } else {
@@ -850,6 +851,18 @@ mod tests {
         let (_, energy_one) = classroom(&settings);
         assert!(!energy_one.fo.credited && energy_one.saving_pct().abs() < 1e-9);
         assert!(energy.kwh_manual > 0.0);
+    }
+
+    /// A build may start its designers without a sensor.
+    #[test]
+    fn no_sensor_at_start_by_the_config() {
+        let mut c = crate::config::Config::default();
+        c.defaults.sensors = "none".into();
+        let s = crate::config::with(c, || Settings::indoor(RoomPreset::Classroom));
+        assert!(!s.follow && s.selected.is_none());
+        assert_eq!(s.link_query(None).as_deref(), Some("sensor=none"));
+        assert!(Settings::indoor(RoomPreset::Classroom).follow);
+        assert!(crate::config::Config::parse(r#"{"defaults":{"sensors":"demo"}}"#).is_err());
     }
 
     #[test]

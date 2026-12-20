@@ -12,16 +12,19 @@
 		21B842DC2EE2230300502C5E /* BatchConvertView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21B842DB2EE2230300502C5E /* BatchConvertView.swift */; };
 		21D00001D0DEFACE00000002 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 21D00002D0DEFACE00000002 /* Localizable.xcstrings */; };
 		21D00001D0DEFACE00000003 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 21D00002D0DEFACE00000003 /* InfoPlist.xcstrings */; };
+		21D00001D0DEFACE00000004 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 21D00002D0DEFACE00000004 /* PrivacyInfo.xcprivacy */; };
 		21F18DD02EE4AA810076746A /* CandelabraKit in Frameworks */ = {isa = PBXBuildFile; productRef = A3000011 /* CandelabraKit */; };
 		A1000001 /* EulumdatApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000001 /* EulumdatApp.swift */; };
 		A1000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A2000004 /* Assets.xcassets */; };
 		A1000015 /* CandelabraKit in Frameworks */ = {isa = PBXBuildFile; productRef = A3000011 /* CandelabraKit */; };
 		A1000017 /* CandelabraUI in Frameworks */ = {isa = PBXBuildFile; productRef = A3000013 /* CandelabraUI */; };
 		B1000001 /* EulumdatAppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2000001 /* EulumdatAppUITests.swift */; };
-		B35C6A2B3B04DE5A26937C5F /* Products.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 94A808F58BD9067AC8C81075 /* Products.storekit */; };
 		D4C661E73794C276F055225A /* ThemePresetStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40BEFE5CB4371386FB89D9B4 /* ThemePresetStore.swift */; };
 		DB62DBD3BCBD2CBCE641497D /* StoreManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = E22C8BA4C39822202A044810 /* StoreManager.swift */; };
 		E577F21DAAD528C12643F63C /* BatchExportGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13821C37E11E86BD6F06EE2 /* BatchExportGate.swift */; };
+		C1000001 /* ProPurchaseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2000001 /* ProPurchaseTests.swift */; };
+		C1000002 /* Products.storekit in Resources */ = {isa = PBXBuildFile; fileRef = 94A808F58BD9067AC8C81075 /* Products.storekit */; };
+		C1000003 /* road_luminaire.ldt in Resources */ = {isa = PBXBuildFile; fileRef = C2000002 /* road_luminaire.ldt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -33,6 +36,13 @@
 			remoteInfo = LdtPreview;
 		};
 		B3000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A8000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A600000F;
+			remoteInfo = EulumdatApp;
+		};
+		C3000001 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = A8000001 /* Project object */;
 			proxyType = 1;
@@ -61,6 +71,7 @@
 		21B842DB2EE2230300502C5E /* BatchConvertView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BatchConvertView.swift; sourceTree = "<group>"; };
 		21D00002D0DEFACE00000002 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		21D00002D0DEFACE00000003 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		21D00002D0DEFACE00000004 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		40BEFE5CB4371386FB89D9B4 /* ThemePresetStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ThemePresetStore.swift; sourceTree = "<group>"; };
 		94A808F58BD9067AC8C81075 /* Products.storekit */ = {isa = PBXFileReference; includeInIndex = 1; path = Products.storekit; sourceTree = "<group>"; };
 		A13821C37E11E86BD6F06EE2 /* BatchExportGate.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BatchExportGate.swift; sourceTree = "<group>"; };
@@ -72,6 +83,9 @@
 		B2000001 /* EulumdatAppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EulumdatAppUITests.swift; sourceTree = "<group>"; };
 		B2000010 /* EulumdatAppUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EulumdatAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		E22C8BA4C39822202A044810 /* StoreManager.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = StoreManager.swift; sourceTree = "<group>"; };
+		C2000001 /* ProPurchaseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProPurchaseTests.swift; sourceTree = "<group>"; };
+		C2000002 /* road_luminaire.ldt */ = {isa = PBXFileReference; lastKnownFileType = text; name = road_luminaire.ldt; path = "../../crates/eulumdat-scene/samples/road_luminaire.ldt"; sourceTree = "<group>"; };
+		C2000010 /* EulumdatAppTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EulumdatAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -125,6 +139,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C400000D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -141,6 +162,7 @@
 			children = (
 				A5000002 /* EulumdatApp */,
 				B5000002 /* EulumdatAppUITests */,
+				C5000002 /* EulumdatAppTests */,
 				213C0A892EE44458008B665C /* LdtPreview */,
 				213C0A862EE44458008B665C /* Frameworks */,
 				A5000003 /* Products */,
@@ -154,6 +176,7 @@
 				21B842DB2EE2230300502C5E /* BatchConvertView.swift */,
 				21D00002D0DEFACE00000002 /* Localizable.xcstrings */,
 				21D00002D0DEFACE00000003 /* InfoPlist.xcstrings */,
+				21D00002D0DEFACE00000004 /* PrivacyInfo.xcprivacy */,
 				A2000004 /* Assets.xcassets */,
 				A2000005 /* Info.plist */,
 				A2000006 /* EulumdatApp.entitlements */,
@@ -170,6 +193,7 @@
 			children = (
 				A2000010 /* Candelabra.app */,
 				B2000010 /* EulumdatAppUITests.xctest */,
+				C2000010 /* EulumdatAppTests.xctest */,
 				213C0A852EE44458008B665C /* LdtPreview.appex */,
 			);
 			name = Products;
@@ -181,6 +205,15 @@
 				B2000001 /* EulumdatAppUITests.swift */,
 			);
 			path = EulumdatAppUITests;
+			sourceTree = "<group>";
+		};
+		C5000002 /* EulumdatAppTests */ = {
+			isa = PBXGroup;
+			children = (
+				C2000001 /* ProPurchaseTests.swift */,
+				C2000002 /* road_luminaire.ldt */,
+			);
+			path = EulumdatAppTests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -217,6 +250,7 @@
 				A400000D /* Frameworks */,
 				A400000E /* Resources */,
 				A4000020 /* Copy text recognition models */,
+				A4000021 /* Copy the Burg Vischering scene */,
 				213C0A952EE44458008B665C /* Embed Foundation Extensions */,
 			);
 			buildRules = (
@@ -251,6 +285,24 @@
 			productReference = B2000010 /* EulumdatAppUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		C600000F /* EulumdatAppTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C7000003 /* Build configuration list for PBXNativeTarget "EulumdatAppTests" */;
+			buildPhases = (
+				C400000C /* Sources */,
+				C400000D /* Frameworks */,
+				C400000E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C3000002 /* PBXTargetDependency */,
+			);
+			name = EulumdatAppTests;
+			productName = EulumdatAppTests;
+			productReference = C2000010 /* EulumdatAppTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -271,6 +323,10 @@
 						CreatedOnToolsVersion = 15.0;
 						TestTargetID = A600000F;
 					};
+					C600000F = {
+						CreatedOnToolsVersion = 27.3;
+						TestTargetID = A600000F;
+					};
 				};
 			};
 			buildConfigurationList = A7000001 /* Build configuration list for PBXProject "EulumdatApp" */;
@@ -280,6 +336,12 @@
 			knownRegions = (
 				en,
 				Base,
+				de,
+				es,
+				fr,
+				it,
+				"pt-BR",
+				ru,
 				"zh-Hans",
 			);
 			mainGroup = A5000001;
@@ -292,6 +354,7 @@
 			targets = (
 				A600000F /* EulumdatApp */,
 				B600000F /* EulumdatAppUITests */,
+				C600000F /* EulumdatAppTests */,
 				213C0A842EE44458008B665C /* LdtPreview */,
 			);
 		};
@@ -312,7 +375,7 @@
 				A1000004 /* Assets.xcassets in Resources */,
 				21D00001D0DEFACE00000002 /* Localizable.xcstrings in Resources */,
 				21D00001D0DEFACE00000003 /* InfoPlist.xcstrings in Resources */,
-				B35C6A2B3B04DE5A26937C5F /* Products.storekit in Resources */,
+				21D00001D0DEFACE00000004 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -320,6 +383,15 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C400000E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1000002 /* Products.storekit in Resources */,
+				C1000003 /* road_luminaire.ldt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -344,6 +416,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "# The text recognition's models (git-ignored; scripts/fetch-ocr-models.py) go into the\n# app's resources, where the shell looks for the app's own files (ocr/...).\nSRC=\"${PROJECT_DIR}/../crates/eulumdat-wasm/src/static/ocr\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ocr\"\nif [ -f \"$SRC/det.onnx\" ]; then\n  rm -rf \"$DST\" && mkdir -p \"$DST\" && cp \"$SRC\"/* \"$DST/\"\nelse\n  echo \"warning: no text recognition models in $SRC (reading text will say they are missing)\"\nfi\n";
+			showEnvVarsInLog = 0;
+		};
+		A4000021 /* Copy the Burg Vischering scene */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Copy the Burg Vischering scene";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "# The Skyglow demo's Burg Vischering scene (git-ignored, 102 MB) goes into the app's\n# resources (bevy-assets), where the shell looks for the demo's scene files.\nSRC=\"${PROJECT_DIR}/../crates/eulumdat-bevy/assets\"\nDST=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/bevy-assets\"\nrm -rf \"$DST\"\nif [ -f \"$SRC/Vischering.glb\" ]; then\n  mkdir -p \"$DST\" && cp \"$SRC/Vischering.glb\" \"$DST/\"\n  if [ -d \"$SRC/environment_maps\" ]; then cp -RL \"$SRC/environment_maps\" \"$DST/\"; fi\nelse\n  echo \"warning: no Vischering.glb in $SRC (the Skyglow demo offers the urban street only)\"\nfi\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -376,6 +468,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C400000C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C1000001 /* ProPurchaseTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -388,6 +488,11 @@
 			isa = PBXTargetDependency;
 			target = A600000F /* EulumdatApp */;
 			targetProxy = B3000001 /* PBXContainerItemProxy */;
+		};
+		C3000002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A600000F /* EulumdatApp */;
+			targetProxy = C3000001 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -602,6 +707,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = EulumdatApp/Info.plist;
@@ -644,6 +750,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
+				ENABLE_OUTGOING_NETWORK_CONNECTIONS = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = EulumdatApp/Info.plist;
@@ -715,6 +822,50 @@
 			};
 			name = Release;
 		};
+		C9000003 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = eu.trahe.EulumdatAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Candelabra.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Candelabra";
+			};
+			name = Debug;
+		};
+		C9000004 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 3;
+				DEAD_CODE_STRIPPING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MACOSX_DEPLOYMENT_TARGET = 14.6;
+				MARKETING_VERSION = 2.0.0;
+				PRODUCT_BUNDLE_IDENTIFIER = eu.trahe.EulumdatAppTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = auto;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Candelabra.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/Candelabra";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -750,6 +901,15 @@
 			buildConfigurations = (
 				B9000003 /* Debug */,
 				B9000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C7000003 /* Build configuration list for PBXNativeTarget "EulumdatAppTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C9000003 /* Debug */,
+				C9000004 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

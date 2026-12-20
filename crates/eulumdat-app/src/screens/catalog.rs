@@ -113,12 +113,24 @@ pub struct Tool {
     /// It works on the app's luminaire (a shell may dim it until one is
     /// opened).
     pub needs_luminaire: bool,
+    /// A paid tool that is not bought here ([`crate::tier`]): it opens the
+    /// Pro screen; a shell shows a lock on it.
+    pub locked: bool,
 }
 
 /// The tools a shell offers, in the order of its navigation. Screens that
 /// are only parts of others (a panel beside a view of its own) are not
 /// tools; the developer's gallery is listed when `developer` is set.
 pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
+    let mut tools = catalog_all(env, developer);
+    let config = crate::config::get();
+    tools.retain(|t| config.shows(t.route));
+    tools
+}
+
+/// Every tool of the shell, whatever the site's settings leave out (the
+/// admin lists them to choose from).
+pub fn catalog_all(env: &Env, developer: bool) -> Vec<Tool> {
     let t = &env.locale;
     let f = &t.dashboard.features;
     // (the Help's words: the Skyglow demo is named there)
@@ -130,6 +142,7 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
         group,
         about: about.to_string(),
         needs_luminaire,
+        locked: false,
     };
     let mut tools = vec![
         tool(
@@ -404,6 +417,16 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
             false,
         ));
     }
+    // a product database to pick luminaires from, where one is set up
+    // (`candelabra.config.json`; `config.shows` leaves it out otherwise)
+    tools.push(tool(
+        "products",
+        t.ui.products.title.trim_start_matches('🗄').trim(),
+        "🗄",
+        Group::Luminaire,
+        &t.ui.products.about,
+        false,
+    ));
     // AutoLISP on the luminaire (the shells that carry acadlisp)
     #[cfg(feature = "lisp")]
     tools.push(tool(
@@ -425,8 +448,26 @@ pub fn catalog(env: &Env, developer: bool) -> Vec<Tool> {
     // engine of the shell, the shared panel beside it) only where it has them
     tools.retain(|t| shell_capability(t.route).is_none_or(|cap| env.has(cap)));
     // (what the build's owner left out: `candelabra.config.json`)
-    let config = crate::config::get();
-    tools.retain(|t| config.shows(t.route));
+    // Pro, where the shell sells it and it is not bought: its tools locked,
+    // and what it is as the first tool after the Help
+    if crate::tier::selling(env) {
+        for t in &mut tools {
+            t.locked = crate::tier::locked(env, t.route);
+        }
+        let at = tools.iter().position(|t| t.route != "welcome").unwrap_or(0);
+        tools.insert(
+            at,
+            Tool {
+                route: "pro",
+                title: env.locale.ui.pro.title.clone(),
+                icon: "⭐",
+                group: Group::Start,
+                about: env.locale.ui.pro.about.clone(),
+                needs_luminaire: false,
+                locked: false,
+            },
+        );
+    }
     if developer {
         tools.push(tool(
             "gallery",
@@ -525,6 +566,16 @@ mod tests {
                 assert!(open(tool.route, env.clone(), &Vec::new()).is_some());
             }
             routes.extend(PARTS.iter());
+            // (the product database is a tool only where one is set up)
+            assert!(!has(&tools, "products"));
+            routes.push("products");
+            // (the theme editor is a demonstration the File menu opens)
+            routes.push("theme-editor");
+            // (the site settings too)
+            routes.push("admin");
+            // (Pro is a tool only where the shell sells it)
+            assert!(!has(&tools, "pro"));
+            routes.push("pro");
             routes.sort_unstable();
             let mut all = ROUTES.to_vec();
             all.sort_unstable();

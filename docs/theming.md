@@ -50,6 +50,48 @@ set there wins. Colours are set per appearance (`.theme-light`,
 A web font is loaded by an `@import` or `@font-face` at the top of the same
 file. Check text contrast after changing colours: ours meet WCAG AA (4.5 : 1).
 
+### Making a look: the theme editor
+
+File › "Theme editor…" (or the link `app/#tab=theme`) makes the file:
+
+- a ready-made look, or an accent, a ground, a font, the text size and the
+  corners, with the contrast of the texts shown;
+- "Every name of the theme": each name of the tables below as a field, by
+  group (accent, page, text, status, diagrams, data colours, 3D views, font
+  and corners), for the light and the dark appearance separately; the grey
+  text in a field is the usual value, an empty field means the usual. "All"
+  lists every name at once, "Find a name" narrows the list by a name or by
+  what it is used for, each field says what its name colours, and a palette
+  above the fields shows the value every listed name has now (● = set here);
+- "How well every text reads": the contrast of each text colour on its
+  ground (WCAG 2) for the appearance being edited, sixteen pairs from the
+  page's text to the text on a 3D view;
+- "Sample": buttons, a field, a slider, a switch, a choice, values in every
+  tone, a diagram and notices, to look at while changing;
+- "PDF reports": the colours, foot line, font and paper of
+  `report-style.typ` (see below), saved as that file, with a one-page
+  sample report to look at it;
+- "Open a theme.css…": an existing theme file to go on with. The names it
+  sets are taken into the fields; names the theme does not have are said and
+  left out; its other rules (hooks, `@import`s, media queries) are kept as
+  they are and written again.
+
+The app wears every change at once and the editor writes the result as
+`theme.css`, to save or to copy. The draft is kept in that browser only (it
+is worn over the build's own `theme.css` until "Back to the usual look"); a
+look for everyone is the saved file put beside the app.
+`"tools": {"hide": ["theme-editor"]}` in `candelabra.config.json` takes the
+menu entry away.
+
+Looks of your own stand beside the ready-made ones when the config lists
+them (`looks`: a name and a theme file each); `defaults.look` names the one
+a visitor sees first. The editor's own settings are worn on top of the look
+chosen, and its saved `theme.css` starts with an `@import` of that file.
+
+Below it, where `products.suggest` names the calculation API, the File menu
+has "API documentation (Swagger UI)…": the API's own page, to read and to
+try its endpoints (`"api-docs"` in `tools.hide` takes it away).
+
 ### Colours (per appearance)
 
 | Name | Used for | Light | Dark |
@@ -140,11 +182,40 @@ with these.
 | `--view-accent` | The button on such an overlay | `#2a78d6` |
 | `--view-error` | An error on it | `#e66767` |
 
+### Pictures: diagrams, plans, charts
+
+Every picture the app draws into the page wears the theme: its ground,
+frames, grid lines, axes and texts take the `--diagram-…` names, whatever
+colour the picture was drawn with (a white ground becomes `--diagram-bg`,
+dark text `--diagram-text`, grey lines `--diagram-grid` / `--diagram-axis`).
+White text lying on a colour stays white.
+
+A colour that carries meaning stays as drawn: a curve, a category, a false
+colour. Where a picture has few such colours (up to twelve: categories, not
+a scale), each takes an optional name by its hue. None of them has a usual
+value: set one, and every mark of that hue in every picture takes it; leave
+it out, and each picture keeps its own shade.
+
+| Name | Marks that are drawn in |
+| --- | --- |
+| `--data-red` | Red (hue 345°–15°) |
+| `--data-orange` | Orange (15°–45°) |
+| `--data-yellow` | Yellow (45°–70°) |
+| `--data-green` | Green (70°–165°) |
+| `--data-cyan` | Cyan (165°–200°) |
+| `--data-blue` | Blue (200°–250°) |
+| `--data-purple` | Purple (250°–290°) |
+| `--data-pink` | Pink (290°–345°) |
+
+Scales of false colours (illuminance maps, heat maps, spectra) keep their
+colours: they are read against their legends. Saved pictures and the
+diagrams inside PDF reports are drawn in their own light colours.
+
 ### Not themed by this file
 
 - The 3D views (Light scene, 3D scene, Skyglow, greenhouse) draw their own
-  pictures and the notes inside them; only what lies round them takes the
-  `--view-…` names.
+  pictures and the measured values inside them; the notes, buttons and
+  panels laid over and round them take the `--view-…` names.
 - The landing page (`../index.html`) is a page of its own. It loads
   `app/theme.css` too and uses `--primary-color`, `--background`,
   `--surface`, `--border`, `--text-primary`, `--text-secondary` and
@@ -188,11 +259,26 @@ build holds every key at its usual value.
 | `defaults.language` | `en`, `de`, `fr`, `es`, `it`, `ru`, `pt-BR`, `zh` | `""` (the browser's) |
 | `defaults.units` | `si` or `imperial` | `""` (SI) |
 | `defaults.theme` | `light` or `dark` | `""` (the system's) |
+| `defaults.look` | The name of one of `looks`, worn until the user chooses another | `""` (the build's own look) |
+| `defaults.sensors` | The presence sensor the designers plan with before the user chooses one: `"none"` = none (a link's `sensor=…` still wins) | `""` (the one at hand: the project's, in the Demo a demo sensor) |
 | `tools` | Which tools the navigation offers | |
 | `tools.only` | Only these routes, when not empty | `[]` |
 | `tools.hide` | Not these routes | `[]` |
+| `layout` | The page around the tools | |
+| `layout.hide` | Parts of the page not shown: `header`, `file-line`, `drop-zone`, `tabs`, `sub-tabs`, `back` (see "The page around the tools") | `[]` |
+| `overview` | The overview: its list of luminaires and what stands round it (see "The overview's list") | |
+| `overview.layout` | The list layout a first visit starts with: `default`, `aec`, `alternative` or the name of one of `overview.layouts` | `""` (the first one offered) |
+| `overview.hide_layouts` | Built-in layouts not offered: `default`, `aec`, `alternative` (all three: only your own) | `[]` |
+| `overview.layouts` | Layouts of your own: `[{"name": "Ours", "columns": ["name", "cct", "power"], "diagrams": ["polar", "bug"]}]` | `[]` |
+| `overview.hide` | Parts of the overview not shown: `guide`, `showcase`, `layout-switch`, `diagrams`, `sensors` | `[]` |
+| `project_suffix` | The ending a saved project file gets, e.g. `".mysite.json"` (a project file is read whatever it is called) | `".candelabra.json"` |
 | `report` | The PDF reports | |
+| `looks` | Looks of your own to choose from: `[{"name": "Ours", "file": "themes/ours.css"}]`, each a theme file with the names of `theme.css`. The theme editor offers them by name | `[]` |
 | `report.style` | A report style of your own, e.g. `"report-style.typ"` | `""` (built in) |
+| `products` | A product database to pick luminaires from (the "Product database" tool) | none |
+| `products.url` | Its address (a gldf-search index), e.g. `"https://gldf-search.de"`, or a path on the app's own site (`"/pimsearch"`); empty = no such tool | `""` |
+| `products.title` | What the tool calls it | `""` (its address) |
+| `products.suggest` | The calculation API's endpoint that suggests luminaires for a room (`…/api/v1/catalogs/<id>/suggest`); with it the Interior designer offers "Luminaires for this room" | `""` (not offered) |
 
 Routes of the tools: `overview`, `projects`, `luminaire`, `luminaire-data`,
 `intensity-table`, `diagrams`, `validation`, `bim`, `gldf`, `gldf-3d-panel`,
@@ -200,6 +286,69 @@ Routes of the tools: `overview`, `projects`, `luminaire`, `luminaire-data`,
 `spectrum-lab`, `goniometer`, `daylight-sky`, `interior`, `outdoor`,
 `street`, `sensors`, `light-scene`, `scene3d`, `chart-digitizer`,
 `lisp-console`, `quiz`, `greenhouse`, `skyglow`, `tm25`, `globe`, `welcome`.
+
+Two names in `tools.hide` are menus, not tools, for a site that loads and
+keeps the work itself: `file-menu` takes the header's File menu away (About
+stays, as a button of its own), `project-menu` the header's Project menu
+and the overview's project bar. Files can still be dropped on the app.
+
+### Site settings: the editor of this file
+
+File › "Site settings…" (or the link `app/#tab=admin`, which opens whatever
+the settings hide) edits every key of this file with controls and writes
+the file. Each change is checked as the file would be read and tried out at
+once, in that browser only, until "Back to the site's own settings"; for
+everyone the saved file is put beside the app. `"tools": {"hide":
+["admin"]}` takes the menu entry away.
+
+The page reads `candelabra.config.json`. To give the file another name, the
+page names it: `<meta name="candelabra-config" content=".mysite.json">` in
+`index.html`.
+
+### The overview's list
+
+The list of luminaires on the overview has layouts to choose from. Three are
+built in (`default`, `aec`, `alternative`); `overview.layouts` adds any
+number of your own, each with a name, its columns and the diagrams under the
+list, both in the order written:
+
+| Columns | `name`, `cct`, `power`, `lumens`, `lor`, `bug`, `cri`, `beam`, `optics`, `modules` |
+| --- | --- |
+| Diagrams | `polar`, `cartesian`, `beam`, `3d`, `heatmap`, `cone`, `vh`, `isolux`, `isolux-bands`, `iso-view`, `isocandela`, `bug`, `lcs` |
+
+`overview.hide_layouts` leaves built-in ones out, `overview.layout` is the
+one a first visit starts with (the user's later choice is kept), and
+`overview.hide` takes parts of the overview away: the guide, the showcase of
+the tools, the switch between the layouts, the diagrams, the sensors.
+
+### The page around the tools
+
+`layout.hide` leaves parts of the page out, for a site that shows the app
+inside a page of its own:
+
+| Part | What it is |
+| --- | --- |
+| `header` | The top panel: name, File and Project menus, appearance, units, observer, language |
+| `file-line` | The line under it naming the file in work |
+| `drop-zone` | The box that says files can be dropped (a file dropped anywhere on the app is still taken) |
+| `tabs` | The row of the tools' tabs |
+| `sub-tabs` | The second row: a tool's own views |
+| `back` | The button back to the overview |
+
+One tool by itself, with the header's settings kept: name it as `start` and
+leave the navigation out. The tool's own buttons still lead on (the
+designers' "Open in the Light scene" and the way back from there).
+
+```json
+{
+  "start": "interior",
+  "layout": { "hide": ["file-line", "drop-zone", "tabs", "back"] }
+}
+```
+
+A link can leave out more for one visit, with the same names:
+`app/?hide=header,tabs,back#interior?preset=2`. Like hidden tools this is
+what is shown, not access control.
 
 A hidden tool is left out of the tab bar, the overview and the catalogue. A
 link that names it still opens it: hiding is navigation, not access control.
@@ -268,3 +417,34 @@ content, and the colours inside its diagrams.
   and uses the `style-…` names for greys; after a change of
   `crates/eulumdat/data/report-style.typ` copy it to
   `crates/eulumdat-wasm/src/static/`.
+- After a change of the tokens copy the stylesheet up to `tokens:end` into
+  `crates/eulumdat-app/data/theme_tokens.css` (the theme editor's list; a
+  test says when it is stale).
+- A new picture needs nothing: what is drawn into the page wears the theme
+  (`eulumdat_app::picture_theme`). A colour drawn by other means (a canvas,
+  an inline style of a host page) is named through a token, with the usual
+  value as its fallback.
+- `python3 crates/eulumdat-wasm/checks/theme_sweep.py` wears a loud theme
+  on every page in both appearances and fails for any text, ground, line
+  or accent that keeps a built-in colour. Run it after work on a screen's
+  looks; `--usual` takes pictures of the usual look to compare.
+
+## Checking a deployed site
+
+`python3 crates/eulumdat-wasm/checks/run.py --deployed` with the site in
+the environment (`CHECK_SITE=https://host/path`, or
+`https://user:password@host/path` behind a login; the login is given to
+that site only) reads the site as its visitors get it and changes nothing
+there:
+
+- its `candelabra.config.json` holds only keys the app knows, its
+  `theme.css` only names of the theme (a misspelt one is silently without
+  effect), the looks, report style and logo they name are there;
+- the app starts without a complaint in the console, under the site's name,
+  wearing the colours of its theme, without what the config leaves out;
+- every tool the navigation offers opens;
+- every colour of every page comes from the theme (the sweep above, with
+  its loud theme put before the checks' own browser only).
+
+`scripts/build-wasm-split.sh deploy` runs it after the upload when
+`[deploy] check_site` (or `DEPLOY_CHECK_SITE`) names the site.
