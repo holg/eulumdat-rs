@@ -2702,7 +2702,7 @@ name = "bimifc-parser"
 version = "0.3.1"
 dependencies = [
  "bimifc-model",
- "eulumdat",
+ "eulumdat 0.8.1",
  "lexical-core",
  "memchr",
  "nom 8.0.0",
@@ -3051,7 +3051,7 @@ dependencies = [
 
 [[package]]
 name = "candelabra-desktop"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "bevy_app",
  "candelabra-globe",
@@ -3060,7 +3060,7 @@ dependencies = [
  "egui-winit 0.38.0",
  "egui_kittest",
  "egui_system_font_provider",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-app",
  "eulumdat-bevy",
  "eulumdat-i18n",
@@ -3082,9 +3082,9 @@ dependencies = [
 
 [[package]]
 name = "candelabra-globe"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-app",
  "geodb-globe",
  "glam 0.30.10",
@@ -4761,6 +4761,16 @@ dependencies = [
 [[package]]
 name = "eulumdat"
 version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5e85093905186e4706af72db044bafa9d82db861bfbc7e0a3cdc33a764f277e"
+dependencies = [
+ "anyhow",
+ "libm",
+]
+
+[[package]]
+name = "eulumdat"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "approx 0.5.1",
@@ -4777,11 +4787,11 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-app"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-daylight",
  "eulumdat-digitize",
  "eulumdat-goniosim",
@@ -4809,11 +4819,11 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-app-ffi"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "bevy",
  "candelabra-globe",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-app",
  "eulumdat-bevy",
  "eulumdat-digitize",
@@ -4835,11 +4845,11 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-bevy"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "bevy",
  "bytemuck",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-daylight",
  "eulumdat-goniosim",
  "eulumdat-scene",
@@ -4858,11 +4868,11 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-cli"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "clap",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-digitize",
  "eulumdat-spectrum",
  "eulumdat-tm25",
@@ -4876,7 +4886,7 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-daylight"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "approx 0.5.1",
  "serde",
@@ -4884,7 +4894,7 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-dev-server"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "actix-files",
  "actix-web",
@@ -4894,9 +4904,9 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-digitize"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "eulumdat",
+ "eulumdat 0.9.0",
  "image",
  "lopdf",
  "quick-xml 0.37.5",
@@ -4908,14 +4918,14 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-egui"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "eframe",
  "egui 0.29.1",
  "egui_extras",
  "encoding_rs",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-i18n",
  "fontdb 0.18.0",
  "image",
@@ -4925,9 +4935,9 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-ffi"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-i18n",
  "thiserror 1.0.69",
  "uniffi",
@@ -4935,7 +4945,7 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-gltf-pack"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "basis-universal",
@@ -4952,10 +4962,10 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-goniosim"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "approx 0.5.1",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-daylight",
  "eulumdat-spectrum",
  "nalgebra",
@@ -4967,15 +4977,15 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-harmonyos-ffi"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-photweb",
 ]
 
 [[package]]
 name = "eulumdat-i18n"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4983,40 +4993,40 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-ifc"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "base64 0.22.1",
  "bimifc-geometry",
  "bimifc-model",
  "bimifc-parser",
  "bimifc-writer",
- "eulumdat",
+ "eulumdat 0.9.0",
 ]
 
 [[package]]
 name = "eulumdat-lisp"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "acadlisp",
- "eulumdat",
+ "eulumdat 0.9.0",
  "serde",
  "serde_json",
 ]
 
 [[package]]
 name = "eulumdat-photweb"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "approx 0.5.1",
- "eulumdat",
+ "eulumdat 0.9.0",
 ]
 
 [[package]]
 name = "eulumdat-plugin"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "console_error_panic_hook",
- "eulumdat",
+ "eulumdat 0.9.0",
  "getrandom 0.2.17",
  "serde",
  "serde_json",
@@ -5026,15 +5036,15 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-py"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "eulumdat",
+ "eulumdat 0.9.0",
  "pyo3",
 ]
 
 [[package]]
 name = "eulumdat-quiz"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5042,7 +5052,7 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-quiz-py"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "eulumdat-quiz",
  "pyo3",
@@ -5050,7 +5060,7 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-report-wasm"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "eulumdat-typst",
  "wasm-bindgen",
@@ -5058,11 +5068,11 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-rt"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "bytemuck",
  "env_logger",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-goniosim",
  "eulumdat-scene",
  "eulumdat-spectrum",
@@ -5078,10 +5088,10 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-scene"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "bytemuck",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-daylight",
  "eulumdat-spectrum",
  "glam 0.33.12",
@@ -5093,7 +5103,7 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-server"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "actix-files",
  "actix-web",
@@ -5109,7 +5119,7 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-spectrum"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "approx 0.5.1",
  "libm",
@@ -5118,9 +5128,9 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-tm25"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-spectrum",
  "eulumdat-typst",
  "serde",
@@ -5130,22 +5140,22 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-tui"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "clap",
  "crossterm",
- "eulumdat",
+ "eulumdat 0.9.0",
  "ratatui",
 ]
 
 [[package]]
 name = "eulumdat-tui-quiz"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "clap",
  "crossterm",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-i18n",
  "eulumdat-quiz",
  "ratatui",
@@ -5153,12 +5163,12 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-typst"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "chrono",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-spectrum",
  "memmap2",
  "serde_json",
@@ -5171,22 +5181,22 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-ui"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "approx 0.5.1",
  "egui 0.29.1",
- "eulumdat",
+ "eulumdat 0.9.0",
  "serde",
  "three-d",
 ]
 
 [[package]]
 name = "eulumdat-wasm"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "base64 0.22.1",
  "console_error_panic_hook",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-app",
  "eulumdat-daylight",
  "eulumdat-digitize",
@@ -5218,13 +5228,13 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-wasm-templates"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "clap",
  "eframe",
  "egui 0.29.1",
- "eulumdat",
+ "eulumdat 0.9.0",
  "rfd",
  "serde",
  "toml 0.9.12+spec-1.1.0",
@@ -5233,12 +5243,12 @@ dependencies = [
 
 [[package]]
 name = "eulumdat-windows-preview"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "anyhow",
  "embed-resource",
  "encoding_rs",
- "eulumdat",
+ "eulumdat 0.9.0",
  "log",
  "resvg 0.44.0",
  "windows 0.58.0",
@@ -5830,12 +5840,12 @@ dependencies = [
 
 [[package]]
 name = "gldf-rs"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
  "chrono",
- "eulumdat",
+ "eulumdat 0.9.0",
  "js-sys",
  "l3d_rs",
  "quick-xml 0.37.5",
@@ -5848,11 +5858,11 @@ dependencies = [
 
 [[package]]
 name = "gldf-rs-app"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "eulumdat",
+ "eulumdat 0.9.0",
  "eulumdat-scene",
  "gldf-rs",
  "gldf-rs-editor",
@@ -5868,7 +5878,7 @@ dependencies = [
 
 [[package]]
 name = "gldf-rs-editor"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "anyhow",
  "gldf-rs",
@@ -5882,7 +5892,7 @@ dependencies = [
 
 [[package]]
 name = "gldf-rs-i18n"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "gldf-rs",
  "serde",
@@ -5891,7 +5901,7 @@ dependencies = [
 
 [[package]]
 name = "gldf-rs-lisp"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "acadlisp",
  "anyhow",
@@ -5903,7 +5913,7 @@ dependencies = [
 
 [[package]]
 name = "gldf-rs-ui"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "eulumdat-i18n",
  "serde",
