@@ -12,6 +12,8 @@
 #   scripts/build-apple.sh --release   iOS, iOS simulator, macOS universal; release
 #
 # Then: (cd swift/CandelabraKit && swift test)
+# Before an upload: scripts/check-store-build.sh <the .xcarchive> (the store
+# modes run it on the library themselves).
 set -euo pipefail
 
 MODE="${1:---dev}"
@@ -95,3 +97,12 @@ for t in "${TARGETS[@]}"; do
 done
 xcodebuild -create-xcframework "${ARGS[@]}" -output "$XCF" >/dev/null
 echo "✓ $XCF ($(du -sh "$XCF" | cut -f1)); Swift in $GEN"
+
+# a store library must not name Apple's private functions (App Review rejects
+# the app, used or not): stop here, before anything is archived
+case "$MODE" in
+  --store | --release)
+    echo "▸ private function names"
+    "$ROOT/scripts/check-store-build.sh" "$XCF"
+    ;;
+esac

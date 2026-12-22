@@ -202,16 +202,24 @@ struct GraphicNode: View {
         // (on the picture itself, not on the room left beside it; where
         // there is a pointer, only while it is on the picture or the picture
         // is zoomed: they hide nothing of a picture one only looks at)
+        #if os(macOS)
         .overlay(alignment: .topTrailing) {
             if model.hasCamera && node.enabled {
                 zoomButtons(model).opacity(toolsShown(model) ? 1 : 0)
             }
         }
-        #if os(macOS)
         .onHover { pointerOn = $0 }
         #endif
         .aspectRatio(model.world.width / model.world.height, contentMode: .fit)
         .modifier(PictureSize(wheel: model.wheel && !inFullWindow, limit: limit))
+        #if os(iOS)
+        // (no pointer to show them for: under the picture, where they
+        // cover nothing of it)
+        .padding(.bottom, model.hasCamera && node.enabled ? 40 : 0)
+        .overlay(alignment: .bottomTrailing) {
+            if model.hasCamera && node.enabled { zoomButtons(model) }
+        }
+        #endif
         .accessibilityLabel(node.p.string("alt"))
         #if os(iOS)
         .fullScreenCover(isPresented: $full) { FullWindowGraphic(node: node, store: store) }

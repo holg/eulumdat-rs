@@ -212,7 +212,9 @@
 "foot_l": "Candelabra · built on <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · sister sites <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> and <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "Open the workbench",
 "foot_quiz": "Quiz",
-"foot_feedback": "Feedback"
+"foot_feedback": "Feedback",
+"foot_support": "Support",
+"foot_privacy": "Privacy"
 },
 "de": {
 "title": "Candelabra – jede Leuchte in Aktion sehen, direkt im Browser",
@@ -427,7 +429,9 @@
 "foot_l": "Candelabra · basiert auf <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · Schwesterseiten <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> und <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "Candelabra starten",
 "foot_quiz": "Quiz",
-"foot_feedback": "Feedback"
+"foot_feedback": "Feedback",
+"foot_support": "Support",
+"foot_privacy": "Datenschutz"
 },
 "fr": {
 "title": "Candelabra – voyez n'importe quel luminaire à l'œuvre, dans votre navigateur",
@@ -642,7 +646,9 @@
 "foot_l": "Candelabra · bâti sur <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · sites frères <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> et <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "Ouvrir l'atelier",
 "foot_quiz": "Quiz",
-"foot_feedback": "Retour d'expérience"
+"foot_feedback": "Retour d'expérience",
+"foot_support": "Assistance",
+"foot_privacy": "Confidentialité"
 },
 "es": {
 "title": "Candelabra – vea cualquier luminaria en acción, en su navegador",
@@ -857,7 +863,9 @@
 "foot_l": "Candelabra · construido sobre <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · sitios hermanos <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> y <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "Abrir el banco de trabajo",
 "foot_quiz": "Quiz",
-"foot_feedback": "Comentarios"
+"foot_feedback": "Comentarios",
+"foot_support": "Soporte",
+"foot_privacy": "Privacidad"
 },
 "it": {
 "title": "Candelabra – vedi qualsiasi apparecchio all'opera, nel browser",
@@ -1072,7 +1080,9 @@
 "foot_l": "Candelabra · basato su <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · siti gemelli <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> e <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "Apri il banco di lavoro",
 "foot_quiz": "Quiz",
-"foot_feedback": "Feedback"
+"foot_feedback": "Feedback",
+"foot_support": "Supporto",
+"foot_privacy": "Privacy"
 },
 "ru": {
 "title": "Candelabra – любой светильник в работе, прямо в браузере",
@@ -1287,7 +1297,9 @@
 "foot_l": "Candelabra · на основе <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · сайты-близнецы <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> и <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "Открыть мастерскую",
 "foot_quiz": "Викторина",
-"foot_feedback": "Обратная связь"
+"foot_feedback": "Обратная связь",
+"foot_support": "Поддержка",
+"foot_privacy": "Конфиденциальность"
 },
 "pt-BR": {
 "title": "Candelabra – veja qualquer luminária em ação, no seu navegador",
@@ -1502,7 +1514,9 @@
 "foot_l": "Candelabra · construída sobre <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · sites irmãos <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> e <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "Abrir a bancada",
 "foot_quiz": "Quiz",
-"foot_feedback": "Feedback"
+"foot_feedback": "Feedback",
+"foot_support": "Suporte",
+"foot_privacy": "Privacidade"
 },
 "zh": {
 "title": "Candelabra – 在浏览器中查看任何灯具的实际效果",
@@ -1717,6 +1731,8 @@
 "foot_l": "Candelabra · 基于 <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · 姊妹站 <a href=\"https://gldf.icu\">gldf.icu</a>、<a href=\"https://tm25.eu\">tm25.eu</a> 与 <a href=\"https://bimifc.de\">bimifc.de</a>",
 "foot_open": "打开工作台",
 "foot_quiz": "测验",
-"foot_feedback": "反馈"
+"foot_feedback": "反馈",
+"foot_support": "支持",
+"foot_privacy": "隐私"
 }
 }

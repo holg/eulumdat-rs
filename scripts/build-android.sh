@@ -3,9 +3,10 @@
 # Build the Android app (Candelabra's shared screens in a Compose shell).
 #
 # Usage:
-#   ./build-android.sh          # debug APK
-#   ./build-android.sh release  # release AAB for Play
-#   ./build-android.sh apk      # release APK
+#   ./build-android.sh             # debug APK of the copy outside the store
+#   ./build-android.sh debug-play  # debug APK of the Play copy (the shop)
+#   ./build-android.sh release     # release AAB for Play (sells Candelabra Pro)
+#   ./build-android.sh apk         # release APK for outside the store (Pro shown, not sold)
 #   ./build-android.sh libs     # only the native library and the bindings
 #
 # The library is eulumdat-app-ffi (`libcandelabra.so`) with the Light scene's
@@ -119,19 +120,24 @@ cd "$ANDROID_PROJECT"
 chmod +x gradlew 2>/dev/null || true
 case "$BUILD_TYPE" in
     release|aab)
-        ./gradlew bundleRelease --no-daemon
-        OUT="$ANDROID_PROJECT/app/build/outputs/bundle/release/eulumdat-release.aab"
+        ./gradlew bundlePlayRelease --no-daemon
+        OUT="$ANDROID_PROJECT/app/build/outputs/bundle/playRelease/eulumdat-play-release.aab"
         ;;
     apk)
-        ./gradlew assembleRelease --no-daemon
-        OUT="$ANDROID_PROJECT/app/build/outputs/apk/release/eulumdat-release-unsigned.apk"
+        ./gradlew assembleDirectRelease --no-daemon
+        OUT="$(ls "$ANDROID_PROJECT"/app/build/outputs/apk/direct/release/eulumdat-direct-release*.apk 2>/dev/null | head -1)"
+        ;;
+    debug-play)
+        ./gradlew assemblePlayDebug --no-daemon
+        OUT="$ANDROID_PROJECT/app/build/outputs/apk/play/debug/eulumdat-play-debug.apk"
         ;;
     debug|*)
-        ./gradlew assembleDebug --no-daemon
-        OUT="$ANDROID_PROJECT/app/build/outputs/apk/debug/eulumdat-debug.apk"
+        ./gradlew assembleDirectDebug --no-daemon
+        OUT="$ANDROID_PROJECT/app/build/outputs/apk/direct/debug/eulumdat-direct-debug.apk"
         ;;
 esac
 [ -f "$OUT" ] || error "build failed"
 ok "Built: $OUT ($(du -h "$OUT" | cut -f1))"
-[ "$BUILD_TYPE" = "debug" ] && echo "Install: adb install -r $OUT"
+case "$BUILD_TYPE" in debug*) ;; *) exit 0 ;; esac
+echo "Install: adb install -r $OUT"
 exit 0

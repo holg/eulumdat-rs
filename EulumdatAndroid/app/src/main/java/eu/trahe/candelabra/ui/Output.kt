@@ -82,7 +82,8 @@ fun ValueNode(node: UINode) {
         }
         else -> Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
             Text(node.label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Column(horizontalAlignment = Alignment.End) {
+            // (a long value shares the row: it took all of it and the name was not drawn)
+            Column(Modifier.weight(1.5f, fill = false).padding(start = 8.dp), horizontalAlignment = Alignment.End) {
                 Text(shown, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = toneColor(node.tone), textAlign = TextAlign.End)
                 if (p.str("detail").isNotEmpty()) Text(p.str("detail"), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
             }

@@ -38,6 +38,14 @@
                 <data android:pathPattern=".*\\.LDT" />
                 <data android:pathPattern=".*\\.ies" />
                 <data android:pathPattern=".*\\.IES" />
+                <data android:pathPattern=".*\\.gldf" />
+                <data android:pathPattern=".*\\.GLDF" />
+                <data android:pathPattern=".*\\.l3d" />
+                <data android:pathPattern=".*\\.L3D" />
+                <data android:pathPattern=".*\\.tm25ray" />
+                <data android:pathPattern=".*\\.TM25RAY" />
+                <data android:pathPattern=".*\\.spdx" />
+                <data android:pathPattern=".*\\.candelabra\\.json" />
             </intent-filter>
         </activity>
 

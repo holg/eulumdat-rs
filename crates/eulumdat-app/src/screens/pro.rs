@@ -117,30 +117,34 @@ impl Screen for Pro {
                 &[("{version}", tier::PRO_VERSION.to_string())],
             ))
             .id("once");
-            ui.row(|ui| {
-                let label = if self.price.is_empty() {
-                    t.unlock.clone()
-                } else {
-                    fill(&t.unlock_for, &[("{price}", self.price.clone())])
-                };
-                ui.button("buy", label)
-                    .primary()
-                    .enabled(!self.busy)
-                    .hook("pro-buy")
-                    .on_press(|m, cx| {
-                        m.busy = true;
-                        m.error.clear();
-                        cx.intent(intent::BUY);
-                    });
-                ui.button("restore", &t.restore)
-                    .enabled(!self.busy)
-                    .hook("pro-restore")
-                    .on_press(|m, cx| {
-                        m.busy = true;
-                        m.error.clear();
-                        cx.intent(intent::RESTORE);
-                    });
-            });
+            if env.has(tier::CAP_NO_SHOP) {
+                ui.notice("elsewhere", &t.elsewhere).hook("pro-elsewhere");
+            } else {
+                ui.row(|ui| {
+                    let label = if self.price.is_empty() {
+                        t.unlock.clone()
+                    } else {
+                        fill(&t.unlock_for, &[("{price}", self.price.clone())])
+                    };
+                    ui.button("buy", label)
+                        .primary()
+                        .enabled(!self.busy)
+                        .hook("pro-buy")
+                        .on_press(|m, cx| {
+                            m.busy = true;
+                            m.error.clear();
+                            cx.intent(intent::BUY);
+                        });
+                    ui.button("restore", &t.restore)
+                        .enabled(!self.busy)
+                        .hook("pro-restore")
+                        .on_press(|m, cx| {
+                            m.busy = true;
+                            m.error.clear();
+                            cx.intent(intent::RESTORE);
+                        });
+                });
+            }
             if self.busy {
                 ui.hint(&t.busy).id("busy");
             }
@@ -200,6 +204,25 @@ mod tests {
                 .any(|e| matches!(e, Effect::Navigate { route, .. } if route == "interior")),
             "{effects:?}"
         );
+    }
+
+    #[test]
+    fn a_copy_that_cannot_sell_says_where_pro_is_sold() {
+        for lang in ["en", "de", "fr", "es", "it", "ru", "pt-BR", "zh"] {
+            let env = Env::new(lang).with_caps(&[tier::CAP_PAYWALL, tier::CAP_NO_SHOP]);
+            let s = Session::<Pro>::open(env, &vec![("from".into(), "interior".into())]);
+            assert!(s.table().problems().is_empty(), "{lang}");
+            assert!(s.table().get("elsewhere").is_some(), "{lang}");
+            assert!(s.table().get("buy").is_none(), "{lang}");
+            assert!(s.table().get("restore").is_none(), "{lang}");
+        }
+        // the paid save stays locked there
+        let save = Effect::SaveFile {
+            name: "room.ifc".into(),
+            resource: "x".into(),
+            mime: String::new(),
+        };
+        assert!(tier::gated(true, "interior", &save).is_some());
     }
 
     #[test]

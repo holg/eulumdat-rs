@@ -1478,6 +1478,7 @@
       "mac_minimize": "Contrai",
       "mac_zoom": "Zoom",
       "show_at_start": "Mostra questa pagina all’avvio dell’app",
+      "privacy": "Informativa sulla privacy",
       "overview": "Panoramica",
       "overview_tip": "Gli strumenti e gli apparecchi a colpo d’occhio",
       "info_tip": "I dati dell’apparecchio: nomi, dimensioni, gruppi di lampade, rapporti diretti",
@@ -1544,7 +1545,8 @@
       "reports": "I report PDF di tutti gli strumenti (il report della ponderazione spettrale è gratuito).",
       "free_stays": "Gratis come prima: ogni strumento per lavorare e provare, il salvataggio dei file degli apparecchi (LDT, IES, TM-33) e dei diagrammi, gli strumenti spettrali con la ponderazione e il suo report, il quiz.",
       "tool_locked": "Salvare ed esportare da «{tool}» richiede Candelabra Pro. Lo strumento in sé resta gratuito.",
-      "report_locked": "I report PDF fanno parte di Candelabra Pro."
+      "report_locked": "I report PDF fanno parte di Candelabra Pro.",
+      "elsewhere": "Candelabra Pro è venduto nella versione dello store (Google Play). Questa copia non può acquistarlo né sbloccarlo; tutto il resto funziona come lì."
     },
     "skyglow": {
       "scene": "Scena",

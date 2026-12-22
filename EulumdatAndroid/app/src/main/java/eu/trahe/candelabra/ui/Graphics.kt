@@ -126,8 +126,8 @@ fun GraphicNode(store: ScreenStore, node: UINode) {
         val vw = world.w / zoom
         val vh = world.h / zoom
         val view = View(
-            (cx - vw / 2).coerceIn(world.x, world.x + world.w - vw),
-            (cy - vh / 2).coerceIn(world.y, world.y + world.h - vh),
+            (cx - vw / 2).coerceIn(world.x, maxOf(world.x, world.x + world.w - vw)),
+            (cy - vh / 2).coerceIn(world.y, maxOf(world.y, world.y + world.h - vh)),
             widthPx / vw,
             heightPx / vh,
         )

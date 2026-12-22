@@ -109,9 +109,9 @@ fun NumberNode(store: ScreenStore, node: UINode) {
                 }
                 val steps = if (step > 0f) (((max - min) / step).toInt() - 1).coerceIn(0, 200) else 0
                 Slider(
-                    value = shown.coerceIn(min, max),
+                    value = shown.coerceIn(min, maxOf(min, max)),
                     onValueChange = { v ->
-                        val snapped = if (step > 0f) (min + Math.round((v - min) / step) * step).coerceIn(min, max) else v
+                        val snapped = if (step > 0f) (min + Math.round((v - min) / step) * step).coerceIn(min, maxOf(min, max)) else v
                         held = snapped
                         if (p.bool("live")) store.sendLatest(node.id) { UIEvent.change(it, node.id, snapped.toDouble(), live = true) }
                     },

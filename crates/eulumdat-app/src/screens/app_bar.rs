@@ -78,6 +78,19 @@ pub fn api_docs(config: &crate::config::Config) -> Option<String> {
 /// The source code.
 pub const SOURCE_URL: &str = "https://github.com/holg/eulumdat-rs";
 
+/// The privacy policy (the page reads `?lang=`; the stores ask for a link
+/// to it inside the app).
+pub const PRIVACY_URL: &str = "https://candelabra.eu/privacy.html";
+
+/// The privacy policy in the user's language.
+pub fn privacy_url(lang: &str) -> String {
+    if lang.is_empty() || lang == "en" {
+        PRIVACY_URL.to_string()
+    } else {
+        format!("{PRIVACY_URL}?lang={lang}")
+    }
+}
+
 /// The nodes of the two menus (what a shell with the menus in its menu bar
 /// leaves out of the panel).
 pub const MENUS: [&str; 2] = ["file", "project"];
@@ -334,6 +347,9 @@ impl AppBar {
                     cx.effect(Effect::OpenUrl { url });
                 }
             }
+            "privacy" => cx.effect(Effect::OpenUrl {
+                url: privacy_url(&cx.env.lang),
+            }),
             "about" => self.about = true,
             #[cfg(feature = "gldf")]
             "gldf" => {
@@ -641,11 +657,20 @@ impl Screen for AppBar {
             })
             .modal()
             .action(crate::ui::node::Action::new("source", &t.ui.header.github))
+            .action(crate::ui::node::Action::new(
+                "privacy",
+                &t.ui.app_bar.privacy,
+            ))
             .action(crate::ui::node::Action::new("close", &about.close))
             .on_action(|m, action, cx| {
                 if action == "source" {
                     cx.effect(Effect::OpenUrl {
                         url: SOURCE_URL.to_string(),
+                    });
+                }
+                if action == "privacy" {
+                    cx.effect(Effect::OpenUrl {
+                        url: privacy_url(&cx.env.lang),
                     });
                 }
                 m.about = false;
@@ -745,6 +770,7 @@ impl AppBar {
             items.push(Opt::new("api_docs", &t.ui.app_bar.api_docs).group(app));
         }
         items.push(Opt::new("github", &t.ui.header.github).group(app));
+        items.push(Opt::new("privacy", &t.ui.app_bar.privacy).group(app));
         items.push(Opt::new("about", &t.ui.header.about).group(app));
         ui.button("file", &t.ui.header.file)
             .menu(items)

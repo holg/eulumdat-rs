@@ -1478,6 +1478,7 @@
       "mac_minimize": "Minimizar",
       "mac_zoom": "Zoom",
       "show_at_start": "Mostrar esta página al iniciar la aplicación",
+      "privacy": "Política de privacidad",
       "overview": "Resumen",
       "overview_tip": "Las herramientas y las luminarias de un vistazo",
       "info_tip": "Los datos de la luminaria: nombres, dimensiones, juegos de lámparas, razones directas",
@@ -1544,7 +1545,8 @@
       "reports": "Los informes PDF de todas las herramientas (el informe de la ponderación espectral es gratuito).",
       "free_stays": "Gratis como antes: cada herramienta para trabajar y probar, guardar archivos de luminarias (LDT, IES, TM-33) y diagramas, las herramientas espectrales con la ponderación y su informe, el cuestionario.",
       "tool_locked": "Guardar y exportar desde «{tool}» requiere Candelabra Pro. La herramienta en sí sigue siendo gratuita.",
-      "report_locked": "Los informes PDF forman parte de Candelabra Pro."
+      "report_locked": "Los informes PDF forman parte de Candelabra Pro.",
+      "elsewhere": "Candelabra Pro se vende en la versión de la tienda (Google Play). Esta copia no puede comprarlo ni desbloquearlo; todo lo demás funciona igual."
     },
     "skyglow": {
       "scene": "Escena",

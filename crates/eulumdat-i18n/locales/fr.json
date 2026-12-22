@@ -1478,6 +1478,7 @@
       "mac_minimize": "Placer dans le Dock",
       "mac_zoom": "Réduire/agrandir",
       "show_at_start": "Afficher cette page au démarrage de l’application",
+      "privacy": "Politique de confidentialité",
       "overview": "Vue d’ensemble",
       "overview_tip": "Les outils et les luminaires en un coup d’œil",
       "info_tip": "Les données du luminaire : noms, dimensions, jeux de lampes, rapports directs",
@@ -1544,7 +1545,8 @@
       "reports": "Les rapports PDF de tous les outils (le rapport de la pondération spectrale est gratuit).",
       "free_stays": "Gratuit comme avant : chaque outil pour travailler et essayer, l'enregistrement des fichiers de luminaires (LDT, IES, TM-33) et des diagrammes, les outils spectraux avec la pondération et son rapport, le quiz.",
       "tool_locked": "Enregistrer et exporter depuis « {tool} » demande Candelabra Pro. L'outil lui-même reste libre.",
-      "report_locked": "Les rapports PDF font partie de Candelabra Pro."
+      "report_locked": "Les rapports PDF font partie de Candelabra Pro.",
+      "elsewhere": "Candelabra Pro est vendu dans la version de l’application distribuée par la boutique (Google Play). Cette copie ne peut ni l’acheter ni le débloquer ; tout le reste fonctionne comme là-bas."
     },
     "skyglow": {
       "scene": "Scène",

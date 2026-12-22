@@ -11,7 +11,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.lifecycleScope
+import eu.trahe.candelabra.shop.makeShop
 import eu.trahe.candelabra.ui.CandelabraApp
+import eu.trahe.candelabra.ui.ProShop
 import eu.trahe.candelabra.ui.Services
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -21,14 +23,26 @@ import uniffi.candelabra.appOpenFile
 /** The app: the shared screens of Candelabra in the Android shell. A file the system hands the app becomes its luminaire. */
 class MainActivity : ComponentActivity() {
     private lateinit var services: Services
+    private lateinit var shop: ProShop
     /** A screen an intent asks for (`am start … --es route diagrams --es link view=polar`). */
     private var asked by mutableStateOf<Pair<String, String>?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         services = Services(this)
+        shop = makeShop(this)
         handleIntent(intent)
-        setContent { CandelabraApp(this, services, isSystemInDarkTheme(), asked) }
+        setContent { CandelabraApp(this, services, isSystemInDarkTheme(), asked, shop) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        shop.resume()
+    }
+
+    override fun onDestroy() {
+        shop.close()
+        super.onDestroy()
     }
 
     override fun onNewIntent(intent: Intent) {

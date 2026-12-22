@@ -1478,6 +1478,7 @@
       "mac_minimize": "Minimize",
       "mac_zoom": "Zoom",
       "show_at_start": "Show this page when the app starts",
+      "privacy": "Privacy policy",
       "overview": "Overview",
       "overview_tip": "The tools and the luminaires at a glance",
       "info_tip": "The luminaire's data: names, dimensions, lamp sets, direct ratios",
@@ -1544,7 +1545,8 @@
       "reports": "PDF reports of every tool (the report of the spectral weighting is free).",
       "free_stays": "Free as before: every tool to work and try with, saving luminaire files (LDT, IES, TM-33) and diagrams, the spectral tools with the weighting and its report, the quiz.",
       "tool_locked": "Saving and exporting from “{tool}” needs Candelabra Pro. The tool itself stays free to use.",
-      "report_locked": "PDF reports are part of Candelabra Pro."
+      "report_locked": "PDF reports are part of Candelabra Pro.",
+      "elsewhere": "Candelabra Pro is sold in the store version of the app (Google Play). This copy cannot buy or unlock it; everything else works as there."
     },
     "skyglow": {
       "scene": "Scene",

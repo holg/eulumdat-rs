@@ -14,6 +14,10 @@ use crate::ui::{Effect, Env};
 pub const CAP_PAYWALL: &str = "paywall";
 /// Pro is bought on this device (or restored).
 pub const CAP_PRO: &str = "pro";
+/// The shell shows what is Pro but cannot sell it (a copy of the app from
+/// outside its store): declared with [`CAP_PAYWALL`], the Pro screen then
+/// says where Pro is sold and offers no purchase.
+pub const CAP_NO_SHOP: &str = "no_shop";
 
 /// The major version a purchase is for.
 pub const PRO_VERSION: u32 = 2;

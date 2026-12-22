@@ -20,7 +20,7 @@ fun getEnvProperty(key: String, default: String = ""): String {
 
 android {
     namespace = "eu.trahe.eulumdat"
-    compileSdk = 35
+    compileSdk = 36
 
     // Name output files as "eulumdat-release.aab" instead of "app-release.aab"
     base.archivesName.set("eulumdat")
@@ -28,9 +28,9 @@ android {
     defaultConfig {
         applicationId = getEnvProperty("APPLICATION_ID", "eu.trahe.eulumdat")
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = getEnvProperty("VERSION_CODE", "1").toIntOrNull() ?: 1
-        versionName = getEnvProperty("VERSION_NAME", "0.7.0")
+        versionName = getEnvProperty("VERSION_NAME", "2.0.0")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -72,6 +72,15 @@ android {
                 }
             }
         }
+    }
+
+    // Two copies of one app: `play` sells Candelabra Pro through Google Play
+    // Billing; `direct` (an APK from outside the store) shows what is Pro and
+    // cannot sell it, so it carries no billing code.
+    flavorDimensions += "store"
+    productFlavors {
+        create("play") { dimension = "store" }
+        create("direct") { dimension = "store" }
     }
 
     buildTypes {
@@ -134,8 +143,15 @@ dependencies {
     implementation("androidx.compose.material3:material3")
 
     // JNA and coroutines for the uniffi bindings (the bridge's async calls)
-    implementation("net.java.dev.jna:jna:5.14.0@aar")
+    // (5.17+: its JNI library is aligned for devices with 16 KB pages)
+    implementation("net.java.dev.jna:jna:5.17.0@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
+
+    // Google Play Billing: the Play build's shop for Candelabra Pro
+    "playImplementation"("com.android.billingclient:billing:8.0.0")
+    // (the billing library brings an old androidx.fragment; the file dialogs'
+    // activity results need 1.3 or newer: release lint stops the build otherwise)
+    "playImplementation"("androidx.fragment:fragment:1.6.2")
 
     // Testing
     testImplementation("junit:junit:4.13.2")

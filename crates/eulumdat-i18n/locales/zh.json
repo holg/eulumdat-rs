@@ -1478,6 +1478,7 @@
       "mac_minimize": "最小化",
       "mac_zoom": "缩放",
       "show_at_start": "启动应用时显示此页",
+      "privacy": "隐私政策",
       "overview": "概览",
       "overview_tip": "一眼看到所有工具和灯具",
       "info_tip": "灯具数据：名称、尺寸、光源组、直接比",
@@ -1544,7 +1545,8 @@
       "reports": "所有工具的 PDF 报告（光谱加权的报告免费）。",
       "free_stays": "照常免费：所有工具均可使用和试用，保存灯具文件（LDT、IES、TM-33）和图表，含加权及其报告的光谱工具，测验。",
       "tool_locked": "从“{tool}”保存和导出需要 Candelabra Pro。工具本身仍可免费使用。",
-      "report_locked": "PDF 报告属于 Candelabra Pro。"
+      "report_locked": "PDF 报告属于 Candelabra Pro。",
+      "elsewhere": "Candelabra Pro 在应用商店版本（Google Play）中出售。此安装包无法购买或解锁；其余功能相同。"
     },
     "skyglow": {
       "scene": "场景",

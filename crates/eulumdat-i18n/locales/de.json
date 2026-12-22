@@ -1478,6 +1478,7 @@
       "mac_minimize": "Im Dock ablegen",
       "mac_zoom": "Zoomen",
       "show_at_start": "Diese Seite beim Start der App zeigen",
+      "privacy": "Datenschutzerklärung",
       "overview": "Übersicht",
       "overview_tip": "Die Werkzeuge und die Leuchten auf einen Blick",
       "info_tip": "Die Daten der Leuchte: Namen, Abmessungen, Lampenbestückung, Raumwirkungsgrade",
@@ -1544,7 +1545,8 @@
       "reports": "PDF-Berichte aller Werkzeuge (der Bericht der spektralen Gewichtung ist frei).",
       "free_stays": "Frei wie bisher: jedes Werkzeug zum Arbeiten und Ausprobieren, das Speichern von Leuchtendateien (LDT, IES, TM-33) und Diagrammen, die Spektralwerkzeuge mit der Gewichtung und ihrem Bericht, das Quiz.",
       "tool_locked": "Speichern und Exportieren aus „{tool}“ braucht Candelabra Pro. Das Werkzeug selbst bleibt frei nutzbar.",
-      "report_locked": "PDF-Berichte gehören zu Candelabra Pro."
+      "report_locked": "PDF-Berichte gehören zu Candelabra Pro.",
+      "elsewhere": "Candelabra Pro gibt es in der Store-Version der App (Google Play). Diese Kopie kann es weder kaufen noch freischalten; alles andere funktioniert wie dort."
     },
     "skyglow": {
       "scene": "Szene",

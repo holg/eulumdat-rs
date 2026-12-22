@@ -29,8 +29,7 @@ const PLAIN_FAMILIES: [&str; 8] = [
 ];
 
 /// The fonts (loaded once) and the family for text that names none: the
-/// system's for now; the app will hand its bundled fonts in (iOS has no
-/// readable system font folder).
+/// system's.
 fn fonts() -> (Arc<usvg::fontdb::Database>, String) {
     static DB: OnceLock<(Arc<usvg::fontdb::Database>, String)> = OnceLock::new();
     DB.get_or_init(|| {
@@ -44,6 +43,10 @@ fn fonts() -> (Arc<usvg::fontdb::Database>, String) {
         }
         #[cfg(target_env = "ohos")]
         db.load_fonts_dir("/system/fonts");
+        // (the fontdb in use reads no font folder on iOS: its pictures had
+        // no text at all there)
+        #[cfg(target_os = "ios")]
+        db.load_fonts_dir("/System/Library/Fonts");
         let has = |family: &str| {
             db.faces()
                 .any(|face| face.families.iter().any(|f| f.0 == family))

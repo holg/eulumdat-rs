@@ -4245,6 +4245,7 @@ mod tests {
                     "open_failed",
                     "report_failed",
                     "show_at_start",
+                    "privacy",
                     "overview",
                     "overview_tip",
                     "info_tip",
@@ -6859,6 +6860,8 @@ pub struct UiAppBar {
     pub report_failed: String,
     pub version: String,
     pub show_at_start: String,
+    /// The privacy policy's menu item and button.
+    pub privacy: String,
     pub overview: String,
     pub overview_tip: String,
     pub info_tip: String,
@@ -6991,6 +6994,7 @@ pub struct UiPro {
     pub free_stays: String,
     pub tool_locked: String,
     pub report_locked: String,
+    pub elsewhere: String,
 }
 
 impl Default for UiPro {
@@ -7011,6 +7015,7 @@ impl Default for UiPro {
             free_stays: s("Free as before: every tool to work and try with, saving luminaire files (LDT, IES, TM-33) and diagrams, the spectral tools with the weighting and its report, the quiz."),
             tool_locked: s("Saving and exporting from “{tool}” needs Candelabra Pro. The tool itself stays free to use."),
             report_locked: s("PDF reports are part of Candelabra Pro."),
+            elsewhere: s("Candelabra Pro is sold in the store version of the app (Google Play). This copy cannot buy or unlock it; everything else works as there."),
         }
     }
 }
@@ -7559,6 +7564,7 @@ impl Default for UiAppBar {
             report_failed: s("The report could not be made: {error}"),
             version: s("Version {version}"),
             show_at_start: s("Show this page when the app starts"),
+            privacy: s("Privacy policy"),
             overview: s("Overview"),
             overview_tip: s("The tools and the luminaires at a glance"),
             info_tip: s("The luminaire's data: names, dimensions, lamp sets, direct ratios"),

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -79,7 +80,8 @@ const val GLOBE = "globe"
 const val TM25 = "tm25"
 
 /** One tool of the catalogue. */
-data class Tool(val route: String, val title: String, val icon: String, val group: String, val about: String)
+/** A tool of the catalogue; `locked`: its saving and reports are Pro and Pro is not bought. */
+data class Tool(val route: String, val title: String, val icon: String, val group: String, val about: String, val locked: Boolean = false)
 
 /** The shell's part of the effects; made by the activity (its file dialogs must be registered at its start). */
 class Services(private val activity: ComponentActivity) {
@@ -261,6 +263,26 @@ class AppState(private val activity: ComponentActivity, private val services: Se
     private var asker: Triple<String, ScreenStore, String>? = null
     /** A tool's title (the catalogue's), for the globe's "for …". */
     var titleOf: (String) -> String = { it }
+    /** The shop for Candelabra Pro (none: everything is open). */
+    var shop: ProShop? = null
+
+    /** The shop's price or what is bought changed: the Pro screen is told (the capability goes with the environment). */
+    fun proChanged() {
+        val shop = shop ?: return
+        val pro = stores["pro"] ?: return
+        if (shop.price.isNotEmpty()) pro.tell("pro", JSONObject().put("price", shop.price))
+        if (shop.bought) pro.tell("pro", JSONObject().put("bought", true))
+    }
+
+    /** Buy or restore Pro, as the Pro screen asked. */
+    private fun shopping(store: ScreenStore, restore: Boolean) {
+        val shop = shop ?: return
+        val done = { error: String? ->
+            if (shop.bought) store.tell("pro", JSONObject().put("bought", true))
+            else store.tell("pro", JSONObject().put("busy", false).put("error", error ?: ""))
+        }
+        if (restore) shop.restore(done) else shop.buy(activity, done)
+    }
 
     /** Show a tool; a link makes its screen anew in that state. */
     fun go(to: String, link: String = "") {
@@ -300,7 +322,11 @@ class AppState(private val activity: ComponentActivity, private val services: Se
 
     /** A tool's screen (made when first asked for); null when the route is no screen of the library. */
     fun store(of: String): ScreenStore? = stores[of] ?: try {
-        watched(ScreenStore(openScreen(of, env, links.remove(of) ?: ""), activity)).also { stores[of] = it }
+        watched(ScreenStore(openScreen(of, env, links.remove(of) ?: ""), activity)).also { made ->
+            stores[of] = made
+            // the Pro screen: the shop's price
+            if (of == "pro") shop?.price?.takeIf { it.isNotEmpty() }?.let { made.tell("pro", JSONObject().put("price", it)) }
+        }
     } catch (e: Exception) {
         null
     }
@@ -376,6 +402,8 @@ class AppState(private val activity: ComponentActivity, private val services: Se
             }
             "globe_use" -> backWith((arg as? JSONObject)?.optJSONObject("place"))
             "globe_cancel" -> backWith(null)
+            "buy_pro" -> shopping(store, restore = false)
+            "restore_pro" -> shopping(store, restore = true)
             else -> return false
         }
         return true
@@ -394,24 +422,28 @@ class AppState(private val activity: ComponentActivity, private val services: Se
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: Boolean, asked: Pair<String, String>? = null) {
+fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: Boolean, asked: Pair<String, String>? = null, shop: ProShop? = null) {
     val kept = remember { services.kept }
     var lang by remember { mutableStateOf(kept["language"]?.takeIf { it in LANGUAGES } ?: systemLanguage()) }
     var theme by remember { mutableStateOf(kept["theme"] ?: "") }
     val dark = when (theme) { "dark" -> true; "light" -> false; else -> systemDark }
-    val env = envJson(lang, dark, services.kept)
+    // (the shop's state is Compose state: bought or refunded, every screen gets the new capabilities)
+    val caps = SHELL_CAPS + (shop?.caps() ?: emptyList())
+    val env = envJson(lang, dark, services.kept, caps)
     val app = remember { AppState(activity, services, if (kept["welcome_at_start"] == "0") "overview" else "welcome") }
+    app.shop = shop
     app.setEnv(env)
+    LaunchedEffect(shop?.price, shop?.bought) { app.proChanged() }
     // the projects are kept in the app's folder
     LaunchedEffect(Unit) {
         appUseProjectFolder(File(activity.filesDir, "projects").absolutePath, lang)
     }
     LaunchedEffect(lang) { appSetLanguage(lang) }
-    val catalog = remember(lang) {
-        try { JSONObject(screenCatalog(envJson(lang, dark, emptyMap()), false)) } catch (e: Exception) { JSONObject() }
+    val catalog = remember(lang, caps) {
+        try { JSONObject(screenCatalog(envJson(lang, dark, emptyMap(), caps), false)) } catch (e: Exception) { JSONObject() }
     }
     val tools = remember(catalog) {
-        catalog.arr("tools").objects().map { Tool(it.str("route"), it.str("title"), it.str("icon"), it.str("group"), it.str("about")) }
+        catalog.arr("tools").objects().map { Tool(it.str("route"), it.str("title"), it.str("icon"), it.str("group"), it.str("about"), it.optBoolean("locked")) }
     }
     val groups = remember(catalog) { catalog.arr("groups").objects().map { it.str("id") to it.str("title") } }
     app.titleOf = { r -> tools.firstOrNull { it.route == r }?.title ?: r }
@@ -440,7 +472,7 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
                                     modifier = Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
                                 for (t in of) {
                                     NavigationDrawerItem(
-                                        label = { Text("${t.icon} ${t.title}") },
+                                        label = { Text(if (t.locked) "${t.icon} ${t.title} · Pro" else "${t.icon} ${t.title}") },
                                         selected = t.route == app.route,
                                         onClick = { app.go(t.route); scope.launch { drawer.close() } },
                                     )
@@ -452,7 +484,8 @@ fun CandelabraApp(activity: ComponentActivity, services: Services, systemDark: B
             ) {
                 // (node ids as resource ids: uiautomator and scripted checks find them)
                 Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
-                    Column(Modifier.fillMaxSize()) {
+                    // (Android 15 draws apps under the status and navigation bars: keep clear of them)
+                    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                         // the top panel: the drawer, then the shared panel's menus
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
                             TextButton(onClick = { scope.launch { drawer.open() } }) { Text("☰") }

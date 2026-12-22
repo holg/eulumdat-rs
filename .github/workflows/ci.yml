@@ -261,7 +261,7 @@ jobs:
       - name: Prepare artifact
         run: |
           mkdir -p artifacts
-          cp EulumdatAndroid/app/build/outputs/apk/debug/*.apk artifacts/android-eulumdat.apk
+          cp EulumdatAndroid/app/build/outputs/apk/direct/debug/*.apk artifacts/android-eulumdat.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -346,7 +346,7 @@ jobs:
         run: |
           cd EulumdatAndroid
           chmod +x gradlew
-          ./gradlew bundleRelease --no-daemon
+          ./gradlew bundlePlayRelease --no-daemon
 
       - name: Deploy to Play Store
         if: env.HAS_PLAYSTORE_SECRETS == 'true'
@@ -354,10 +354,9 @@ jobs:
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
           packageName: eu.trahe.eulumdat
-          releaseFiles: EulumdatAndroid/app/build/outputs/bundle/release/*.aab
-          track: production
-          # Use 'internal' for testing, 'production' for public release
-          # track: internal
+          releaseFiles: EulumdatAndroid/app/build/outputs/bundle/playRelease/*.aab
+          # the internal testing track: a release to production is made in the Play Console, by hand
+          track: internal
 
   # Create GitHub release with all binaries
   release:

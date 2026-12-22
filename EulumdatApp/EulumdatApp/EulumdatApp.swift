@@ -22,6 +22,10 @@ struct CandelabraApp: App {
         func value(_ name: String) -> String? {
             args.firstIndex(of: name).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
         }
+        // scripted runs may bring a luminaire: `--open road.ldt`
+        if let file = value("--open") {
+            _ = shell.open(file: URL(fileURLWithPath: file))
+        }
         if let route = value("--route") {
             shell.go(route, link: value("--link") ?? "")
             // what the tool shown is doing, every five seconds

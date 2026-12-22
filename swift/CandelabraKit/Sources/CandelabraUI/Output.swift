@@ -391,6 +391,9 @@ struct CardPicture: View {
                 GeometryReader { box in
                     let ink = scheme == .dark ? "#9aa4b2" : "#5b6472"
                     let w = Int(box.size.width * scale), h = Int(box.size.height * scale)
+                    // (read here, where the picture is looked up: read only in
+                    // `body`, an iPad did not draw the card again when it came)
+                    let _ = store.imageGeneration
                     if let picture = file ? store.picture(res) : store.image(res, width: w, height: h, ink: ink) {
                         Image(decorative: picture, scale: scale)
                             .resizable()

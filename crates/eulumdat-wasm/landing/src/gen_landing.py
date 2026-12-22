@@ -152,7 +152,7 @@ EN = collections.OrderedDict([
 ("how_3","Real photometry"),("how_3s","Scenes sample the intensity table itself; grid values match a CPU reference within noise."),
 ("how_4","Open and free"),("how_4s","AGPL-licensed source on GitHub, library crates on crates.io, GLDF tooling at gldf.icu, ray files at tm25.eu, building models at bimifc.de."),
 ("foot_l","Candelabra · built on <a href=\"https://github.com/holg/eulumdat-rs\">eulumdat-rs</a> · sister sites <a href=\"https://gldf.icu\">gldf.icu</a>, <a href=\"https://tm25.eu\">tm25.eu</a> and <a href=\"https://bimifc.de\">bimifc.de</a>"),
-("foot_open","Open the workbench"),("foot_quiz","Quiz"),("foot_feedback","Feedback"),
+("foot_open","Open the workbench"),("foot_quiz","Quiz"),("foot_feedback","Feedback"),("foot_support","Support"),("foot_privacy","Privacy"),
 ])
 HTML_KEYS = {"samples","fmt_p","a4_3s","foot_l","know_p","sky_cap"}
 TR = json.load(open("crates/eulumdat-wasm/landing/src/landing_tr.json", encoding="utf-8"))
@@ -650,7 +650,7 @@ page = f'''<!doctype html>
 
   <footer>
     <div data-i18n="foot_l">{t("foot_l")}</div>
-    <div><a href="app/" data-i18n="foot_open">{t("foot_open")}</a> · <a href="app/quiz.html" data-i18n="foot_quiz">{t("foot_quiz")}</a> · <a href="https://github.com/holg/eulumdat-rs/issues" data-i18n="foot_feedback">{t("foot_feedback")}</a></div>
+    <div><a href="app/" data-i18n="foot_open">{t("foot_open")}</a> · <a href="app/quiz.html" data-i18n="foot_quiz">{t("foot_quiz")}</a> · <a href="https://github.com/holg/eulumdat-rs/issues" data-i18n="foot_feedback">{t("foot_feedback")}</a> · <a href="support.html" data-i18n="foot_support">{t("foot_support")}</a> · <a href="privacy.html" data-i18n="foot_privacy">{t("foot_privacy")}</a></div>
   </footer>
 </div>
 <script>

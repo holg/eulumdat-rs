@@ -146,8 +146,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let pictures = shell.tm25?.session.pictures() ?? 0
                 print("tm25: \(file), \(info["rays"] ?? "0") rays, \(info["kept"] ?? "0") kept, \(flux), files \(files), \(pictures) pictures drawn")
             }
-            if let path = options.shot, let rep = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) {
-                hosting.cacheDisplay(in: hosting.bounds, to: rep)
+            // Always two pixels a point, whichever display the window is on.
+            let bounds = hosting.bounds
+            let rep = NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(bounds.width * 2), pixelsHigh: Int(bounds.height * 2),
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            rep?.size = bounds.size
+            if let path = options.shot, let rep {
+                hosting.cacheDisplay(in: bounds, to: rep)
                 if let png = rep.representation(using: .png, properties: [:]) {
                     try? png.write(to: URL(fileURLWithPath: path))
                     print("shot: \(path)")

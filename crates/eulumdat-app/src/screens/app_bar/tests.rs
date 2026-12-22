@@ -702,3 +702,32 @@ fn the_menus_hidden_by_the_config() {
     assert!(s.table().get("file").is_some() && s.table().get("project").is_some());
     assert!(s.table().get("about_app").is_none());
 }
+
+#[test]
+fn the_privacy_policy_from_the_menu_and_the_about_box() {
+    let app = AppCtx::new();
+    let mut s = bar(&app);
+    pick(&mut s, "file", "privacy");
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::OpenUrl {
+            url: PRIVACY_URL.into()
+        }]
+    );
+    pick(&mut s, "file", "about");
+    s.dispatch(UiEvent::new(
+        "about",
+        EventKind::Press {
+            item: "privacy".into(),
+        },
+    ));
+    assert_eq!(
+        s.take_effects(),
+        vec![Effect::OpenUrl {
+            url: PRIVACY_URL.into()
+        }]
+    );
+    assert!(s.table().get("about").is_none());
+    assert_eq!(privacy_url("de"), format!("{PRIVACY_URL}?lang=de"));
+    assert_eq!(privacy_url("pt-BR"), format!("{PRIVACY_URL}?lang=pt-BR"));
+}
